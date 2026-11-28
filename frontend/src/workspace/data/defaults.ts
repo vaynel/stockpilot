@@ -13,6 +13,5 @@ export const defaults: Record<string, string> = {
   koreaConnection: '연결 확인 완료',
   koreaOrderLimit: '500,000원',
   koreaAlerts: '체결 알림 꺼짐',
-  tradeRecord: '기록 추가 전',
   validation: '검증 전',
 }

@@ -98,17 +98,6 @@ export function FillReplay({
       >
         체결 상세
       </a>
-      {fill.source === '직접' && (
-        <a
-          className="replay-detail"
-          href={'#/add?date=' + fill.date}
-          onClick={(e) => {
-            if (!onLeave()) e.preventDefault()
-          }}
-        >
-          매매 기록 추가
-        </a>
-      )}
       <label className="stock-note">
         {fill.name} 종목 메모
         <textarea rows={2} value={note} disabled={readError} onChange={(e) => onNote(e.target.value)} />

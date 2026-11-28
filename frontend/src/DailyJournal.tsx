@@ -38,7 +38,8 @@ function JournalDay({
   const [readError, setReadError] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [status, setStatus] = useState('')
-  const [selected, setSelected] = useState('')
+  // A link from an order opens the journal on that order's fill.
+  const [selected, setSelected] = useState(() => new URLSearchParams(location.hash.split('?')[1]).get('fill') ?? '')
   const [pickDate, setPickDate] = useState(date)
   const title = useRef<HTMLHeadingElement>(null)
   const rows = fills.filter((fill) => fill.date === date && (!account || fill.account === account))

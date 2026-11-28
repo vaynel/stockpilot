@@ -244,3 +244,5 @@ html:has(dialog[open]) { overflow: hidden; }
   .section-tabs .work-tabs a { padding-inline: 6px; font-size: 13px; }
   .tab-group-label { min-width: 0; }
 }
+main button.work-parent { height: auto; min-height: 40px; padding: 0; border: 0; background: none; border-radius: 0; color: var(--secondary); }
+.dashboard h2 small { font-size: 12px; font-weight: 500; color: var(--secondary); margin-left: 4px; }

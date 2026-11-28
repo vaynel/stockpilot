@@ -36,7 +36,7 @@ const strategyScreens = {
 }
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
-  { path: 'dashboard', label: '대시보드', children: ['journal', 'add', 'added', 'recap'] },
+  { path: 'dashboard', label: '대시보드', children: ['journal'] },
   { path: 'portfolio', label: '포트폴리오', children: ['account', 'account2', 'scopes', 'picker'] },
   { path: 'orders', label: logSection.label, section: logSection, children: [] },
   { path: 'reports', label: '리포트', children: ['weekly', 'market'] },

@@ -4,7 +4,6 @@ import { SectionTabs } from './Frame'
 import { backLink, sectionOf } from './nav'
 import type { Action, Block, Row } from './types'
 import { saveValues, useWorkspaceState } from './state'
-import { TradeRecord } from './TradeRecord'
 import { GoalEditor, LimitEditor, WatchEditor, watchUniverse } from './PageControls'
 import { portfolioFor } from '../portfolioData'
 import { sampleDate, won } from '../orders'
@@ -243,9 +242,7 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
         <small>예시 데이터 / 2026.11.27</small>
       </div>
       {!inSection && navigation}
-      {screen === 'add' ? (
-        <TradeRecord date={params.get('date') ?? sampleDate} />
-      ) : (
+      {
         <div className={'card-row work-panels ' + (page.panels.length === 1 ? 'single' : '')}>
           {page.panels.map((panel, i) => (
             <section key={panel.heading} className="card">
@@ -283,7 +280,7 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
             </section>
           ))}
         </div>
-      )}
+      }
       <p className="work-status" role="status">
         {message}
       </p>

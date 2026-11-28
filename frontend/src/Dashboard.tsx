@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { fills, sampleDate, sampleRealizedProfit, won } from './orders'
 import { portfolioFor, profitClass, signedWon } from './portfolioData'
 import { FillTable } from './FillTable'
@@ -16,10 +17,17 @@ export function Dashboard({
 }) {
   const goal = useWorkspaceValues().weeklyGoal ?? '3.00'
   const { cash, equity, total, holdings } = portfolioFor('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  // Returning from the journal puts focus on the calendar day. Any other arrival starts at the title.
+  useLayoutEffect(() => {
+    if (!restoreFocus) heading.current?.focus({ preventScroll: true })
+  }, [restoreFocus])
   return (
     <main className="container dashboard">
       <div className="page-head">
-        <h1>운용 대시보드</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          운용 대시보드
+        </h1>
         <small>
           예시 계좌 전체 <span className="as-of">{sampleDate.replaceAll('-', '.')} 15:30 기준</span>
         </small>
@@ -58,9 +66,11 @@ export function Dashboard({
       <div className="dashboard-middle">
         <section className="card positions">
           <div className="section-head">
-            <h2>보유 종목 리스트</h2>
-            <a href="#/portfolio?account=" aria-label="포트폴리오에서 전체 보유 종목 보기">
-              {holdings.length}종목
+            <h2>
+              보유 종목 리스트 <small>{holdings.length}종목</small>
+            </h2>
+            <a className="text-link" href="#/portfolio?account=">
+              포트폴리오
             </a>
           </div>
           <div className="scroll">
@@ -77,7 +87,11 @@ export function Dashboard({
               <tbody>
                 {holdings.map((stock) => (
                   <tr key={stock.code}>
-                    <td>{stock.name}</td>
+                    <td>
+                      <a href={'#/portfolio?' + new URLSearchParams({ account: '', stock: stock.code })} aria-label={stock.name + ' 보유 종목 상세'}>
+                        {stock.name}
+                      </a>
+                    </td>
                     <td>{stock.quantity}주</td>
                     <td>{won(stock.price)}</td>
                     <td>{won(stock.value)}</td>
@@ -101,8 +115,12 @@ export function Dashboard({
         <div className="section-head">
           <h2>최근 체결 내역</h2>
           <div className="trade-actions">
-            <a href="#/orders">주문 이력 보기</a>
-            <a href="#/add">매매 기록 추가</a>
+            <a className="text-link" href="#/orders">
+              주문 이력
+            </a>
+            <a className="button-link" href={'#/journal/' + sampleDate} onClick={() => onOpen(sampleDate)}>
+              오늘 일지 쓰기
+            </a>
           </div>
         </div>
         <FillTable rows={fills.slice(0, 4)} label="최근 체결 내역" />

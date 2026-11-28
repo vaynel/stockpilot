@@ -60,7 +60,7 @@ export function writeJournal(date: string, entry: JournalEntry, draft: boolean) 
   localStorage.setItem(prefix + 'v2:' + date, JSON.stringify(record))
 }
 export function journalDate(hash: string) {
-  const date = /^#\/journal\/(\d{4}-\d{2}-\d{2})$/.exec(hash)?.[1]
+  const date = /^#\/journal\/(\d{4}-\d{2}-\d{2})(?:\?.*)?$/.exec(hash)?.[1]
   if (!date || date > sampleDate) return null
   const time = Date.parse(date + 'T00:00:00Z')
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date ? date : null
