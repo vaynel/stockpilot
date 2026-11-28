@@ -302,7 +302,7 @@ export default {
             actions: [
               {
                 label: '당시 회차 재생',
-                to: 'replay',
+                to: 'replay?run=r-1',
               },
               {
                 label: '체결 상세',

@@ -1,0 +1,222 @@
+import { useMemo, useSyncExternalStore } from 'react'
+import { balances, portfolioFor } from '../portfolioData'
+import { sampleDate } from '../orders'
+
+// Research objects carry no account. An assignment is the first record that does.
+export type ValidationStatus = '통과' | '미달' | '미검증' | '만료'
+export type Verdict = '채택' | '보류' | '기각'
+export type Side = '매수' | '매도'
+
+export interface Criterion {
+  label: string
+  threshold: string
+  value: string
+  pass: boolean
+}
+export interface Backtest {
+  symbol: string
+  period: string
+  bar: string
+  netReturn: string
+  baseline: string
+  drawdown: string
+  trades: number
+  criteria: Criterion[]
+}
+export interface Version {
+  id: string
+  strategy: string
+  label: string
+  change: string
+  status: ValidationStatus
+  validatedOn: string
+  verdict: Verdict | ''
+  reason: string
+  backtest: Backtest
+}
+export interface Strategy {
+  id: string
+  name: string
+  summary: string
+  side: Side
+}
+export interface Assignment {
+  id: string
+  account: string
+  date: string
+  session: string
+  version: string
+  code: string
+  amount: number
+}
+export interface Run {
+  id: string
+  assignment: string
+  decidedAt: string
+  side: Side
+  quantity: number
+  basePrice: number
+  result: string
+  order: string
+  evidence: [string, string][]
+  replay: { ready: boolean; missing?: string; rows: [string, string, string][] }
+}
+
+export const tradingDays = [
+  { date: sampleDate, label: '11월 27일 (오늘)' },
+  { date: '2026-11-30', label: '11월 30일 (다음 거래일)' },
+]
+export const sessions = ['09:30', '10:00', '14:30']
+export const accounts = balances.map((b) => ({
+  name: b.account,
+  label: b.account + ' •• ' + b.suffix,
+  key: b.account === '키움증권' ? 'kiwoom' : 'korea',
+}))
+export const stocks = [
+  { code: '000660', name: 'SK하이닉스', price: 245000, change: 1.24 },
+  { code: '005930', name: '삼성전자', price: 84500, change: -0.35 },
+  { code: '005380', name: '현대차', price: 218000, change: 0.46 },
+  { code: '033780', name: 'KT&G', price: 110000, change: -0.9 },
+  { code: '035420', name: 'NAVER', price: 201500, change: 2.03 },
+  { code: '000270', name: '기아', price: 97800, change: 0.1 },
+  { code: '051910', name: 'LG화학', price: 312000, change: -1.42 },
+  { code: '068270', name: '셀트리온', price: 176300, change: 0.74 },
+]
+export const stock = (code: string) => stocks.find((s) => s.code === code)
+
+export const strategies: Strategy[] = [
+  { id: 'volume', name: '거래량 돌파', summary: '거래량이 늘며 직전 고점을 넘을 때 매수한다.', side: '매수' },
+  { id: 'rebound', name: '가격 회복', summary: '급락 뒤 기준선을 회복하지 못하면 매도한다.', side: '매도' },
+  { id: 'target', name: '목표가 매도', summary: '보유 종목이 목표가에 닿으면 매도한다.', side: '매도' },
+]
+
+const period = '2026.11.02 ~ 2026.11.27'
+function backtest(symbol: string, net: number, base: number, dd: number, trades: number): Backtest {
+  const pct = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(2) + '%'
+  return {
+    symbol,
+    period,
+    bar: '1분',
+    netReturn: pct(net),
+    baseline: pct(base),
+    drawdown: pct(-dd),
+    trades,
+    criteria: [
+      { label: '기준 대비 순수익률', threshold: '기준 전략보다 높음', value: pct(net - base), pass: net > base },
+      { label: '최대 낙폭', threshold: '3.00% 이내', value: pct(-dd), pass: dd <= 3 },
+      { label: '청산 완료 거래 수', threshold: '10건 이상', value: trades + '건', pass: trades >= 10 },
+    ],
+  }
+}
+const seedVersions: Version[] = [
+  { id: 'volume@1.2', strategy: 'volume', label: 'v1.2', change: '거래량 기준 1.5배', status: '통과', validatedOn: '2026-11-27', verdict: '채택', reason: '세 기준을 모두 통과했다.', backtest: backtest('SK하이닉스', 2.4, 1.1, 1.2, 12) },
+  { id: 'volume@1.3', strategy: 'volume', label: 'v1.3', change: '거래량 기준 2.0배로 강화', status: '미검증', validatedOn: '', verdict: '', reason: '', backtest: backtest('SK하이닉스', 2.9, 1.1, 0.9, 11) },
+  { id: 'rebound@2.0', strategy: 'rebound', label: 'v2.0', change: '기준선 20분 이동평균', status: '통과', validatedOn: '2026-11-24', verdict: '채택', reason: '낙폭 기준 안에서 손실을 줄였다.', backtest: backtest('현대차', 1.3, 0.6, 1.8, 14) },
+  { id: 'rebound@2.1', strategy: 'rebound', label: 'v2.1', change: '기준선 5분 이동평균', status: '미검증', validatedOn: '', verdict: '', reason: '', backtest: backtest('현대차', 0.4, 0.6, 3.4, 21) },
+  { id: 'target@1.1', strategy: 'target', label: 'v1.1', change: '목표가 평균 단가 +5%', status: '통과', validatedOn: '2026-11-25', verdict: '채택', reason: '기준 전략보다 순수익률이 높았다.', backtest: backtest('KT&G', 1.9, 1.2, 0.7, 10) },
+]
+const seedAssignments: Assignment[] = [
+  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: '000660', amount: 1_000_000 },
+  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: '005380', amount: 500_000 },
+  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: '033780', amount: 300_000 },
+]
+export const runs: Run[] = [
+  {
+    id: 'r-1', assignment: 'a-1', decidedAt: '09:30:00', side: '매수', quantity: 2, basePrice: 245000, result: '전량 체결', order: 'sp-1127-01',
+    evidence: [['관측 거래량과 기준', '1.8배, 기준 1.5배'], ['종목 배정액', '1,000,000원'], ['1회 주문 한도', '1,000,000원'], ['전송 직전 한도 검사', '통과']],
+    replay: { ready: true, rows: [['선정 종목', 'SK하이닉스', 'SK하이닉스'], ['전략 신호', '▲ 매수', '▲ 매수'], ['주문 수량', '2주', '2주'], ['체결가', '245,000원', '245,100원'], ['체결 금액', '490,000원', '490,200원']] },
+  },
+  {
+    id: 'r-2', assignment: 'a-2', decidedAt: '10:12:20', side: '매도', quantity: 1, basePrice: 218000, result: '전량 체결', order: 'sp-1127-02',
+    evidence: [['기준선과 현재가', '219,400원, 218,000원'], ['매도 가능 수량', '1주'], ['전송 직전 수량 검사', '통과']],
+    replay: { ready: false, missing: '10:00 ~ 10:15 분봉이 저장되지 않아 재생할 수 없습니다.', rows: [] },
+  },
+  {
+    id: 'r-3', assignment: 'a-3', decidedAt: '14:50:10', side: '매도', quantity: 2, basePrice: 110000, result: '전량 체결', order: 'sp-1127-04',
+    evidence: [['목표가와 현재가', '109,800원, 110,000원'], ['매도 가능 수량', '2주'], ['전송 직전 수량 검사', '통과']],
+    replay: { ready: true, rows: [['선정 종목', 'KT&G', 'KT&G'], ['전략 신호', '▼ 매도', '▼ 매도'], ['주문 수량', '2주', '2주'], ['체결가', '110,000원', '110,000원'], ['체결 금액', '220,000원', '220,000원']] },
+  },
+]
+
+const key = 'stockpilot:demo:strategy:v1'
+interface Stored {
+  versions: Record<string, Pick<Version, 'status' | 'validatedOn' | 'verdict' | 'reason'>>
+  assignments: Assignment[]
+}
+function read(raw: string | null): Stored {
+  try {
+    const stored = raw ? JSON.parse(raw) : null
+    if (stored && Array.isArray(stored.assignments)) return { versions: stored.versions ?? {}, assignments: stored.assignments }
+  } catch {
+    // Fall through to the seed data.
+  }
+  return { versions: {}, assignments: seedAssignments }
+}
+function snapshot() {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function subscribe(callback: () => void) {
+  window.addEventListener('storage', callback)
+  window.addEventListener('strategychange', callback)
+  return () => {
+    window.removeEventListener('storage', callback)
+    window.removeEventListener('strategychange', callback)
+  }
+}
+function write(change: (stored: Stored) => Stored) {
+  localStorage.setItem(key, JSON.stringify(change(read(snapshot()))))
+  window.dispatchEvent(new Event('strategychange'))
+}
+export function useStrategyData() {
+  const raw = useSyncExternalStore(subscribe, snapshot)
+  return useMemo(() => {
+    const stored = read(raw)
+    const versions = seedVersions.map((v) => ({ ...v, ...stored.versions[v.id] }))
+    return { versions, assignments: stored.assignments }
+  }, [raw])
+}
+
+// A backtest run records the verdict of the three criteria. It clears an earlier adoption decision.
+export function recordBacktest(version: Version) {
+  const status: ValidationStatus = version.backtest.criteria.every((c) => c.pass) ? '통과' : '미달'
+  write((s) => ({ ...s, versions: { ...s.versions, [version.id]: { status, validatedOn: sampleDate, verdict: '', reason: '' } } }))
+  return status
+}
+export function recordVerdict(version: Version, verdict: Verdict, reason: string) {
+  write((s) => ({
+    ...s,
+    versions: { ...s.versions, [version.id]: { status: version.status, validatedOn: version.validatedOn, verdict, reason } },
+  }))
+}
+export function saveAssignment(assignment: Omit<Assignment, 'id'> & { id?: string }) {
+  const id = assignment.id ?? 'a-' + crypto.randomUUID().slice(0, 8)
+  write((s) => ({ ...s, assignments: [...s.assignments.filter((a) => a.id !== id), { ...assignment, id }] }))
+  return id
+}
+export function removeAssignment(id: string) {
+  write((s) => ({ ...s, assignments: s.assignments.filter((a) => a.id !== id) }))
+}
+
+export const assignable = (v: Version) => v.status === '통과' && v.verdict === '채택'
+export function blockedReason(v: Version) {
+  if (v.status === '미검증') return '백테스트를 실행하지 않았습니다.'
+  if (v.status === '미달') return '검증 기준에 미달했습니다.'
+  if (v.status === '만료') return '검증 유효 기간이 지났습니다.'
+  if (v.verdict !== '채택') return v.verdict ? v.verdict + '한 버전입니다.' : '채택 여부를 기록하지 않았습니다.'
+  return ''
+}
+export function versionName(versions: Version[], id: string) {
+  const v = versions.find((item) => item.id === id)
+  return v ? strategies.find((s) => s.id === v.strategy)!.name + ' ' + v.label : id
+}
+// Budget text is owned by the account settings: "정액 3,000,000원" or "비율 30%".
+export function budgetOf(account: string, budget: string) {
+  const number = Number(budget.replace(/[^0-9.]/g, ''))
+  return budget.startsWith('비율') ? Math.floor((portfolioFor(account).total * number) / 100) : number
+}
+export const runOf = (assignment: string) => runs.find((r) => r.assignment === assignment)
+export const dayLabel = (date: string) => tradingDays.find((d) => d.date === date)?.label ?? date

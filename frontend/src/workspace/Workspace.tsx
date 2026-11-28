@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { destination, pages, strategyParents, strategyBranches, strategyLocation, logSection } from './catalog'
+import { destination, pages } from './catalog'
+import { SectionTabs } from './Frame'
+import { backLink, sectionOf } from './nav'
 import type { Action, Block, Row } from './types'
 import { saveValues, useWorkspaceState } from './state'
 import { TradeRecord } from './TradeRecord'
@@ -23,7 +25,6 @@ function pageTabs(key: string): string[][][] {
     ]
     return /^(settings|alerts)2?$/.test(key) ? [all, accts(key.replace(/2$/, ''))] : [all]
   }
-  if (['log', 'audit', 'auditDetails', 'decision', 'sellDecision'].includes(key)) return [logSection.links]
   return []
 }
 function amountColumn(label: string) {
@@ -214,25 +215,13 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
       </div>
     )
   }
-  const search = ['log', 'watch', 'picker', 'monitor'].includes(screen)
-  const parent = strategyParents[screen]
-  const locationInStrategy = strategyLocation(screen)
-  const groups = locationInStrategy ? [locationInStrategy.branch.links] : pageTabs(screen)
-  const inLog = groups[0] === logSection.links
-  const navigation = groups.map((group, i) => (
-    <nav
-      className="work-tabs"
-      aria-label={i ? '계좌 선택' : locationInStrategy?.branch.label ?? (inLog ? logSection.label : '관련 화면')}
-      key={i}
-    >
+  const search = ['log', 'picker'].includes(screen)
+  const parent = backLink(screen, params)
+  const inSection = !!sectionOf(screen)
+  const navigation = pageTabs(screen).map((group, i) => (
+    <nav className="work-tabs" aria-label={i ? '계좌 선택' : '설정 항목'} key={i}>
       {group.map(([id, label]) => (
-        <a
-          key={id}
-          href={'#/' + id}
-          aria-current={
-            id === screen ? 'page' : id === locationInStrategy?.item || (!i && id === parent?.[0]) ? 'location' : undefined
-          }
-        >
+        <a key={id} href={'#/' + id} aria-current={id === screen ? 'page' : undefined}>
           {label}
         </a>
       ))}
@@ -240,22 +229,9 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
   ))
   return (
     <main className="container work-page" data-screen={screen}>
-      {locationInStrategy && (
-        <>
-          <nav className="strategy-branches" aria-label="전략 영역">
-            {strategyBranches.map(branch => (
-              <a key={branch.label} href={'#/' + branch.links[0][0]}
-                aria-current={branch === locationInStrategy.branch ? 'location' : undefined}>
-                {branch.label}
-              </a>
-            ))}
-          </nav>
-          {navigation}
-        </>
-      )}
-      {inLog && navigation}
+      <SectionTabs screen={screen} />
       {parent && (
-        <a className="work-parent" href={'#/' + parent[0]}>
+        <a className="work-parent" href={parent[0]}>
           <span aria-hidden="true">← </span>
           {parent[1]}
         </a>
@@ -266,7 +242,7 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
         </h1>
         <small>예시 데이터 / 2026.11.27</small>
       </div>
-      {!locationInStrategy && !inLog && navigation}
+      {!inSection && navigation}
       {screen === 'add' ? (
         <TradeRecord date={params.get('date') ?? sampleDate} />
       ) : (

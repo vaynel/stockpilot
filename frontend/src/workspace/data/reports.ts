@@ -24,7 +24,7 @@ export default {
               },
               {
                 cells: ['11.27 09:30:00', '거래량 돌파', 'SK하이닉스', '수량 결정', '▲ 매수', '490,000원'],
-                to: 'decision',
+                to: 'decision?run=r-1',
               },
             ],
           },
@@ -32,7 +32,7 @@ export default {
             actions: [
               {
                 label: '회차 판단 기록',
-                to: 'decision',
+                to: 'decision?run=r-1',
               },
             ],
           },
@@ -91,10 +91,7 @@ export default {
           },
           {
             actions: [
-              {
-                label: '감사 로그로',
-                to: 'audit',
-              },
+              
               {
                 label: '계좌 설정',
                 to: 'settings',
@@ -197,7 +194,7 @@ export default {
             actions: [
               {
                 label: '인용한 판단 기록',
-                to: 'decision',
+                to: 'decision?run=r-1',
               },
               {
                 label: '체결 원문',

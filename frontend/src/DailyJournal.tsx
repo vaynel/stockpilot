@@ -97,16 +97,15 @@ function JournalDay({
   }
   return (
     <main className="container daily-journal">
+      <button type="button" className="work-parent journal-back" onClick={() => { if (preserveDraft()) onReturn() }}>
+        <span aria-hidden="true">← </span>
+        달력으로
+      </button>
       <div className="page-head">
         <h1 tabIndex={-1} ref={title}>
           매매일지
         </h1>
-        <div className="journal-heading-actions">
-          <small>예시 데이터 / {date.replaceAll('-', '.')}</small>
-          <button className="quiet" onClick={() => { if (preserveDraft()) onReturn() }}>
-            달력으로
-          </button>
-        </div>
+        <small>예시 데이터 / {date.replaceAll('-', '.')}</small>
       </div>
       <div className="card-row journal-overview">
         <section className="card day-stats" aria-label="거래일 요약">

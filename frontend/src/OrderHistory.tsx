@@ -4,7 +4,8 @@ import { FillTable, TradeSide } from './FillTable'
 import { QueryBar } from './QueryBar'
 import { accounts, defaults, fills, filterFills, sampleDate, won } from './orders'
 import type { Fill } from './orders'
-import { logSection } from './workspace/catalog'
+import { SectionTabs } from './workspace/Frame'
+import { runs } from './strategy/model'
 
 function readDetail() {
   return fills.find((fill) => location.hash === '#/orders/' + fill.id)
@@ -12,6 +13,7 @@ function readDetail() {
 
 function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
   const price = fill.amount / fill.quantity
+  const run = runs.find((r) => r.order === fill.id)
   const expected = fill.id === 'sp-1127-01' ? 245000 : fill.id === 'sp-1127-04' ? 110000 : undefined
   const back = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
@@ -76,13 +78,8 @@ function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
         {fill.source === '직접' && <a href={'#/add?date=' + fill.date}>매매 기록 추가</a>}
         {fill.source === '자동' && (
           <>
-            {fill.code === '033780' && <a href="#/sellDecision">매도 판단 기록</a>}
-            {fill.code === '000660' && (
-              <>
-                <a href="#/decision">매수 판단 기록</a>
-                <a href="#/recap">종목별 체결 복기</a>
-              </>
-            )}
+            {run && <a href={'#/decision?' + new URLSearchParams({ run: run.id })}>회차 판단 기록</a>}
+            {fill.code === '000660' && <a href="#/recap">종목별 체결 복기</a>}
             <a href="#/log">회차 실행 이력</a>
           </>
         )}
@@ -126,13 +123,7 @@ export function OrderHistory() {
   return (
     <>
       <main className="container">
-        <nav className="work-tabs log-tabs" aria-label={logSection.label}>
-          {logSection.links.map(([id, label]) => (
-            <a key={id} href={'#/' + id} aria-current={id === 'orders' ? 'page' : undefined}>
-              {label}
-            </a>
-          ))}
-        </nav>
+        <SectionTabs screen="orders" />
         <div className="page-head">
           <h1>주문 이력</h1>
           <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')}</small>
