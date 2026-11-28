@@ -43,6 +43,9 @@ export function Frame({
     window.scrollTo(0, 0)
     heading.current?.focus({ preventScroll: true })
   }, [screen])
+  useLayoutEffect(() => {
+    document.title = title + ' | StockPilot'
+  }, [title])
   const back = backLink(screen, params)
   return (
     <main className="container work-page" data-screen={screen}>

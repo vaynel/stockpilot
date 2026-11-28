@@ -32,8 +32,17 @@ const parents: Record<string, string> = {
   replay: 'research',
   compare: 'replay',
 }
-// Detail screens that show one record keep the record id when a link returns to them.
-const keyed: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', result: 'version' }
+// What a screen needs in its address to show the same thing again when a link returns to it.
+const context: Record<string, string[]> = {
+  decision: ['run'],
+  replay: ['run'],
+  compare: ['run'],
+  result: ['version'],
+  research: ['version'],
+  assign: ['account', 'date'],
+  monitor: ['account', 'date'],
+}
+const passed = ['run', 'version', 'account', 'date']
 
 export function titleOf(screen: string) {
   for (const section of sections)
@@ -49,22 +58,29 @@ export function sectionOf(screen: string) {
   const tab = tabOf(screen)
   return sections.find((section) => section.groups.some((group) => group.links.some(([id]) => id === tab)))
 }
-// A screen opened from another area returns there when the address carries `from`.
-// A step inside a flow returns to its own parent and hands `from` on to it.
-const steps = ['compare']
+const trail = (params: URLSearchParams) => (params.get('from') ?? '').split(',').filter(titleOf)
+// Address of the next screen in a flow. It remembers every screen passed so far, in order.
+export function onward(screen: string, target: string, params: URLSearchParams, query: Record<string, string> = {}) {
+  const next = new URLSearchParams()
+  for (const key of passed) if (params.get(key)) next.set(key, params.get(key)!)
+  for (const [key, value] of Object.entries(query)) next.set(key, value)
+  next.set('from', [...trail(params), screen].join(','))
+  return '#/' + target + '?' + next
+}
+// A screen returns to the screen it was opened from. Opened directly, it returns to its parent in the menu tree.
 export function backLink(screen: string, params: URLSearchParams): [string, string] | undefined {
-  const from = titleOf(params.get('from') ?? '') ? params.get('from')! : ''
-  const step = steps.includes(screen)
-  const target = from && !step ? from : parents[screen]
+  const from = trail(params)
+  const target = from.at(-1) ?? parents[screen]
   if (!target) return undefined
   const query = new URLSearchParams()
-  const id = keyed[target] && params.get(keyed[target])
-  if (id) query.set(keyed[target], id)
-  if (from && step) query.set('from', from)
-  return ['#/' + target + (query.size ? '?' + query : ''), titleOf(target) + (/[가-힣]$/.test(titleOf(target)) && hasFinalConsonant(titleOf(target)) ? '으로' : '로')]
+  for (const key of context[target] ?? []) if (params.get(key)) query.set(key, params.get(key)!)
+  if (from.length > 1) query.set('from', from.slice(0, -1).join(','))
+  const title = titleOf(target)
+  return ['#/' + target + (query.size ? '?' + query : ''), title + (hasFinalConsonant(title) ? '으로' : '로')]
 }
 function hasFinalConsonant(text: string) {
   const code = text.charCodeAt(text.length - 1) - 0xac00
+  if (code < 0 || code > 11171) return false
   const final = code % 28
   return final !== 0 && final !== 8
 }

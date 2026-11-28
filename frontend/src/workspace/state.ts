@@ -65,7 +65,8 @@ function fieldLabel(key: string) {
   }
   return (match[1] === 'kiwoom' ? '키움증권' : '한국투자증권') + ' ' + labels[match[2]]
 }
-export function saveValues(changes: Record<string, string>, source: string) {
+// `audit` is false for changes that are not account or strategy settings, such as the watchlist.
+export function saveValues(changes: Record<string, string>, source: string, audit = true) {
   const existing = decode(localStorage.getItem(key))
   const items = Object.entries(changes)
     .filter(([field, after]) => existing.values[field] !== after)
@@ -78,7 +79,7 @@ export function saveValues(changes: Record<string, string>, source: string) {
   const event = { id: crypto.randomUUID(), time: new Date().toISOString(), source, items }
   localStorage.setItem(
     key,
-    JSON.stringify({ values: { ...existing.values, ...changes }, events: [event, ...existing.events] }),
+    JSON.stringify({ values: { ...existing.values, ...changes }, events: audit ? [event, ...existing.events] : existing.events }),
   )
   window.dispatchEvent(new Event('workspacechange'))
 }

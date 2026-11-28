@@ -14,7 +14,7 @@ function readDetail() {
 function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
   const price = fill.amount / fill.quantity
   const run = runs.find((r) => r.order === fill.id)
-  const expected = fill.id === 'sp-1127-01' ? 245000 : fill.id === 'sp-1127-04' ? 110000 : undefined
+  const expected = run?.basePrice
   const back = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     back.current?.focus()

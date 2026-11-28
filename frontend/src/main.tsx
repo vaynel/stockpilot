@@ -87,7 +87,7 @@ function App() {
       strategy: titleOf(path),
       missing: '찾을 수 없는 주소',
     }
-    document.title = names[page] + ' | StockPilot'
+    if (page !== 'strategy') document.title = names[page] + ' | StockPilot'
   }, [page, path])
   function returnToCalendar() {
     if (fromCalendar.current) {
@@ -170,7 +170,7 @@ function App() {
       <div hidden={page !== 'orders'}>
         <OrderHistory />
       </div>
-      {Strategy && <Strategy key={path + '?' + (search ?? '')} params={params} />}
+      {Strategy && <Strategy key={path} params={params} />}
       {workspace && <Workspace key={path} screen={path} params={params} />}
       {page === 'missing' && (
         <main className="container work-page">

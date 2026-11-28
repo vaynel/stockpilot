@@ -49,9 +49,15 @@ export interface Assignment {
   code: string
   amount: number
 }
+// A run keeps what was true when it was decided. Editing an assignment later must not rewrite it.
 export interface Run {
   id: string
   assignment: string
+  account: string
+  session: string
+  version: string
+  code: string
+  allocated: number
   decidedAt: string
   side: Side
   quantity: number
@@ -113,7 +119,7 @@ const seedVersions: Version[] = [
   { id: 'volume@1.3', strategy: 'volume', label: 'v1.3', change: '거래량 기준 2.0배로 강화', status: '미검증', validatedOn: '', verdict: '', reason: '', backtest: backtest('SK하이닉스', 2.9, 1.1, 0.9, 11) },
   { id: 'rebound@2.0', strategy: 'rebound', label: 'v2.0', change: '기준선 20분 이동평균', status: '통과', validatedOn: '2026-11-24', verdict: '채택', reason: '낙폭 기준 안에서 손실을 줄였다.', backtest: backtest('현대차', 1.3, 0.6, 1.8, 14) },
   { id: 'rebound@2.1', strategy: 'rebound', label: 'v2.1', change: '기준선 5분 이동평균', status: '미검증', validatedOn: '', verdict: '', reason: '', backtest: backtest('현대차', 0.4, 0.6, 3.4, 21) },
-  { id: 'target@1.1', strategy: 'target', label: 'v1.1', change: '목표가 평균 단가 +5%', status: '통과', validatedOn: '2026-11-25', verdict: '채택', reason: '기준 전략보다 순수익률이 높았다.', backtest: backtest('KT&G', 1.9, 1.2, 0.7, 10) },
+  { id: 'target@1.1', strategy: 'target', label: 'v1.1', change: '목표가 평균 단가 +3%', status: '통과', validatedOn: '2026-11-25', verdict: '채택', reason: '기준 전략보다 순수익률이 높았다.', backtest: backtest('KT&G', 1.9, 1.2, 0.7, 10) },
 ]
 const seedAssignments: Assignment[] = [
   { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: '000660', amount: 1_000_000 },
@@ -122,18 +128,18 @@ const seedAssignments: Assignment[] = [
 ]
 export const runs: Run[] = [
   {
-    id: 'r-1', assignment: 'a-1', decidedAt: '09:30:00', side: '매수', quantity: 2, basePrice: 245000, result: '전량 체결', order: 'sp-1127-01',
+    id: 'r-1', assignment: 'a-1', account: '키움증권', session: '09:30', version: 'volume@1.2', code: '000660', allocated: 1_000_000, decidedAt: '09:30:00', side: '매수', quantity: 2, basePrice: 245000, result: '전량 체결', order: 'sp-1127-01',
     evidence: [['관측 거래량과 기준', '1.8배, 기준 1.5배'], ['종목 배정액', '1,000,000원'], ['1회 주문 한도', '1,000,000원'], ['전송 직전 한도 검사', '통과']],
     replay: { ready: true, rows: [['선정 종목', 'SK하이닉스', 'SK하이닉스'], ['전략 신호', '▲ 매수', '▲ 매수'], ['주문 수량', '2주', '2주'], ['체결가', '245,000원', '245,100원'], ['체결 금액', '490,000원', '490,200원']] },
   },
   {
-    id: 'r-2', assignment: 'a-2', decidedAt: '10:12:20', side: '매도', quantity: 1, basePrice: 218000, result: '전량 체결', order: 'sp-1127-02',
-    evidence: [['기준선과 현재가', '219,400원, 218,000원'], ['매도 가능 수량', '1주'], ['전송 직전 수량 검사', '통과']],
-    replay: { ready: false, missing: '10:00 ~ 10:15 분봉이 저장되지 않아 재생할 수 없습니다.', rows: [] },
+    id: 'r-2', assignment: 'a-2', account: '키움증권', session: '10:00', version: 'rebound@2.0', code: '005380', allocated: 500_000, decidedAt: '10:12:20', side: '매도', quantity: 1, basePrice: 218000, result: '전량 체결', order: 'sp-1127-02',
+    evidence: [['기준선과 현재가', '219,400원, 218,000원'], ['매도 가능 수량', '5주'], ['전송 직전 수량 검사', '통과']],
+    replay: { ready: false, missing: '당시 후보 순위가 저장되지 않아 재생할 수 없습니다.', rows: [] },
   },
   {
-    id: 'r-3', assignment: 'a-3', decidedAt: '14:50:10', side: '매도', quantity: 2, basePrice: 110000, result: '전량 체결', order: 'sp-1127-04',
-    evidence: [['목표가와 현재가', '109,800원, 110,000원'], ['매도 가능 수량', '2주'], ['전송 직전 수량 검사', '통과']],
+    id: 'r-3', assignment: 'a-3', account: '키움증권', session: '14:30', version: 'target@1.1', code: '033780', allocated: 300_000, decidedAt: '14:50:10', side: '매도', quantity: 2, basePrice: 110000, result: '전량 체결', order: 'sp-1127-04',
+    evidence: [['목표가와 현재가', '109,695원, 110,000원'], ['매도 가능 수량', '8주'], ['전송 직전 수량 검사', '통과']],
     replay: { ready: true, rows: [['선정 종목', 'KT&G', 'KT&G'], ['전략 신호', '▼ 매도', '▼ 매도'], ['주문 수량', '2주', '2주'], ['체결가', '110,000원', '110,000원'], ['체결 금액', '220,000원', '220,000원']] },
   },
 ]
@@ -143,6 +149,9 @@ interface Stored {
   versions: Record<string, Pick<Version, 'status' | 'validatedOn' | 'verdict' | 'reason'>>
   assignments: Assignment[]
 }
+export const locked = (a: Pick<Assignment, 'date'>) => a.date <= sampleDate
+export const nextDay = '2026-11-30'
+export const knownDay = (date: string | null, fallback: string) => (tradingDays.some((d) => d.date === date) ? date! : fallback)
 function read(raw: string | null): Stored {
   try {
     const stored = raw ? JSON.parse(raw) : null
@@ -180,10 +189,18 @@ export function useStrategyData() {
   }, [raw])
 }
 
-// A backtest run records the verdict of the three criteria. It clears an earlier adoption decision.
+// A backtest run records the verdict of the three criteria. A version that still passes keeps its
+// adoption decision. A version that fails loses it, because only a passing version can stay adopted.
 export function recordBacktest(version: Version) {
   const status: ValidationStatus = version.backtest.criteria.every((c) => c.pass) ? '통과' : '미달'
-  write((s) => ({ ...s, versions: { ...s.versions, [version.id]: { status, validatedOn: sampleDate, verdict: '', reason: '' } } }))
+  const keep = status === '통과' && version.status === '통과'
+  write((s) => ({
+    ...s,
+    versions: {
+      ...s.versions,
+      [version.id]: { status, validatedOn: sampleDate, verdict: keep ? version.verdict : '', reason: keep ? version.reason : '' },
+    },
+  }))
   return status
 }
 export function recordVerdict(version: Version, verdict: Verdict, reason: string) {
@@ -192,13 +209,15 @@ export function recordVerdict(version: Version, verdict: Verdict, reason: string
     versions: { ...s.versions, [version.id]: { status: version.status, validatedOn: version.validatedOn, verdict, reason } },
   }))
 }
+// Sessions that already started are history. Only assignments for a later trading day change.
 export function saveAssignment(assignment: Omit<Assignment, 'id'> & { id?: string }) {
+  if (locked(assignment)) throw Error('Started assignments cannot change')
   const id = assignment.id ?? 'a-' + crypto.randomUUID().slice(0, 8)
   write((s) => ({ ...s, assignments: [...s.assignments.filter((a) => a.id !== id), { ...assignment, id }] }))
   return id
 }
 export function removeAssignment(id: string) {
-  write((s) => ({ ...s, assignments: s.assignments.filter((a) => a.id !== id) }))
+  write((s) => ({ ...s, assignments: s.assignments.filter((a) => a.id !== id || locked(a)) }))
 }
 
 export const assignable = (v: Version) => v.status === '통과' && v.verdict === '채택'
@@ -219,4 +238,11 @@ export function budgetOf(account: string, budget: string) {
   return budget.startsWith('비율') ? Math.floor((portfolioFor(account).total * number) / 100) : number
 }
 export const runOf = (assignment: string) => runs.find((r) => r.assignment === assignment)
+export const cashOf = (account: string) => balances.find((b) => b.account === account)?.cash ?? 0
+// One message shown once on the next screen, for example after a save.
+export function flash(message: string) {
+  sessionStorage.setItem('stockpilot:flash', message)
+}
+export const readFlash = () => sessionStorage.getItem('stockpilot:flash') ?? ''
+export const clearFlash = () => sessionStorage.removeItem('stockpilot:flash')
 export const dayLabel = (date: string) => tradingDays.find((d) => d.date === date)?.label ?? date
