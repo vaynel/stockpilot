@@ -17,6 +17,7 @@ export const strategySection: Section = {
 const sections = [logSection, strategySection]
 
 export const detailTitles: Record<string, string> = {
+  order: '주문 상세',
   decision: '회차 판단 기록',
   auditDetails: '설정 변경 상세',
   assignment: '배정 추가와 수정',
@@ -42,7 +43,9 @@ const context: Record<string, string[]> = {
   assign: ['account', 'date'],
   monitor: ['account', 'date'],
 }
-const passed = ['run', 'version', 'account', 'date']
+const passed = ['run', 'version', 'account', 'date', 'order']
+// A screen that shows one record cannot be a return target without the id of that record.
+const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order' }
 
 export function titleOf(screen: string) {
   for (const section of sections)
@@ -58,25 +61,36 @@ export function sectionOf(screen: string) {
   const tab = tabOf(screen)
   return sections.find((section) => section.groups.some((group) => group.links.some(([id]) => id === tab)))
 }
-const trail = (params: URLSearchParams) => (params.get('from') ?? '').split(',').filter(titleOf)
+// The trail comes from the address, so it is checked: known screens only, no repeats in a row, and a bounded length.
+function trail(params: URLSearchParams, screen: string) {
+  const steps = (params.get('from') ?? '')
+    .split(',')
+    .filter((id) => titleOf(id) && (!needs[id] || params.get(needs[id])))
+    .filter((id, i, all) => id !== all[i - 1])
+  while (steps.at(-1) === screen) steps.pop()
+  return steps.slice(-6)
+}
 // Address of the next screen in a flow. It remembers every screen passed so far, in order.
 export function onward(screen: string, target: string, params: URLSearchParams, query: Record<string, string> = {}) {
   const next = new URLSearchParams()
   for (const key of passed) if (params.get(key)) next.set(key, params.get(key)!)
   for (const [key, value] of Object.entries(query)) next.set(key, value)
-  next.set('from', [...trail(params), screen].join(','))
+  next.set('from', [...trail(params, screen), screen].join(','))
   return '#/' + target + '?' + next
 }
 // A screen returns to the screen it was opened from. Opened directly, it returns to its parent in the menu tree.
 export function backLink(screen: string, params: URLSearchParams): [string, string] | undefined {
-  const from = trail(params)
+  // A screen that is itself a menu item has no parent to return to.
+  if (sections.some((section) => section.groups.some((group) => group.links.some(([id]) => id === screen)))) return undefined
+  const from = trail(params, screen)
   const target = from.at(-1) ?? parents[screen]
   if (!target) return undefined
   const query = new URLSearchParams()
-  for (const key of context[target] ?? []) if (params.get(key)) query.set(key, params.get(key)!)
+  for (const key of passed) if (params.get(key) && !(target === 'order' && key === 'order')) query.set(key, params.get(key)!)
   if (from.length > 1) query.set('from', from.slice(0, -1).join(','))
   const title = titleOf(target)
-  return ['#/' + target + (query.size ? '?' + query : ''), title + (hasFinalConsonant(title) ? '으로' : '로')]
+  const path = target === 'order' ? 'orders/' + params.get('order') : target
+  return ['#/' + path + (query.size && target !== 'order' ? '?' + query : ''), title + (hasFinalConsonant(title) ? '으로' : '로')]
 }
 function hasFinalConsonant(text: string) {
   const code = text.charCodeAt(text.length - 1) - 0xac00

@@ -129,7 +129,7 @@ const seedAssignments: Assignment[] = [
 export const runs: Run[] = [
   {
     id: 'r-1', assignment: 'a-1', account: '키움증권', session: '09:30', version: 'volume@1.2', code: '000660', allocated: 1_000_000, decidedAt: '09:30:00', side: '매수', quantity: 2, basePrice: 245000, result: '전량 체결', order: 'sp-1127-01',
-    evidence: [['관측 거래량과 기준', '1.8배, 기준 1.5배'], ['종목 배정액', '1,000,000원'], ['1회 주문 한도', '1,000,000원'], ['전송 직전 한도 검사', '통과']],
+    evidence: [['관측 거래량과 기준', '1.8배, 기준 1.5배'], ['1회 주문 한도', '1,000,000원'], ['전송 직전 한도 검사', '통과']],
     replay: { ready: true, rows: [['선정 종목', 'SK하이닉스', 'SK하이닉스'], ['전략 신호', '▲ 매수', '▲ 매수'], ['주문 수량', '2주', '2주'], ['체결가', '245,000원', '245,100원'], ['체결 금액', '490,000원', '490,200원']] },
   },
   {
@@ -221,6 +221,11 @@ export function removeAssignment(id: string) {
 }
 
 export const assignable = (v: Version) => v.status === '통과' && v.verdict === '채택'
+// A started assignment is history and stays as it ran. A later one stops when its version loses adoption.
+export function blocked(a: Assignment, versions: Version[]) {
+  const version = versions.find((v) => v.id === a.version)
+  return !locked(a) && !!version && !assignable(version)
+}
 export function blockedReason(v: Version) {
   if (v.status === '미검증') return '백테스트를 실행하지 않았습니다.'
   if (v.status === '미달') return '검증 기준에 미달했습니다.'

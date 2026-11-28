@@ -12,6 +12,8 @@ export const signClass = (text: string) => (text.startsWith('+') ? 'buy' : /^[âˆ
 export interface Column {
   label: string
   numeric?: boolean
+  // The action column sits at the right edge of the table.
+  end?: boolean
 }
 export interface Row {
   key: string
@@ -20,20 +22,26 @@ export interface Row {
   href?: string
   tone?: 'saved' | 'diff'
 }
-// On a narrow container each row becomes a labelled block, so no column is left off screen.
-export function DataTable({ label, columns, rows }: { label: string; columns: Column[]; rows: Row[] }) {
-  function open(event: MouseEvent, href: string) {
+// On a narrow container each row becomes a block: the `title` column first, then one labelled line per value.
+// `compact` tables have few short columns and stay a table until the container is very narrow.
+export function DataTable({ label, columns, rows, title = 0, compact }: { label: string; columns: Column[]; rows: Row[]; title?: number; compact?: boolean }) {
+  function open(event: MouseEvent<HTMLTableRowElement>, href: string) {
     if ((event.target as HTMLElement).closest('a, button, input, select')) return
     if (getSelection()?.toString()) return
-    location.hash = href.slice(1)
+    // A stacked block is tall and easy to hit while scrolling, so only its link navigates.
+    if (getComputedStyle(event.currentTarget).display !== 'table-row') return
+    if (event.metaKey || event.ctrlKey) window.open(href, '_blank', 'noopener')
+    else location.hash = href.slice(1)
   }
+  const cellClass = (i: number) =>
+    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
   return (
-    <div className="data-table-wrap">
+    <div className={'data-table-wrap' + (compact ? ' compact' : '')}>
       <table className="data-table" role="table" aria-label={label}>
         <thead role="rowgroup">
           <tr role="row">
-            {columns.map((c) => (
-              <th scope="col" role="columnheader" key={c.label} className={c.numeric ? 'numeric' : undefined}>
+            {columns.map((c, i) => (
+              <th scope="col" role="columnheader" key={c.label} className={cellClass(i)}>
                 {c.label}
               </th>
             ))}
@@ -48,7 +56,10 @@ export function DataTable({ label, columns, rows }: { label: string; columns: Co
               onClick={row.href ? (event) => open(event, row.href!) : undefined}
             >
               {row.cells.map((cell, i) => (
-                <td role="cell" key={i} data-label={columns[i].label} className={columns[i].numeric ? 'numeric' : undefined}>
+                <td role="cell" key={i} className={cellClass(i)}>
+                  <span className="cell-label" aria-hidden="true">
+                    {columns[i].label}
+                  </span>
                   <span className="cell">{cell}</span>
                 </td>
               ))}

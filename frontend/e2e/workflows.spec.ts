@@ -269,7 +269,13 @@ test('회차가 시작된 오늘 배정은 주소로 열어도 바꿀 수 없고
 
 test('판단 기록, 회차 재생, 비교는 본문 링크만으로 출발한 화면까지 돌아온다', async ({ page }) => {
   await page.goto('/#/monitor')
-  await page.getByRole('cell', { name: '거래량 돌파 v1.2' }).click()
+  // A wide table opens the row from any cell. A stacked block opens only from its link.
+  if (page.viewportSize()!.width > 700) await page.getByRole('cell', { name: '거래량 돌파 v1.2' }).click()
+  else {
+    await page.getByRole('cell', { name: '거래량 돌파 v1.2' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
+    await page.getByRole('link', { name: '판단 기록 SK하이닉스' }).click()
+  }
   await expect(page.getByRole('heading', { level: 1, name: '회차 판단 기록' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '로그', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.reload()
@@ -333,4 +339,44 @@ test('좁은 화면에서도 표의 모든 값과 동작이 화면 안에 있다
     )
     expect(overflow, route).toBe(false)
   }
+})
+
+test('금액 중간을 고쳐도 커서가 제자리에 있고 직접 쓴 사유는 선택을 바꿔도 남는다', async ({ page }) => {
+  await page.goto('/#/assignment')
+  const amount = page.getByLabel('배정 금액 (원)')
+  await amount.fill('1500000')
+  await expect(amount).toHaveValue('1,500,000')
+  await amount.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 1))
+  await amount.pressSequentially('98')
+  await expect(amount).toHaveValue('198,500,000')
+  await amount.fill('')
+  await page.getByRole('button', { name: '배정 저장' }).click()
+  await expect(page.getByRole('alert')).toContainText('배정 금액을 입력하세요')
+  await page.goto('/#/result?version=volume@1.2')
+  await page.getByLabel('결정 사유 (필수)').fill('체결가 차이가 커졌다.')
+  await page.getByRole('radio', { name: '기각' }).check()
+  await expect(page.getByLabel('결정 사유 (필수)')).toHaveValue('체결가 차이가 커졌다.')
+  await expect(page.getByText('바꾼 결정을 저장하지 않았습니다')).toBeVisible()
+})
+
+test('복귀 링크는 보던 버전과 주문을 기억하고 주소로 넣은 잘못된 경로는 따르지 않는다', async ({ page }) => {
+  await page.goto('/#/research?version=rebound@2.0')
+  await page.getByRole('link', { name: '회차 재생 KT&G' }).click()
+  await page.getByRole('link', { name: '회차 판단 기록', exact: true }).click()
+  await page.getByRole('link', { name: '회차 재생으로' }).click()
+  await page.getByRole('link', { name: '퀀트 연구로' }).click()
+  await expect(page.getByRole('combobox', { name: /^버전/ })).toHaveValue('rebound@2.0')
+  await page.goto('/#/orders/sp-1127-04')
+  await page.getByRole('link', { name: '회차 판단 기록' }).click()
+  await page.getByRole('link', { name: '주문 상세로' }).click()
+  await expect(page.getByRole('heading', { name: 'KT&G 주문 상세' })).toBeVisible()
+  await page.goto('/#/strategies?from=monitor')
+  await expect(page.getByRole('link', { name: /으로$/ })).toHaveCount(0)
+  await page.goto('/#/decision?run=r-1&from=replay,decision,decision,zzz')
+  await page.getByRole('link', { name: '회차 재생으로' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '회차 재생' })).toBeVisible()
+  await page.goto('/#/compare?from=decision,replay')
+  await expect(page.getByText('회차를 찾을 수 없습니다')).toBeVisible()
+  await page.goto('/#/log')
+  await expect(page.getByRole('row', { name: /수량 결정/ })).toHaveCount(3)
 })

@@ -58,7 +58,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
               </div>
               <DataTable
                 label={s.name + ' 버전'}
-                columns={[{ label: '버전' }, { label: '검증' }, { label: '결정' }, { label: '배정' }]}
+                columns={[{ label: '버전' }, { label: '검증' }, { label: '결정' }, { label: '배정', end: true }]}
                 rows={own.map((v) => {
                   const href = onward('strategies', v.status === '미검증' ? 'research' : 'result', params, { version: v.id })
                   return {
@@ -77,7 +77,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                         <small>{v.status === '미검증' ? '백테스트 필요' : dot(v.validatedOn)}</small>
                       </>,
                       v.verdict || '미결정',
-                      assignments.some((a) => a.version === v.id) ? '배정 중' : assignable(v) ? '배정 가능' : '배정 불가',
+                      assignable(v) ? (assignments.some((a) => a.version === v.id) ? '배정 중' : '배정 가능') : assignments.some((a) => a.version === v.id && locked(a)) ? '오늘만 운용' : '배정 불가',
                     ],
                   }
                 })}
@@ -190,7 +190,8 @@ export function Research({ params }: { params: URLSearchParams }) {
         <p>실계좌에서 판단한 회차를 당시 자료로 다시 계산해 체결과 비교합니다. 새 주문은 보내지 않습니다.</p>
         <DataTable
           label="실제 회차"
-          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '방향' }, { label: '계좌' }, { label: '재생' }]}
+          title={1}
+          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '방향' }, { label: '계좌' }, { label: '재생', end: true }]}
           rows={runs.map((run) => {
             const href = onward('research', 'replay', params, { run: run.id })
             return {
@@ -227,6 +228,8 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
   const name = versionName(versions, version.id)
   const [verdict, setVerdict] = useState<Verdict | ''>(version.verdict)
   const [reason, setReason] = useState(version.reason)
+  // A reason the investor typed stays when the choice changes. Only the stored reason of another choice is dropped.
+  const [typed, setTyped] = useState(false)
   const [error, setError] = useState<{ field: 'verdict' | 'reason'; text: string } | null>(null)
   const [message, setMessage] = useState('')
   const reasonField = useRef<HTMLTextAreaElement>(null)
@@ -253,7 +256,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
           <p>
             {test.symbol}, {test.period}, {test.bar}봉. 검증일 {dot(version.validatedOn)}
           </p>
-          <dl className="state-grid">
+          <dl className="state-grid quad">
             {metrics.map(([label, value, tone]) => (
               <div key={label}>
                 <dt>{label}</dt>
@@ -262,6 +265,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
             ))}
           </dl>
           <DataTable
+            compact
             label="검증 기준"
             columns={[{ label: '검증 기준' }, { label: '통과 조건' }, { label: '측정값', numeric: true }, { label: '판정' }]}
             rows={test.criteria.map((c) => ({
@@ -296,7 +300,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
             }}
           >
             <fieldset className="choice-row" aria-describedby="verdict-help verdict-error">
-              <legend>결정 (필수)</legend>
+              <legend className="field-caption">결정 (필수)</legend>
               {(['채택', '보류', '기각'] as const).map((v, i) => (
                 <label key={v} className={v === '채택' && !passed ? 'disabled' : undefined}>
                   <input
@@ -308,7 +312,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
                     disabled={v === '채택' && !passed}
                     onChange={() => {
                       setVerdict(v)
-                      setReason(v === version.verdict ? version.reason : '')
+                      if (!typed) setReason(v === version.verdict ? version.reason : '')
                       setError(null)
                       setMessage('')
                     }}
@@ -323,7 +327,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
               </p>
             )}
             {pending > 0 && verdict && verdict !== '채택' && (
-              <p className="notice warn">다음 거래일 배정 {pending}건이 이 버전을 씁니다. {verdict}로 저장하면 그 배정은 '배정 불가'로 표시되고 주문을 보내지 않습니다.</p>
+              <p className="notice warn">다음 거래일 배정 {pending}건이 이 버전을 씁니다. {verdict === '보류' ? '보류로' : '기각으로'} 저장하면 그 배정은 '배정 불가'로 표시되고 주문을 보내지 않습니다.</p>
             )}
             <label>
               결정 사유 (필수)
@@ -335,6 +339,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
                 aria-describedby="reason-error"
                 onChange={(e) => {
                   setReason(e.target.value)
+                  setTyped(true)
                   setError(null)
                   setMessage('')
                 }}
@@ -354,12 +359,12 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
           </p>
           <div className="next-step">
             <h3>다음 단계</h3>
-            {assignable(version) ? (
+            {assignable(version) && verdict === version.verdict ? (
               <div className="work-actions">
                 <a href={onward('result', 'assignment', params, { version: version.id })}>자동매매 운용에서 종목 배정</a>
               </div>
             ) : (
-              <p className="muted">종목 배정은 아직 할 수 없습니다. {blockedReason(version)}</p>
+              <p className="muted">종목 배정은 아직 할 수 없습니다. {assignable(version) ? '바꾼 결정을 저장하지 않았습니다.' : blockedReason(version)}</p>
             )}
           </div>
         </section>
@@ -507,6 +512,7 @@ export function Compare({ params }: { params: URLSearchParams }) {
         </h2>
         <p>{first < 0 ? '재생 결과가 실전 기록과 같습니다.' : run.replay.rows[first][0] + '부터 달라졌습니다. 그 앞의 항목은 실전과 같습니다.'}</p>
         <DataTable
+          compact
           label="실전과 재생 비교"
           columns={[{ label: '비교 항목' }, { label: '실전 기록', numeric: true }, { label: '재생 결과', numeric: true }, { label: '판정' }]}
           rows={run.replay.rows.map(([label, actual, replayed], i) => ({
@@ -530,7 +536,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
   const candidates = stocks.filter((s) => !codes.includes(s.code))
   const [choice, setChoice] = useState('')
   const [message, setMessage] = useState('')
-  const [undo, setUndo] = useState<string[] | null>(null)
+  const [undo, setUndo] = useState<string[][]>([])
   const status = useRef<HTMLParagraphElement>(null)
   const selected = candidates.find((s) => s.code === choice) ?? candidates[0]
   const text = query.trim().toLowerCase()
@@ -539,9 +545,9 @@ export function Watch({ params }: { params: URLSearchParams }) {
     return s && (s.name.toLowerCase().includes(text) || s.code.includes(text)) ? [s] : []
   })
   const save = (next: string[]) => saveValues({ watchCodes: next.join(',') }, '관심종목', false)
-  function announce(text: string, previous: string[] | null) {
+  function announce(text: string, history: string[][]) {
     setMessage(text)
-    setUndo(previous)
+    setUndo(history)
     // Move focus to the message so the keyboard user lands next to the undo button.
     requestAnimationFrame(() => status.current?.focus())
   }
@@ -560,12 +566,12 @@ export function Watch({ params }: { params: URLSearchParams }) {
           <p className="work-status" role="status" tabIndex={-1} ref={status}>
             {message}
           </p>
-          {undo && (
+          {undo.length > 0 && (
             <button
               type="button"
               onClick={() => {
-                save(undo)
-                announce('삭제를 되돌렸습니다.', null)
+                save(undo.at(-1)!)
+                announce('삭제를 되돌렸습니다.' + (undo.length > 1 ? ' 되돌릴 삭제가 ' + (undo.length - 1) + '건 더 있습니다.' : ''), undo.slice(0, -1))
               }}
             >
               되돌리기
@@ -579,14 +585,20 @@ export function Watch({ params }: { params: URLSearchParams }) {
         ) : !rows.length ? (
           <div className="empty-state">
             <p>검색어에 맞는 관심종목이 없습니다.</p>
-            <button type="button" onClick={() => setQuery('')}>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('')
+                document.querySelector<HTMLInputElement>('.work-search input')?.focus()
+              }}
+            >
               검색어 지우기
             </button>
           </div>
         ) : (
           <DataTable
             label="관심종목"
-            columns={[{ label: '종목' }, { label: '코드' }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트' }, { label: '관리' }]}
+            columns={[{ label: '종목' }, { label: '코드' }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트' }, { label: '관리', end: true }]}
             rows={rows.map((s) => {
               const change = (s.change > 0 ? '+' : s.change < 0 ? '−' : '') + Math.abs(s.change).toFixed(2) + '%'
               return {
@@ -608,7 +620,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                     className="small"
                     onClick={() => {
                       save(codes.filter((c) => c !== s.code))
-                      announce('관심종목에서 삭제했습니다. ' + s.name, codes)
+                      announce('관심종목에서 삭제했습니다. ' + s.name, [...undo, codes])
                     }}
                   >
                     삭제<span className="visually-hidden"> {s.name}</span>
@@ -628,7 +640,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
               e.preventDefault()
               save([...codes, selected.code])
               setQuery('')
-              announce('관심종목에 추가했습니다. ' + selected.name, null)
+              announce('관심종목에 추가했습니다. ' + selected.name, [])
             }}
           >
             <label>

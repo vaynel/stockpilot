@@ -78,7 +78,7 @@ function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
         {fill.source === '직접' && <a href={'#/add?date=' + fill.date}>매매 기록 추가</a>}
         {fill.source === '자동' && (
           <>
-            {run && <a href={'#/decision?' + new URLSearchParams({ run: run.id })}>회차 판단 기록</a>}
+            {run && <a href={'#/decision?' + new URLSearchParams({ run: run.id, order: fill.id, from: 'order' })}>회차 판단 기록</a>}
             {fill.code === '000660' && <a href="#/recap">종목별 체결 복기</a>}
             <a href="#/log">회차 실행 이력</a>
           </>
