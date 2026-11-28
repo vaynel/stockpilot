@@ -1,0 +1,66 @@
+.header-tools { display: flex; align-items: center; justify-self: end; gap: 16px; font-size: 14px; }
+.header-tools a { padding: 8px 4px; color: var(--secondary); text-decoration: none; white-space: nowrap; }
+.header-tools a[aria-current=page] { color: var(--text); font-weight: 700; }
+.work-page { padding-bottom:32px; }
+.work-page h1:focus:not(:focus-visible) {outline:0}
+.work-tabs,.work-actions,.work-inline {display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+.work-tabs {margin:0 0 16px; border-bottom:1px solid var(--border); }
+.work-tabs a {padding:8px 12px; text-decoration:none; border-bottom:2px solid transparent;}
+.work-tabs a[aria-current=page]{border-color:var(--text);font-weight:700;}
+.work-panels {grid-template-columns:minmax(0,584fr) minmax(0,592fr);}
+.work-panels.single {grid-template-columns:minmax(0,1fr);}
+.work-panels .card > * + * {margin-top:16px;}
+.work-panels .card > p {max-width:76ch;line-height:1.75;}
+.work-facts {margin:0;}
+.work-facts > div {display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--divider);}
+.work-facts dt {font-size:14px;flex-shrink:0;}
+.work-facts dd {margin:0;text-align:right;}
+.work-metric {display:grid;gap:4px;padding-block:8px;}
+.work-metric strong {font-size:32px;letter-spacing:-.02em;}
+.work-actions a,.work-actions button {display:inline-flex;align-items:center;min-height:40px;border:1px solid var(--border);border-radius:8px;padding:0 14px;text-decoration:none;}
+.work-actions button.primary,.work-page button.primary {background:var(--text);color:var(--card);}
+.work-actions a:hover,.work-table a:hover {text-decoration:underline;}
+.work-table table {min-width:0;}
+.work-table th,.work-table td {padding:8px;text-align:left;}
+.work-table tr > :first-child {padding-left:0;}
+.work-table .numeric {text-align:right;}
+.work-table a {text-decoration:underline;text-decoration-color:var(--border);}
+.work-search,.work-filter { width:min(100%,320px); }
+.work-form {display:grid;gap:12px;max-width:560px;}
+.work-form textarea {width:100%;border:1px solid var(--border);border-radius:8px;padding:12px;font:inherit;resize:vertical;}
+.work-inline {align-items:end;}
+.work-status,.detail-links {margin-top:16px;}
+@media(max-width:850px){.work-panels {grid-template-columns:minmax(0,1fr);}.work-actions {row-gap:8px;}}
+@media(max-width:620px){
+  .header-tools {grid-column:2;grid-row:1;gap:8px;}
+  .work-tabs {gap:0;}
+  .work-tabs a {padding:8px;}
+  .work-table {margin-inline:-4px;}
+}
+
+@media(min-width:851px){[data-screen="audit"] .work-panels {grid-template-columns:minmax(0,736fr) minmax(0,440fr);}}
+:is([data-screen="research"], [data-screen="result"]) .work-panels { grid-template-columns: minmax(0,1fr); }
+:is([data-screen="research"], [data-screen="result"]) .work-panels > :first-child h2 {font-size: 22px;}
+:is([data-screen="research"], [data-screen="result"]) .work-panels > :first-child .work-facts {
+  display:grid;grid-template-columns: repeat(auto-fit,minmax(140px,1fr));gap:16px;padding:16px 0;border-block:1px solid var(--divider);
+}
+:is([data-screen="research"], [data-screen="result"]) .work-panels > :first-child .work-facts > div {display:block;border:0;padding:0}
+:is([data-screen="research"], [data-screen="result"]) .work-panels > :first-child .work-facts dd {text-align:left;margin-top:4px;font-size:18px;font-weight:600}
+[data-screen="result"] .work-panels > :first-child .work-facts dd {font-size:26px}
+[data-screen="research"] .work-actions button {background:var(--text);color:var(--card)}
+[data-screen="research"] table {min-width:540px}
+
+.work-page > .work-tabs:first-child { margin-top: 24px; }
+.work-tabs a[aria-current="location"] { border-color: var(--text); font-weight: 700; }
+.work-parent { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--secondary); }
+.work-parent + .page-head { margin-top: 8px; }
+
+.strategy-branches { display: inline-flex; gap: 4px; margin: 24px 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; }
+.strategy-branches a { padding: 8px 16px; border-radius: 4px; text-decoration: none; color: var(--secondary); }
+.strategy-branches a[aria-current] { background: var(--text); color: var(--card); font-weight: 600; }
+
+[data-screen="strategies"] .work-panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+[data-screen="strategies"] .work-panels > .card { display: flex; flex-direction: column; }
+[data-screen="strategies"] .work-panels .work-actions { margin-top: auto; padding-top: 16px; }
+
+.log-tabs { margin-top: 24px; }

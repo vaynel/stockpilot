@@ -1,0 +1,112 @@
+import { fills, sampleDate, sampleRealizedProfit, won } from './orders'
+import { portfolioFor, profitClass, signedWon } from './portfolioData'
+import { FillTable } from './FillTable'
+import { ProfitCalendar } from './ProfitCalendar'
+import { useWorkspaceValues } from './workspace/state'
+import weeklyReturn from './assets/weekly-return.svg'
+
+export function Dashboard({
+  selected,
+  restoreFocus,
+  onOpen,
+}: {
+  selected: string
+  restoreFocus: boolean
+  onOpen: (date: string) => void
+}) {
+  const goal = useWorkspaceValues().weeklyGoal ?? '3.00'
+  const { cash, equity, total, holdings } = portfolioFor('')
+  return (
+    <main className="container dashboard">
+      <div className="page-head">
+        <h1>운용 대시보드</h1>
+        <small>
+          예시 계좌 전체 <span className="as-of">{sampleDate.replaceAll('-', '.')} 15:30 기준</span>
+        </small>
+      </div>
+      <div className="kpi-row">
+        <section className="card account-kpis" aria-label="자산 및 실현손익">
+          <div className="kpi">
+            <h2>총 평가자산</h2>
+            <strong className="amount">₩{total.toLocaleString('ko-KR')}</strong>
+            <small>
+              <span>보유 종목 {won(equity)}</span> <span>현금 {won(cash)}</span>
+            </small>
+          </div>
+          <div className="kpi">
+            <h2>오늘 실현손익</h2>
+            <strong className={'amount ' + profitClass(sampleRealizedProfit)}>{signedWon(sampleRealizedProfit)}</strong>
+            <small>11월 27일 체결 기준</small>
+          </div>
+        </section>
+        <section className="card kpi">
+          <div className="section-head">
+            <h2>주간 수익률 추이</h2>
+            <strong className="buy">실제 +2.00%</strong>
+          </div>
+          <img
+            className="weekly-return"
+            src={weeklyReturn}
+            alt="11월 23일부터 27일까지 주간 누적 수익률은 1.00%, 0.75%, 1.42%, 1.08%, 2.00%"
+          />
+          <div className="kpi-foot">
+            <small>11.23 — 11.27</small>
+            <small>주초 자산 기준 목표 {goal}%</small>
+          </div>
+        </section>
+      </div>
+      <div className="dashboard-middle">
+        <section className="card positions">
+          <div className="section-head">
+            <h2>보유 종목 리스트</h2>
+            <a href="#/portfolio?account=" aria-label="포트폴리오에서 전체 보유 종목 보기">
+              {holdings.length}종목
+            </a>
+          </div>
+          <div className="scroll">
+            <table aria-label="보유 종목 리스트">
+              <thead>
+                <tr>
+                  {['종목', '보유 수량', '현재가', '평가금액', '수익률'].map((name) => (
+                    <th scope="col" key={name}>
+                      {name}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {holdings.map((stock) => (
+                  <tr key={stock.code}>
+                    <td>{stock.name}</td>
+                    <td>{stock.quantity}주</td>
+                    <td>{won(stock.price)}</td>
+                    <td>{won(stock.value)}</td>
+                    <td className={profitClass(stock.profit)}>
+                      {stock.profit > 0 ? '+' : ''}
+                      {((stock.profit / stock.cost) * 100).toFixed(2)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="equity-total">
+            <span>평가액 합계</span>
+            <strong>{won(equity)}</strong>
+          </div>
+        </section>
+        <ProfitCalendar selected={selected} restoreFocus={restoreFocus} onOpen={onOpen} />
+      </div>
+      <section className="card recent">
+        <div className="section-head">
+          <h2>최근 체결 내역</h2>
+          <div className="trade-actions">
+            <a href="#/orders">주문 이력 보기</a>
+            <a href="#/add">매매 기록 추가</a>
+          </div>
+        </div>
+        <FillTable rows={fills.slice(0, 4)} label="최근 체결 내역" />
+      </section>
+    </main>
+  )
+}

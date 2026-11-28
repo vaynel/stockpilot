@@ -1,0 +1,18 @@
+export const defaults: Record<string, string> = {
+  weeklyGoal: '3.00',
+  watchCodes: '000660,005930',
+  kiwoomAutomation: '운용 중',
+  kiwoomBudget: '정액 3,000,000원',
+  koreaAutomation: '중지',
+  koreaBudget: '비율 30%',
+  allocation: '현재 배정 1,000,000원',
+  kiwoomConnection: '연결 확인 완료',
+  kiwoomOrderLimit: '1,000,000원',
+  kiwoomAlerts: '체결 알림 켜짐',
+  analysisModel: '기본 분석 모델',
+  koreaConnection: '연결 확인 완료',
+  koreaOrderLimit: '500,000원',
+  koreaAlerts: '체결 알림 꺼짐',
+  tradeRecord: '기록 추가 전',
+  validation: '검증 전',
+}

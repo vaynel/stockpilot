@@ -1,0 +1,110 @@
+.app-header { display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; }
+.app-header nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; justify-content: center; }
+.app-header nav a { padding-inline: 8px; white-space: nowrap; text-align: center; }
+.journal-actions button.primary {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--card); background: var(--text); border-radius: 8px; min-height: 40px;
+  text-decoration: none; padding: 0 24px; border: 0;
+}
+.journal-actions .primary:hover { background: var(--secondary); }
+.dashboard { padding-bottom: 32px; }
+.dashboard .page-head { margin: 32px 0 24px; min-height: 40px; }
+.as-of { margin-left: 8px; }
+.dashboard .card { box-shadow: 0 1px 2px rgb(15 23 42 / 4%); min-width: 0; }
+.kpi-row, .dashboard-middle { display: grid; gap: 24px; }
+.kpi-row, .dashboard-middle { grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); }
+.account-kpis { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 0; }
+.account-kpis .kpi { padding: 24px; min-width: 0; }
+.account-kpis .kpi + .kpi { border-left: 1px solid var(--divider); }
+.trade-actions { display: flex; align-items: center; gap: 16px; font-size: 13px; }
+.trade-actions a:last-child { font-weight: 600; }
+
+.kpi { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 168px; }
+.kpi .section-head { margin: 0; }
+.kpi .section-head strong.buy { font-size: 16px; }
+.kpi .amount { line-height: 40px; white-space: nowrap; }
+.weekly-return { display: block; max-width: 100%; height: auto; }
+.kpi-foot, .calendar-legend, .equity-total, .journal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dashboard-middle { margin-block: 24px; }
+.dashboard .section-head > a, .month-nav, .calendar-legend, .equity-total span { color: var(--secondary); font-size: 12px; }
+.positions table { min-width: 0; }
+.positions tr > :not(:first-child) { text-align: right; }
+.positions td { height: 50px; }
+.equity-total { padding-block: 16px 8px; }
+.equity-total strong { font-size: 16px; }
+.calendar-card { display: flex; flex-direction: column; }
+.calendar-card .section-head { min-height: 24px; margin-bottom: 12px; }
+.month-nav { display: flex; align-items: center; gap: 4px; }
+.month-nav button { font-size: 20px; min-width: 28px; line-height: 1; }
+.month-nav button:disabled { opacity: .4; cursor: default; }
+.calendar-grid { display: grid; grid-template-rows: auto repeat(6, max(56px, 3.75rem)); grid-template-columns: repeat(7,minmax(0,1fr)); }
+.weekday { text-align: center; padding: 8px 0; }
+.calendar-day {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
+  gap: 1px; padding: 5px 0; min-height: 56px; border: 1px solid transparent;
+  border-radius: 8px; text-decoration: none;
+}
+.calendar-day[aria-current=date] { border-color: var(--secondary); background: var(--card); }
+.calendar-day[aria-current=date] .day-number { font-weight: 700; }
+.calendar-day:hover:is(a) { border-color: var(--secondary); text-decoration: underline; }
+.day-number, .calendar-legend span:last-child { display: flex; align-items: center; gap: 4px; }
+.calendar-day.future { color: var(--secondary); }
+.calendar-legend { margin-top: auto; padding-top: 16px; }
+.recent td a { text-decoration: none; }
+.recent td a:hover { text-decoration: underline; }
+.daily-journal .section-head > span { color: var(--secondary); }
+.daily-journal .section-head strong { margin-left: 8px; }
+.daily-journal textarea { display: block; width: 100%; margin: 8px 0 16px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; color: var(--text); font: inherit; resize: vertical; }
+.journal-actions button:disabled { opacity: .55; cursor: default; }
+@media (max-width: 1150px) {
+  .dashboard-middle { grid-template-columns: minmax(0,1fr); }
+  .kpi-row { grid-template-columns: minmax(0,7fr) minmax(0,5fr); }
+  .account-kpis .kpi, .kpi-row > .kpi, .positions, .calendar-card { padding: 16px; }
+  .positions th, .positions td { padding-inline: 4px; }
+  .kpi .amount { font-size: 25px; }
+  .kpi .section-head, .kpi-foot { flex-wrap: wrap; gap: 4px 8px; }
+}
+@media (max-width: 850px) {
+  .dashboard-middle, .kpi-row { grid-template-columns: minmax(0,1fr); }
+  .kpi-row { gap: 24px; }
+  .kpi { padding: 16px; }
+  .kpi .amount { font-size: 24px; }
+  .app-header nav { gap: 12px; }
+}
+@media (max-width: 620px) {
+  .app-header { grid-template-columns: 1fr auto; gap: 0; }
+  .app-header .brand { height: 52px; }
+  .app-header nav { grid-column: 1/-1; grid-row: 2; height: 44px; gap: 0; }
+  .app-header nav a { padding-inline: 0; font-size: 13px; }
+  .account-kpis { padding: 0; }
+  .account-kpis .kpi { padding: 12px; }
+  .account-kpis .amount { font-size: clamp(18px, 5vw, 24px); }
+  .positions td, .positions th { font-size: 12px; padding-inline: 2px; }
+  .kpi { min-height: auto; gap: 8px; }
+  .calendar-day { min-height: 48px; }
+  .calendar-grid { grid-template-rows: auto repeat(6, max(52px, 3.5rem)); }
+}
+
+.account-kpis .kpi { display:grid;grid-template-rows:24px 48px minmax(32px,auto);align-content:space-between;align-items:center;justify-content:normal;gap:8px; }
+.account-kpis small { align-self:start;display:flex;flex-wrap:wrap;gap:0 8px; }
+.account-kpis small span {white-space:nowrap;}
+@media(min-width:621px) {
+  .recent table {min-width:0;}
+  .recent th,.recent td {padding-inline:6px;}
+}
+.calendar-card { container-type: inline-size; }
+.calendar-day small { white-space: nowrap; }
+.calendar-compact { display: none; }
+@container (max-width: 580px) {
+  .calendar-exact { display: none; }
+  .calendar-compact { display: inline; }
+}
+@media (min-width: 741px) {
+  .app-header nav { grid-template-columns: repeat(5, 80px); gap: clamp(0px, 1vw, 12px); }
+}
+
+@media (min-width: 621px) and (max-width: 740px) {
+  .app-header { grid-template-columns: auto 1fr auto; gap: 8px; }
+  .app-header nav { gap: 0; }
+  .app-header nav a { padding-inline: 2px; }
+}
