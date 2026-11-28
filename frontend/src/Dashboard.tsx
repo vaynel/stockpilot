@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { fills, sampleDate, sampleRealizedProfit, won } from './orders'
 import { portfolioFor, profitClass, signedWon } from './portfolioData'
 import { FillTable } from './FillTable'
+import { orderLink } from './workspace/nav'
 import { ProfitCalendar } from './ProfitCalendar'
 import { useWorkspaceValues } from './workspace/state'
 import weeklyReturn from './assets/weekly-return.svg'
@@ -126,7 +127,7 @@ export function Dashboard({
             </a>
           </div>
         </div>
-        <FillTable rows={fills.slice(0, 4)} label="최근 체결 내역" />
+        <FillTable rows={fills.slice(0, 4)} label="최근 체결 내역" href={(fill) => orderLink('dashboard', new URLSearchParams(), fill.id)} />
       </section>
     </main>
   )

@@ -17,11 +17,14 @@ export function FillTable({
   label = '체결 내역',
   onOpen,
   review,
+  href = (fill) => '#/orders/' + fill.id,
 }: {
   rows: Fill[]
   label?: string
   review?: { selected: string; onSelect: (fill: Fill) => void; noted: (fill: Fill) => boolean }
   onOpen?: (event: MouseEvent<HTMLAnchorElement>, fill: Fill) => void
+  // Address of an order detail. The caller adds where the detail returns to.
+  href?: (fill: Fill) => string
 }) {
   const columns: [string, string?][] = review
     ? [['체결 일시'], ['종목', 'title'], ['출처'], ['방향'], ['체결 금액', 'numeric']]
@@ -33,8 +36,11 @@ export function FillTable({
     if (getSelection()?.toString()) return
     if (review) return review.onSelect(fill)
     if (getComputedStyle(event.currentTarget).display !== 'table-row') return
-    event.currentTarget.querySelector('a')?.click()
+    const link = event.currentTarget.querySelector('a')
+    if (event.ctrlKey || event.metaKey) window.open(link?.href, '_blank', 'noopener')
+    else link?.click()
   }
+  if (!rows.length) return null
   return (
     <div ref={wrap} className={'data-table-wrap fill-table' + (review ? ' compact' : '') + (stacked ? ' stacked' : '')}>
       <table className="data-table" role="table" aria-label={label}>
@@ -59,7 +65,7 @@ export function FillTable({
                   {review.noted(fill) && <span className="badge none"> 메모 있음</span>}
                 </>
               ) : (
-                <a className="text-link" href={'#/orders/' + fill.id} id={onOpen ? fill.id : undefined} aria-label={fill.name + ' 체결 상세'} onClick={(event) => onOpen?.(event, fill)}>
+                <a className="text-link" href={href(fill)} id={onOpen ? fill.id : undefined} aria-label={fill.name + ' 체결 상세'} onClick={(event) => onOpen?.(event, fill)}>
                   {fill.name}
                 </a>
               ),

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Frame } from '../workspace/Frame'
 import { onward, orderLink } from '../workspace/nav'
 import { useWorkspaceState } from '../workspace/state'
@@ -13,28 +12,28 @@ const stamp = (time: string) => '2026.11.27 ' + time
 function sessionEvents(versions: ReturnType<typeof useStrategyData>['versions']) {
   const ran = runs.flatMap((run) => {
     const fill = fills.find((f) => f.id === run.order)
-    const base = { account: run.account, strategy: versionName(versions, run.version), name: stock(run.code)?.name ?? '', side: run.side, run: run.id }
+    const base = { account: run.account, strategy: versionName(versions, run.version), name: stock(run.code)?.name ?? '', code: run.code, side: run.side, run: run.id }
     return [
-      { ...base, key: run.id + '-d', time: run.decidedAt, event: '수량 결정', ran: '실행함', amount: run.basePrice * run.quantity, order: '' },
+      { ...base, key: run.id + '-d', time: run.decidedAt, event: '수량 결정', ran: '실행함', amount: 0, order: '' },
       ...(fill ? [{ ...base, key: run.id + '-f', time: fill.time, event: '체결', ran: '실행함', amount: fill.amount, order: fill.id }] : []),
     ]
   })
   const skipped = [
-    { key: 'skip-1', account: '한국투자증권', strategy: '배정 없음', name: '', side: null, run: '', time: '09:30:00', event: '시작 건너뜀', ran: '실행 안 함', amount: 0, order: '', reason: '계좌의 자동매매가 꺼져 있었습니다.' },
+    { key: 'skip-1', account: '한국투자증권', strategy: '배정 없음', name: '', code: '', side: null, run: '', time: '09:30:00', event: '시작 건너뜀', ran: '실행 안 함', amount: 0, order: '', reason: '계좌의 자동매매가 꺼져 있었습니다.' },
   ]
   return [...ran.map((e) => ({ ...e, reason: '' })), ...skipped].sort((a, b) => b.time.localeCompare(a.time))
 }
 
 export function SessionLog({ params }: { params: URLSearchParams }) {
   const { versions } = useStrategyData()
-  const [query, setQuery] = useState('')
+  const query = params.get('q') ?? ''
   const account = accounts.find((a) => a.name === params.get('account'))?.name ?? ''
-  const kind = params.get('kind') ?? ''
   const all = sessionEvents(versions)
   const kinds = [...new Set(all.map((e) => e.event))]
+  const kind = kinds.includes(params.get('kind') ?? '') ? params.get('kind')! : ''
   const term = query.replace(/\s/g, '').toLowerCase()
   const rows = all.filter(
-    (e) => (!account || e.account === account) && (!kind || e.event === kind) && (e.strategy + e.name).replace(/\s/g, '').toLowerCase().includes(term),
+    (e) => (!account || e.account === account) && (!kind || e.event === kind) && (e.strategy + e.name + e.code + e.order).replace(/\s/g, '').toLowerCase().includes(term),
   )
   function filter(key: string, value: string) {
     const next = new URLSearchParams(params)
@@ -43,7 +42,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
     location.replace('#/log' + (next.size ? '?' + next : ''))
   }
   return (
-    <Frame screen="log" title="회차 실행 이력" params={params}>
+    <Frame screen="log" title="회차 실행 이력" params={params} caption="자동매매 회차가 판단하고 실행한 기록입니다">
       <section className="card" aria-labelledby="session-log-title">
         <div className="section-head">
           <h2 id="session-log-title">11월 27일 회차</h2>
@@ -51,7 +50,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
         </div>
         <div className="scope-filters">
           <div className="work-search">
-            <SearchField value={query} onSearch={setQuery} />
+            <SearchField value={query} onSearch={(value) => filter('q', value)} label="전략 또는 종목 검색" placeholder="전략명, 종목명, 코드, 주문 번호" />
           </div>
           <label>
             계좌
@@ -77,7 +76,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
         {rows.length ? (
           <DataTable
             label="회차 실행 이력"
-            title={2}
+            title={4}
             columns={[
               { label: '발생 일시' },
               { label: '전략과 버전' },
@@ -85,7 +84,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
               { label: '실행 여부' },
               { label: '발생 사건' },
               { label: '방향' },
-              { label: '금액', numeric: true },
+              { label: '체결 금액', numeric: true },
               { label: '계좌' },
               { label: '상세', end: true },
             ]}
@@ -97,11 +96,14 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
                 cells: [
                   stamp(e.time),
                   e.strategy,
-                  e.name || '해당 없음',
-                  <Badge tone={e.ran === '실행함' ? 'ok' : 'none'}>{e.ran}</Badge>,
-                  e.event,
-                  e.side ? <SideMark side={e.side} /> : '해당 없음',
-                  e.amount ? won(e.amount) : '없음',
+                  e.name || <span className="muted">없음</span>,
+                  e.ran === '실행함' ? e.ran : <Badge tone="none">{e.ran}</Badge>,
+                  <>
+                    {e.event}
+                    {e.reason && <small>{e.reason}</small>}
+                  </>,
+                  e.side ? <SideMark side={e.side} /> : <span className="muted">없음</span>,
+                  e.amount ? won(e.amount) : <span className="muted">없음</span>,
                   e.account,
                   href ? (
                     <a className="text-link" href={href}>
@@ -109,7 +111,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
                       <span className="visually-hidden"> {e.name}</span>
                     </a>
                   ) : (
-                    <span className="muted">{e.reason}</span>
+                    <span className="muted">없음</span>
                   ),
                 ],
               }
@@ -121,8 +123,8 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
             <button
               type="button"
               onClick={() => {
-                setQuery('')
                 location.replace('#/log')
+                document.querySelector<HTMLInputElement>('.work-search input')?.focus()
               }}
             >
               조건 초기화
@@ -152,9 +154,15 @@ function useAuditEvents() {
 
 export function AuditLog({ params }: { params: URLSearchParams }) {
   const events = useAuditEvents()
-  const [query, setQuery] = useState('')
+  const query = params.get('q') ?? ''
+  const setQuery = (value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set('q', value)
+    else next.delete('q')
+    location.replace('#/audit' + (next.size ? '?' + next : ''))
+  }
   const term = query.replace(/\s/g, '').toLowerCase()
-  const rows = events.filter((e) => (e.source + e.items.map((i) => i.field + i.before + i.after).join('')).replace(/\s/g, '').toLowerCase().includes(term))
+  const rows = events.filter((e) => (e.source + accountOf(e) + when(e.time) + e.items.map((i) => i.field + i.before + i.after).join('')).replace(/[\s,]/g, '').toLowerCase().includes(term.replaceAll(',', '')))
   return (
     <Frame screen="audit" title="감사 로그" params={params} caption="설정과 운용 상태를 바꾼 기록입니다">
       <section className="card" aria-labelledby="audit-title">
@@ -193,7 +201,13 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
         ) : (
           <div className="empty-state">
             <p>조회 조건에 맞는 기록이 없습니다.</p>
-            <button type="button" onClick={() => setQuery('')}>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('')
+                document.querySelector<HTMLInputElement>('.work-search input')?.focus()
+              }}
+            >
               검색 초기화
             </button>
           </div>
@@ -218,7 +232,7 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
   const account = accountOf(entry)
   return (
     <Frame screen="auditDetails" title="설정 변경 상세" params={params}>
-      <section className="card form-card" aria-labelledby="audit-detail-title">
+      <section className="card" aria-labelledby="audit-detail-title">
         <h2 id="audit-detail-title">
           {entry.source} <Badge tone="ok">저장</Badge>
         </h2>
@@ -243,7 +257,7 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
           rows={entry.items.map((item) => ({ key: item.field, cells: [item.field, item.before, <strong>{item.after}</strong>] }))}
         />
         <div className="work-actions">
-          <a href={account === '한국투자증권' ? '#/settings2' : '#/settings'}>계좌 운용 설정</a>
+          {account === '공통' ? <a href="#/ai">AI와 목표 설정</a> : <a href={account === '한국투자증권' ? '#/settings2' : '#/settings'}>계좌 운용 설정</a>}
         </div>
       </section>
     </Frame>

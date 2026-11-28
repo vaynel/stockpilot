@@ -23,7 +23,9 @@ export interface Row {
   href?: string
   tone?: 'saved' | 'diff'
 }
-// True while the table is wider than its container. The table then shows each row as a block.
+// True while the table is wider than a narrow container. The table then shows each row as a block.
+// A wide container keeps the table and scrolls sideways, so a list stays one line per record on a desktop.
+const narrow = 720
 export function useStacked(wrap: RefObject<HTMLDivElement | null>) {
   const [stacked, setStacked] = useState(false)
   const needed = useRef(0)
@@ -33,11 +35,11 @@ export function useStacked(wrap: RefObject<HTMLDivElement | null>) {
     const measure = () => {
       if (!el.clientWidth) return
       if (!el.classList.contains('stacked')) {
-        if (el.scrollWidth > el.clientWidth + 1) {
+        if (el.clientWidth < narrow && el.scrollWidth > el.clientWidth + 1) {
           needed.current = el.scrollWidth
           setStacked(true)
         }
-      } else if (el.clientWidth >= needed.current) setStacked(false)
+      } else if (el.clientWidth >= needed.current || el.clientWidth >= narrow) setStacked(false)
     }
     measure()
     const observer = new ResizeObserver(measure)

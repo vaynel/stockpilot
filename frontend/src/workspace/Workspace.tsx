@@ -50,7 +50,7 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
   const watchCodes = (values.watchCodes ?? '000660,005930').split(',').filter(Boolean)
   function apply(changes: Record<string, string>) {
     try {
-      saveValues(changes, page.title)
+      saveValues(changes, /^ai/.test(screen) ? 'AI 모델과 주간 목표 변경' : page.title)
       setError('')
       setMessage('변경 사항을 저장했습니다.')
       return true

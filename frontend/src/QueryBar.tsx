@@ -187,7 +187,12 @@ export function QueryBar({
               <strong>조회 전 변경 사항</strong> / 조회를 누르면 반영됩니다.
             </>
           ) : (Object.keys(initial) as (keyof QueryConditions)[]).some((key) => active[key] !== initial[key]) ? (
-            '조회 조건 적용됨: ' + active.start + ' ~ ' + active.end
+            '조회 조건 적용됨: ' +
+            [
+              active.start.replaceAll('-', '.') + ' ~ ' + active.end.replaceAll('-', '.'),
+              ...(active.account !== initial.account ? [active.account || '전체 계좌'] : []),
+              ...(active.source !== initial.source ? [active.source ? active.source + ' 주문' : '전체 출처'] : []),
+            ].join(', ')
           ) : (
             ''
           )}

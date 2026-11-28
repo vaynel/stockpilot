@@ -76,10 +76,24 @@ export function saveValues(changes: Record<string, string>, source: string, audi
       after,
     }))
   if (!items.length) return
-  const event = { id: crypto.randomUUID(), time: new Date().toISOString(), source, items }
+  const event = { id: crypto.randomUUID(), time: exampleNow(), source, items }
   localStorage.setItem(
     key,
     JSON.stringify({ values: { ...existing.values, ...changes }, events: audit ? [event, ...existing.events] : existing.events }),
   )
+  window.dispatchEvent(new Event('workspacechange'))
+}
+
+// The example data is one trading day, so a change made now is recorded at this clock time on that day (KST).
+function exampleNow() {
+  const now = new Date()
+  const hourInKorea = (now.getUTCHours() + 9) % 24
+  return new Date(Date.UTC(2026, 10, 27, hourInKorea - 9, now.getUTCMinutes(), now.getUTCSeconds())).toISOString()
+}
+// A change that is not a stored setting, such as an assignment, is recorded here.
+export function recordAudit(source: string, items: AuditEntry['items']) {
+  const existing = decode(localStorage.getItem(key))
+  const event = { id: crypto.randomUUID(), time: exampleNow(), source, items }
+  localStorage.setItem(key, JSON.stringify({ values: existing.values, events: [event, ...existing.events] }))
   window.dispatchEvent(new Event('workspacechange'))
 }

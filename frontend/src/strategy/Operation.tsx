@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Frame } from '../workspace/Frame'
 import { backLink, onward } from '../workspace/nav'
-import { saveValues, useWorkspaceValues } from '../workspace/state'
+import { recordAudit, saveValues, useWorkspaceValues } from '../workspace/state'
 import { sampleDate, won } from '../orders'
 import { Badge, DataTable, SideMark } from './Table'
 import {
@@ -449,6 +449,9 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
               return fail('form', '같은 계좌, 회차, 버전, 종목의 배정이 이미 있습니다. 그 배정을 수정하세요.')
             if (amount > available) return fail('amount', '배정 가능액 ' + won(available) + '을 넘습니다. 금액을 줄이거나 계좌 운용 한도를 바꾸세요.')
             const saved = saveAssignment({ id: existing?.id, account: form.account, date, session: form.session, version: form.version, code: form.code, amount })
+            recordAudit(existing ? '전략 배정 수정' : '전략 배정 추가', [
+              { field: form.account + ' ' + versionName(versions, form.version) + ' ' + stock(form.code)?.name, before: existing ? won(existing.amount) : '없음', after: won(amount) },
+            ])
             flash(saved + '|배정을 저장했습니다. ' + versionName(versions, form.version) + ', ' + stock(form.code)?.name + ', ' + won(amount))
             done()
           }}
@@ -567,6 +570,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
               className="danger-fill"
               onClick={() => {
                 removeAssignment(existing.id)
+                recordAudit('전략 배정 삭제', [{ field: existing.account + ' ' + versionName(versions, existing.version) + ' ' + stock(existing.code)?.name, before: won(existing.amount), after: '없음' }])
                 flash('|배정을 삭제했습니다. ' + versionName(versions, existing.version) + ', ' + stock(existing.code)?.name)
                 done()
               }}

@@ -1,3 +1,4 @@
+import { orderLink } from './workspace/nav'
 import type { Fill } from './orders'
 import { won } from './orders'
 import { TradeSide } from './FillTable'
@@ -91,9 +92,9 @@ export function FillReplay({
       )}
       <a
         className="replay-detail"
-        href={'#/orders/' + fill.id}
+        href={orderLink('journal', new URLSearchParams({ day: fill.date, fill: fill.id }), fill.id)}
         onClick={(e) => {
-          if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !onLeave('#/orders/' + fill.id)) e.preventDefault()
+          if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !onLeave(e.currentTarget.hash)) e.preventDefault()
         }}
       >
         체결 상세

@@ -63,7 +63,7 @@ function App() {
         ? 'workspace'
         : path === 'portfolio'
           ? 'portfolio'
-          : /^#\/orders(?:\/|$)/.test(hash)
+          : /^#\/orders(?:[/?]|$)/.test(hash)
             ? 'orders'
             : !path || path === 'dashboard'
               ? 'dashboard'

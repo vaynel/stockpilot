@@ -18,6 +18,8 @@ const sections = [logSection, strategySection]
 
 export const detailTitles: Record<string, string> = {
   order: '주문 상세',
+  dashboard: '대시보드',
+  journal: '매매일지',
   decision: '회차 판단 기록',
   auditDetails: '설정 변경 상세',
   assignment: '배정 추가와 수정',
@@ -44,9 +46,11 @@ const context: Record<string, string[]> = {
   assign: ['account', 'date'],
   monitor: ['account', 'date'],
 }
-const passed = ['run', 'version', 'account', 'date', 'order', 'kind']
+const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day']
 // A screen that shows one record cannot be a return target without the id of that record.
-const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order' }
+const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order', journal: 'day' }
+// Screens whose address carries the record in the path, not in the query.
+const paths: Record<string, string> = { order: 'orders/', journal: 'journal/' }
 
 export function titleOf(screen: string) {
   for (const section of sections)
@@ -81,7 +85,9 @@ export function onward(screen: string, target: string, params: URLSearchParams, 
 }
 // An order detail lives at #/orders/<id>, so its link is built here with the same trail as other screens.
 export function orderLink(screen: string, params: URLSearchParams, order: string) {
-  return onward(screen, 'order', params, { order }).replace('#/order?', '#/orders/' + order + '?')
+  const link = new URL(onward(screen, 'order', params, { order }).slice(1), 'http://x')
+  link.searchParams.delete('order')
+  return '#/orders/' + order + link.search
 }
 // A screen returns to the screen it was opened from. Opened directly, it returns to its parent in the menu tree.
 export function backLink(screen: string, params: URLSearchParams): [string, string] | undefined {
@@ -90,12 +96,19 @@ export function backLink(screen: string, params: URLSearchParams): [string, stri
   const from = trail(params, screen)
   const target = from.at(-1) ?? parents[screen]
   if (!target) return undefined
+  const rest = from.slice(0, -1)
   const query = new URLSearchParams()
-  for (const key of passed) if (params.get(key) && !(target === 'order' && key === 'order')) query.set(key, params.get(key)!)
-  if (from.length > 1) query.set('from', from.slice(0, -1).join(','))
+  for (const key of passed) {
+    const value = params.get(key)
+    // The id of a record travels only while a screen that shows that record is still ahead on the way back.
+    const owner = Object.keys(needs).find((id) => needs[id] === key)
+    if (!value || (owner && owner !== 'decision' && target !== owner && !rest.includes(owner)) || needs[target] === key && paths[target]) continue
+    query.set(key, value)
+  }
+  if (rest.length) query.set('from', rest.join(','))
   const title = titleOf(target)
-  const path = target === 'order' ? 'orders/' + params.get('order') : target
-  return ['#/' + path + (query.size && target !== 'order' ? '?' + query : ''), title + (hasFinalConsonant(title) ? '으로' : '로')]
+  const path = paths[target] ? paths[target] + params.get(needs[target]) : target
+  return ['#/' + path + (query.size ? '?' + query : ''), title + (hasFinalConsonant(title) ? '으로' : '로')]
 }
 function hasFinalConsonant(text: string) {
   const code = text.charCodeAt(text.length - 1) - 0xac00
