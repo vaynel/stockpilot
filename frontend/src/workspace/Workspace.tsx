@@ -15,7 +15,6 @@ function pageTabs(key: string): string[][][] {
     [base, '키움증권'],
     [base + '2', '한국투자증권'],
   ]
-  if (['account', 'account2'].includes(key)) return [accts('account')]
   if (/^(settings|ai|alerts|cred|confirm|limits)2?$/.test(key)) {
     const all = [
       ['settings' + suffix, '계좌 운용'],
@@ -168,12 +167,6 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
             ]
           : []
       })
-    if (screen === 'picker')
-      rows = watchUniverse.map((s) => ({
-        cells: [s.name, s.code, won(s.value)],
-        to: 'portfolio',
-        stock: s.code,
-      }))
     rows = rows.filter((row) => {
       const code = watchUniverse.find((stock) => row.cells.includes(stock.name))?.code ?? ''
       return (
@@ -212,7 +205,7 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
       </div>
     )
   }
-  const search = ['log', 'picker'].includes(screen)
+  const search = screen === 'log'
   const parent = backLink(screen, params)
   const inSection = !!sectionOf(screen)
   const navigation = pageTabs(screen).map((group, i) => (

@@ -182,7 +182,15 @@ export function QueryBar({
           </div>
         </div>
         <p className="query-hint" role="status">
-          {dirty ? <><strong>조회 전 변경 사항</strong> / 조회를 누르면 반영됩니다.</> : '필터 적용됨'}
+          {dirty ? (
+            <>
+              <strong>조회 전 변경 사항</strong> / 조회를 누르면 반영됩니다.
+            </>
+          ) : (Object.keys(initial) as (keyof QueryConditions)[]).some((key) => active[key] !== initial[key]) ? (
+            '조회 조건 적용됨: ' + active.start + ' ~ ' + active.end
+          ) : (
+            ''
+          )}
         </p>
         {error && (
           <p id={errorId} className="date-error" role="alert">

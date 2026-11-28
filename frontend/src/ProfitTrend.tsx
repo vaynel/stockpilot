@@ -42,13 +42,8 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
                 points={points.map((p, i) => x(i) + ',' + y(p.profit)).join(' ')}
                 className="trend-line"
               />
-              <circle
-                cx={x(points.length - 1)}
-                cy={y(last.profit)}
-                r="3.6"
-                className={profitClass(last.profit)}
-              />
             </svg>
+            <span className={'chart-end ' + profitClass(last.profit)} style={{ left: 'calc((100% - 88px) * ' + x(points.length - 1) / 610 + ')', top: (y(last.profit) / 152) * 100 + '%' }} aria-hidden="true" />
             <div className="chart-scale" aria-hidden="true">
               {labels.map((tick) => (
                 <span key={tick} style={{ top: (y(tick) / 152) * 100 + '%' }}>
@@ -63,11 +58,11 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
           </div>
           <details>
             <summary>일별 손익 내역 ({points.length}일)</summary>
-            <table className="dates-table">
+            <table className="dates-table" aria-label={holding.name + ' 일별 손익 내역'}>
               <thead>
                 <tr>
-                  <th>거래일</th>
-                  <th>평가손익</th>
+                  <th scope="col">거래일</th>
+                  <th scope="col">평가손익</th>
                 </tr>
               </thead>
               <tbody>

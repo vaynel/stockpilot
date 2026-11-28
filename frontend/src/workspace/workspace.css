@@ -384,3 +384,31 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .strip-links { display: flex; gap: 16px; flex-wrap: wrap; }
 .portfolio .data-table .cell small { display: block; margin-top: 2px; color: var(--secondary); font-size: 12px; font-weight: 400; }
 .portfolio .holding-detail h3 { margin: 24px 0 8px; font-size: 14px; }
+
+/* Portfolio, review round 1 */
+.work-page > .work-parent:first-child { margin-top: 12px; }
+.chart { position: relative; }
+.chart-end { position: absolute; width: 8px; height: 8px; border-radius: 999px; background: currentColor; transform: translate(-50%, -50%); }
+.account-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.portfolio .data-table .cell small { display: inline; margin: 0 0 0 6px; }
+.portfolio .portfolio-overview dl { margin: 0; }
+.portfolio .portfolio-overview { align-items: flex-end; }
+.portfolio .stock-title { align-items: center; }
+.portfolio .trend .section-head h3 { margin: 0; }
+.portfolio .trend { margin-top: 24px; }
+.portfolio .metrics { align-items: flex-end; }
+.portfolio .dates-table { width: auto; min-width: 280px; }
+.portfolio .trend summary { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--text); }
+.portfolio .trend details { max-height: 420px; overflow-y: auto; }
+.portfolio .date-error { color: #b91c1c; font-weight: 500; }
+.portfolio .query-hint:empty { display: none; }
+@container (max-width: 760px) {
+  .data-table th, .data-table td { padding-inline: 8px; }
+  .data-table td.numeric + td, .data-table th.numeric + th { padding-left: 16px; }
+}
+@media (max-width: 620px) {
+  .portfolio .filterbar.period-filters { grid-template-columns: 1fr; }
+  .portfolio .scroll { overflow: visible; }
+  .account-actions .text-link, .portfolio .trend summary { min-height: 44px; display: inline-flex; align-items: center; }
+  .account-actions button { width: 100%; }
+}

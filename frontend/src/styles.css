@@ -61,7 +61,7 @@ td { height: 52px; }
 tr > :nth-last-child(-n+2) { text-align: right; }
 a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
 td a { display: inline-block; padding-block: 8px; }
-tr:focus-within, tbody tr:hover { background-color: var(--canvas); }
+tbody tr.row-link:hover { background-color: #f1f5f9; }
 .buy { color: var(--up); } .sell { color: var(--down); }
 .empty { padding: 24px 0 8px; color: var(--secondary); }
 .detail { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr)); gap: 24px; }

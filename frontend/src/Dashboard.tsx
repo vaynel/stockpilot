@@ -69,7 +69,7 @@ export function Dashboard({
             <h2>
               보유 종목 리스트 <small>{holdings.length}종목</small>
             </h2>
-            <a className="text-link" href="#/portfolio?account=">
+            <a className="text-link" href="#/portfolio">
               포트폴리오
             </a>
           </div>
