@@ -89,9 +89,7 @@ export function Workspace({ screen, params }: { screen: string; params: URLSearc
       </button>
     )
   }
-  const accountPortfolio = /^account2?$/.test(screen)
-    ? portfolioFor(korea ? '한국투자증권' : '키움증권')
-    : null
+  const accountPortfolio = null as null | ReturnType<typeof portfolioFor>
   function render(block: Block, index: number) {
     if ('text' in block) return <p key={index}>{text(block.text)}</p>
     if ('metric' in block) {

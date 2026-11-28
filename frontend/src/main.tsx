@@ -37,7 +37,7 @@ const strategyScreens = {
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
-  { path: 'portfolio', label: '포트폴리오', children: ['account', 'account2', 'scopes', 'picker'] },
+  { path: 'portfolio', label: '포트폴리오', children: [] },
   { path: 'orders', label: logSection.label, section: logSection, children: [] },
   { path: 'reports', label: '리포트', children: ['weekly', 'market'] },
   { path: 'monitor', label: strategySection.label, section: strategySection, children: [] },
@@ -80,14 +80,14 @@ function App() {
   useEffect(() => {
     const names = {
       dashboard: '운용 대시보드',
-      portfolio: '포트폴리오',
+      portfolio: '',
       orders: '주문 이력',
       journal: '매매일지',
       workspace: pages[path]?.title,
       strategy: titleOf(path),
       missing: '찾을 수 없는 주소',
     }
-    if (page !== 'strategy') document.title = names[page] + ' | StockPilot'
+    if (page !== 'strategy' && page !== 'portfolio') document.title = names[page] + ' | StockPilot'
   }, [page, path])
   // The journal can move between days, so the return does not count history entries: it always opens the dashboard.
   function returnToCalendar() {

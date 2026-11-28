@@ -6,6 +6,8 @@ import { sampleDate, won } from './orders'
 import { balances, portfolioDefaults, portfolioFor, profitClass, signedWon } from './portfolioData'
 import type { Holding } from './portfolioData'
 import { ProfitTrend } from './ProfitTrend'
+import { Badge, DataTable } from './strategy/Table'
+import { useWorkspaceValues } from './workspace/state'
 
 function HoldingDetail({
   stock,
@@ -54,35 +56,24 @@ function HoldingDetail({
       {children}
       <ProfitTrend key={stock.code} holding={stock} start={start} end={end} />
       <h3>계좌별 보유 내역</h3>
-      <div className="scroll">
-        <table className="lots" aria-label="계좌별 보유 내역">
-          <thead>
-            <tr>
-              {['계좌', '수량', '평균 매입가', '평가금액', '평가손익'].map((c) => (
-                <th key={c} scope="col">
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {stock.lots.map((lot) => {
-              const profit = (stock.price - lot.averageCost) * lot.quantity
-              return (
-                <tr key={lot.account}>
-                  <td>
-                    {lot.account} <small>•• {balances.find((b) => b.account === lot.account)?.suffix}</small>
-                  </td>
-                  <td>{lot.quantity}주</td>
-                  <td>{won(lot.averageCost)}</td>
-                  <td>{won(stock.price * lot.quantity)}</td>
-                  <td className={profitClass(profit)}>{signedWon(profit)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        compact
+        label="계좌별 보유 내역"
+        columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
+        rows={stock.lots.map((lot) => {
+          const profit = (stock.price - lot.averageCost) * lot.quantity
+          return {
+            key: lot.account,
+            cells: [
+              lot.account + ' •• ' + balances.find((b) => b.account === lot.account)?.suffix,
+              lot.quantity + '주',
+              won(lot.averageCost),
+              won(stock.price * lot.quantity),
+              <span className={profitClass(profit)}>{signedWon(profit)}</span>,
+            ],
+          }
+        })}
+      />
     </section>
   )
 }
@@ -100,7 +91,7 @@ function lastScope() {
   } catch {
     /* The selection still works for this visit. */
   }
-  return balances[0].account
+  return ''
 }
 
 export function Portfolio({ route }: { route: string }) {
@@ -124,11 +115,10 @@ export function Portfolio({ route }: { route: string }) {
   }
   function switchScope(value: string) {
     remember(value)
-    if (linked !== null) {
-      const params = new URLSearchParams(route.split('?')[1])
-      params.set('account', value)
-      location.replace('#/portfolio?' + params)
-    }
+    // The address always names the account, so a reload or a shared link shows the same scope.
+    const params = new URLSearchParams(route.split('?')[1])
+    params.set('account', value)
+    location.replace('#/portfolio?' + params)
   }
   useLayoutEffect(() => {
     if (validScope(linked)) remember(linked)
@@ -144,58 +134,106 @@ export function Portfolio({ route }: { route: string }) {
       lastOpened.current = null
     }
   }, [route, code])
+  const values = useWorkspaceValues()
   const { holdings, equity, cash, total } = portfolioFor(scope)
+  const everywhere = portfolioFor('').holdings.find((h) => h.code === code)
+  const balance = balances.find((b) => b.account === scope)
+  const key = scope === '키움증권' ? 'kiwoom' : 'korea'
   const term = query.trim().toLowerCase()
   const visible = holdings.filter((h) => h.name.toLowerCase().includes(term) || h.code.startsWith(term))
   const stock = holdings.find((h) => h.code === code)
   const listUrl = '#/portfolio?' + new URLSearchParams({ account: scope })
   const pnl = holdings.reduce((sum, h) => sum + h.profit, 0)
+  useLayoutEffect(() => {
+    if (route) document.title = (code ? (everywhere?.name ?? '보유 종목') + ' 보유 종목 상세' : '포트폴리오') + ' | StockPilot'
+  })
   return (
-    <main className="container">
+    <main className="container work-page portfolio">
+      {code && (
+        <a className="work-parent" href={listUrl}>
+          <span aria-hidden="true">← </span>
+          포트폴리오로
+        </a>
+      )}
       <div className="page-head">
-        <div className="portfolio-heading">
-          <h1 tabIndex={-1} ref={detailTitle}>
-            {code ? '보유 종목 상세' : '포트폴리오'}
-          </h1>
-          <select
-            aria-label="포트폴리오 계좌"
-            value={scope}
-            onChange={(event) => switchScope(event.target.value)}
-          >
-            {balances.map((balance) => (
-              <option key={balance.account} value={balance.account}>
-                {balance.account} •• {balance.suffix}
-              </option>
-            ))}
-            <option value="">전체 계좌</option>
-          </select>
-        </div>
+        <h1 tabIndex={-1} ref={detailTitle}>
+          {code ? '보유 종목 상세' : '포트폴리오'}
+        </h1>
         <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')} 장 마감</small>
       </div>
+      <section className="card" aria-label="조회 범위">
+        <div className="scope-filters">
+          <label>
+            계좌
+            <select value={scope} onChange={(event) => switchScope(event.target.value)}>
+              <option value="">전체 계좌</option>
+              {balances.map((b) => (
+                <option key={b.account} value={b.account}>
+                  {b.account} •• {b.suffix}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {balance && !code && (
+          <dl className="state-grid plain account-strip">
+            <div>
+              <dt>증권사 연결</dt>
+              <dd>{values[key + 'Connection']}</dd>
+            </div>
+            <div>
+              <dt>자동매매</dt>
+              <dd>
+                <Badge tone={values[key + 'Automation'] === '운용 중' ? 'ok' : 'bad'}>{values[key + 'Automation']}</Badge>
+              </dd>
+            </div>
+            <div>
+              <dt>운용 한도</dt>
+              <dd>{values[key + 'Budget']}</dd>
+            </div>
+            <div>
+              <dt>바로 가기</dt>
+              <dd className="strip-links">
+                <a className="text-link" href={'#/monitor?' + new URLSearchParams({ account: balance.account })}>
+                  오늘의 운용
+                </a>
+                <a className="text-link" href={scope === '키움증권' ? '#/settings' : '#/settings2'}>
+                  설정
+                </a>
+              </dd>
+            </div>
+          </dl>
+        )}
+      </section>
       {code ? (
         <section className="card portfolio-card">
-          <a href={listUrl}>보유 종목 목록으로</a>
           {stock ? (
-            <>
-              <HoldingDetail stock={stock} start={active.start} end={active.end}>
-                <QueryBar
-                  title="손익 추이 조회 기간"
-                  initial={portfolioDefaults}
-                  active={active}
-                  onApply={setActive}
-                  maxDate={sampleDate}
-                />
-              </HoldingDetail>
-            </>
+            <HoldingDetail stock={stock} start={active.start} end={active.end}>
+              <QueryBar title="손익 추이 조회 기간" initial={portfolioDefaults} active={active} onApply={setActive} maxDate={sampleDate} />
+            </HoldingDetail>
+          ) : everywhere ? (
+            <div className="empty-state">
+              <p>
+                {scope}에는 {everywhere.name} 보유 내역이 없습니다. 다른 계좌에서 보유하고 있습니다.
+              </p>
+              <a className="button-link" href={'#/portfolio?' + new URLSearchParams({ account: '', stock: everywhere.code })}>
+                전체 계좌에서 보기
+              </a>
+            </div>
           ) : (
-            <p className="empty">선택한 계좌에 해당 종목의 보유 내역이 없습니다.</p>
+            <div className="empty-state">
+              <p>보유하지 않은 종목이거나 주소가 바뀌었습니다.</p>
+              <a className="button-link" href={listUrl}>
+                포트폴리오
+              </a>
+            </div>
           )}
         </section>
       ) : (
         <>
           <section className="card portfolio-overview" aria-label="계좌 자산 요약">
             <div>
-              <h2>{scope || '전체 계좌'} 평가자산</h2>
+              <h2>{balance ? balance.account + ' •• ' + balance.suffix : '전체 계좌'} 평가자산</h2>
               <strong className="asset-total">{won(total)}</strong>
             </div>
             <dl>
@@ -211,50 +249,68 @@ export function Portfolio({ route }: { route: string }) {
               ))}
             </dl>
           </section>
-          <section className="card portfolio-card">
+          <section className="card portfolio-card" aria-labelledby="holdings-title">
             <div className="section-head holdings-tools">
-              <h2>
-                보유 종목 <span role="status">{visible.length}개</span>
+              <h2 id="holdings-title">
+                보유 종목 <small role="status">{visible.length}종목</small>
               </h2>
-              <SearchField value={query} onSearch={setQuery} />
             </div>
-            <div className="scroll">
-              <table className="holdings-grid" aria-label="보유 종목">
-                <thead>
-                  <tr>
-                    {['종목', '보유 수량', '현재가', '평가금액', '평가손익', '수익률', '자산 비중'].map(
-                      (label) => (
-                        <th key={label} scope="col">
-                          {label}
-                        </th>
-                      ),
-                    )}
-                  </tr>
-                </thead>
-                <tbody>
-                  {visible.map((h) => (
-                    <tr key={h.code}>
-                      <th scope="row">
-                        <a id={'holding-' + h.code} href={listUrl + '&stock=' + h.code}>
+            {holdings.length > 0 && (
+              <div className="work-search">
+                <SearchField value={query} onSearch={setQuery} />
+              </div>
+            )}
+            {visible.length ? (
+              <DataTable
+                label="보유 종목"
+                columns={[
+                  { label: '종목' },
+                  { label: '보유 수량', numeric: true },
+                  { label: '현재가', numeric: true },
+                  { label: '평가금액', numeric: true },
+                  { label: '평가손익', numeric: true },
+                  { label: '수익률', numeric: true },
+                  { label: '자산 비중', numeric: true },
+                ]}
+                rows={visible.map((h) => {
+                  const rate = (h.profit > 0 ? '+' : '') + ((h.profit / h.cost) * 100).toFixed(2) + '%'
+                  const href = listUrl + '&stock=' + h.code
+                  return {
+                    key: h.code,
+                    href,
+                    cells: [
+                      <>
+                        <a className="text-link" id={'holding-' + h.code} href={href} aria-label={h.name + ' 보유 종목 상세'}>
                           {h.name}
                         </a>
                         <small>{h.code}</small>
-                      </th>
-                      <td>{h.quantity}주</td>
-                      <td>{won(h.price)}</td>
-                      <td>{won(h.value)}</td>
-                      <td className={profitClass(h.profit)}>{signedWon(h.profit)}</td>
-                      <td className={profitClass(h.profit)}>
-                        {h.profit > 0 ? '+' : ''}
-                        {((h.profit / h.cost) * 100).toFixed(2)}%
-                      </td>
-                      <td>{((h.value / total) * 100).toFixed(1)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {!visible.length && <p className="empty">검색 조건에 맞는 보유 종목이 없습니다.</p>}
+                      </>,
+                      h.quantity + '주',
+                      won(h.price),
+                      won(h.value),
+                      <span className={profitClass(h.profit)}>{signedWon(h.profit)}</span>,
+                      <span className={profitClass(h.profit)}>{rate}</span>,
+                      ((h.value / total) * 100).toFixed(1) + '%',
+                    ],
+                  }
+                })}
+              />
+            ) : (
+              <div className="empty-state">
+                <p>{holdings.length ? '검색어에 맞는 보유 종목이 없습니다.' : '이 계좌에는 보유 종목이 없습니다.'}</p>
+                {holdings.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      document.querySelector<HTMLInputElement>('.portfolio .work-search input')?.focus()
+                    }}
+                  >
+                    검색어 지우기
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         </>
       )}

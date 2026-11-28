@@ -375,3 +375,12 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .date-nav { flex-wrap: wrap; }
 .date-nav label { order: -1; flex: 1 1 100%; }
 .date-nav > a, .date-nav > span { flex: 1; justify-content: center; }
+
+/* Portfolio */
+.portfolio .portfolio-overview { margin-bottom: 0; }
+.portfolio .portfolio-card { margin-bottom: 0; }
+.portfolio .portfolio-card .holding-detail { padding: 0; }
+.portfolio .account-strip { border-bottom: 0; padding-bottom: 0; }
+.strip-links { display: flex; gap: 16px; flex-wrap: wrap; }
+.portfolio .data-table .cell small { display: block; margin-top: 2px; color: var(--secondary); font-size: 12px; font-weight: 400; }
+.portfolio .holding-detail h3 { margin: 24px 0 8px; font-size: 14px; }
