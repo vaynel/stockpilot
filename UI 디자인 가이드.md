@@ -4,6 +4,10 @@
 
 새 데스크톱 화면은 완성된 운용 대시보드의 색상, 글자, 여백과 상태 표시를 따른다. 기준 프레임은 1440×1192px이며 화면 높이는 콘텐츠에 따라 달라진다. [승인된 Figma 대시보드](https://www.figma.com/design/oQqGd8cJrKcfYA4fZb9FLZ/StockPilot?node-id=38-789)
 
+[Figma 기초 규격](https://www.figma.com/design/oQqGd8cJrKcfYA4fZb9FLZ/StockPilot?node-id=9-86) · [Figma 컴포넌트 라이브러리](https://www.figma.com/design/oQqGd8cJrKcfYA4fZb9FLZ/StockPilot?node-id=9-92) · [오프라인 HTML 보관본](docs/design/StockPilot-Design-Guide-v1.0.html)
+
+라이브러리에는 35개 컴포넌트 패밀리와 57개 상태 견본이 있다. HTML 보관본에서 각 견본과 [KRDS 공식 컴포넌트](https://www.krds.go.kr/html/site/component/component_summary.html) 55종의 대응 관계를 확인할 수 있다.
+
 ## 화면 골격
 
 - 1440px 화면에서 본문 최대 너비는 1200px, 좌우 여백은 각각 120px다. 흰색 헤더는 화면 전체 너비에 높이 64px로 두고 하단에 1px 구분선을 둔다. 헤더 안쪽은 본문과 같은 축에 맞춘다.
