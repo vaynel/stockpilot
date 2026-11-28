@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import type { MouseEvent } from 'react'
+import { useStacked } from './strategy/Table'
 import { won, type Fill } from './orders'
 
 export function TradeSide({ side }: Pick<Fill, 'side'>) {
@@ -24,6 +26,8 @@ export function FillTable({
   const columns: [string, string?][] = review
     ? [['체결 일시'], ['종목', 'title'], ['출처'], ['방향'], ['체결 금액', 'numeric']]
     : [['체결 일시'], ['종목', 'title'], ['계좌'], ['출처'], ['방향'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
+  const wrap = useRef<HTMLDivElement>(null)
+  const stacked = useStacked(wrap)
   function activate(event: MouseEvent<HTMLTableRowElement>, fill: Fill) {
     if ((event.target as HTMLElement).closest('a, button')) return
     if (getSelection()?.toString()) return
@@ -32,7 +36,7 @@ export function FillTable({
     event.currentTarget.querySelector('a')?.click()
   }
   return (
-    <div className={'data-table-wrap fill-table' + (review ? ' compact' : '')}>
+    <div ref={wrap} className={'data-table-wrap fill-table' + (review ? ' compact' : '') + (stacked ? ' stacked' : '')}>
       <table className="data-table" role="table" aria-label={label}>
         <thead role="rowgroup">
           <tr role="row">

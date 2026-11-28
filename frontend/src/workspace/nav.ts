@@ -26,6 +26,7 @@ export const detailTitles: Record<string, string> = {
   compare: '실전과 재생 비교',
 }
 const parents: Record<string, string> = {
+  order: 'orders',
   decision: 'log',
   auditDetails: 'audit',
   assignment: 'assign',
@@ -43,7 +44,7 @@ const context: Record<string, string[]> = {
   assign: ['account', 'date'],
   monitor: ['account', 'date'],
 }
-const passed = ['run', 'version', 'account', 'date', 'order']
+const passed = ['run', 'version', 'account', 'date', 'order', 'kind']
 // A screen that shows one record cannot be a return target without the id of that record.
 const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order' }
 
@@ -77,6 +78,10 @@ export function onward(screen: string, target: string, params: URLSearchParams, 
   for (const [key, value] of Object.entries(query)) next.set(key, value)
   next.set('from', [...trail(params, screen), screen].join(','))
   return '#/' + target + '?' + next
+}
+// An order detail lives at #/orders/<id>, so its link is built here with the same trail as other screens.
+export function orderLink(screen: string, params: URLSearchParams, order: string) {
+  return onward(screen, 'order', params, { order }).replace('#/order?', '#/orders/' + order + '?')
 }
 // A screen returns to the screen it was opened from. Opened directly, it returns to its parent in the menu tree.
 export function backLink(screen: string, params: URLSearchParams): [string, string] | undefined {

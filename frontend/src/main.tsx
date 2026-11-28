@@ -11,6 +11,7 @@ import { pages } from './workspace/catalog'
 import { logSection, sectionOf, strategySection, titleOf } from './workspace/nav'
 import type { Section } from './workspace/nav'
 import { AssignForm, AssignList, Monitor } from './strategy/Operation'
+import { AuditDetail, AuditLog, SessionLog } from './log/Log'
 import { Compare, Decision, Replay, Research, Result, StrategyList, Watch } from './strategy/Research'
 import './styles.css'
 import './dashboard.css'
@@ -33,6 +34,9 @@ const strategyScreens = {
   compare: Compare,
   watch: Watch,
   decision: Decision,
+  log: SessionLog,
+  audit: AuditLog,
+  auditDetails: AuditDetail,
 }
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
@@ -81,13 +85,13 @@ function App() {
     const names = {
       dashboard: '운용 대시보드',
       portfolio: '',
-      orders: '주문 이력',
+      orders: '',
       journal: '매매일지',
       workspace: pages[path]?.title,
       strategy: titleOf(path),
       missing: '찾을 수 없는 주소',
     }
-    if (page !== 'strategy' && page !== 'portfolio') document.title = names[page] + ' | StockPilot'
+    if (page !== 'strategy' && page !== 'portfolio' && page !== 'orders') document.title = names[page] + ' | StockPilot'
   }, [page, path])
   // The journal can move between days, so the return does not count history entries: it always opens the dashboard.
   function returnToCalendar() {
@@ -171,7 +175,7 @@ function App() {
         <Portfolio route={page === 'portfolio' ? hash : ''} />
       </div>
       <div hidden={page !== 'orders'}>
-        <OrderHistory />
+        <OrderHistory shown={page === 'orders'} />
       </div>
       {Strategy && <Strategy key={path} params={params} />}
       {workspace && <Workspace key={path} screen={path} params={params} />}

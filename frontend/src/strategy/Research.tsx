@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Frame } from '../workspace/Frame'
-import { backLink, onward } from '../workspace/nav'
+import { backLink, onward, orderLink } from '../workspace/nav'
 import { saveValues, useWorkspaceValues } from '../workspace/state'
 import { SearchField } from '../SearchField'
 import { sampleDate, won } from '../orders'
@@ -426,7 +426,7 @@ export function Decision({ params }: { params: URLSearchParams }) {
           <h2 id="evidence-title">판단 근거</h2>
           <Facts items={[...run.evidence, ['당시 종목 배정액', won(run.allocated)]]} />
           <div className="work-actions">
-            <a href={'#/orders/' + run.order}>주문 상세</a>
+            <a href={orderLink('decision', params, run.order)}>주문 상세</a>
             <a href={onward('decision', 'replay', params, { run: run.id })}>전략 연구에서 회차 재생</a>
           </div>
         </section>
@@ -522,7 +522,7 @@ export function Compare({ params }: { params: URLSearchParams }) {
           }))}
         />
         <div className="work-actions">
-          <a href={'#/orders/' + run.order}>주문 상세</a>
+          <a href={orderLink('compare', params, run.order)}>주문 상세</a>
         </div>
       </section>
     </Frame>

@@ -1,4 +1,5 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
+import type { MouseEvent, ReactNode, RefObject } from 'react'
 import type { Side } from './model'
 
 export function SideMark({ side }: { side: Side }) {
@@ -22,8 +23,30 @@ export interface Row {
   href?: string
   tone?: 'saved' | 'diff'
 }
+// True while the table is wider than its container. The table then shows each row as a block.
+export function useStacked(wrap: RefObject<HTMLDivElement | null>) {
+  const [stacked, setStacked] = useState(false)
+  const needed = useRef(0)
+  useLayoutEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const measure = () => {
+      if (!el.clientWidth) return
+      if (!el.classList.contains('stacked')) {
+        if (el.scrollWidth > el.clientWidth + 1) {
+          needed.current = el.scrollWidth
+          setStacked(true)
+        }
+      } else if (el.clientWidth >= needed.current) setStacked(false)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  })
+  return stacked
+}
 // On a narrow container each row becomes a block: the `title` column first, then one labelled line per value.
-// `compact` tables have few short columns and stay a table until the container is very narrow.
 export function DataTable({ label, columns, rows, title = 0, compact }: { label: string; columns: Column[]; rows: Row[]; title?: number; compact?: boolean }) {
   function open(event: MouseEvent<HTMLTableRowElement>, href: string) {
     if ((event.target as HTMLElement).closest('a, button, input, select')) return
@@ -33,10 +56,12 @@ export function DataTable({ label, columns, rows, title = 0, compact }: { label:
     if (event.metaKey || event.ctrlKey) window.open(href, '_blank', 'noopener')
     else location.hash = href.slice(1)
   }
+  const wrap = useRef<HTMLDivElement>(null)
+  const stacked = useStacked(wrap)
   const cellClass = (i: number) =>
     [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
   return (
-    <div className={'data-table-wrap' + (compact ? ' compact' : '')}>
+    <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (stacked ? ' stacked' : '')}>
       <table className="data-table" role="table" aria-label={label}>
         <thead role="rowgroup">
           <tr role="row">

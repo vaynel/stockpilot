@@ -5,27 +5,28 @@ import { QueryBar } from './QueryBar'
 import { accounts, defaults, fills, filterFills, sampleDate, won } from './orders'
 import type { Fill } from './orders'
 import { SectionTabs } from './workspace/Frame'
+import { backLink } from './workspace/nav'
+import { DataTable } from './strategy/Table'
 import { runs } from './strategy/model'
 
-function readDetail() {
-  return fills.find((fill) => location.hash === '#/orders/' + fill.id)
+// '' is the list, an id is a detail. An id that matches no order is shown as not found.
+function readOrder() {
+  return /^#\/orders\/([^?]+)/.exec(location.hash)?.[1] ?? ''
 }
+const orderParams = () => new URLSearchParams(location.hash.split('?')[1])
 
-function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
+function OrderDetail({ fill }: { fill: Fill }) {
   const price = fill.amount / fill.quantity
   const run = runs.find((r) => r.order === fill.id)
   const expected = run?.basePrice
-  const back = useRef<HTMLButtonElement>(null)
-  useLayoutEffect(() => {
-    back.current?.focus()
-  }, [])
+  const params = orderParams()
   return (
     <section className="card" aria-labelledby="detail-title">
       <div className="section-head">
-        <h2 id="detail-title">{fill.name} 주문 상세</h2>
-        <button ref={back} onClick={onBack}>
-          목록으로
-        </button>
+        <h2 id="detail-title">
+          {fill.name} <TradeSide side={fill.side} /> {fill.quantity}주 전량 체결
+        </h2>
+        <small>주문 번호 {fill.id}</small>
       </div>
       <dl className="detail">
         <div>
@@ -73,12 +74,20 @@ function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
           <dd>{expected === undefined ? '비교 불가' : won(price - expected)}</dd>
         </div>
       </dl>
+      <h3>처리 경과</h3>
+      <DataTable
+        compact
+        label="처리 경과"
+        columns={[{ label: '사건' }, { label: '일시' }, { label: '체결가', numeric: true }, { label: '수량', numeric: true }, { label: '누적 체결', numeric: true }, { label: '미체결 잔량', numeric: true }]}
+        rows={[{ key: 'fill', cells: ['체결', fill.date.replaceAll('-', '.') + ' ' + fill.time, won(price), fill.quantity + '주', fill.quantity + '주', '0주'] }]}
+      />
       <nav className="work-actions detail-links" aria-label="관련 기록">
         <a href={'#/journal/' + fill.date + '?fill=' + fill.id}>체결일 매매일지</a>
         {fill.source === '자동' && (
           <>
-            {run && <a href={'#/decision?' + new URLSearchParams({ run: run.id, order: fill.id, from: 'order' })}>회차 판단 기록</a>}
-            <a href="#/log">회차 실행 이력</a>
+            {run && params.get('from')?.split(',').at(-1) !== 'decision' && (
+              <a href={'#/decision?' + new URLSearchParams({ run: run.id, order: fill.id, from: 'order' })}>회차 판단 기록</a>
+            )}
           </>
         )}
       </nav>
@@ -86,15 +95,17 @@ function OrderDetail({ fill, onBack }: { fill: Fill; onBack: () => void }) {
   )
 }
 
-export function OrderHistory() {
+export function OrderHistory({ shown }: { shown: boolean }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(defaults)
-  const [detail, setDetail] = useState(readDetail)
+  const [order, setOrder] = useState(readOrder)
   const lastFill = useRef<string | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const rows = filterFills(query, active)
+  const detail = fills.find((fill) => fill.id === order)
 
   useEffect(() => {
-    const readLocation = () => setDetail(readDetail())
+    const readLocation = () => setOrder(readOrder())
     window.addEventListener('popstate', readLocation)
     window.addEventListener('hashchange', readLocation)
     return () => {
@@ -103,54 +114,65 @@ export function OrderHistory() {
     }
   }, [])
   useLayoutEffect(() => {
-    if (!detail && lastFill.current) document.getElementById(lastFill.current)?.focus({ preventScroll: true })
-  }, [detail])
+    if (!shown) return
+    document.title = (detail ? detail.name + ' 주문 상세' : order ? '주문 상세' : '주문 이력') + ' | StockPilot'
+    // This screen stays mounted while hidden. `shown` comes from the router, so focus moves once it is visible.
+    const row = !order && lastFill.current
+    if (!order) lastFill.current = null
+    ;(row ? document.getElementById(row) : heading.current)?.focus({ preventScroll: true })
+  }, [order, shown])
 
   function openDetail(event: MouseEvent<HTMLAnchorElement>, fill: Fill) {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
     event.preventDefault()
     lastFill.current = fill.id
     history.pushState({ fromList: true }, '', '#/orders/' + fill.id)
-    setDetail(fill)
+    setOrder(fill.id)
+    window.scrollTo(0, 0)
   }
-  function goBack() {
-    if (history.state?.fromList) return history.back()
-    history.replaceState(null, '', '#/orders')
-    setDetail(undefined)
+  // Opened from the list, the return goes back to the same list state. Opened from elsewhere, it follows the trail.
+  const back = order ? (backLink('order', new URLSearchParams([...orderParams(), ['order', order]])) ?? ['#/orders', '주문 이력으로']) : null
+  function goBack(event: MouseEvent<HTMLAnchorElement>) {
+    if (!history.state?.fromList || event.metaKey || event.ctrlKey) return
+    event.preventDefault()
+    history.back()
   }
   return (
-    <>
-      <main className="container">
-        <SectionTabs screen="orders" />
-        <div className="page-head">
-          <h1>주문 이력</h1>
-          <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')}</small>
+    <main className="container work-page orders">
+      <SectionTabs screen="orders" />
+      {back && (
+        <a className="work-parent" href={back[0]} onClick={goBack}>
+          <span aria-hidden="true">← </span>
+          {back[1]}
+        </a>
+      )}
+      <div className="page-head">
+        <h1 tabIndex={-1} ref={heading}>
+          {order ? '주문 상세' : '주문 이력'}
+        </h1>
+        <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')}</small>
+      </div>
+      <section className="card" hidden={!!order} aria-label="체결 조회">
+        <QueryBar title="체결 조회" accounts={accounts} initial={defaults} maxDate={sampleDate} query={query} onSearch={setQuery} active={active} onApply={setActive} orderSource />
+        <div className="summary" role="status" aria-label="적용된 조회 결과" aria-live="polite" aria-atomic="true">
+          <strong>체결 {rows.length}건</strong>
+          <span>
+            {active.start.replaceAll('-', '.')} ~ {active.end.replaceAll('-', '.')}
+          </span>
+          <span>{active.account || '전체 계좌'}</span>
+          <span>{active.source ? active.source + ' 주문' : '전체 출처'}</span>
         </div>
-        <section className="card" hidden={!!detail} aria-label="체결 조회">
-          <QueryBar
-            title="체결 조회"
-            accounts={accounts}
-            initial={defaults}
-            maxDate={sampleDate}
-            query={query}
-            onSearch={setQuery}
-            active={active}
-            onApply={setActive}
-            orderSource
-          />
-          <div className="summary" role="status" aria-label="적용된 조회 결과" aria-live="polite" aria-atomic="true">
-            <strong>체결 {rows.length}건</strong>
-            <span>
-              {active.start.replaceAll('-', '.')} ~ {active.end.replaceAll('-', '.')}
-            </span>
-            <span>{active.account || '전체 계좌'}</span>
-            <span>{active.source ? active.source + ' 주문' : '전체 출처'}</span>
+        <FillTable rows={rows} onOpen={openDetail} />
+        {!rows.length && <p className="empty">조회 조건에 맞는 결과가 없습니다.</p>}
+      </section>
+      {detail && <OrderDetail fill={detail} />}
+      {order && !detail && (
+        <section className="card">
+          <div className="empty-state">
+            <p>주문을 찾을 수 없습니다. 주문 번호가 바뀌었거나 조회할 수 없는 주문입니다.</p>
           </div>
-          <FillTable rows={rows} onOpen={openDetail} />
-          {!rows.length && <p className="empty">조회 조건에 맞는 결과가 없습니다.</p>}
         </section>
-        {detail && <OrderDetail fill={detail} onBack={goBack} />}
-      </main>
-    </>
+      )}
+    </main>
   )
 }
