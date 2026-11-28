@@ -89,11 +89,10 @@ function App() {
     }
     if (page !== 'strategy') document.title = names[page] + ' | StockPilot'
   }, [page, path])
+  // The journal can move between days, so the return does not count history entries: it always opens the dashboard.
   function returnToCalendar() {
-    if (fromCalendar.current) {
-      fromCalendar.current = false
-      history.back()
-    } else location.replace('#/dashboard')
+    fromCalendar.current = false
+    location.hash = '/dashboard'
   }
   const openDay = (day: string) => {
     selectedDay.current = day

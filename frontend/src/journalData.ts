@@ -55,9 +55,14 @@ export function hasContent(entry: JournalEntry) {
     Object.values(entry.notes).some((note) => note.trim() !== '')
   )
 }
+const same = (a: JournalEntry, b: JournalEntry) =>
+  a.summary === b.summary && (a.nextAction ?? '') === (b.nextAction ?? '') && JSON.stringify(a.notes) === JSON.stringify(b.notes)
+// A draft that equals the saved entry is not a draft, so an unchanged journal never turns into "being written".
 export function writeJournal(date: string, entry: JournalEntry, draft: boolean) {
-  const record: JournalRecord = draft ? { ...readJournal(date), draft: entry } : { saved: entry }
-  localStorage.setItem(prefix + 'v2:' + date, JSON.stringify(record))
+  const saved = draft ? readJournal(date).saved : entry
+  const record: JournalRecord = draft && !same(saved, entry) ? { saved, draft: entry } : { saved }
+  if (!record.draft && !hasContent(saved) && !examples[date]) localStorage.removeItem(prefix + 'v2:' + date)
+  else localStorage.setItem(prefix + 'v2:' + date, JSON.stringify(record))
 }
 export function journalDate(hash: string) {
   const date = /^#\/journal\/(\d{4}-\d{2}-\d{2})(?:\?.*)?$/.exec(hash)?.[1]
@@ -84,11 +89,12 @@ export function resetJournal(date: string) {
   localStorage.removeItem(prefix + 'v2:' + date)
   localStorage.removeItem(prefix + date)
 }
-export function journalState(date: string): 'saved' | 'draft' | 'none' | 'error' {
+// 'editing' is a saved journal with unsaved changes on top of it.
+export function journalState(date: string): 'saved' | 'draft' | 'editing' | 'none' | 'error' {
   try {
     const record = readJournal(date)
-    // An emptied draft still hides the saved entry, so it counts as a draft.
-    return record.draft && (hasContent(record.draft) || hasContent(record.saved)) ? 'draft' : hasContent(record.saved) ? 'saved' : 'none'
+    if (record.draft) return hasContent(record.saved) ? 'editing' : hasContent(record.draft) ? 'draft' : 'none'
+    return hasContent(record.saved) ? 'saved' : 'none'
   } catch {
     return 'error'
   }

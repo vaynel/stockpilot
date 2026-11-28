@@ -7,7 +7,7 @@ import { clearNotice, dateTitle, dayResult, journalState, readNotice } from './j
 const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
 const firstMonth = '2026-01'
 const today = sampleDate
-const stateLabel = { saved: '일지 있음', draft: '일지 작성 중', none: '일지 없음', error: '일지를 읽을 수 없음' }
+const stateLabel = { saved: '일지 있음', draft: '일지 작성 중', editing: '일지 있음, 수정 중', none: '일지 없음', error: '일지를 읽을 수 없음' }
 
 // The calendar is the list of daily journals: every past day opens that day's journal.
 export function ProfitCalendar({
@@ -25,6 +25,7 @@ export function ProfitCalendar({
   const [notice] = useState(readNotice)
   const [, refresh] = useState(0)
   const grid = useRef<HTMLTableElement>(null)
+  const monthLabel = useRef<HTMLSpanElement>(null)
   const moved = useRef(false)
   useEffect(clearNotice, [])
   useLayoutEffect(() => {
@@ -34,7 +35,7 @@ export function ProfitCalendar({
     if (!moved.current) return
     moved.current = false
     grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
-  }, [active])
+  }, [active, month])
   useEffect(() => {
     const change = () => refresh((n) => n + 1)
     window.addEventListener('storage', change)
@@ -48,10 +49,19 @@ export function ProfitCalendar({
   const open = dates.filter((date) => date <= today)
   // One day in the month takes Tab. The arrow keys move between days.
   const stop = open.includes(active) ? active : open.at(-1)
-  function shift(delta: number) {
-    setMonth(new Date(Date.UTC(year, index + delta, 1)).toISOString().slice(0, 7))
+  function shift(delta: number, keepGridFocus = false) {
+    const next = new Date(Date.UTC(year, index + delta, 1)).toISOString().slice(0, 7)
+    if (next < firstMonth || next > today.slice(0, 7)) return
+    setMonth(next)
+    if (keepGridFocus) moved.current = true
+    // The pressed button may become disabled at the first or current month. Keep focus on the month name then.
+    else if (next === firstMonth || next === today.slice(0, 7)) monthLabel.current?.focus()
   }
   function move(event: KeyboardEvent, date: string) {
+    if (event.key === 'PageUp' || event.key === 'PageDown') {
+      event.preventDefault()
+      return shift(event.key === 'PageUp' ? -1 : 1, true)
+    }
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
     const at = open.indexOf(date)
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? open.length - 1 : step ? at + step : -1
@@ -72,7 +82,7 @@ export function ProfitCalendar({
           <button type="button" className="quiet" aria-label="이전 달" disabled={month <= firstMonth} onClick={() => shift(-1)}>
             ‹
           </button>
-          <span aria-live="polite">
+          <span aria-live="polite" tabIndex={-1} ref={monthLabel}>
             {year}년 {index + 1}월
           </span>
           <button type="button" className="quiet" aria-label="다음 달" disabled={month >= today.slice(0, 7)} onClick={() => shift(1)}>
@@ -81,14 +91,13 @@ export function ProfitCalendar({
         </div>
       </div>
       <div className="calendar-entry">
-        <p id="calendar-help">날짜를 누르면 그날의 매매일지가 열립니다.</p>
+        <p id="calendar-help" role="status" className={notice ? 'saved-notice' : undefined}>
+          {notice ? '✓ ' + notice : '날짜를 누르면 그날의 매매일지가 열립니다.'}
+        </p>
         <a className="button-link primary" href={'#/journal/' + today} onClick={() => onOpen(today)}>
-          {todayState === 'saved' ? '오늘 일지 보기' : todayState === 'draft' ? '오늘 일지 이어 쓰기' : '오늘 일지 쓰기'}
+          {todayState === 'saved' ? '오늘 일지 보기' : todayState === 'none' || todayState === 'error' ? '오늘 일지 쓰기' : '오늘 일지 이어 쓰기'}
         </a>
       </div>
-      <p className="calendar-notice" role="status">
-        {notice}
-      </p>
       <table className="calendar-grid" ref={grid} aria-labelledby="calendar-title" aria-describedby="calendar-help">
         <thead>
           <tr>
@@ -123,20 +132,28 @@ export function ProfitCalendar({
                     ) : (
                       !future && label !== '휴장일' && <small>{label}</small>
                     )}
-                    {state !== 'none' && state !== 'error' && <span className={'journal-mark ' + state} aria-hidden="true" />}
+                    {state !== 'none' && state !== 'error' && (
+                      <span className="journal-marks" aria-hidden="true">
+                        {state !== 'draft' && <span className="journal-mark saved" />}
+                        {state !== 'saved' && <span className="journal-mark draft" />}
+                      </span>
+                    )}
                   </>
                 )
                 return (
                   <td key={i}>
                     {future ? (
-                      <span className="calendar-day future">{content}</span>
+                      <span className="calendar-day future">
+                        {content}
+                        <span className="visually-hidden"> 미래 날짜</span>
+                      </span>
                     ) : (
                       <a
-                        className={'calendar-day' + (date === today ? ' today' : '')}
+                        className={'calendar-day' + (date === today ? ' today' : '') + (restoreFocus && date === selected ? ' last-opened' : '')}
                         href={'#/journal/' + date}
                         tabIndex={date === stop ? 0 : -1}
-                        aria-current={restoreFocus && date === selected ? 'date' : undefined}
-                        aria-label={[dateTitle(date, false) + (date === today ? ' 오늘' : ''), '손익 ' + label, stateLabel[state]].join(', ')}
+                        aria-current={date === today ? 'date' : undefined}
+                        aria-label={[dateTitle(date, false) + (date === today ? ' 오늘' : ''), '손익 ' + (profit === undefined ? label : signedWon(profit)), stateLabel[state], ...(restoreFocus && date === selected ? ['방금 본 날짜'] : [])].join(', ')}
                         onKeyDown={(event) => move(event, date)}
                         onFocus={() => setActive(date)}
                         onClick={(event) => {
@@ -165,6 +182,11 @@ export function ProfitCalendar({
           <span>
             <span className="journal-mark draft" aria-hidden="true" /> 작성 중
           </span>
+          {restoreFocus && (
+            <span>
+              <span className="last-opened-key" aria-hidden="true" /> 방금 본 날
+            </span>
+          )}
         </span>
       </div>
       {failed && (

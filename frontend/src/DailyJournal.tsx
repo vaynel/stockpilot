@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { accounts, fills, realizedOf, sampleDate } from './orders'
 import {
   dateTitle,
@@ -41,6 +41,9 @@ function JournalDay({
   const [entry, setEntry] = useState<JournalEntry>({ summary: '', notes: {} })
   const [readError, setReadError] = useState(false)
   const [saveError, setSaveError] = useState(false)
+  const [retryFailed, setRetryFailed] = useState(false)
+  const [pick, setPick] = useState(date)
+  const [pickError, setPickError] = useState('')
   const [status, setStatus] = useState('')
   // A link from an order opens the journal on that order's fill.
   const [selected, setSelected] = useState(() => new URLSearchParams(location.hash.split('?')[1]).get('fill') ?? '')
@@ -90,6 +93,9 @@ function JournalDay({
     pendingDrafts.delete(date)
     if (pendingDrafts.size === 0) window.removeEventListener('beforeunload', warnBeforeUnload)
     setSaveError(false)
+    setRetryFailed(false)
+    // A text typed back to the saved one is no longer a draft.
+    if (mode !== 'final') setHasDraft(!!readJournal(date).draft)
     setBlocked(null)
     if (mode === 'final') {
       setHasDraft(false)
@@ -113,7 +119,32 @@ function JournalDay({
   function select(id: string) {
     setSelected(id)
     history.replaceState(history.state, '', '#/journal/' + date + '?fill=' + id)
+    // On a narrow screen the review is below the list, so bring it into view.
+    if (innerWidth < 700) requestAnimationFrame(() => document.querySelector('.replay')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
+  // The date field moves only when the date is complete: on Enter or when focus leaves it.
+  function movePicked() {
+    if (pick === date) return setPickError('')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(pick)) return setPickError('날짜를 끝까지 입력하세요.')
+    if (pick > sampleDate) return setPickError('미래 날짜의 일지는 열 수 없습니다.')
+    if (pick < '2026-01-01') return setPickError('2026년 1월 1일부터 열 수 있습니다.')
+    setPickError('')
+    goTo('#/journal/' + pick)
+  }
+  // The header is outside this screen, so a failed save is checked there too before the address changes.
+  useEffect(() => {
+    if (!saveError) return
+    function guard(event: MouseEvent) {
+      const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('header a, .skip-link')
+      if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      leave(() => (location.hash = link.hash.slice(1)))
+    }
+    document.addEventListener('click', guard, true)
+    return () => document.removeEventListener('click', guard, true)
+  })
+  const focusSummary = () => requestAnimationFrame(() => document.getElementById('daily-memo')?.focus())
   return (
     <main className="container daily-journal">
       <button type="button" className="work-parent journal-back" onClick={() => leave(onReturn)}>
@@ -123,8 +154,9 @@ function JournalDay({
       {blocked && (
         <div className="notice warn leave-blocked" role="alert" tabIndex={-1} ref={blockedAlert}>
           <p>일지를 저장하지 못해 이동을 멈췄습니다. 입력한 내용은 이 화면에 남아 있습니다. 브라우저 저장 공간을 확인한 뒤 다시 저장하세요.</p>
+          {retryFailed && <p>다시 저장했지만 이번에도 실패했습니다.</p>}
           <div className="work-actions">
-            <button type="button" onClick={() => save('draft') && blocked()}>
+            <button type="button" onClick={() => (save('draft') ? blocked() : setRetryFailed(true))}>
               다시 저장하고 이동
             </button>
             <button
@@ -185,11 +217,15 @@ function JournalDay({
               날짜
               <input
                 type="date"
+                min="2026-01-01"
                 max={sampleDate}
-                value={date}
-                onChange={(e) => {
-                  const next = e.target.value
-                  if (/^\d{4}-\d{2}-\d{2}$/.test(next) && next <= sampleDate && next !== date) goTo('#/journal/' + next)
+                value={pick}
+                aria-describedby="date-error"
+                aria-invalid={!!pickError}
+                onChange={(e) => setPick(e.target.value)}
+                onBlur={movePicked}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') movePicked()
                 }}
               />
             </label>
@@ -203,10 +239,19 @@ function JournalDay({
               </span>
             )}
           </nav>
+          <p id="date-error" className="field-error" role="alert">
+            {pickError}
+          </p>
           <div className="journal-filters">
             <label>
               계좌
-              <select value={account} onChange={(e) => onAccount(e.target.value)}>
+              <select
+                value={account}
+                onChange={(e) => {
+                  onAccount(e.target.value)
+                  history.replaceState(history.state, '', '#/journal/' + date)
+                }}
+              >
                 <option value="">전체 계좌</option>
                 {accounts.map((a) => (
                   <option key={a}>{a}</option>
@@ -266,6 +311,7 @@ function JournalDay({
                 onClick={() => {
                   resetJournal(date)
                   load()
+                  focusSummary()
                 }}
               >
                 이 날짜 기록 초기화
@@ -293,9 +339,9 @@ function JournalDay({
               onChange={(event) => edit({ ...entry, nextAction: event.target.value })}
             />
             <div className="journal-actions">
-              <small>입력 중에는 이 브라우저에 임시 저장됩니다.</small>
+              <small>{hasContent(entry) ? '입력 중에는 이 브라우저에 임시 저장됩니다.' : '내용을 입력하면 저장할 수 있습니다.'}</small>
               <div>
-                <button type="button" disabled={!hasContent(entry)} onClick={() => save('draft')}>
+                <button type="button" disabled={!hasDraft && !saveError} onClick={() => save('draft')}>
                   임시 저장
                 </button>
                 <button className="primary" disabled={!hasContent(entry)}>
@@ -317,6 +363,9 @@ function JournalDay({
               className="danger-fill"
               onClick={() => {
                 pendingDrafts.delete(date)
+                if (pendingDrafts.size === 0) window.removeEventListener('beforeunload', warnBeforeUnload)
+                setSaveError(false)
+                setBlocked(null)
                 try {
                   discardDraft(date)
                 } catch {
@@ -324,14 +373,15 @@ function JournalDay({
                 }
                 discard.current?.close()
                 load()
+                focusSummary()
               }}
             >
               초안 버리기
             </button>
           </div>
         </dialog>
-        {saveError && (
-          <p role="alert">
+        {saveError && !blocked && (
+          <p className="notice warn" role="alert">
             일지를 저장하지 못했습니다. 입력한 내용은 유지됩니다. 저장 공간을 확인한 뒤 다시 저장하세요.
           </p>
         )}
