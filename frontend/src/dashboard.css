@@ -29,6 +29,7 @@
 .dashboard .section-head > a, .month-nav, .calendar-legend, .equity-total span { color: var(--secondary); font-size: 12px; }
 .positions table { min-width: 0; }
 .positions tr > :not(:first-child) { text-align: right; }
+.recent .data-table, .review-fills .data-table { min-width: 0; }
 .positions td { height: 50px; }
 .equity-total { padding-block: 16px 8px; }
 .equity-total strong { font-size: 16px; }
@@ -37,21 +38,15 @@
 .month-nav { display: flex; align-items: center; gap: 4px; }
 .month-nav button { font-size: 20px; min-width: 28px; line-height: 1; }
 .month-nav button:disabled { opacity: .4; cursor: default; }
-.calendar-grid { display: grid; grid-template-rows: auto repeat(6, max(56px, 3.75rem)); grid-template-columns: repeat(7,minmax(0,1fr)); }
+
 .weekday { text-align: center; padding: 8px 0; }
-.calendar-day {
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-  gap: 1px; padding: 5px 0; min-height: 56px; border: 1px solid transparent;
-  border-radius: 8px; text-decoration: none;
-}
-.calendar-day[aria-current=date] { border-color: var(--secondary); background: var(--card); }
-.calendar-day[aria-current=date] .day-number { font-weight: 700; }
-.calendar-day:hover:is(a) { border-color: var(--secondary); text-decoration: underline; }
-.day-number, .calendar-legend span:last-child { display: flex; align-items: center; gap: 4px; }
-.calendar-day.future { color: var(--secondary); }
+
+
+
+
+
+
 .calendar-legend { margin-top: auto; padding-top: 16px; }
-.recent td a { text-decoration: none; }
-.recent td a:hover { text-decoration: underline; }
 .daily-journal .section-head > span { color: var(--secondary); }
 .daily-journal .section-head strong { margin-left: 8px; }
 .daily-journal textarea { display: block; width: 100%; margin: 8px 0 16px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; color: var(--text); font: inherit; resize: vertical; }
@@ -81,16 +76,12 @@
   .account-kpis .amount { font-size: clamp(18px, 5vw, 24px); }
   .positions td, .positions th { font-size: 12px; padding-inline: 2px; }
   .kpi { min-height: auto; gap: 8px; }
-  .calendar-day { min-height: 48px; }
-  .calendar-grid { grid-template-rows: auto repeat(6, max(52px, 3.5rem)); }
 }
 
 .account-kpis .kpi { display:grid;grid-template-rows:24px 48px minmax(32px,auto);align-content:space-between;align-items:center;justify-content:normal;gap:8px; }
 .account-kpis small { align-self:start;display:flex;flex-wrap:wrap;gap:0 8px; }
 .account-kpis small span {white-space:nowrap;}
 @media(min-width:621px) {
-  .recent table {min-width:0;}
-  .recent th,.recent td {padding-inline:6px;}
 }
 .calendar-card { container-type: inline-size; }
 .calendar-day small { white-space: nowrap; }

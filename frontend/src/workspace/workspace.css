@@ -246,3 +246,70 @@ html:has(dialog[open]) { overflow: hidden; }
 }
 main button.work-parent { height: auto; min-height: 40px; padding: 0; border: 0; background: none; border-radius: 0; color: var(--secondary); }
 .dashboard h2 small { font-size: 12px; font-weight: 500; color: var(--secondary); margin-left: 4px; }
+
+/* Dashboard and journal: one family of cards, buttons, links and tables with the 전략 screens. */
+.card { box-shadow: 0 1px 2px rgb(15 23 42 / 4%); }
+main button:not(.quiet, .clear-search, .work-parent, .text-button), .replay-detail { font-weight: 500; padding-inline: 16px; }
+main button.primary { background: var(--text); border-color: var(--text); color: var(--card); }
+main button.primary:disabled { opacity: .45; cursor: not-allowed; }
+main button:disabled { cursor: not-allowed; }
+main textarea { font-size: 14px; font-weight: 400; color: var(--text); }
+.dashboard .data-table-wrap, .daily-journal .data-table-wrap { margin: 0; }
+.dashboard .section-head > a.text-link, .trade-actions a.text-link { font-size: 14px; color: var(--text); }
+.positions table { min-width: 0; }
+.positions tbody tr.row-link { cursor: pointer; }
+.positions tbody tr.row-link:hover { background-color: #f1f5f9; }
+
+/* Calendar: every past day is a tile that opens its journal. */
+.calendar-entry { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.calendar-entry p { margin: 0; color: var(--secondary); font-size: 13px; }
+.calendar-notice { margin: 0 0 8px; font-weight: 600; }
+.calendar-notice:empty { display: none; }
+table.calendar-grid { display: table; width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 4px; margin: 0 -4px; white-space: normal; }
+.calendar-grid th { height: 28px; padding: 0; border: 0; text-align: center; font-size: 12px; font-weight: 500; color: var(--secondary); }
+.calendar-grid td { height: auto; padding: 0; border: 0; vertical-align: top; }
+.calendar-grid tbody tr:hover { background-color: transparent; }
+.calendar-day { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; padding: 6px 2px; border: 1px solid transparent; border-radius: 8px; text-decoration: none; }
+a.calendar-day { background: var(--canvas); border-color: var(--divider); color: var(--text); cursor: pointer; }
+a.calendar-day:hover { border-color: var(--secondary); background: #eef2f6; text-decoration: none; }
+a.calendar-day[aria-current=date] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); background: var(--canvas); }
+.calendar-day .day-number { display: inline-grid; place-items: center; min-width: 24px; height: 24px; font-weight: 500; }
+.calendar-day.today .day-number { border-radius: 999px; background: var(--text); color: var(--card); font-weight: 700; }
+.calendar-day.future { color: #94a3b8; }
+.calendar-day small { font-size: 12px; line-height: 16px; }
+.journal-mark { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: var(--text); }
+.journal-mark.draft { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text); }
+.calendar-day .journal-mark { position: absolute; top: 6px; right: 6px; }
+.calendar-legend { align-items: flex-start; gap: 16px; }
+.legend-marks { display: flex; gap: 12px; white-space: nowrap; }
+.legend-marks > span { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Journal */
+.leave-blocked { margin: 8px 0 0; }
+.leave-blocked p { margin: 0 0 12px; }
+.leave-blocked:focus { outline: 2px solid var(--secondary); outline-offset: 2px; }
+.day-stats .no-amount { font-size: 16px; padding-block: 12px; }
+.day-stats .amount-note { margin-top: 4px; color: var(--secondary); }
+.date-nav { display: flex; align-items: end; gap: 8px; margin-bottom: 12px; }
+.date-nav label { flex: 1; min-width: 0; }
+.date-nav > a, .date-nav > span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; font-weight: 500; white-space: nowrap; background: var(--card); }
+.date-nav > a:hover { background: var(--divider); text-decoration: none; }
+.date-nav > span { background: var(--divider); cursor: not-allowed; }
+.review-fills .data-table tbody tr.review-selected, .review-fills .data-table tbody tr.review-selected:hover { background-color: #eef2f6; box-shadow: inset 3px 0 0 var(--text); }
+.review-fills .data-table td:first-child { padding-left: 12px; }
+.review-fills .data-table th:first-child { padding-left: 12px; }
+.review-fills .stock-choice { font-weight: 600; margin-right: 8px; }
+.review-fills .review-selected .stock-choice { font-weight: 700; }
+.summary-state { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 620px) {
+  main select, main input, main button:not(.small, .clear-search, .work-parent, .quiet), .date-nav > a, .date-nav > span, .replay-detail { min-height: 44px; }
+  .journal-actions { flex-wrap: wrap; }
+  .journal-actions > div { width: 100%; }
+  .journal-actions > div button { flex: 1; }
+  .month-nav button { min-width: 44px; min-height: 44px; }
+  .calendar-day { min-height: 52px; }
+  .calendar-day .journal-mark { top: 4px; right: 4px; }
+}
+main button.text-button { height: auto; min-height: 32px; padding: 4px 0; border: 0; background: none; border-radius: 0; color: var(--text); text-decoration: underline; text-decoration-color: currentColor; text-underline-offset: 3px; font-weight: 600; cursor: pointer; }
+main button.text-button:hover { text-decoration-thickness: 2px; background: none; }
+.date-nav > a span, .date-nav > span span { margin-inline: 2px; }

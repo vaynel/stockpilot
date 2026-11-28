@@ -44,7 +44,7 @@ export function Dashboard({
           <div className="kpi">
             <h2>오늘 실현손익</h2>
             <strong className={'amount ' + profitClass(sampleRealizedProfit)}>{signedWon(sampleRealizedProfit)}</strong>
-            <small>11월 27일 체결 기준</small>
+            <small>11월 27일 매도 체결 {fills.filter((fill) => fill.date === sampleDate && fill.realized !== undefined).length}건의 실현손익</small>
           </div>
         </section>
         <section className="card kpi">
@@ -86,9 +86,15 @@ export function Dashboard({
               </thead>
               <tbody>
                 {holdings.map((stock) => (
-                  <tr key={stock.code}>
+                  <tr
+                    key={stock.code}
+                    className="row-link"
+                    onClick={(event) => {
+                      if (!(event.target as HTMLElement).closest('a') && !getSelection()?.toString()) event.currentTarget.querySelector('a')?.click()
+                    }}
+                  >
                     <td>
-                      <a href={'#/portfolio?' + new URLSearchParams({ account: '', stock: stock.code })} aria-label={stock.name + ' 보유 종목 상세'}>
+                      <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ account: '', stock: stock.code })} aria-label={stock.name + ' 보유 종목 상세'}>
                         {stock.name}
                       </a>
                     </td>
@@ -117,9 +123,6 @@ export function Dashboard({
           <div className="trade-actions">
             <a className="text-link" href="#/orders">
               주문 이력
-            </a>
-            <a className="button-link" href={'#/journal/' + sampleDate} onClick={() => onOpen(sampleDate)}>
-              오늘 일지 쓰기
             </a>
           </div>
         </div>

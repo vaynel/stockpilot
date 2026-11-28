@@ -9,6 +9,7 @@ export function TradeSide({ side }: Pick<Fill, 'side'>) {
   )
 }
 
+// A row opens its order, or in the journal selects the fill to review. Narrow containers stack each row.
 export function FillTable({
   rows,
   label = '체결 내역',
@@ -17,64 +18,65 @@ export function FillTable({
 }: {
   rows: Fill[]
   label?: string
-  review?: { selected: string; onSelect: (fill: Fill) => void }
+  review?: { selected: string; onSelect: (fill: Fill) => void; noted: (fill: Fill) => boolean }
   onOpen?: (event: MouseEvent<HTMLAnchorElement>, fill: Fill) => void
 }) {
-  const columns = review
-    ? ['체결 일시', '종목', '출처', '방향', '체결 금액']
-    : ['체결 일시', '종목', '계좌', '출처', '방향', '수량', '체결 금액']
+  const columns: [string, string?][] = review
+    ? [['체결 일시'], ['종목', 'title'], ['출처'], ['방향'], ['체결 금액', 'numeric']]
+    : [['체결 일시'], ['종목', 'title'], ['계좌'], ['출처'], ['방향'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
+  function activate(event: MouseEvent<HTMLTableRowElement>, fill: Fill) {
+    if ((event.target as HTMLElement).closest('a, button')) return
+    if (review) return review.onSelect(fill)
+    if (getSelection()?.toString() || getComputedStyle(event.currentTarget).display !== 'table-row') return
+    event.currentTarget.querySelector('a')?.click()
+  }
   return (
-    <div className="scroll">
-      <table aria-label={label}>
-        <thead>
-          <tr>
-            {columns.map((column) => (
-              <th scope="col" key={column}>
-                {column}
+    <div className="data-table-wrap">
+      <table className="data-table" role="table" aria-label={label}>
+        <thead role="rowgroup">
+          <tr role="row">
+            {columns.map(([name, kind]) => (
+              <th scope="col" role="columnheader" key={name} className={kind}>
+                {name}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((fill) => (
-            <tr
-              key={fill.id}
-              className={review?.selected === fill.id ? 'review-selected' : undefined}
-              onClick={review ? () => review.onSelect(fill) : undefined}
-            >
-              <td>
-                {fill.date.replaceAll('-', '.')} {fill.time}
-              </td>
-              <td>
-                {review ? (
-                  <button
-                    type="button"
-                    className="quiet stock-choice"
-                    aria-pressed={review.selected === fill.id}
-                    aria-label={fill.name + ' ' + fill.time + ' 복기'}
-                  >
+        <tbody role="rowgroup">
+          {rows.map((fill) => {
+            const cells = [
+              fill.date.replaceAll('-', '.') + ' ' + fill.time,
+              review ? (
+                <>
+                  <button type="button" className="text-button stock-choice" aria-pressed={review.selected === fill.id} aria-label={fill.name + ' ' + fill.time + ' 복기'} onClick={() => review.onSelect(fill)}>
                     {fill.name}
                   </button>
-                ) : (
-                  <a
-                    href={'#/orders/' + fill.id}
-                    id={onOpen ? fill.id : undefined}
-                    aria-label={fill.name + ' 체결 상세'}
-                    onClick={(event) => onOpen?.(event, fill)}
-                  >
-                    {fill.name}
-                  </a>
-                )}
-              </td>
-              {!review && <td>{fill.account}</td>}
-              <td>{fill.source}</td>
-              <td>
-                <TradeSide side={fill.side} />
-              </td>
-              {!review && <td>{fill.quantity}주</td>}
-              <td>{won(fill.amount)}</td>
-            </tr>
-          ))}
+                  {review.noted(fill) && <span className="badge none">메모 있음</span>}
+                </>
+              ) : (
+                <a className="text-link" href={'#/orders/' + fill.id} id={onOpen ? fill.id : undefined} aria-label={fill.name + ' 체결 상세'} onClick={(event) => onOpen?.(event, fill)}>
+                  {fill.name}
+                </a>
+              ),
+              ...(review ? [] : [fill.account]),
+              fill.source,
+              <TradeSide side={fill.side} />,
+              ...(review ? [] : [fill.quantity + '주']),
+              won(fill.amount),
+            ]
+            return (
+              <tr role="row" key={fill.id} className={'row-link' + (review?.selected === fill.id ? ' review-selected' : '')} onClick={(event) => activate(event, fill)}>
+                {cells.map((cell, i) => (
+                  <td role="cell" key={i} className={columns[i][1]}>
+                    <span className="cell-label" aria-hidden="true">
+                      {columns[i][0]}
+                    </span>
+                    <span className="cell">{cell}</span>
+                  </td>
+                ))}
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

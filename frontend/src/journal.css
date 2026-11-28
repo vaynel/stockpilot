@@ -8,16 +8,16 @@
 .day-stats dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--divider); }
 .day-stats dd { margin: 0; }
 .journal-filters { align-items: end; }
-.journal-filters details { flex: 1; }
+
 .journal-filters summary, .replay-detail { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; cursor: pointer; }
-.journal-filters details form { display: flex; gap: 8px; align-items: end; margin-top: 8px; }
+
 .review-fills tbody tr { cursor: pointer; }
-.review-fills table { min-width: 520px; }
-.review-fills tr > :nth-last-child(2) { text-align: left; }
-.review-fills .stock-choice { padding-inline: 4px; color: var(--text); }
-.review-fills tbody tr:hover, .review-fills tbody tr:focus-within { background: var(--card); }
-.review-selected td:first-child { box-shadow: inset 2px 0 var(--secondary); padding-left: 8px; }
-.review-selected .stock-choice { font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+
+
+
+
+
+
 .daily-journal .replay, .daily-journal .day-summary { margin-top: 24px; }
 .replay .section-head { flex-wrap: wrap; }
 .execution { gap: 8px 16px; }

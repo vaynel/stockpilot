@@ -1,10 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { sampleDate } from './orders'
 import { profitClass, signedWon } from './portfolioData'
-import { dayResult, hasContent, readJournal } from './journalData'
-import dot from './assets/journal-dot.svg'
+import { clearNotice, dateTitle, dayResult, journalState, readNotice } from './journalData'
 
-const weekdays = ['일', '월', '화', '수', '목', '금', '토']
+const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
+const firstMonth = '2026-01'
+const today = sampleDate
+const stateLabel = { saved: '일지 있음', draft: '일지 작성 중', none: '일지 없음', error: '일지를 읽을 수 없음' }
+
+// The calendar is the list of daily journals: every past day opens that day's journal.
 export function ProfitCalendar({
   selected,
   restoreFocus,
@@ -14,12 +19,22 @@ export function ProfitCalendar({
   restoreFocus: boolean
   onOpen: (date: string) => void
 }) {
-  const [month, setMonth] = useState(selected.slice(0, 7))
+  // Coming back from a journal shows that journal's month. Any other arrival shows the current month.
+  const [month, setMonth] = useState((restoreFocus ? selected : today).slice(0, 7))
+  const [active, setActive] = useState(restoreFocus ? selected : today)
+  const [notice] = useState(readNotice)
   const [, refresh] = useState(0)
-  const selectedLink = useRef<HTMLAnchorElement>(null)
+  const grid = useRef<HTMLTableElement>(null)
+  const moved = useRef(false)
+  useEffect(clearNotice, [])
   useLayoutEffect(() => {
-    if (restoreFocus) selectedLink.current?.focus()
+    if (restoreFocus) grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
   }, [restoreFocus])
+  useLayoutEffect(() => {
+    if (!moved.current) return
+    moved.current = false
+    grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+  }, [active])
   useEffect(() => {
     const change = () => refresh((n) => n + 1)
     window.addEventListener('storage', change)
@@ -28,108 +43,133 @@ export function ProfitCalendar({
   const first = new Date(month + '-01T00:00:00Z')
   const year = first.getUTCFullYear(),
     index = first.getUTCMonth()
+  const count = new Date(Date.UTC(year, index + 1, 0)).getUTCDate()
+  const dates = Array.from({ length: count }, (_, i) => month + '-' + String(i + 1).padStart(2, '0'))
+  const open = dates.filter((date) => date <= today)
+  // One day in the month takes Tab. The arrow keys move between days.
+  const stop = open.includes(active) ? active : open.at(-1)
   function shift(delta: number) {
-    const next = new Date(Date.UTC(year, index + delta, 1))
-    setMonth(next.toISOString().slice(0, 7))
+    setMonth(new Date(Date.UTC(year, index + delta, 1)).toISOString().slice(0, 7))
   }
-  const days = new Date(Date.UTC(year, index + 1, 0)).getUTCDate()
-  let readFailed = false
-  const cells = Array.from({ length: days }, (_, i) => {
-    const date = month + '-' + String(i + 1).padStart(2, '0')
-    const { profit, label } = dayResult(date)
-    const future = date > sampleDate
-    let marked = false
-    try {
-      marked = hasContent(readJournal(date).saved)
-    } catch {
-      readFailed = true
-    }
-    const content = (
-      <>
-        <span className="day-number">
-          {i + 1}
-          {marked && <img src={dot} alt="" />}
-        </span>
-        {profit !== undefined ? (
-          <small className={profitClass(profit)}>
-            <span className="calendar-exact">{signedWon(profit)}</span>
-            <span className="calendar-compact">
-              {Math.abs(profit) < 10000
-                ? signedWon(profit)
-                : (profit > 0 ? '+' : '-') +
-                  Math.round(Math.abs(profit) / 10000).toLocaleString('ko-KR') +
-                  '만'}
-            </span>
-          </small>
-        ) : (
-          !future && label !== '휴장일' && <small>미집계</small>
-        )}
-      </>
-    )
-    return future ? (
-      <span key={date} className="calendar-day future" aria-label={date + ' 미래 날짜'}>
-        {content}
-      </span>
-    ) : (
-      <a
-        key={date}
-        className="calendar-day"
-        href={'#/journal/' + date}
-        ref={date === selected ? selectedLink : undefined}
-        title={date + ' 손익 ' + label}
-        aria-current={date === selected ? 'date' : undefined}
-        aria-label={[date, label, marked ? '일지 있음' : '일지 작성'].join(', ')}
-        onClick={(event) => {
-          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onOpen(date)
-        }}
-      >
-        {content}
-      </a>
-    )
-  })
+  function move(event: KeyboardEvent, date: string) {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
+    const at = open.indexOf(date)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? open.length - 1 : step ? at + step : -1
+    if (next < 0 || next >= open.length) return
+    event.preventDefault()
+    moved.current = true
+    setActive(open[next])
+  }
+  const cells: (string | null)[] = [...Array(first.getUTCDay()).fill(null), ...dates]
+  while (cells.length % 7) cells.push(null)
+  const todayState = journalState(today)
+  const failed = dates.some((date) => date <= today && journalState(date) === 'error')
   return (
-    <section className="card calendar-card" aria-label="월별 수익 캘린더">
+    <section className="card calendar-card" aria-labelledby="calendar-title">
       <div className="section-head">
-        <h2>월별 수익 캘린더</h2>
+        <h2 id="calendar-title">월별 수익 캘린더</h2>
         <div className="month-nav">
-          <button type="button" className="quiet" aria-label="이전 달" onClick={() => shift(-1)}>
+          <button type="button" className="quiet" aria-label="이전 달" disabled={month <= firstMonth} onClick={() => shift(-1)}>
             ‹
           </button>
           <span aria-live="polite">
             {year}년 {index + 1}월
           </span>
-          <button
-            type="button"
-            className="quiet"
-            aria-label="다음 달"
-            disabled={month >= sampleDate.slice(0, 7)}
-            onClick={() => shift(1)}
-          >
+          <button type="button" className="quiet" aria-label="다음 달" disabled={month >= today.slice(0, 7)} onClick={() => shift(1)}>
             ›
           </button>
         </div>
       </div>
-      <div className="calendar-grid">
-        {weekdays.map((day) => (
-          <small className="weekday" key={day}>
-            {day}
-          </small>
-        ))}
-        {Array.from({ length: first.getUTCDay() }, (_, i) => (
-          <span key={'blank' + i} />
-        ))}
-        {cells}
+      <div className="calendar-entry">
+        <p id="calendar-help">날짜를 누르면 그날의 매매일지가 열립니다.</p>
+        <a className="button-link primary" href={'#/journal/' + today} onClick={() => onOpen(today)}>
+          {todayState === 'saved' ? '오늘 일지 보기' : todayState === 'draft' ? '오늘 일지 이어 쓰기' : '오늘 일지 쓰기'}
+        </a>
       </div>
+      <p className="calendar-notice" role="status">
+        {notice}
+      </p>
+      <table className="calendar-grid" ref={grid} aria-labelledby="calendar-title" aria-describedby="calendar-help">
+        <thead>
+          <tr>
+            {weekdays.map((day) => (
+              <th scope="col" key={day} abbr={day}>
+                {day[0]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: cells.length / 7 }, (_, week) => (
+            <tr key={week}>
+              {cells.slice(week * 7, week * 7 + 7).map((date, i) => {
+                if (!date) return <td key={i} />
+                const { profit, label } = dayResult(date)
+                const day = Number(date.slice(8))
+                const future = date > today
+                const state = future ? 'none' : journalState(date)
+                const compact =
+                  profit === undefined || Math.abs(profit) < 10000
+                    ? label
+                    : (profit > 0 ? '+' : '-') + Math.round(Math.abs(profit) / 10000).toLocaleString('ko-KR') + '만'
+                const content = (
+                  <>
+                    <span className="day-number">{day}</span>
+                    {profit !== undefined ? (
+                      <small className={profitClass(profit)}>
+                        <span className="calendar-exact">{signedWon(profit)}</span>
+                        <span className="calendar-compact">{compact}</span>
+                      </small>
+                    ) : (
+                      !future && label !== '휴장일' && <small>{label}</small>
+                    )}
+                    {state !== 'none' && state !== 'error' && <span className={'journal-mark ' + state} aria-hidden="true" />}
+                  </>
+                )
+                return (
+                  <td key={i}>
+                    {future ? (
+                      <span className="calendar-day future">{content}</span>
+                    ) : (
+                      <a
+                        className={'calendar-day' + (date === today ? ' today' : '')}
+                        href={'#/journal/' + date}
+                        tabIndex={date === stop ? 0 : -1}
+                        aria-current={restoreFocus && date === selected ? 'date' : undefined}
+                        aria-label={[dateTitle(date, false) + (date === today ? ' 오늘' : ''), '손익 ' + label, stateLabel[state]].join(', ')}
+                        onKeyDown={(event) => move(event, date)}
+                        onFocus={() => setActive(date)}
+                        onClick={(event) => {
+                          if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) onOpen(date)
+                        }}
+                      >
+                        {content}
+                      </a>
+                    )}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <div className="calendar-legend">
-        <span className="calendar-exact">일별 손익 (원)</span>
-        <span className="calendar-compact">1만원 이상은 만원 단위 반올림</span>
         <span>
-          <img src={dot} alt="" /> 일지 있음
+          <span className="calendar-exact">일별 손익 (원)은 실현손익에 보유 종목의 평가 변동을 더한 값입니다.</span>
+          <span className="calendar-compact">일별 손익은 평가 변동을 포함합니다. 1만원 이상은 만원 단위로 반올림했습니다.</span>
+        </span>
+        <span className="legend-marks">
+          <span>
+            <span className="journal-mark saved" aria-hidden="true" /> 일지 있음
+          </span>
+          <span>
+            <span className="journal-mark draft" aria-hidden="true" /> 작성 중
+          </span>
         </span>
       </div>
-      {readFailed && (
+      {failed && (
         <p role="alert">
-          저장된 일지 표시를 불러올 수 없습니다.{' '}
+          읽을 수 없는 일지가 있습니다. 해당 날짜를 열어 초기화할 수 있습니다.{' '}
           <button className="quiet" onClick={() => refresh((n) => n + 1)}>
             다시 조회
           </button>

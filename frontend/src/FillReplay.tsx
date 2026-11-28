@@ -26,7 +26,7 @@ export function FillReplay({
   note: string
   onNote: (value: string) => void
   readError: boolean
-  onLeave: () => boolean
+  onLeave: (href: string) => boolean
 }) {
   const chart = charts[fill.id]
   const price = fill.amount / fill.quantity
@@ -93,7 +93,7 @@ export function FillReplay({
         className="replay-detail"
         href={'#/orders/' + fill.id}
         onClick={(e) => {
-          if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !onLeave()) e.preventDefault()
+          if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !onLeave('#/orders/' + fill.id)) e.preventDefault()
         }}
       >
         체결 상세

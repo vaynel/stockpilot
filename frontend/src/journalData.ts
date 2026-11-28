@@ -70,18 +70,39 @@ export function dayResult(date: string) {
   if (profit !== undefined) return { profit, label: signedWon(profit) }
   if (date > sampleDate) return { label: '미래 날짜' }
   const weekday = new Date(date + 'T00:00:00Z').getUTCDay()
-  return { label: weekday === 0 || weekday === 6 ? '휴장일' : '집계 자료 없음' }
+  return { label: weekday === 0 || weekday === 6 ? '휴장일' : '미집계' }
 }
 
-// A fill review publishes the stock note while preserving an unfinished day summary.
-export function saveTradeNote(date: string, code: string, note: string) {
-  const record = readJournal(date)
-  const updated = (entry: JournalEntry) => ({ ...entry, notes: { ...entry.notes, [code]: note.trim() } })
-  localStorage.setItem(
-    prefix + 'v2:' + date,
-    JSON.stringify({
-      saved: updated(record.saved),
-      ...(record.draft && { draft: updated(record.draft) }),
-    }),
-  )
+// A draft is shown in place of the saved entry, so the investor needs a way back to the saved one.
+export function discardDraft(date: string) {
+  const { saved } = readJournal(date)
+  if (hasContent(saved)) localStorage.setItem(prefix + 'v2:' + date, JSON.stringify({ saved }))
+  else localStorage.removeItem(prefix + 'v2:' + date)
+}
+// A record that cannot be parsed blocks the day for good unless it can be cleared.
+export function resetJournal(date: string) {
+  localStorage.removeItem(prefix + 'v2:' + date)
+  localStorage.removeItem(prefix + date)
+}
+export function journalState(date: string): 'saved' | 'draft' | 'none' | 'error' {
+  try {
+    const record = readJournal(date)
+    // An emptied draft still hides the saved entry, so it counts as a draft.
+    return record.draft && (hasContent(record.draft) || hasContent(record.saved)) ? 'draft' : hasContent(record.saved) ? 'saved' : 'none'
+  } catch {
+    return 'error'
+  }
+}
+const noticeKey = 'stockpilot:journal-notice'
+// One message for the calendar, shown once after a journal is saved.
+export const leaveNotice = (text: string) => sessionStorage.setItem(noticeKey, text)
+export const readNotice = () => sessionStorage.getItem(noticeKey) ?? ''
+export const clearNotice = () => sessionStorage.removeItem(noticeKey)
+export function dateTitle(date: string, year = true) {
+  return new Intl.DateTimeFormat('ko-KR', { ...(year && { year: 'numeric' }), month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'))
+}
+export function shiftDate(date: string, days: number) {
+  const next = new Date(date + 'T00:00:00Z')
+  next.setUTCDate(next.getUTCDate() + days)
+  return next.toISOString().slice(0, 10)
 }

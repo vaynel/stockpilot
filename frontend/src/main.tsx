@@ -135,8 +135,12 @@ function App() {
                 key={item.path}
                 href={'#/' + item.path}
                 onClick={(event) => {
-                  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey)
+                  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+                    // Like the logo, the menu starts a screen from its top, not from the last calendar day.
+                    focusDay.current = false
+                    fromCalendar.current = false
                     window.scrollTo(0, 0)
+                  }
                 }}
                 aria-current={
                   page === item.path ||
