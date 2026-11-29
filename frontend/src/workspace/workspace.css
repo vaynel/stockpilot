@@ -640,3 +640,10 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .page-head:has(> .back-button) h1 { flex: 1 1 calc(100% - 44px); }
 }
 .crumb-path { overflow: hidden; } .crumb-path li { overflow: hidden; text-overflow: ellipsis; } .crumb-path li[aria-current] { flex-shrink: 0; }
+
+/* Group names in the strategy sub-menu: a filled tag, so it reads as a name and not as a tab or a button. */
+@media (min-width: 621px) {
+  .page-head .tab-group-label { padding: 3px 8px; margin-right: 12px; border: 0; border-radius: 4px; background: var(--secondary); color: #fff; font-size: 12px; font-weight: 600; line-height: 16px; }
+  .page-head .section-tabs { column-gap: 32px; }
+  .page-head .tab-group + .tab-group { padding-left: 32px; }
+}

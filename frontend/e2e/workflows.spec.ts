@@ -158,7 +158,7 @@ test('매매일지 카드 경계와 다음 섹션 간격이 체결 건수와 날
 test('상단 메뉴는 최상위 묶음 다섯 개이고 로그에서 세 이력을 오간다', async ({ page }) => {
   await page.goto('/#/dashboard')
   const primary = page.getByRole('navigation', { name: '주 메뉴' })
-  await expect(primary.getByRole('link')).toHaveText(['대시보드', '포트폴리오', '로그', '리포트', '전략'])
+  await expect(primary.getByRole('link')).toHaveText(['대시보드', '포트폴리오', '전략', '리포트', '로그'])
   await expect(page.getByText('전체 메뉴')).toHaveCount(0)
   await primary.getByRole('link', { name: '로그', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '주문 이력' })).toBeVisible()

@@ -51,9 +51,9 @@ const strategyScreens = {
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
   { path: 'portfolio', label: '포트폴리오', children: [] },
-  { path: 'orders', label: logSection.label, section: logSection, children: [] },
-  { path: 'reports', label: '리포트', children: ['weekly', 'market'] },
   { path: 'monitor', label: strategySection.label, section: strategySection, children: [] },
+  { path: 'reports', label: '리포트', children: ['weekly', 'market'] },
+  { path: 'orders', label: logSection.label, section: logSection, children: [] },
 ]
 
 function App() {
