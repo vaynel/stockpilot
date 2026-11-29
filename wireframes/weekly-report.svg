@@ -1,37 +1,49 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
 <!-- 768 × 1024 -->
-<title id="title">주간 운용 리포트</title><desc id="desc">주초 운용 자산과 실제 손익을 비교하고 근거 거래를 확인한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">거래·리포트</text>
-<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">주간 운용 리포트</text>
+<title id="title">AI 주간 운용 리포트</title><desc id="desc">AI가 주간 성과를 해석한 예시 본문과 근거 거래.</desc>
+<view id="from-weekly" viewBox="768 0 768 1024"/>
+<g transform="translate(0 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<a href="ai-reports.svg#all" aria-label="리포트 목록으로"><rect x="24" y="16" width="154" height="48" rx="5" fill="#fff" stroke="#92999e"/><text x="101" y="47" font-size="16" font-weight="600" fill="#202427" stroke="none" text-anchor="middle">‹  리포트 목록</text></a>
+<text x="736" y="48" font-size="15" font-weight="500" fill="#202427" stroke="none" text-anchor="end">거래·리포트 / AI 리포트</text>
+<rect x="24" y="76" width="720" height="1" rx="0" fill="#b2b6b9" stroke="none"/>
+<g id="report-body">
+<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">AI 주간 운용 리포트</text>
 <text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">보고 범위</text>
 <rect x="24" y="216" width="152" height="48" rx="4" fill="#fff"/>
 <text x="40" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">키움 주계좌</text>
 <path d="m144 240 8 8 8-8" fill="none"/>
 <rect x="192" y="216" width="208" height="48" rx="4" fill="#fff"/>
-<text x="208" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">11월 23일 주간</text>
+<text x="208" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">11.23 ~ 11.29</text>
 <path d="m368 240 8 8 8-8" fill="none"/>
-<text x="24" y="312" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">주간 성과</text>
-<rect x="24" y="336" width="352" height="96" rx="4" fill="#fff"/>
-<text x="40" y="368" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">목표 수익률</text>
-<text x="360" y="408" font-size="28" font-weight="650" text-anchor="end" fill="#000" stroke="none">3.0%</text>
-<rect x="392" y="336" width="352" height="96" rx="4" fill="#fff"/>
-<text x="408" y="368" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">실제 수익률</text>
-<text x="728" y="408" font-size="28" font-weight="650" text-anchor="end" fill="#000" stroke="none">2.4%</text>
-<text x="24" y="480" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">성과 근거</text>
-<rect x="24" y="504" width="720" height="96" rx="4" fill="#fff"/>
-<text x="40" y="536" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">주초 운용 자산</text>
-<text x="728" y="536" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">1,000,000원</text>
-<path d="M24 552L744 552" fill="none"/>
-<text x="40" y="584" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">주간 운용 손익</text>
-<text x="728" y="584" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">+24,000원</text>
-<text x="24" y="648" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">AI 운용 해설</text>
-<rect x="24" y="672" width="720" height="56" rx="4" fill="#fff"/>
-<text x="40" y="704" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">오전 전략의 청산 거래가 이번 주 실현손익에 기여했습니다.</text>
-<rect x="24" y="776" width="160" height="48" rx="4" fill="#000"/>
-<text x="104" y="808" font-size="14" font-weight="600" text-anchor="middle" fill="#fff" stroke="none">근거 거래 보기</text>
+<path d="M24 296h720" stroke="#c7cbd0"/>
+<text x="24" y="336" font-size="14" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">예시 리포트  /  2026-11-27 14:25 한국시간 기준</text>
+<text x="24" y="392" font-size="28" font-weight="700" text-anchor="start" fill="#16191b" stroke="none">주간 목표 3% 중 2.4%를 달성했습니다</text>
+<text x="24" y="444" font-size="16" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">키움 주계좌는 주초 운용자산 100만 원으로 이번 주 24,000원의 수익을 냈습니다.</text>
+<text x="24" y="478" font-size="16" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">목표 수익 30,000원의 80%에 해당하며, 기준 시각 현재 목표까지 6,000원이 남았습니다.</text>
+<text x="24" y="552" font-size="20" font-weight="650" text-anchor="start" fill="#16191b" stroke="none">손익에 기여한 거래</text>
+<text x="24" y="598" font-size="16" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">11월 27일 현대차 개인 매도 주문에서 3,000원의 실현손익이 확정됐습니다.</text>
+<text x="24" y="632" font-size="16" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">주문 상세에서 체결 시각과 원장 반영 여부를 확인할 수 있습니다.</text>
+<a href="order-detail-personal.svg" aria-label="현대차 매도 근거 거래 보기"><rect x="24" y="658" width="218" height="48" rx="4"/><text x="133" y="688" font-size="14" font-weight="600" text-anchor="middle" fill="#16191b" stroke="none">현대차 매도 근거 거래 보기</text>
+</a>
+<path d="M24 752h720" stroke="#c7cbd0"/>
+<text x="24" y="796" font-size="20" font-weight="650" text-anchor="start" fill="#16191b" stroke="none">성과 산출 근거</text>
+<text x="32" y="846" font-size="14" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">주초 운용자산</text>
+<text x="732" y="846" font-size="16" font-weight="600" text-anchor="end" fill="#16191b" stroke="none">1,000,000원</text>
+<path d="M24 862h720" stroke="#c7cbd0"/>
+<text x="32" y="894" font-size="14" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">주간 목표 수익</text>
+<text x="732" y="894" font-size="16" font-weight="600" text-anchor="end" fill="#16191b" stroke="none">30,000원</text>
+<path d="M24 910h720" stroke="#c7cbd0"/>
+<text x="32" y="942" font-size="14" font-weight="400" text-anchor="start" fill="#16191b" stroke="none">주간 운용 손익</text>
+<text x="732" y="942" font-size="16" font-weight="600" text-anchor="end" fill="#16191b" stroke="none">+24,000원</text>
+<path d="M24 958h720" stroke="#c7cbd0"/>
+</g>
+</g>
+<g transform="translate(768 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<a href="ai-reports.svg#weekly" aria-label="리포트 목록으로"><rect x="24" y="16" width="154" height="48" rx="5" fill="#fff" stroke="#92999e"/><text x="101" y="47" font-size="16" font-weight="600" fill="#202427" stroke="none" text-anchor="middle">‹  리포트 목록</text></a>
+<text x="736" y="48" font-size="15" font-weight="500" fill="#202427" stroke="none" text-anchor="end">거래·리포트 / AI 리포트</text>
+<rect x="24" y="76" width="720" height="1" rx="0" fill="#b2b6b9" stroke="none"/>
+<use href="#report-body"/>
+</g>
 </svg>

@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title desc" font-family="-apple-system, system-ui, sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
+<!-- Tablet portrait 768 × 1024 -->
+<title id="title">회차 재생 결과</title>
+<desc id="desc">예시 회차에서 종목 선정과 매수 신호는 일치한다. 주문 수량은 실전 8주, 재생 6주다. 매수 체결 시각과 가격은 같으며 백테스트 매도는 10분 늦고 100원 높다.</desc>
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
+<text x="24" y="40" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
+<a href="run-detail.svg" aria-label="회차 판단 기록"><rect x="592" y="8" width="152" height="48" rx="4" fill="#fff"/><text x="668" y="40" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">회차 판단 기록</text></a>
+<path d="M24 64h720"/>
+<text x="24" y="120" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">회차 재생 결과</text>
+<text x="744" y="120" font-size="14" font-weight="500" text-anchor="end" fill="#666" stroke="none">예시 회차</text>
+<text x="24" y="160" font-size="14" font-weight="500" text-anchor="start" fill="#666" stroke="none">판단 일시</text>
+<text x="336" y="160" font-size="14" font-weight="500" text-anchor="start" fill="#666" stroke="none">전략</text>
+<text x="576" y="160" font-size="14" font-weight="500" text-anchor="start" fill="#666" stroke="none">계좌</text>
+<text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">2026-11-27 09:03:00</text>
+<text x="336" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">전고점 돌파</text>
+<text x="576" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">키움 주계좌</text>
+
+<text x="24" y="232" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">첫 불일치   주문 수량</text>
+<text x="744" y="232" font-size="14" font-weight="650" text-anchor="end" fill="#000" stroke="none">실전 8주  /  백테스트 6주</text>
+<path d="M24 248h720"/>
+<text x="24" y="288" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">삼성전자 매매 시점</text>
+<text x="744" y="288" font-size="14" font-weight="500" text-anchor="end" fill="#666" stroke="none">2026-11-27   한국시간</text>
+<text x="24" y="316" font-size="12" font-weight="500" text-anchor="start" fill="#666" stroke="none">가격(원)</text>
+<text x="200" y="316" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">━ 시세</text>
+<text x="280" y="316" font-size="14" font-weight="600" text-anchor="start" fill="#000" stroke="none">▲ 실전 매수</text>
+<text x="392" y="316" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">△ 백테스트 매수</text>
+<text x="542" y="316" font-size="14" font-weight="600" text-anchor="start" fill="#000" stroke="none">▼ 실전 매도</text>
+<text x="744" y="316" font-size="14" font-weight="500" text-anchor="end" fill="#000" stroke="none">▽ 백테스트 매도</text>
+<g transform="translate(0 32)">
+<text x="88" y="330" font-size="12" font-weight="500" text-anchor="end" fill="#666" stroke="none">71,000</text>
+<path d="M104 324.80h616" stroke="#666" stroke-dasharray="2 6" fill="none"/>
+<text x="88" y="378" font-size="12" font-weight="500" text-anchor="end" fill="#666" stroke="none">70,500</text>
+<path d="M104 372.80h616" stroke="#666" stroke-dasharray="2 6" fill="none"/>
+<text x="88" y="426" font-size="12" font-weight="500" text-anchor="end" fill="#666" stroke="none">70,000</text>
+<path d="M104 420.80h616" stroke="#666" stroke-dasharray="2 6" fill="none"/>
+<polyline fill="none" stroke-linejoin="round" points="104.00,440.00 110.30,420.80 132.75,430.40 159.44,401.60 186.13,411.20 237.47,372.80 272.37,392.00 319.60,382.40 364.77,401.60 407.89,372.80 446.91,382.40 494.13,353.60 526.99,363.20 576.27,344.00 607.07,353.60 633.86,324.80 654.40,315.20 683.04,334.40 720.00,324.80"/>
+<g><title>백테스트 매수 09:03:04, 70,000원</title><path d="M110.30 409.80 l11 18.15 h-22 Z" fill="#fff"/></g>
+<g><title>백테스트 매도 13:28:03, 71,100원</title><path d="M654.40 326.20 l11 -18.15 h-22 Z" fill="#fff"/></g>
+<g><title>실전 매수 09:03:04, 70,000원</title><path d="M110.30 415.80 l5 8.25 h-10 Z" fill="#000"/></g>
+<g><title>실전 매도 13:18:03, 71,000원</title><path d="M633.86 329.80 l5 -8.25 h-10 Z" fill="#000"/></g>
+</g>
+<text x="104" y="496" font-size="12" font-weight="500" text-anchor="middle" fill="#666" stroke="none">09:00</text>
+<text x="227" y="496" font-size="12" font-weight="500" text-anchor="middle" fill="#666" stroke="none">10:00</text>
+<text x="350" y="496" font-size="12" font-weight="500" text-anchor="middle" fill="#666" stroke="none">11:00</text>
+<text x="474" y="496" font-size="12" font-weight="500" text-anchor="middle" fill="#666" stroke="none">12:00</text>
+<text x="597" y="496" font-size="12" font-weight="500" text-anchor="middle" fill="#666" stroke="none">13:00</text>
+<text x="720" y="496" font-size="12" font-weight="500" text-anchor="middle" fill="#666" stroke="none">14:00</text>
+<text x="24" y="536" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">매수 시각 일치</text>
+<text x="744" y="536" font-size="20" font-weight="650" text-anchor="end" fill="#000" stroke="none">매도는 백테스트가 10분 늦음</text>
+<path d="M24 552h720"/>
+<text x="24" y="584" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">체결 내역</text>
+<text x="744" y="584" font-size="12" font-weight="500" text-anchor="end" fill="#666" stroke="none">체결 금액 = 체결가 × 수량</text>
+<text x="32" y="616" font-size="14" font-weight="650" text-anchor="start" fill="#666" stroke="none">체결 시각</text>
+<text x="176" y="616" font-size="14" font-weight="650" text-anchor="start" fill="#666" stroke="none">구분</text>
+<text x="308" y="616" font-size="14" font-weight="650" text-anchor="start" fill="#666" stroke="none">매매</text>
+<text x="512" y="616" font-size="14" font-weight="650" text-anchor="end" fill="#666" stroke="none">체결가</text>
+<text x="588" y="616" font-size="14" font-weight="650" text-anchor="end" fill="#666" stroke="none">수량</text>
+<text x="736" y="616" font-size="14" font-weight="650" text-anchor="end" fill="#666" stroke="none">체결 금액</text>
+<path d="M24 628h720"/>
+<text x="32" y="652" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">09:03:04</text>
+<text x="176" y="652" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">실전</text>
+<text x="308" y="652" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">매수</text>
+<text x="512" y="652" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">70,000원</text>
+<text x="588" y="652" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">8주</text>
+<text x="736" y="652" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">560,000원</text>
+<text x="32" y="684" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">09:03:04</text>
+<text x="176" y="684" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">백테스트</text>
+<text x="308" y="684" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">매수</text>
+<text x="512" y="684" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">70,000원</text>
+<text x="588" y="684" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">6주</text>
+<text x="736" y="684" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">420,000원</text>
+<path d="M24 696h720"/>
+<text x="32" y="716" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">13:18:03</text>
+<text x="176" y="716" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">실전</text>
+<text x="308" y="716" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">매도</text>
+<text x="512" y="716" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">71,000원</text>
+<text x="588" y="716" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">8주</text>
+<text x="736" y="716" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">568,000원</text>
+<text x="32" y="748" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">13:28:03</text>
+<text x="176" y="748" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">백테스트</text>
+<text x="308" y="748" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">매도</text>
+<text x="512" y="748" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">71,100원</text>
+<text x="588" y="748" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">6주</text>
+<text x="736" y="748" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">426,600원</text>
+<path d="M24 760h720"/>
+<text x="24" y="788" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">백테스트 체결가는 매수 시 같고, 매도 시 100원 높습니다.</text>
+<text x="24" y="832" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">매수 결정 검증</text>
+<text x="32" y="860" font-size="14" font-weight="650" text-anchor="start" fill="#666" stroke="none">검증 항목</text>
+<text x="376" y="860" font-size="14" font-weight="650" text-anchor="end" fill="#666" stroke="none">실전</text>
+<text x="552" y="860" font-size="14" font-weight="650" text-anchor="end" fill="#666" stroke="none">백테스트</text>
+<text x="736" y="860" font-size="14" font-weight="650" text-anchor="end" fill="#666" stroke="none">판정</text>
+<path d="M24 870h720"/>
+<text x="32" y="892" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">선정 종목</text>
+<text x="376" y="892" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">삼성전자</text>
+<text x="552" y="892" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">삼성전자</text>
+<text x="736" y="892" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">일치</text>
+<text x="32" y="918" font-size="14" font-weight="450" text-anchor="start" fill="#000" stroke="none">전략 신호</text>
+<text x="376" y="918" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">매수</text>
+<text x="552" y="918" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">매수</text>
+<text x="736" y="918" font-size="14" font-weight="450" text-anchor="end" fill="#000" stroke="none">일치</text>
+<text x="32" y="944" font-size="14" font-weight="650" text-anchor="start" fill="#000" stroke="none">주문 수량</text>
+<text x="376" y="944" font-size="14" font-weight="650" text-anchor="end" fill="#000" stroke="none">8주</text>
+<text x="552" y="944" font-size="14" font-weight="650" text-anchor="end" fill="#000" stroke="none">6주</text>
+<text x="736" y="944" font-size="14" font-weight="650" text-anchor="end" fill="#000" stroke="none">첫 불일치</text>
+<path d="M24 956h720"/>
+<text x="24" y="988" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">매수 판정가 70,000원  &gt;  돌파 기준가 69,800원</text>
+<a href="run-history-detail.svg#event-20261127-090302" aria-label="실전 주문 보기"><rect x="584" y="964" width="160" height="48" rx="4"/><text x="664" y="996" font-size="14" font-weight="600" text-anchor="middle" fill="#000" stroke="none">실전 주문 보기</text></a>
+</svg>

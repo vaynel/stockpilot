@@ -29,3 +29,5 @@ install_skill wicked-garden-product-acceptance-criteria mikeparcewski/wicked-gar
 install_skill interface-design BenjaminWaye/codex-interface-design 2ca75228e11b0100f6c908c4e60e7e6390940df4 .
 install_skill wireframe paperclipai/paperclip dadbc495b3cbdc171fddc40d09aafcc3e9206305 packages/skills-catalog/catalog/bundled/product/wireframe
 install_skill playwright openai/skills 49f948faa9258a0c61caceaf225e179651397431 skills/.curated/playwright
+install_skill web-design-guidelines vercel-labs/agent-skills ba46938889d4e58635362fb8f618e1178ac3ec46 skills/web-design-guidelines
+install_skill design-system-starter softaworks/agent-toolkit 3027f20f3181758385a1bb8c022d4041dfb4de84 skills/design-system-starter

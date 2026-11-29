@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" overflow="hidden" lang="ko" aria-labelledby="title desc" font-family="-apple-system, system-ui, sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
+<title id="title">StockPilot UI 컴포넌트</title><desc id="desc">세 가지 부품 견본과 관심종목 및 주문 이력의 조립 예시. 상단에서 견본을 선택한다.</desc>
+<defs>
+<g id="search"><rect x="0" y="0" width="232" height="48" rx="4" fill="#fff"/><circle cx="22" cy="21" r="6"/><path d="m27 26 6 6" fill="none" /><text x="44" y="31" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">종목명 또는 코드</text></g>
+<g id="themes"><rect x="0" y="0" width="88" height="48" rx="4" fill="#000"/><text x="44.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">전체</text><g transform="translate(96 0)"><rect x="0" y="0" width="112" height="48" rx="4" fill="#fff"/><text x="56.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">반도체</text></g><g transform="translate(216 0)"><rect x="0" y="0" width="112" height="48" rx="4" fill="#fff"/><text x="56.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">자동차</text></g></g>
+<g id="account"><rect x="0" y="0" width="144" height="48" rx="4" fill="#fff"/><text x="16" y="31" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">키움 주계좌</text><path d="m112 20 6 6 6-6" fill="none" /></g>
+<g id="period"><rect x="0" y="0" width="136" height="48" rx="4" fill="#fff"/><text x="16" y="31" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">최근 7일</text><path d="m104 20 6 6 6-6" fill="none" /></g>
+<g id="source"><rect x="0" y="0" width="136" height="48" rx="4" fill="#fff"/><text x="16" y="31" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">전체</text><path d="m104 20 6 6 6-6" fill="none" /></g>
+<g id="watchheading"><text x="0" y="22" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목 4개</text><text x="704" y="22" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">11월 26일 종가 기준</text></g>
+<g id="orderheading"><text x="0" y="22" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">주문 2건</text><text x="704" y="22" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">최근 7일</text></g>
+<g id="watchgrid"><path d="M0 0h704 M0 40h704 M0 96h704" fill="none" /><text x="8" y="26" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">종목</text><text x="288" y="26" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">20거래일 추이</text><text x="688" y="26" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">기간 등락률</text><text x="8" y="76" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="start">삼성전자</text><text x="288" y="76" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="start"></text><text x="688" y="76" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="end">+6.0%</text><path d="M288 72l12 -2 12 4 12 -8 12 4 12 -6 12 3 12 -8" fill="none" stroke-linejoin="round"/></g>
+<g id="ordergrid"><path d="M0 0h704 M0 40h704 M0 96h704" fill="none" /><text x="8" y="26" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">종목</text><text x="288" y="26" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">주문 상태</text><text x="688" y="26" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">주문 수량</text><text x="8" y="76" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="start">삼성전자</text><text x="288" y="76" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="start">부분 체결</text><text x="688" y="76" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="end">10주</text></g>
+<g id="primary"><rect x="0" y="0" width="112" height="48" rx="4" fill="#000"/><text x="56.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">저장</text></g>
+<g id="retry"><rect x="0" y="0" width="128" height="48" rx="4" fill="#fff"/><text x="64.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">다시 시도</text></g>
+<g id="change"><text x="0" y="24" font-size="20" font-weight="650" fill="#000" stroke="none" text-anchor="start">매수   560,000원</text></g>
+</defs>
+<view id="controls" viewBox="0 0 768 1024"/>
+<view id="data" viewBox="768 0 768 1024"/>
+<view id="analysis" viewBox="1536 0 768 1024"/>
+<view id="assembly" viewBox="2304 0 768 1024"/>
+<g transform="translate(0 0)"><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
+<text x="32" y="50" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="50" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">UI 디자인 가이드</text>
+<path d="M32 72h704" fill="none" />
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">컴포넌트 라이브러리</text>
+<g transform="translate(32 160)"><a href="#controls" aria-label="입력·동작" aria-current="page"><rect x="0" y="0" width="168" height="48" rx="4" fill="#000"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">입력·동작</text></a></g>
+<g transform="translate(208 160)"><a href="#data" aria-label="목록·상태"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">목록·상태</text></a></g>
+<g transform="translate(384 160)"><a href="#analysis" aria-label="차트·리포트"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">차트·리포트</text></a></g>
+<g transform="translate(560 160)"><a href="#assembly" aria-label="화면 조립"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">화면 조립</text></a></g>
+<text x="32" y="272" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">검색과 필터</text><path d="M32 288h704" fill="none" />
+<text x="32" y="328" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">종목 검색</text>
+<use href="#search" x="32" y="344"/>
+<text x="288" y="328" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">테마</text>
+<use href="#themes" x="288" y="344"/>
+<text x="32" y="448" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">계좌</text>
+<use href="#account" x="32" y="464"/>
+<text x="192" y="448" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">기간</text>
+<use href="#period" x="192" y="464"/>
+<text x="32" y="600" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">설정 입력</text><path d="M32 616h704" fill="none" />
+<text x="32" y="656" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">주문 한도</text>
+<rect x="32" y="672" width="232" height="48" rx="4" fill="#fff"/>
+<text x="48" y="703" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">100,000</text>
+<text x="248" y="703" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">원</text>
+<text x="296" y="656" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">자동 운용</text>
+<g transform="translate(296 672)"><rect x="0" y="0" width="120" height="48" rx="4" fill="#000"/><text x="60.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">사용 중</text></g>
+<text x="32" y="824" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">동작</text><path d="M32 840h704" fill="none" />
+<use href="#primary" x="32" y="864"/>
+<use href="#retry" x="160" y="864"/>
+<text x="32" y="960" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">저장 중에는 같은 요청을 다시 보내지 않습니다.</text></g>
+<g transform="translate(768 0)"><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
+<text x="32" y="50" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="50" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">UI 디자인 가이드</text>
+<path d="M32 72h704" fill="none" />
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">컴포넌트 라이브러리</text>
+<g transform="translate(32 160)"><a href="#controls" aria-label="입력·동작"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">입력·동작</text></a></g>
+<g transform="translate(208 160)"><a href="#data" aria-label="목록·상태" aria-current="page"><rect x="0" y="0" width="168" height="48" rx="4" fill="#000"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">목록·상태</text></a></g>
+<g transform="translate(384 160)"><a href="#analysis" aria-label="차트·리포트"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">차트·리포트</text></a></g>
+<g transform="translate(560 160)"><a href="#assembly" aria-label="화면 조립"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">화면 조립</text></a></g>
+<text x="32" y="272" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">목록 제목과 표</text><path d="M32 288h704" fill="none" />
+<use href="#orderheading" x="32" y="320"/>
+<use href="#ordergrid" x="32" y="368"/>
+<text x="32" y="552" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">체결 금액</text><path d="M32 568h704" fill="none" />
+<use href="#change" x="32" y="600"/>
+<text x="32" y="664" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">매매 방향은 글자로 표시하고 금액은 같은 열에서 오른쪽 정렬합니다.</text>
+<text x="32" y="768" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">조회 실패</text><path d="M32 784h704" fill="none" />
+<text x="32" y="832" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">주문 이력을 불러오지 못했습니다.</text>
+<use href="#retry" x="32" y="864"/></g>
+<g transform="translate(1536 0)"><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
+<text x="32" y="50" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="50" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">UI 디자인 가이드</text>
+<path d="M32 72h704" fill="none" />
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">컴포넌트 라이브러리</text>
+<g transform="translate(32 160)"><a href="#controls" aria-label="입력·동작"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">입력·동작</text></a></g>
+<g transform="translate(208 160)"><a href="#data" aria-label="목록·상태"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">목록·상태</text></a></g>
+<g transform="translate(384 160)"><a href="#analysis" aria-label="차트·리포트" aria-current="page"><rect x="0" y="0" width="168" height="48" rx="4" fill="#000"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">차트·리포트</text></a></g>
+<g transform="translate(560 160)"><a href="#assembly" aria-label="화면 조립"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">화면 조립</text></a></g>
+<text x="32" y="272" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">스파크라인</text><path d="M32 288h704" fill="none" />
+<use href="#watchgrid" x="32" y="320"/>
+<text x="32" y="456" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">첫날 종가 대비 변화율을 같은 눈금으로 표시합니다.</text>
+<text x="32" y="560" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">AI 리포트</text><path d="M32 576h704" fill="none" />
+<text x="32" y="632" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">삼성전자, 거래량 늘며 코스피 상승률 웃돌아</text>
+<text x="32" y="680" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">종목은 1.8%, 코스피는 0.4% 올랐습니다. 상승률 차이는 1.4%포인트입니다.</text>
+<text x="32" y="728" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">11월 26일 종가 기준 · 예시 데이터</text>
+<g transform="translate(32 768)"><a href="market-evidence.svg"><rect x="0" y="0" width="184" height="48" rx="4" fill="#fff"/><text x="92.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">근거 자료 보기</text></a></g>
+<text x="32" y="896" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">매매 시점 차트</text>
+<g transform="translate(384 864)"><a href="replay-result.svg"><rect x="0" y="0" width="352" height="48" rx="4" fill="#fff"/><text x="176.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">실전·백테스트 체결 비교 보기</text></a></g></g>
+<g transform="translate(2304 0)"><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
+<text x="32" y="50" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="50" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">UI 디자인 가이드</text>
+<path d="M32 72h704" fill="none" />
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">컴포넌트 라이브러리</text>
+<g transform="translate(32 160)"><a href="#controls" aria-label="입력·동작"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">입력·동작</text></a></g>
+<g transform="translate(208 160)"><a href="#data" aria-label="목록·상태"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">목록·상태</text></a></g>
+<g transform="translate(384 160)"><a href="#analysis" aria-label="차트·리포트"><rect x="0" y="0" width="168" height="48" rx="4" fill="#fff"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="middle">차트·리포트</text></a></g>
+<g transform="translate(560 160)"><a href="#assembly" aria-label="화면 조립" aria-current="page"><rect x="0" y="0" width="168" height="48" rx="4" fill="#000"/><text x="84.0" y="31" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">화면 조립</text></a></g>
+<text x="32" y="272" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목</text><path d="M32 288h704" fill="none" />
+<text x="32" y="336" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">종목 검색</text>
+<use href="#search" x="32" y="352"/>
+<text x="280" y="336" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">테마</text>
+<use href="#themes" x="280" y="352"/>
+<use href="#watchheading" x="32" y="440"/>
+<use href="#watchgrid" x="32" y="480"/>
+<text x="32" y="640" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">주문·체결 이력</text><path d="M32 656h704" fill="none" />
+<text x="32" y="704" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">종목 검색</text>
+<use href="#search" x="32" y="720"/>
+<text x="280" y="704" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">계좌</text>
+<use href="#account" x="280" y="720"/>
+<text x="440" y="704" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">기간</text>
+<use href="#period" x="440" y="720"/>
+<text x="592" y="704" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">주문 출처</text>
+<use href="#source" x="592" y="720"/>
+<use href="#orderheading" x="32" y="808"/>
+<use href="#ordergrid" x="32" y="848"/></g>
+</svg>

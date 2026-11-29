@@ -1,36 +1,324 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
-<!-- 768 × 1024 -->
-<title id="title">매매일지</title><desc id="desc">당시 생각과 사후 복기를 계좌·회차·주문에 연결한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">거래·리포트</text>
-<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">매매일지</text>
-<text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">기록 범위</text>
-<rect x="24" y="216" width="152" height="48" rx="4" fill="#fff"/>
-<text x="40" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">키움 주계좌</text>
-<path d="m144 240 8 8 8-8" fill="none"/>
-<rect x="192" y="216" width="136" height="48" rx="4" fill="#fff"/>
-<text x="208" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">관련 주문</text>
-<path d="m296 240 8 8 8-8" fill="none"/>
-<text x="24" y="312" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">기존 기록</text>
-<rect x="24" y="336" width="720" height="96" rx="4" fill="#fff"/>
-<text x="40" y="368" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">오전 판단 메모</text>
-<text x="728" y="368" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">진입 근거와 체결 시각 확인</text>
-<path d="M24 384L744 384" fill="none"/>
-<text x="40" y="416" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">관련 거래</text>
-<text x="728" y="416" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">삼성전자 자동 매수</text>
-<text x="24" y="480" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">새 기록</text>
-<text x="24" y="536" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">기록 유형</text>
-<rect x="232" y="504" width="512" height="48" rx="4" fill="#fff"/>
-<text x="248" y="536" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">사후 복기</text>
-<text x="24" y="600" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">메모</text>
-<rect x="232" y="568" width="512" height="48" rx="4" fill="#fff"/>
-<text x="248" y="600" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">추가 체결 시점의 거래량을 다시 확인했다.</text>
-<rect x="24" y="680" width="120" height="48" rx="4" fill="#000"/>
-<text x="84" y="712" font-size="14" font-weight="600" text-anchor="middle" fill="#fff" stroke="none">기록 저장</text>
-<rect x="160" y="680" width="160" height="48" rx="4" fill="#fff"/>
-<text x="240" y="712" font-size="14" font-weight="600" text-anchor="middle" fill="#000" stroke="none">복기 질문 보기</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1644" viewBox="0 0 768 1644" overflow="hidden" lang="ko" aria-labelledby="title desc" font-family="system-ui,sans-serif"><title id="title">매매일지</title><desc id="desc">날짜별 체결과 종목별 복기, 선택한 종목의 실제 체결 차트, 오늘의 메모와 총평을 보여주는 예시다.</desc>
+<view id="samsung" viewBox="0 0 768 1644"/><g transform="translate(0 0)">
+<rect x="0" y="0" width="768" height="1644" rx="0" fill="#f5f8f7" stroke="none"/>
+<text x="24" y="35" text-anchor="start" font-size="19" font-weight="700" fill="#182e32">StockPilot</text>
+<text x="744" y="35" text-anchor="end" font-size="14" font-weight="500" fill="#53686b">거래·리포트</text>
+<text x="24" y="98" text-anchor="start" font-size="31" font-weight="700" fill="#182e32">매매일지</text>
+<rect x="348" y="63" width="44" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="370.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">‹</text>
+<rect x="400" y="63" width="180" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="490.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">2026.11.26 (목)</text>
+<rect x="588" y="63" width="44" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="610.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">›</text>
+<rect x="640" y="63" width="104" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="692.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">오늘</text>
+<rect x="16" y="126" width="736" height="264" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="166" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">당일 체결</text>
+<text x="36" y="195" text-anchor="start" font-size="14" font-weight="500" fill="#53686b">키움 주계좌   /   매수 2건   매도 2건</text>
+<text x="731" y="157" text-anchor="end" font-size="13" font-weight="500" fill="#53686b">당일 실현손익</text>
+<text x="731" y="189" text-anchor="end" font-size="26" font-weight="700" fill="#a73432">+1,210원</text>
+<rect x="32" y="210" width="704" height="32" rx="0" fill="#eef4f2" stroke="none"/>
+<text x="42" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">체결 시각</text>
+<text x="157" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">종목</text>
+<text x="269" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">구분</text>
+<text x="370" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">주문 출처</text>
+<text x="527" y="232" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">수량</text>
+<text x="724" y="232" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">체결가</text>
+<text x="42" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">09:30</text>
+<text x="157" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">삼성전자</text>
+<text x="269" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#a73432">매수</text>
+<text x="370" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="266" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">5주</text>
+<text x="724" y="266" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">50,000원</text>
+<path d="M32 276h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="42" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">10:30</text>
+<text x="157" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">기아</text>
+<text x="269" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#a73432">매수</text>
+<text x="370" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="300" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">2주</text>
+<text x="724" y="300" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">100,000원</text>
+<path d="M32 310h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="42" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">13:30</text>
+<text x="157" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">삼성전자</text>
+<text x="269" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#235ba0">매도</text>
+<text x="370" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="334" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">5주</text>
+<text x="724" y="334" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">50,100원</text>
+<path d="M32 344h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="42" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">14:30</text>
+<text x="157" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">기아</text>
+<text x="269" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#235ba0">매도</text>
+<text x="370" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="368" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">2주</text>
+<text x="724" y="368" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">100,400원</text>
+<path d="M32 378h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<rect x="16" y="406" width="736" height="198" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="446" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">종목별 복기</text>
+<text x="730" y="446" text-anchor="end" font-size="13" font-weight="500" fill="#53686b">종목을 선택하면 아래 차트에 표시</text>
+<rect x="32" y="461" width="704" height="34" rx="0" fill="#eef4f2" stroke="none"/>
+<text x="40" y="483" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">종목</text>
+<text x="194" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">평균 매수가</text>
+<text x="287" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">평균 매도가</text>
+<text x="375" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">실현손익</text>
+<text x="457" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">수익률¹</text>
+<text x="474" y="483" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">전략</text>
+<text x="590" y="483" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">메모</text>
+<a href="#samsung" aria-label="삼성전자 체결 리플레이 선택">
+<rect x="32" y="496" width="704" height="44" rx="0" fill="#e2f1eb" stroke="none"/>
+<rect x="32" y="496" width="3" height="44" rx="0" fill="#146256" stroke="none"/>
+<text x="40" y="524" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">삼성전자</text>
+<text x="194" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">50,000</text>
+<text x="287" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">50,100</text>
+<text x="375" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+460원</text>
+<text x="457" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+0.18%</text>
+<text x="474" y="524" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">전고점 돌파</text>
+<text x="590" y="524" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">1차 목표에서 청산</text>
+</a>
+<path d="M32 539h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<a href="#kia" aria-label="기아 체결 리플레이 선택">
+<rect x="32" y="540" width="704" height="44" rx="0" fill="white" stroke="none"/>
+<text x="40" y="568" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">기아</text>
+<text x="194" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">100,000</text>
+<text x="287" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">100,400</text>
+<text x="375" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+750원</text>
+<text x="457" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+0.38%</text>
+<text x="474" y="568" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">거래량 반등</text>
+<text x="590" y="568" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">거래량 증가 확인</text>
+</a>
+<path d="M32 583h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="36" y="598" text-anchor="start" font-size="12" font-weight="400" fill="#53686b">¹ 매수 금액 대비 비용 차감 후 실현손익. 가격 단위는 원.</text>
+<rect x="16" y="620" width="736" height="539" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="661" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">체결 리플레이</text>
+<text x="732" y="661" text-anchor="end" font-size="13" font-weight="500" fill="#53686b">실제 체결 · 한국시간</text>
+<text x="36" y="696" text-anchor="start" font-size="24" font-weight="700" fill="#182e32">삼성전자</text>
+<text x="161" y="694" text-anchor="start" font-size="15" font-weight="500" fill="#53686b">005930</text>
+<text x="732" y="694" text-anchor="end" font-size="15" font-weight="600" fill="#146256">전고점 돌파</text>
+<rect x="32" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="42" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">매수 체결가</text>
+<text x="42" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#182e32">50,000원</text>
+<rect x="210" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="220" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">매도 체결가</text>
+<text x="220" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#182e32">50,100원</text>
+<rect x="388" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="398" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">실현손익</text>
+<text x="398" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#a73432">+460원</text>
+<rect x="566" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="576" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">보유 시간</text>
+<text x="576" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#182e32">4시간</text>
+<text x="40" y="814" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">가격 (원)</text>
+<text x="728" y="814" text-anchor="end" font-size="14" font-weight="600" fill="#182e32">◆ 매수 신호     ▲ 매수 체결     ▼ 매도 체결</text>
+<text x="108" y="990.0" text-anchor="end" font-size="13" font-weight="450" fill="#53686b">49,950</text>
+<path d="M123 985.0H710" fill="none" stroke="#dfe6e4" stroke-width="1" />
+<text x="108" y="924.0" text-anchor="end" font-size="13" font-weight="450" fill="#53686b">50,050</text>
+<path d="M123 919.0H710" fill="none" stroke="#dfe6e4" stroke-width="1" />
+<text x="108" y="858.0" text-anchor="end" font-size="13" font-weight="450" fill="#53686b">50,150</text>
+<path d="M123 853.0H710" fill="none" stroke="#dfe6e4" stroke-width="1" />
+<path d="M127 961.9 L175 952.0 L223 968.5 L271 942.1 L319 922.3 L367 932.2 L415 912.4 L463 925.6 L511 895.9 L559 886.0 L607 905.8 L655 892.6 L703 879.4 L703 985 L127 985 Z" fill="#edf6f2" stroke="none" stroke-width="0" />
+<path d="M127 961.9 L175 952.0 L223 968.5 L271 942.1 L319 922.3 L367 932.2 L415 912.4 L463 925.6 L511 895.9 L559 886.0 L607 905.8 L655 892.6 L703 879.4" fill="none" stroke="#146256" stroke-width="2.5" />
+<path d="M127 956.9 l5 5 -5 5 -5 -5 Z" fill="#ba882c" stroke="#93611e" stroke-width="1" />
+<path d="M175 952.0 l-5 10 h10 Z" fill="#a73432" stroke="#a73432" stroke-width="1" />
+<text x="175" y="977.0" text-anchor="middle" font-size="13" font-weight="650" fill="#a73432">매수</text>
+<path d="M559 886.0 l-5 -10 h10 Z" fill="#235ba0" stroke="#235ba0" stroke-width="1" />
+<text x="559" y="869.0" text-anchor="middle" font-size="13" font-weight="650" fill="#235ba0">매도</text>
+<text x="127" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">09:00</text>
+<text x="319" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">11:00</text>
+<text x="511" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">13:00</text>
+<text x="703" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">15:00</text>
+<rect x="32" y="1026" width="704" height="32" rx="0" fill="#eef4f2" stroke="none"/>
+<text x="44" y="1048" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">체결 일시</text>
+<text x="230" y="1048" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">구분</text>
+<text x="492" y="1048" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">체결가</text>
+<text x="718" y="1048" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">체결 수량</text>
+<text x="44" y="1087" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">11.26 09:30</text>
+<text x="230" y="1087" text-anchor="start" font-size="14" font-weight="450" fill="#a73432">매수</text>
+<text x="492" y="1087" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">50,000원</text>
+<text x="718" y="1087" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">5주</text>
+<path d="M32 1100h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="44" y="1131" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">11.26 13:30</text>
+<text x="230" y="1131" text-anchor="start" font-size="14" font-weight="450" fill="#235ba0">매도</text>
+<text x="492" y="1131" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">50,100원</text>
+<text x="718" y="1131" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">5주</text>
+<path d="M32 1144h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<rect x="16" y="1175" width="736" height="444" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="1218" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">오늘의 메모 / 총평</text>
+<text x="730" y="1218" text-anchor="end" font-size="14" font-weight="500" fill="#53686b">11월 26일</text>
+<text x="36" y="1256" text-anchor="start" font-size="15" font-weight="600" fill="#182e32">당시 판단과 사후 복기</text>
+<rect x="36" y="1270" width="696" height="96" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="50" y="1303" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">삼성전자는 1차 목표가에서 청산했다.</text>
+<text x="50" y="1333" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">기아는 진입 전 거래량이 늘어나는지 확인했다.</text>
+<text x="36" y="1396" text-anchor="start" font-size="15" font-weight="600" fill="#182e32">내일 지킬 한 가지</text>
+<rect x="36" y="1410" width="696" height="46" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="50" y="1440" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">매수 전 청산 조건을 먼저 적기</text>
+<rect x="36" y="1475" width="104" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="88.0" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">임시 저장</text>
+<rect x="149" y="1475" width="110" height="44" rx="5" fill="#146256" stroke="#146256"/>
+<text x="204.0" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="white">일지 저장</text>
+<rect x="588" y="1475" width="144" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="660.0" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">AI 피드백</text>
+<path d="M36 1541H732" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="36" y="1570" text-anchor="start" font-size="14" font-weight="650" fill="#146256">AI 복기 질문</text>
+<text x="36" y="1596" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">계획한 청산 조건과 실제 매도 시점은 어떻게 달랐나요?</text>
+<text x="744" y="1637" text-anchor="end" font-size="12" font-weight="450" fill="#53686b">예시 데이터</text>
+</g>
+<view id="kia" viewBox="768 0 768 1644"/><g transform="translate(768 0)">
+<rect x="0" y="0" width="768" height="1644" rx="0" fill="#f5f8f7" stroke="none"/>
+<text x="24" y="35" text-anchor="start" font-size="19" font-weight="700" fill="#182e32">StockPilot</text>
+<text x="744" y="35" text-anchor="end" font-size="14" font-weight="500" fill="#53686b">거래·리포트</text>
+<text x="24" y="98" text-anchor="start" font-size="31" font-weight="700" fill="#182e32">매매일지</text>
+<rect x="348" y="63" width="44" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="370.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">‹</text>
+<rect x="400" y="63" width="180" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="490.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">2026.11.26 (목)</text>
+<rect x="588" y="63" width="44" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="610.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">›</text>
+<rect x="640" y="63" width="104" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="692.0" y="91" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">오늘</text>
+<rect x="16" y="126" width="736" height="264" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="166" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">당일 체결</text>
+<text x="36" y="195" text-anchor="start" font-size="14" font-weight="500" fill="#53686b">키움 주계좌   /   매수 2건   매도 2건</text>
+<text x="731" y="157" text-anchor="end" font-size="13" font-weight="500" fill="#53686b">당일 실현손익</text>
+<text x="731" y="189" text-anchor="end" font-size="26" font-weight="700" fill="#a73432">+1,210원</text>
+<rect x="32" y="210" width="704" height="32" rx="0" fill="#eef4f2" stroke="none"/>
+<text x="42" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">체결 시각</text>
+<text x="157" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">종목</text>
+<text x="269" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">구분</text>
+<text x="370" y="232" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">주문 출처</text>
+<text x="527" y="232" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">수량</text>
+<text x="724" y="232" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">체결가</text>
+<text x="42" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">09:30</text>
+<text x="157" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">삼성전자</text>
+<text x="269" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#a73432">매수</text>
+<text x="370" y="266" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="266" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">5주</text>
+<text x="724" y="266" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">50,000원</text>
+<path d="M32 276h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="42" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">10:30</text>
+<text x="157" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">기아</text>
+<text x="269" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#a73432">매수</text>
+<text x="370" y="300" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="300" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">2주</text>
+<text x="724" y="300" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">100,000원</text>
+<path d="M32 310h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="42" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">13:30</text>
+<text x="157" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">삼성전자</text>
+<text x="269" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#235ba0">매도</text>
+<text x="370" y="334" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="334" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">5주</text>
+<text x="724" y="334" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">50,100원</text>
+<path d="M32 344h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="42" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">14:30</text>
+<text x="157" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">기아</text>
+<text x="269" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#235ba0">매도</text>
+<text x="370" y="368" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">자동</text>
+<text x="527" y="368" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">2주</text>
+<text x="724" y="368" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">100,400원</text>
+<path d="M32 378h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<rect x="16" y="406" width="736" height="198" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="446" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">종목별 복기</text>
+<text x="730" y="446" text-anchor="end" font-size="13" font-weight="500" fill="#53686b">종목을 선택하면 아래 차트에 표시</text>
+<rect x="32" y="461" width="704" height="34" rx="0" fill="#eef4f2" stroke="none"/>
+<text x="40" y="483" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">종목</text>
+<text x="194" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">평균 매수가</text>
+<text x="287" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">평균 매도가</text>
+<text x="375" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">실현손익</text>
+<text x="457" y="483" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">수익률¹</text>
+<text x="474" y="483" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">전략</text>
+<text x="590" y="483" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">메모</text>
+<a href="#samsung" aria-label="삼성전자 체결 리플레이 선택">
+<rect x="32" y="496" width="704" height="44" rx="0" fill="white" stroke="none"/>
+<text x="40" y="524" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">삼성전자</text>
+<text x="194" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">50,000</text>
+<text x="287" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">50,100</text>
+<text x="375" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+460원</text>
+<text x="457" y="524" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+0.18%</text>
+<text x="474" y="524" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">전고점 돌파</text>
+<text x="590" y="524" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">1차 목표에서 청산</text>
+</a>
+<path d="M32 539h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<a href="#kia" aria-label="기아 체결 리플레이 선택">
+<rect x="32" y="540" width="704" height="44" rx="0" fill="#e2f1eb" stroke="none"/>
+<rect x="32" y="540" width="3" height="44" rx="0" fill="#146256" stroke="none"/>
+<text x="40" y="568" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">기아</text>
+<text x="194" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">100,000</text>
+<text x="287" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#182e32">100,400</text>
+<text x="375" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+750원</text>
+<text x="457" y="568" text-anchor="end" font-size="13" font-weight="550" fill="#a73432">+0.38%</text>
+<text x="474" y="568" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">거래량 반등</text>
+<text x="590" y="568" text-anchor="start" font-size="13" font-weight="550" fill="#182e32">거래량 증가 확인</text>
+</a>
+<path d="M32 583h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="36" y="598" text-anchor="start" font-size="12" font-weight="400" fill="#53686b">¹ 매수 금액 대비 비용 차감 후 실현손익. 가격 단위는 원.</text>
+<rect x="16" y="620" width="736" height="539" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="661" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">체결 리플레이</text>
+<text x="732" y="661" text-anchor="end" font-size="13" font-weight="500" fill="#53686b">실제 체결 · 한국시간</text>
+<text x="36" y="696" text-anchor="start" font-size="24" font-weight="700" fill="#182e32">기아</text>
+<text x="161" y="694" text-anchor="start" font-size="15" font-weight="500" fill="#53686b">000270</text>
+<text x="732" y="694" text-anchor="end" font-size="15" font-weight="600" fill="#146256">거래량 반등</text>
+<rect x="32" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="42" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">매수 체결가</text>
+<text x="42" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#182e32">100,000원</text>
+<rect x="210" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="220" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">매도 체결가</text>
+<text x="220" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#182e32">100,400원</text>
+<rect x="388" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="398" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">실현손익</text>
+<text x="398" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#a73432">+750원</text>
+<rect x="566" y="716" width="169" height="62" rx="5" fill="#f5f8f7" stroke="#cbd8d5"/>
+<text x="576" y="739" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">보유 시간</text>
+<text x="576" y="765" text-anchor="start" font-size="17" font-weight="650" fill="#182e32">4시간</text>
+<text x="40" y="814" text-anchor="start" font-size="13" font-weight="500" fill="#53686b">가격 (원)</text>
+<text x="728" y="814" text-anchor="end" font-size="14" font-weight="600" fill="#182e32">◆ 매수 신호     ▲ 매수 체결     ▼ 매도 체결</text>
+<text x="108" y="990.0" text-anchor="end" font-size="13" font-weight="450" fill="#53686b">99,800</text>
+<path d="M123 985.0H710" fill="none" stroke="#dfe6e4" stroke-width="1" />
+<text x="108" y="924.0" text-anchor="end" font-size="13" font-weight="450" fill="#53686b">100,200</text>
+<path d="M123 919.0H710" fill="none" stroke="#dfe6e4" stroke-width="1" />
+<text x="108" y="858.0" text-anchor="end" font-size="13" font-weight="450" fill="#53686b">100,600</text>
+<path d="M123 853.0H710" fill="none" stroke="#dfe6e4" stroke-width="1" />
+<path d="M127 961.9 L175 968.5 L223 960.25 L271 952.0 L319 927.25 L367 937.15 L415 912.4 L463 924.775 L511 897.55 L559 904.15 L607 894.25 L655 886.0 L703 899.2 L703 985 L127 985 Z" fill="#edf6f2" stroke="none" stroke-width="0" />
+<path d="M127 961.9 L175 968.5 L223 960.25 L271 952.0 L319 927.25 L367 937.15 L415 912.4 L463 924.775 L511 897.55 L559 904.15 L607 894.25 L655 886.0 L703 899.2" fill="none" stroke="#146256" stroke-width="2.5" />
+<path d="M223 955.25 l5 5 -5 5 -5 -5 Z" fill="#ba882c" stroke="#93611e" stroke-width="1" />
+<path d="M271 952.0 l-5 10 h10 Z" fill="#a73432" stroke="#a73432" stroke-width="1" />
+<text x="271" y="977.0" text-anchor="middle" font-size="13" font-weight="650" fill="#a73432">매수</text>
+<path d="M655 886.0 l-5 -10 h10 Z" fill="#235ba0" stroke="#235ba0" stroke-width="1" />
+<text x="655" y="869.0" text-anchor="middle" font-size="13" font-weight="650" fill="#235ba0">매도</text>
+<text x="127" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">09:00</text>
+<text x="319" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">11:00</text>
+<text x="511" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">13:00</text>
+<text x="703" y="1009" text-anchor="middle" font-size="13" font-weight="500" fill="#53686b">15:00</text>
+<rect x="32" y="1026" width="704" height="32" rx="0" fill="#eef4f2" stroke="none"/>
+<text x="44" y="1048" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">체결 일시</text>
+<text x="230" y="1048" text-anchor="start" font-size="13" font-weight="600" fill="#182e32">구분</text>
+<text x="492" y="1048" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">체결가</text>
+<text x="718" y="1048" text-anchor="end" font-size="13" font-weight="600" fill="#182e32">체결 수량</text>
+<text x="44" y="1087" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">11.26 10:30</text>
+<text x="230" y="1087" text-anchor="start" font-size="14" font-weight="450" fill="#a73432">매수</text>
+<text x="492" y="1087" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">100,000원</text>
+<text x="718" y="1087" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">2주</text>
+<path d="M32 1100h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="44" y="1131" text-anchor="start" font-size="14" font-weight="450" fill="#182e32">11.26 14:30</text>
+<text x="230" y="1131" text-anchor="start" font-size="14" font-weight="450" fill="#235ba0">매도</text>
+<text x="492" y="1131" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">100,400원</text>
+<text x="718" y="1131" text-anchor="end" font-size="14" font-weight="450" fill="#182e32">2주</text>
+<path d="M32 1144h704" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<rect x="16" y="1175" width="736" height="444" rx="9" fill="white" stroke="#cbd8d5"/>
+<text x="36" y="1218" text-anchor="start" font-size="21" font-weight="700" fill="#182e32">오늘의 메모 / 총평</text>
+<text x="730" y="1218" text-anchor="end" font-size="14" font-weight="500" fill="#53686b">11월 26일</text>
+<text x="36" y="1256" text-anchor="start" font-size="15" font-weight="600" fill="#182e32">당시 판단과 사후 복기</text>
+<rect x="36" y="1270" width="696" height="96" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="50" y="1303" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">삼성전자는 1차 목표가에서 청산했다.</text>
+<text x="50" y="1333" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">기아는 진입 전 거래량이 늘어나는지 확인했다.</text>
+<text x="36" y="1396" text-anchor="start" font-size="15" font-weight="600" fill="#182e32">내일 지킬 한 가지</text>
+<rect x="36" y="1410" width="696" height="46" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="50" y="1440" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">매수 전 청산 조건을 먼저 적기</text>
+<rect x="36" y="1475" width="104" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="88.0" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">임시 저장</text>
+<rect x="149" y="1475" width="110" height="44" rx="5" fill="#146256" stroke="#146256"/>
+<text x="204.0" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="white">일지 저장</text>
+<rect x="588" y="1475" width="144" height="44" rx="5" fill="white" stroke="#cbd8d5"/>
+<text x="660.0" y="1503" text-anchor="middle" font-size="14" font-weight="600" fill="#182e32">AI 피드백</text>
+<path d="M36 1541H732" fill="none" stroke="#cbd8d5" stroke-width="1" />
+<text x="36" y="1570" text-anchor="start" font-size="14" font-weight="650" fill="#146256">AI 복기 질문</text>
+<text x="36" y="1596" text-anchor="start" font-size="15" font-weight="400" fill="#182e32">계획한 청산 조건과 실제 매도 시점은 어떻게 달랐나요?</text>
+<text x="744" y="1637" text-anchor="end" font-size="12" font-weight="450" fill="#53686b">예시 데이터</text>
+</g>
 </svg>

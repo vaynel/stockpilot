@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title"><title id="title">스파크라인 · StockPilot</title><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="40" y="49" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#23282c" text-anchor="start">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 80L728 80" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="144" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#23282c" text-anchor="start">스파크라인</text>
+<text x="40" y="185" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">Sparkline</text>
+<text x="728" y="185" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">테마별 관심종목 행</text>
+<text x="40" y="250" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">기간 상승</text>
+<path d="M40 264L728 264" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 294) scale(1)"><path d="M0 50L284 50" stroke="#c4c8cc" fill="none"/><polyline fill="none" stroke="#23282c" stroke-width="2" stroke-linejoin="round" points="0,50 42,62 90,41 130,52 178,33 230,36 284,18"/><text x="330" y="56" font-family="system-ui,sans-serif" font-size="20" font-weight="650" fill="#23282c" text-anchor="start">+6.0%</text></g>
+<text x="40" y="462" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">중간 자료 누락</text>
+<path d="M40 476L728 476" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 506) scale(1)"><path d="M0 50L284 50" stroke="#c4c8cc" fill="none"/><polyline fill="none" stroke="#23282c" stroke-width="2" stroke-linejoin="round" points="0,50 40,48 88,38"/><polyline fill="none" stroke="#23282c" stroke-width="2" stroke-linejoin="round" points="182,62 232,57 284,70"/><text x="330" y="56" font-family="system-ui,sans-serif" font-size="20" font-weight="650" fill="#23282c" text-anchor="start">−3.0%</text></g>
+<text x="40" y="674" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">첫날 자료 누락</text>
+<path d="M40 688L728 688" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 718) scale(1)"><text x="0" y="48" font-family="system-ui,sans-serif" font-size="18" font-weight="600" fill="#23282c" text-anchor="start">자료 부족</text><text x="0" y="90" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">기준 종가를 확인할 수 없습니다.</text></g>
+<path d="M40 909L728 909" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="956" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">비교하는 종목은 기간과 눈금을 맞춥니다. 누락된 구간은 선을 끊습니다.</text>
+</svg>

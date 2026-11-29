@@ -1,50 +1,1298 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
-<!-- 768 × 1024 -->
-<title id="title">감사 로그</title><desc id="desc">본인 또는 시스템이 수행한 계좌 작업과 결과를 추적한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">설정</text>
-<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">감사 로그</text>
-<text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">감사 이력 조회</text>
-<rect x="24" y="216" width="136" height="48" rx="4" fill="#fff"/>
-<text x="40" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">기간 선택</text>
-<path d="m128 240 8 8 8-8" fill="none"/>
-<rect x="176" y="216" width="136" height="48" rx="4" fill="#fff"/>
-<text x="192" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">계좌 전체</text>
-<path d="m280 240 8 8 8-8" fill="none"/>
-<rect x="328" y="216" width="136" height="48" rx="4" fill="#fff"/>
-<text x="344" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">작업 전체</text>
-<path d="m432 240 8 8 8-8" fill="none"/>
-<rect x="480" y="216" width="136" height="48" rx="4" fill="#fff"/>
-<text x="496" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">결과 전체</text>
-<path d="m584 240 8 8 8-8" fill="none"/>
-<text x="24" y="312" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">감사 사건</text>
-<rect x="24" y="336" width="720" height="168" rx="4" fill="#fff"/>
-<text x="40" y="368" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">시각</text>
-<text x="216" y="368" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">행위자</text>
-<text x="392" y="368" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">작업</text>
-<text x="728" y="368" font-size="14" font-weight="600" text-anchor="end" fill="#666" stroke="none">결과</text>
-<path d="M24 392L744 392" fill="none"/>
-<text x="40" y="424" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">10:30</text>
-<text x="216" y="424" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">본인</text>
-<text x="392" y="424" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">계좌 한도 변경</text>
-<text x="728" y="424" font-size="14" font-weight="400" text-anchor="end" fill="#000" stroke="none">성공</text>
-<path d="M24 448L744 448" fill="none"/>
-<text x="40" y="480" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">09:10</text>
-<text x="216" y="480" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">시스템</text>
-<text x="392" y="480" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">주문 대조</text>
-<text x="728" y="480" font-size="14" font-weight="400" text-anchor="end" fill="#000" stroke="none">성공</text>
-<text x="24" y="552" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">선택한 사건</text>
-<rect x="24" y="576" width="720" height="144" rx="4" fill="#fff"/>
-<text x="40" y="608" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">대상</text>
-<text x="728" y="608" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">키움 주계좌</text>
-<path d="M24 624L744 624" fill="none"/>
-<text x="40" y="656" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">변경 전</text>
-<text x="728" y="656" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">1,000,000원</text>
-<path d="M24 672L744 672" fill="none"/>
-<text x="40" y="704" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">변경 후</text>
-<text x="728" y="704" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">500,000원</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" overflow="hidden" font-family="system-ui,sans-serif" lang="ko" aria-labelledby="title desc"><title id="title">감사 로그</title><desc id="desc">시간 역순 감사 기록. 결과를 선택해 조회하고 각 행에서 사건의 변경값, 사유와 요청 ID를 확인한다. 예시 데이터.</desc>
+<view id="all" viewBox="0 0 768 1024"/><g transform="translate(0 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<text x="22" y="116" text-anchor="start" font-size="30" font-weight="720" fill="#1c292e">감사 로그</text>
+<text x="746" y="113" text-anchor="end" font-size="13" font-weight="450" fill="#54646c">예시 데이터  /  한국시간</text>
+<text x="22" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">조회 기간</text>
+<rect x="22" y="167" width="168" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="32" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">2026.11.26 – 11.27</text>
+<text x="202" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">계좌</text>
+<rect x="202" y="167" width="111" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="212" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 계좌</text>
+<text x="325" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">작업</text>
+<rect x="325" y="167" width="110" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="335" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 작업</text>
+<text x="449" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">결과</text>
+<a href="#all" aria-label="전체 결과 보기">
+<rect x="449" y="167" width="71" height="44" rx="5" fill="#1c292e" stroke="#1c292e"/>
+<text x="469" y="195" text-anchor="start" font-size="15" font-weight="650" fill="white">전체</text>
+</a>
+<a href="#failed" aria-label="실패 결과 보기">
+<rect x="524" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="544" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">실패</text>
+</a>
+<a href="#denied" aria-label="거절 결과 보기">
+<rect x="599" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="619" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">거절</text>
+</a>
+<a href="#ok" aria-label="성공 결과 보기">
+<rect x="674" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="694" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">성공</text>
+</a>
+<text x="22" y="264" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">조회 기록</text>
+<text x="125" y="264" text-anchor="start" font-size="17" font-weight="600" fill="#54646c">12건</text>
+<text x="745" y="262" text-anchor="end" font-size="14" font-weight="500" fill="#54646c">최근 발생순</text>
+<rect x="20" y="283" width="728" height="41" rx="0" fill="#edf2f2" stroke="none"/>
+<text x="28" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">발생 일시 ↓</text>
+<text x="193" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">작업</text>
+<text x="308" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">결과</text>
+<text x="370" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">행위자</text>
+<text x="439" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">계좌</text>
+<text x="544" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">내용</text>
+<a href="#all-317" aria-label="주문 전송 실패 27 14:20:04 상세">
+<rect x="20" y="324" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 373H748" stroke="#d3dcdd"/>
+<text x="28" y="354" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 14:20:04</text>
+<text x="193" y="354" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">주문 전송</text>
+<rect x="306" y="337" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="314" y="354" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="370" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">증권사 응답 지연</text>
+<text x="730" y="354" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-316" aria-label="잔고 재동기화 성공 27 13:18:09 상세">
+<rect x="20" y="374" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 423H748" stroke="#d3dcdd"/>
+<text x="28" y="404" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 13:18:09</text>
+<text x="193" y="404" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">잔고 재동기화</text>
+<rect x="306" y="387" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="404" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">잔고 대조 완료</text>
+<text x="730" y="404" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-315" aria-label="운용 재개 거절 27 11:07:12 상세">
+<rect x="20" y="424" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 473H748" stroke="#d3dcdd"/>
+<text x="28" y="454" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 11:07:12</text>
+<text x="193" y="454" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">운용 재개</text>
+<rect x="306" y="437" width="42" height="24" rx="4" fill="#fff2d9" stroke="none"/>
+<text x="314" y="454" text-anchor="start" font-size="13" font-weight="650" fill="#865811">거절</text>
+<text x="370" y="454" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="454" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="454" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">잔고 대조 필요</text>
+<text x="730" y="454" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-314" aria-label="주문 취소 성공 27 10:36:00 상세">
+<rect x="20" y="474" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 523H748" stroke="#d3dcdd"/>
+<text x="28" y="504" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 10:36:00</text>
+<text x="193" y="504" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">주문 취소</text>
+<rect x="306" y="487" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="504" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="504" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="504" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="504" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">삼성전자 5주 취소</text>
+<text x="730" y="504" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-313" aria-label="주문 전송 성공 27 10:33:59 상세">
+<rect x="20" y="524" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 573H748" stroke="#d3dcdd"/>
+<text x="28" y="554" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 10:33:59</text>
+<text x="193" y="554" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">주문 전송</text>
+<rect x="306" y="537" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="554" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="554" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="554" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="554" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">삼성전자 10주 매수</text>
+<text x="730" y="554" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-312" aria-label="계좌 한도 변경 성공 27 10:30:00 상세">
+<rect x="20" y="574" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 623H748" stroke="#d3dcdd"/>
+<text x="28" y="604" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 10:30:00</text>
+<text x="193" y="604" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">계좌 한도 변경</text>
+<rect x="306" y="587" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="604" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="604" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="604" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="604" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">100만 원 → 50만 원</text>
+<text x="730" y="604" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-311" aria-label="자동매매 중지 성공 27 09:12:08 상세">
+<rect x="20" y="624" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 673H748" stroke="#d3dcdd"/>
+<text x="28" y="654" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 09:12:08</text>
+<text x="193" y="654" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">자동매매 중지</text>
+<rect x="306" y="637" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="654" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="654" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="654" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="654" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연속 주문 실패</text>
+<text x="730" y="654" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-310" aria-label="로그인 성공 27 08:58:21 상세">
+<rect x="20" y="674" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 723H748" stroke="#d3dcdd"/>
+<text x="28" y="704" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 08:58:21</text>
+<text x="193" y="704" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">로그인</text>
+<rect x="306" y="687" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="704" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="704" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="704" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">—</text>
+<text x="544" y="704" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">로컬 계정 접속</text>
+<text x="730" y="704" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-309" aria-label="API 키 교체 성공 26 16:14:23 상세">
+<rect x="20" y="724" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 773H748" stroke="#d3dcdd"/>
+<text x="28" y="754" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 16:14:23</text>
+<text x="193" y="754" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">API 키 교체</text>
+<rect x="306" y="737" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="754" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="754" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="754" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="754" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">자격 증명 갱신</text>
+<text x="730" y="754" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-308" aria-label="잔고 재동기화 실패 26 15:39:06 상세">
+<rect x="20" y="774" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 823H748" stroke="#d3dcdd"/>
+<text x="28" y="804" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 15:39:06</text>
+<text x="193" y="804" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">잔고 재동기화</text>
+<rect x="306" y="787" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="314" y="804" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="370" y="804" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="804" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="804" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">증권사 연결 끊김</text>
+<text x="730" y="804" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-307" aria-label="계좌 한도 변경 성공 26 14:02:56 상세">
+<rect x="20" y="824" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 873H748" stroke="#d3dcdd"/>
+<text x="28" y="854" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 14:02:56</text>
+<text x="193" y="854" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">계좌 한도 변경</text>
+<rect x="306" y="837" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="854" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="854" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="854" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="854" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">20만 원 → 30만 원</text>
+<text x="730" y="854" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#all-306" aria-label="로그인 성공 26 08:55:40 상세">
+<rect x="20" y="874" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 923H748" stroke="#d3dcdd"/>
+<text x="28" y="904" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 08:55:40</text>
+<text x="193" y="904" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">로그인</text>
+<rect x="306" y="887" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="904" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="904" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="904" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">—</text>
+<text x="544" y="904" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">로컬 계정 접속</text>
+<text x="730" y="904" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+</g>
+<view id="failed" viewBox="768 0 768 1024"/><g transform="translate(768 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<text x="22" y="116" text-anchor="start" font-size="30" font-weight="720" fill="#1c292e">감사 로그</text>
+<text x="746" y="113" text-anchor="end" font-size="13" font-weight="450" fill="#54646c">예시 데이터  /  한국시간</text>
+<text x="22" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">조회 기간</text>
+<rect x="22" y="167" width="168" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="32" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">2026.11.26 – 11.27</text>
+<text x="202" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">계좌</text>
+<rect x="202" y="167" width="111" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="212" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 계좌</text>
+<text x="325" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">작업</text>
+<rect x="325" y="167" width="110" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="335" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 작업</text>
+<text x="449" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">결과</text>
+<a href="#all" aria-label="전체 결과 보기">
+<rect x="449" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="469" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">전체</text>
+</a>
+<a href="#failed" aria-label="실패 결과 보기">
+<rect x="524" y="167" width="71" height="44" rx="5" fill="#1c292e" stroke="#1c292e"/>
+<text x="544" y="195" text-anchor="start" font-size="15" font-weight="650" fill="white">실패</text>
+</a>
+<a href="#denied" aria-label="거절 결과 보기">
+<rect x="599" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="619" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">거절</text>
+</a>
+<a href="#ok" aria-label="성공 결과 보기">
+<rect x="674" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="694" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">성공</text>
+</a>
+<text x="22" y="264" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">조회 기록</text>
+<text x="125" y="264" text-anchor="start" font-size="17" font-weight="600" fill="#54646c">2건</text>
+<text x="745" y="262" text-anchor="end" font-size="14" font-weight="500" fill="#54646c">최근 발생순</text>
+<rect x="20" y="283" width="728" height="41" rx="0" fill="#edf2f2" stroke="none"/>
+<text x="28" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">발생 일시 ↓</text>
+<text x="193" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">작업</text>
+<text x="308" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">결과</text>
+<text x="370" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">행위자</text>
+<text x="439" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">계좌</text>
+<text x="544" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">내용</text>
+<a href="#failed-317" aria-label="주문 전송 실패 27 14:20:04 상세">
+<rect x="20" y="324" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 373H748" stroke="#d3dcdd"/>
+<text x="28" y="354" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 14:20:04</text>
+<text x="193" y="354" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">주문 전송</text>
+<rect x="306" y="337" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="314" y="354" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="370" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">증권사 응답 지연</text>
+<text x="730" y="354" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#failed-308" aria-label="잔고 재동기화 실패 26 15:39:06 상세">
+<rect x="20" y="374" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 423H748" stroke="#d3dcdd"/>
+<text x="28" y="404" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 15:39:06</text>
+<text x="193" y="404" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">잔고 재동기화</text>
+<rect x="306" y="387" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="314" y="404" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="370" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">증권사 연결 끊김</text>
+<text x="730" y="404" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+</g>
+<view id="denied" viewBox="1536 0 768 1024"/><g transform="translate(1536 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<text x="22" y="116" text-anchor="start" font-size="30" font-weight="720" fill="#1c292e">감사 로그</text>
+<text x="746" y="113" text-anchor="end" font-size="13" font-weight="450" fill="#54646c">예시 데이터  /  한국시간</text>
+<text x="22" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">조회 기간</text>
+<rect x="22" y="167" width="168" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="32" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">2026.11.26 – 11.27</text>
+<text x="202" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">계좌</text>
+<rect x="202" y="167" width="111" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="212" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 계좌</text>
+<text x="325" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">작업</text>
+<rect x="325" y="167" width="110" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="335" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 작업</text>
+<text x="449" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">결과</text>
+<a href="#all" aria-label="전체 결과 보기">
+<rect x="449" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="469" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">전체</text>
+</a>
+<a href="#failed" aria-label="실패 결과 보기">
+<rect x="524" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="544" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">실패</text>
+</a>
+<a href="#denied" aria-label="거절 결과 보기">
+<rect x="599" y="167" width="71" height="44" rx="5" fill="#1c292e" stroke="#1c292e"/>
+<text x="619" y="195" text-anchor="start" font-size="15" font-weight="650" fill="white">거절</text>
+</a>
+<a href="#ok" aria-label="성공 결과 보기">
+<rect x="674" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="694" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">성공</text>
+</a>
+<text x="22" y="264" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">조회 기록</text>
+<text x="125" y="264" text-anchor="start" font-size="17" font-weight="600" fill="#54646c">1건</text>
+<text x="745" y="262" text-anchor="end" font-size="14" font-weight="500" fill="#54646c">최근 발생순</text>
+<rect x="20" y="283" width="728" height="41" rx="0" fill="#edf2f2" stroke="none"/>
+<text x="28" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">발생 일시 ↓</text>
+<text x="193" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">작업</text>
+<text x="308" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">결과</text>
+<text x="370" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">행위자</text>
+<text x="439" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">계좌</text>
+<text x="544" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">내용</text>
+<a href="#denied-315" aria-label="운용 재개 거절 27 11:07:12 상세">
+<rect x="20" y="324" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 373H748" stroke="#d3dcdd"/>
+<text x="28" y="354" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 11:07:12</text>
+<text x="193" y="354" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">운용 재개</text>
+<rect x="306" y="337" width="42" height="24" rx="4" fill="#fff2d9" stroke="none"/>
+<text x="314" y="354" text-anchor="start" font-size="13" font-weight="650" fill="#865811">거절</text>
+<text x="370" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">잔고 대조 필요</text>
+<text x="730" y="354" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+</g>
+<view id="ok" viewBox="2304 0 768 1024"/><g transform="translate(2304 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<text x="22" y="116" text-anchor="start" font-size="30" font-weight="720" fill="#1c292e">감사 로그</text>
+<text x="746" y="113" text-anchor="end" font-size="13" font-weight="450" fill="#54646c">예시 데이터  /  한국시간</text>
+<text x="22" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">조회 기간</text>
+<rect x="22" y="167" width="168" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="32" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">2026.11.26 – 11.27</text>
+<text x="202" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">계좌</text>
+<rect x="202" y="167" width="111" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="212" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 계좌</text>
+<text x="325" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">작업</text>
+<rect x="325" y="167" width="110" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="335" y="195" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">전체 작업</text>
+<text x="449" y="156" text-anchor="start" font-size="13" font-weight="550" fill="#54646c">결과</text>
+<a href="#all" aria-label="전체 결과 보기">
+<rect x="449" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="469" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">전체</text>
+</a>
+<a href="#failed" aria-label="실패 결과 보기">
+<rect x="524" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="544" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">실패</text>
+</a>
+<a href="#denied" aria-label="거절 결과 보기">
+<rect x="599" y="167" width="71" height="44" rx="5" fill="#fff" stroke="#d3dcdd"/>
+<text x="619" y="195" text-anchor="start" font-size="15" font-weight="650" fill="#54646c">거절</text>
+</a>
+<a href="#ok" aria-label="성공 결과 보기">
+<rect x="674" y="167" width="71" height="44" rx="5" fill="#1c292e" stroke="#1c292e"/>
+<text x="694" y="195" text-anchor="start" font-size="15" font-weight="650" fill="white">성공</text>
+</a>
+<text x="22" y="264" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">조회 기록</text>
+<text x="125" y="264" text-anchor="start" font-size="17" font-weight="600" fill="#54646c">9건</text>
+<text x="745" y="262" text-anchor="end" font-size="14" font-weight="500" fill="#54646c">최근 발생순</text>
+<rect x="20" y="283" width="728" height="41" rx="0" fill="#edf2f2" stroke="none"/>
+<text x="28" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">발생 일시 ↓</text>
+<text x="193" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">작업</text>
+<text x="308" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">결과</text>
+<text x="370" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">행위자</text>
+<text x="439" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">계좌</text>
+<text x="544" y="309" text-anchor="start" font-size="13" font-weight="600" fill="#54646c">내용</text>
+<a href="#ok-316" aria-label="잔고 재동기화 성공 27 13:18:09 상세">
+<rect x="20" y="324" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 373H748" stroke="#d3dcdd"/>
+<text x="28" y="354" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 13:18:09</text>
+<text x="193" y="354" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">잔고 재동기화</text>
+<rect x="306" y="337" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="354" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="354" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">잔고 대조 완료</text>
+<text x="730" y="354" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-314" aria-label="주문 취소 성공 27 10:36:00 상세">
+<rect x="20" y="374" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 423H748" stroke="#d3dcdd"/>
+<text x="28" y="404" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 10:36:00</text>
+<text x="193" y="404" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">주문 취소</text>
+<rect x="306" y="387" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="404" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="404" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">삼성전자 5주 취소</text>
+<text x="730" y="404" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-313" aria-label="주문 전송 성공 27 10:33:59 상세">
+<rect x="20" y="424" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 473H748" stroke="#d3dcdd"/>
+<text x="28" y="454" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 10:33:59</text>
+<text x="193" y="454" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">주문 전송</text>
+<rect x="306" y="437" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="454" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="454" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="454" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="454" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">삼성전자 10주 매수</text>
+<text x="730" y="454" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-312" aria-label="계좌 한도 변경 성공 27 10:30:00 상세">
+<rect x="20" y="474" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 523H748" stroke="#d3dcdd"/>
+<text x="28" y="504" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 10:30:00</text>
+<text x="193" y="504" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">계좌 한도 변경</text>
+<rect x="306" y="487" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="504" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="504" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="504" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="504" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">100만 원 → 50만 원</text>
+<text x="730" y="504" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-311" aria-label="자동매매 중지 성공 27 09:12:08 상세">
+<rect x="20" y="524" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 573H748" stroke="#d3dcdd"/>
+<text x="28" y="554" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 09:12:08</text>
+<text x="193" y="554" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">자동매매 중지</text>
+<rect x="306" y="537" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="554" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="554" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">시스템</text>
+<text x="439" y="554" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="554" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연속 주문 실패</text>
+<text x="730" y="554" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-310" aria-label="로그인 성공 27 08:58:21 상세">
+<rect x="20" y="574" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 623H748" stroke="#d3dcdd"/>
+<text x="28" y="604" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-27 08:58:21</text>
+<text x="193" y="604" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">로그인</text>
+<rect x="306" y="587" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="604" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="604" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="604" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">—</text>
+<text x="544" y="604" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">로컬 계정 접속</text>
+<text x="730" y="604" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-309" aria-label="API 키 교체 성공 26 16:14:23 상세">
+<rect x="20" y="624" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 673H748" stroke="#d3dcdd"/>
+<text x="28" y="654" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 16:14:23</text>
+<text x="193" y="654" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">API 키 교체</text>
+<rect x="306" y="637" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="654" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="654" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="654" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">키움 주계좌</text>
+<text x="544" y="654" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">자격 증명 갱신</text>
+<text x="730" y="654" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-307" aria-label="계좌 한도 변경 성공 26 14:02:56 상세">
+<rect x="20" y="674" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 723H748" stroke="#d3dcdd"/>
+<text x="28" y="704" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 14:02:56</text>
+<text x="193" y="704" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">계좌 한도 변경</text>
+<rect x="306" y="687" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="704" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="704" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="704" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">연금 계좌</text>
+<text x="544" y="704" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">20만 원 → 30만 원</text>
+<text x="730" y="704" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+<a href="#ok-306" aria-label="로그인 성공 26 08:55:40 상세">
+<rect x="20" y="724" width="728" height="50" rx="0" fill="white" stroke="none"/>
+<path d="M20 773H748" stroke="#d3dcdd"/>
+<text x="28" y="754" text-anchor="start" font-size="13" font-weight="450" fill="#1c292e" font-family="monospace">2026-11-26 08:55:40</text>
+<text x="193" y="754" text-anchor="start" font-size="14" font-weight="620" fill="#1c292e">로그인</text>
+<rect x="306" y="737" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="314" y="754" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="370" y="754" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">본인</text>
+<text x="439" y="754" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">—</text>
+<text x="544" y="754" text-anchor="start" font-size="14" font-weight="450" fill="#1c292e">로컬 계정 접속</text>
+<text x="730" y="754" text-anchor="start" font-size="17" font-weight="550" fill="#54646c">›</text>
+</a>
+</g>
+<view id="all-317" viewBox="3072 0 768 1024"/><g transform="translate(3072 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">주문 전송</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 14:20:04  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">증권사 응답 지연</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">주문 요청 INT-731</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">사유 코드</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">BROKER_TIMEOUT</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">처리 사유</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">응답 대기 시간이 지나 접수 여부를 확인 중입니다.</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">317</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-317</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-316" viewBox="3840 0 768 1024"/><g transform="translate(3840 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">잔고 재동기화</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 13:18:09  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">잔고 대조 완료</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">재동기화 SYNC-48</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">316</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-316</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-315" viewBox="4608 0 768 1024"/><g transform="translate(4608 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">운용 재개</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#fff2d9" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#865811">거절</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 11:07:12  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">잔고 대조 필요</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">운용 상태</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">사유 코드</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">RECONCILIATION_REQUIRED</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">거절 사유</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">증권사 잔고 대조가 끝나야 운용을 재개할 수 있습니다.</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">315</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-315</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-314" viewBox="5376 0 768 1024"/><g transform="translate(5376 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">주문 취소</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 10:36:00  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">삼성전자 5주 취소</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">주문 order-001</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">314</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-314</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<a href="order-detail.svg" aria-label="삼성전자 주문 상세">
+<rect x="22" y="681" width="176" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="38" y="710" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">관련 주문 상세 열기 ›</text>
+</a>
+</g>
+<view id="all-313" viewBox="6144 0 768 1024"/><g transform="translate(6144 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">주문 전송</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 10:33:59  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">삼성전자 10주 매수</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">주문 order-001</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">313</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-313</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<a href="order-detail.svg" aria-label="삼성전자 주문 상세">
+<rect x="22" y="681" width="176" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="38" y="710" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">관련 주문 상세 열기 ›</text>
+</a>
+</g>
+<view id="all-312" viewBox="6912 0 768 1024"/><g transform="translate(6912 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">계좌 한도 변경</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 10:30:00  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">100만 원 → 50만 원</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 운용 한도</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 전</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">1,000,000원</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 후</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">500,000원</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">312</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-312</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-311" viewBox="7680 0 768 1024"/><g transform="translate(7680 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">자동매매 중지</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 09:12:08  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">연속 주문 실패</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 운용 상태</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 전</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">운용 중</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 후</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">자동 중지</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">311</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-311</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-310" viewBox="8448 0 768 1024"/><g transform="translate(8448 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">로그인</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 08:58:21  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">로컬 계정 접속</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 공통</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">로컬 계정</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">310</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-310</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-309" viewBox="9216 0 768 1024"/><g transform="translate(9216 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">API 키 교체</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 16:14:23  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">자격 증명 갱신</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">증권사 자격 증명</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">309</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-309</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-308" viewBox="9984 0 768 1024"/><g transform="translate(9984 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">잔고 재동기화</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 15:39:06  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">증권사 연결 끊김</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">재동기화 SYNC-47</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">사유 코드</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">BROKER_DISCONNECTED</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">처리 사유</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">증권사 연결이 끊겨 잔고를 조회할 수 없습니다.</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">308</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-308</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-307" viewBox="10752 0 768 1024"/><g transform="translate(10752 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">계좌 한도 변경</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 14:02:56  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">20만 원 → 30만 원</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 운용 한도</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 전</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">200,000원</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 후</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">300,000원</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">307</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-307</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="all-306" viewBox="11520 0 768 1024"/><g transform="translate(11520 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#all" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">로그인</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 08:55:40  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">로컬 계정 접속</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 공통</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">로컬 계정</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">306</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-306</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="failed-317" viewBox="12288 0 768 1024"/><g transform="translate(12288 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#failed" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">주문 전송</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 14:20:04  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">증권사 응답 지연</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">주문 요청 INT-731</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">사유 코드</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">BROKER_TIMEOUT</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">처리 사유</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">응답 대기 시간이 지나 접수 여부를 확인 중입니다.</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">317</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-317</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="failed-308" viewBox="13056 0 768 1024"/><g transform="translate(13056 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#failed" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">잔고 재동기화</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#fff0ee" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#9a2c26">실패</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 15:39:06  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">증권사 연결 끊김</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">재동기화 SYNC-47</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">사유 코드</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">BROKER_DISCONNECTED</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">처리 사유</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">증권사 연결이 끊겨 잔고를 조회할 수 없습니다.</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">308</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-308</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="denied-315" viewBox="13824 0 768 1024"/><g transform="translate(13824 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#denied" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">운용 재개</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#fff2d9" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#865811">거절</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 11:07:12  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">잔고 대조 필요</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">운용 상태</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">사유 코드</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">RECONCILIATION_REQUIRED</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">거절 사유</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">증권사 잔고 대조가 끝나야 운용을 재개할 수 있습니다.</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">315</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-315</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-316" viewBox="14592 0 768 1024"/><g transform="translate(14592 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">잔고 재동기화</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 13:18:09  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">잔고 대조 완료</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">재동기화 SYNC-48</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">316</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-316</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-314" viewBox="15360 0 768 1024"/><g transform="translate(15360 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">주문 취소</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 10:36:00  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">삼성전자 5주 취소</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">주문 order-001</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">314</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-314</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<a href="order-detail.svg" aria-label="삼성전자 주문 상세">
+<rect x="22" y="681" width="176" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="38" y="710" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">관련 주문 상세 열기 ›</text>
+</a>
+</g>
+<view id="ok-313" viewBox="16128 0 768 1024"/><g transform="translate(16128 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">주문 전송</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 10:33:59  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">삼성전자 10주 매수</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">주문 order-001</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">313</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-313</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<a href="order-detail.svg" aria-label="삼성전자 주문 상세">
+<rect x="22" y="681" width="176" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="38" y="710" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">관련 주문 상세 열기 ›</text>
+</a>
+</g>
+<view id="ok-312" viewBox="16896 0 768 1024"/><g transform="translate(16896 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">계좌 한도 변경</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 10:30:00  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">100만 원 → 50만 원</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 운용 한도</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 전</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">1,000,000원</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 후</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">500,000원</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">312</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-312</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-311" viewBox="17664 0 768 1024"/><g transform="translate(17664 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">자동매매 중지</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 09:12:08  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">연속 주문 실패</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">시스템</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 운용 상태</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 전</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">운용 중</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 후</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">자동 중지</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">311</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-311</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-310" viewBox="18432 0 768 1024"/><g transform="translate(18432 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">로그인</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-27 08:58:21  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">로컬 계정 접속</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 공통</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">로컬 계정</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">310</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-310</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-309" viewBox="19200 0 768 1024"/><g transform="translate(19200 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">API 키 교체</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 16:14:23  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">자격 증명 갱신</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">키움 주계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">증권사 자격 증명</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">309</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-309</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-307" viewBox="19968 0 768 1024"/><g transform="translate(19968 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">계좌 한도 변경</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 14:02:56  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">20만 원 → 30만 원</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">연금 계좌</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 운용 한도</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 전</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">200,000원</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">변경 후</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">300,000원</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+<text x="31" y="630" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="630" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">307</text>
+<path d="M20 647H748" stroke="#d3dcdd"/>
+<text x="31" y="683" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="683" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-307</text>
+<path d="M20 700H748" stroke="#d3dcdd"/>
+</g>
+<view id="ok-306" viewBox="20736 0 768 1024"/><g transform="translate(20736 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="white" stroke="none"/>
+<text x="22" y="40" text-anchor="start" font-size="20" font-weight="700" fill="#1c292e">StockPilot</text>
+<text x="746" y="38" text-anchor="end" font-size="14" font-weight="550" fill="#54646c">로그   /   감사 로그</text>
+<path d="M20 61H748" stroke="#d3dcdd"/>
+<a href="#ok" aria-label="같은 결과 목록으로">
+<rect x="22" y="85" width="148" height="46" rx="5" fill="white" stroke="#d3dcdd"/>
+<text x="37" y="115" text-anchor="start" font-size="15" font-weight="600" fill="#1c292e">‹  감사 로그 목록</text>
+</a>
+<text x="22" y="197" text-anchor="start" font-size="30" font-weight="700" fill="#1c292e">로그인</text>
+<rect x="22" y="218" width="42" height="24" rx="4" fill="#eef4f1" stroke="none"/>
+<text x="30" y="235" text-anchor="start" font-size="13" font-weight="650" fill="#365d50">성공</text>
+<text x="82" y="237" text-anchor="start" font-size="16" font-weight="500" fill="#54646c" font-family="monospace">2026-11-26 08:55:40  KST</text>
+<text x="22" y="295" text-anchor="start" font-size="21" font-weight="650" fill="#1c292e">로컬 계정 접속</text>
+<path d="M20 327H748" stroke="#d3dcdd"/>
+<text x="31" y="365" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">행위자</text>
+<text x="160" y="365" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">본인</text>
+<path d="M20 382H748" stroke="#d3dcdd"/>
+<text x="31" y="418" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">계좌</text>
+<text x="160" y="418" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">계좌 공통</text>
+<path d="M20 435H748" stroke="#d3dcdd"/>
+<text x="31" y="471" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">대상</text>
+<text x="160" y="471" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">로컬 계정</text>
+<path d="M20 488H748" stroke="#d3dcdd"/>
+<text x="31" y="524" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">감사 ID</text>
+<text x="160" y="524" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">306</text>
+<path d="M20 541H748" stroke="#d3dcdd"/>
+<text x="31" y="577" text-anchor="start" font-size="14" font-weight="550" fill="#54646c">요청 ID</text>
+<text x="160" y="577" text-anchor="start" font-size="15" font-weight="550" fill="#1c292e">REQ-306</text>
+<path d="M20 594H748" stroke="#d3dcdd"/>
+</g>
 </svg>

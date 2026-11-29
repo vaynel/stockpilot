@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1256" viewBox="0 0 768 1256" lang="ko" aria-labelledby="title" overflow="hidden" font-family="system-ui,sans-serif" ><title id="title">기아 주문 처리 경과</title>
+<rect x="0" y="0" width="768" height="1256" rx="0" fill="white" stroke="none"/>
+<text x="32" y="47" font-size="20" font-weight="700" fill="#23272a" text-anchor="start">StockPilot</text>
+<text x="736" y="47" font-size="14" font-weight="550" fill="#23272a" text-anchor="end">거래·리포트  /  주문 상세</text>
+<path d="M32 72h704" stroke="#c6cdd2"/>
+<text x="32" y="128" font-size="28" font-weight="700" fill="#23272a" text-anchor="start">기아 매수 주문</text>
+<text x="736" y="126" font-size="14" font-weight="500" fill="#23272a" text-anchor="end">예시 데이터 · 한국시간</text>
+<text x="32" y="172" font-size="20" font-weight="650" fill="#23272a" text-anchor="start">1주 체결, 2주 미체결</text>
+<text x="32" y="216" font-size="16" font-weight="700" fill="#23272a" text-anchor="start">주문 처리 경과</text>
+<path d="M32 238h704" stroke="#c6cdd2"/><text x="32" y="265" font-size="13" font-weight="650" fill="#58646b" text-anchor="start">발생 일시</text><text x="271.36" y="265" font-size="13" font-weight="650" fill="#58646b" text-anchor="start">사건</text><text x="461.44" y="265" font-size="13" font-weight="650" fill="#58646b" text-anchor="end">수량</text><text x="602.24" y="265" font-size="13" font-weight="650" fill="#58646b" text-anchor="end">가격</text><text x="731" y="265" font-size="13" font-weight="650" fill="#58646b" text-anchor="end">남은 수량</text><path d="M32 278h704" stroke="#c6cdd2"/><text x="32" y="309" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">2026-11-27 14:20:00</text><text x="271.36" y="309" font-size="14" font-weight="650" fill="#23272a" text-anchor="start">주문</text><text x="461.44" y="309" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">3주</text><text x="602.24" y="309" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">지정가 100,000원</text><text x="731" y="309" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">3주</text><path d="M32 327h704" stroke="#c6cdd2"/><text x="32" y="358" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">2026-11-27 14:20:04</text><text x="271.36" y="358" font-size="14" font-weight="650" fill="#23272a" text-anchor="start">체결</text><text x="461.44" y="358" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">1주</text><text x="602.24" y="358" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">100,000원</text><text x="731" y="358" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">2주</text><path d="M32 376h704" stroke="#c6cdd2"/>
+<text x="32" y="436" font-size="20" font-weight="700" fill="#23272a" text-anchor="start">체결 확인</text>
+<text x="32" y="476" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">체결 금액  100,000원</text>
+<text x="360" y="476" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">평균 체결가  100,000원</text>
+<path d="M32 500h704" stroke="#c6cdd2"/>
+<text x="32" y="533" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">14:20:04</text>
+<text x="184" y="533" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">체결 ID   F-003-1</text>
+<text x="430" y="533" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">100,000원</text>
+<text x="736" y="533" font-size="14" font-weight="450" fill="#23272a" text-anchor="end">원장 반영</text>
+<text x="32" y="583" font-size="20" font-weight="700" fill="#23272a" text-anchor="start">주문 근거와 참조</text>
+<text x="32" y="622" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">계좌 / 출처</text>
+<text x="195" y="622" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">키움 주계좌  /  자동</text>
+<text x="32" y="656" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">주문 식별자</text>
+<text x="195" y="656" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">증권사 K-003   /   내부 order-003   /   종목 000270</text>
+<text x="32" y="690" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">전략 배정</text>
+<text x="195" y="690" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">B-02 · 장중 눌림목 · 300,000원</text>
+<text x="32" y="724" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">알림</text>
+<text x="195" y="724" font-size="14" font-weight="450" fill="#23272a" text-anchor="start">Discord 전달 완료</text>
+<text x="32" y="758" font-size="14" font-weight="500" fill="#606a70" text-anchor="start">당시 판단 상세 링크 미수집</text>
+<text x="32" y="944" font-size="20" font-weight="700" fill="#23272a">예상가와 체결가</text>
+<text x="32" y="987" font-size="14" font-weight="450" fill="#23272a">신호 발생　미수집</text>
+<text x="360" y="987" font-size="14" font-weight="450" fill="#23272a">주문 전송　14:20:00</text>
+<path d="M32 1010h704" stroke="#d1d5d8"/>
+<text x="32" y="1036" font-size="14" font-weight="600" fill="#23272a">체결 시각</text>
+<text x="180" y="1036" font-size="14" font-weight="600" fill="#23272a">수량</text>
+<text x="290" y="1036" font-size="14" font-weight="600" fill="#23272a">주당 예상가</text>
+<text x="450" y="1036" font-size="14" font-weight="600" fill="#23272a">주당 체결가</text>
+<text x="610" y="1036" font-size="14" font-weight="600" fill="#23272a">주당 차이</text>
+<path d="M32 1050h704" stroke="#d1d5d8"/>
+<text x="32" y="1076" font-size="14" font-weight="450" fill="#23272a">14:20:04</text>
+<text x="180" y="1076" font-size="14" font-weight="450" fill="#23272a">1주</text>
+<text x="290" y="1076" font-size="14" font-weight="450" fill="#23272a">미수집</text>
+<text x="450" y="1076" font-size="14" font-weight="450" fill="#23272a">100,000원</text>
+<text x="610" y="1076" font-size="14" font-weight="450" fill="#23272a">비교 불가</text>
+<a href="orders.svg" aria-label="주문 목록"><rect x="32" y="1178" width="136" height="44" rx="4" fill="white" stroke="#aeb6bc"/><text x="100.0" y="1206" font-size="14" font-weight="600" fill="#23272a" text-anchor="middle">주문 목록</text></a>
+<a href="orders-fills.svg" aria-label="체결 목록"><rect x="180" y="1178" width="136" height="44" rx="4" fill="white" stroke="#aeb6bc"/><text x="248.0" y="1206" font-size="14" font-weight="600" fill="#23272a" text-anchor="middle">체결 목록</text></a>
+</svg>

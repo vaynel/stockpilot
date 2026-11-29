@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title"><title id="title">결과 제목 · StockPilot</title><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="40" y="49" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#23282c" text-anchor="start">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 80L728 80" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="144" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#23282c" text-anchor="start">결과 제목</text>
+<text x="40" y="185" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">ResultHeader</text>
+<text x="728" y="185" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">관심종목 목록 · 주문 목록</text>
+<text x="40" y="250" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">조회 완료</text>
+<path d="M40 264L728 264" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 294) scale(1)"><text x="0" y="30" font-family="system-ui,sans-serif" font-size="20" font-weight="650" fill="#23282c" text-anchor="start">관심종목 4개</text><text x="620" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">11월 26일 기준</text><path d="M0 55L622 55" stroke="#b6bdc3" fill="none"/></g>
+<text x="40" y="462" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">조회 중</text>
+<path d="M40 476L728 476" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 506) scale(1)"><text x="0" y="30" font-family="system-ui,sans-serif" font-size="20" font-weight="650" fill="#23282c" text-anchor="start">관심종목 조회 중…</text><text x="620" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">11월 26일 기준</text><path d="M0 55L622 55" stroke="#b6bdc3" fill="none"/></g>
+<text x="40" y="674" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">빈 목록</text>
+<path d="M40 688L728 688" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 718) scale(1)"><text x="0" y="30" font-family="system-ui,sans-serif" font-size="20" font-weight="650" fill="#23282c" text-anchor="start">관심종목 0개</text><text x="620" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">11월 26일 기준</text><path d="M0 55L622 55" stroke="#b6bdc3" fill="none"/></g>
+<path d="M40 909L728 909" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="956" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">기준 시각은 우측에, 건수는 결과명 옆에 표시합니다.</text>
+</svg>

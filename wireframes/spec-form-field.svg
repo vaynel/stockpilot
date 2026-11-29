@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title"><title id="title">입력 필드 · StockPilot</title><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="40" y="49" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#23282c" text-anchor="start">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 80L728 80" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="144" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#23282c" text-anchor="start">입력 필드</text>
+<text x="40" y="185" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">FormField</text>
+<text x="728" y="185" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">계좌 설정 · 로그인</text>
+<text x="40" y="250" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">금액 입력</text>
+<path d="M40 264L728 264" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 294) scale(1)"><text x="0" y="18" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#23282c" text-anchor="start">주문 한도</text><rect x="0" y="32" width="312" height="48" rx="4" fill="white" stroke="#b6bdc3"/><text x="14" y="63" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">1,000,000 원</text></g>
+<text x="40" y="462" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">비밀번호</text>
+<path d="M40 476L728 476" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 506) scale(1)"><text x="0" y="18" font-family="system-ui,sans-serif" font-size="14" font-weight="600" fill="#23282c" text-anchor="start">비밀번호</text><rect x="0" y="32" width="312" height="48" rx="4" fill="white" stroke="#b6bdc3"/><text x="14" y="63" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">••••••••</text></g>
+<text x="40" y="674" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">입력 오류</text>
+<path d="M40 688L728 688" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 718) scale(1)"><rect x="0" y="0" width="312" height="48" rx="4" fill="white" stroke="#b6bdc3"/><text x="14" y="31" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">−5 %</text><text x="0" y="85" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">0 이상의 비율을 입력하세요.</text></g>
+<path d="M40 909L728 909" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="956" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">입력 위에 레이블을 두고 오류는 해당 입력 바로 아래에 표시합니다.</text>
+</svg>

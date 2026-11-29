@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" font-family="system-ui,sans-serif" aria-labelledby="title">
+<title id="title">StockPilot 디자인 가이드 · 검색 바</title>
+<rect x="0" y="0" width="768" height="1024" rx="4" fill="#fff" stroke="none" stroke-width="1"/>
+<text x="40" y="46" fill="#202326" text-anchor="start" font-size="20" font-weight="700">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 68h688" fill="none" stroke="#bbb" stroke-width="1" stroke-linecap="round"/>
+<a href="spec-button.svg" aria-label="버튼 견본"><rect x="40" y="88" width="164" height="48" rx="4" fill="#fff" stroke="#c4c7ca" stroke-width="1"/><text x="122.0" y="117.0" fill="#222" text-anchor="middle" font-size="14" font-weight="650">버튼</text></a>
+<a href="spec-search-bar.svg" aria-label="검색 바 견본"><rect x="214" y="88" width="164" height="48" rx="4" fill="#24272a" stroke="#24272a" stroke-width="1"/><text x="296.0" y="117.0" fill="#fff" text-anchor="middle" font-size="14" font-weight="650">검색 바</text></a>
+<a href="spec-filter-bar.svg" aria-label="필터 바 견본"><rect x="388" y="88" width="164" height="48" rx="4" fill="#fff" stroke="#c4c7ca" stroke-width="1"/><text x="470.0" y="117.0" fill="#222" text-anchor="middle" font-size="14" font-weight="650">필터 바</text></a>
+<a href="spec-scale.svg" aria-label="스케일 견본"><rect x="562" y="88" width="164" height="48" rx="4" fill="#fff" stroke="#c4c7ca" stroke-width="1"/><text x="644.0" y="117.0" fill="#222" text-anchor="middle" font-size="14" font-weight="650">스케일</text></a>
+<text x="40" y="212" fill="#202326" text-anchor="start" font-size="36" font-weight="750">검색 바</text>
+<text x="40" y="276" fill="#202326" text-anchor="start" font-size="20" font-weight="700">종목 검색</text><path d="M40 290h688" fill="none" stroke="#c8cbce" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="378" fill="#202326" text-anchor="start" font-size="16" font-weight="450">기본</text>
+<text x="232" y="330" fill="#202326" text-anchor="start" font-size="14" font-weight="450">종목 검색</text>
+<rect x="232" y="346" width="456" height="48" rx="4" fill="#fff" stroke="#35393c" stroke-width="1"/><text x="276" y="376" fill="#202326" text-anchor="start" font-size="14" font-weight="450">종목명 또는 코드</text><circle cx="253" cy="367" r="6" fill="none" stroke="#252729" stroke-width="2"/><path d="M258 372l6 6" fill="none" stroke="#252729" stroke-width="2" stroke-linecap="round"/>
+<text x="40" y="512" fill="#202326" text-anchor="start" font-size="16" font-weight="450">입력 중</text>
+<text x="232" y="464" fill="#202326" text-anchor="start" font-size="14" font-weight="450">종목 검색</text>
+<rect x="232" y="480" width="456" height="48" rx="4" fill="#fff" stroke="#35393c" stroke-width="1"/><text x="276" y="510" fill="#202326" text-anchor="start" font-size="14" font-weight="450">삼성</text><rect x="228" y="476" width="464" height="56" rx="6" fill="none" stroke="#1e536e" stroke-width="2"/><circle cx="253" cy="501" r="6" fill="none" stroke="#252729" stroke-width="2"/><path d="M258 506l6 6" fill="none" stroke="#252729" stroke-width="2" stroke-linecap="round"/><path d="M661 498l12 12m0 -12l-12 12" fill="none" stroke="#70767b" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="646" fill="#202326" text-anchor="start" font-size="16" font-weight="450">조건 적용</text>
+<text x="232" y="598" fill="#202326" text-anchor="start" font-size="14" font-weight="450">종목 검색</text>
+<rect x="232" y="614" width="456" height="48" rx="4" fill="#fff" stroke="#35393c" stroke-width="1"/><text x="276" y="644" fill="#202326" text-anchor="start" font-size="14" font-weight="450">삼성전자</text><circle cx="253" cy="635" r="6" fill="none" stroke="#252729" stroke-width="2"/><path d="M258 640l6 6" fill="none" stroke="#252729" stroke-width="2" stroke-linecap="round"/><path d="M661 632l12 12m0 -12l-12 12" fill="none" stroke="#70767b" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="770" fill="#202326" text-anchor="start" font-size="20" font-weight="700">입력과 해제</text><path d="M40 784h688" fill="none" stroke="#c8cbce" stroke-width="1" stroke-linecap="round"/>
+<text x="40" y="838" fill="#202326" text-anchor="start" font-size="16" font-weight="450">입력 높이 48px. 왼쪽에 돋보기, 값이 있으면 오른쪽에 지우기를 둡니다.</text>
+<text x="40" y="886" fill="#202326" text-anchor="start" font-size="16" font-weight="450">한글 조합을 마치면 결과를 갱신합니다. Enter로도 적용할 수 있습니다.</text>
+<text x="40" y="934" fill="#202326" text-anchor="start" font-size="16" font-weight="450">검색어를 지워도 선택한 테마·계좌·기간은 유지합니다.</text>
+</svg>

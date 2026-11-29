@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title"><title id="title">스위치 · StockPilot</title><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="40" y="49" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#23282c" text-anchor="start">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 80L728 80" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="144" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#23282c" text-anchor="start">스위치</text>
+<text x="40" y="185" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">SwitchField</text>
+<text x="728" y="185" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">계좌별 자동 운용 설정</text>
+<text x="40" y="250" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">켜짐</text>
+<path d="M40 264L728 264" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 294) scale(1)"><rect x="0" y="4" width="80" height="42" rx="21" fill="#23282c" stroke="#23282c"/><circle cx="59" cy="25" r="15" fill="white"/><text x="104" y="32" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">사용 중</text></g>
+<text x="40" y="462" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">꺼짐</text>
+<path d="M40 476L728 476" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 506) scale(1)"><rect x="0" y="4" width="80" height="42" rx="21" fill="#eef0f2" stroke="#23282c"/><circle cx="21" cy="25" r="15" fill="#23282c"/><text x="104" y="32" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">꺼짐</text></g>
+<text x="40" y="674" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">저장 실패 · 이전 값 복원</text>
+<path d="M40 688L728 688" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 718) scale(1)"><rect x="0" y="4" width="80" height="42" rx="21" fill="#eef0f2" stroke="#23282c"/><circle cx="21" cy="25" r="15" fill="#23282c"/><text x="104" y="32" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">꺼짐</text><text x="0" y="94" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">변경을 저장하지 못했습니다. 다시 시도하세요.</text></g>
+<path d="M40 909L728 909" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="956" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">스위치 위치와 상태 문구를 함께 표시합니다.</text>
+</svg>

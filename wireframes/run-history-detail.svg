@@ -1,0 +1,428 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" font-family="system-ui,sans-serif" lang="ko">
+  <title>실행 사건 상세</title>
+  <view id="event-20261127-131803" viewBox="0 0 768 1024" />
+  <g transform="translate(0 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  매도 체결</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:03</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">체결</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#1855A3" stroke="none" font-family="ui-monospace, monospace">568,000원</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#1855A3" stroke="none">매도</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">체결 단가</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">71,000원</text>
+    <text x="400" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">체결 수량</text>
+    <text x="400" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">8주</text>
+    <text x="32" y="515" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문번호</text>
+    <text x="32" y="545" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">SP-0272</text>
+    <text x="32" y="625" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">해당 주문의 경과</text>
+    <text x="32" y="674" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:00</text>
+    <text x="244" y="674" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매도 신호 발행</text>
+    <text x="32" y="723" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:01</text>
+    <text x="244" y="723" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매도 주문 전송</text>
+    <text x="32" y="772" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:03</text>
+    <text x="244" y="772" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">매도 체결</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-131801" viewBox="768 0 768 1024" />
+  <g transform="translate(768 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  매도 주문 전송</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:01</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">주문 전송</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#1855A3" stroke="none">매도</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문 단가</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">71,000원</text>
+    <text x="400" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문 수량</text>
+    <text x="400" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">8주</text>
+    <text x="32" y="515" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문번호</text>
+    <text x="32" y="545" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">SP-0272</text>
+    <text x="32" y="625" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">해당 주문의 경과</text>
+    <text x="32" y="674" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:00</text>
+    <text x="244" y="674" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매도 신호 발행</text>
+    <text x="32" y="723" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:01</text>
+    <text x="244" y="723" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">매도 주문 전송</text>
+    <text x="32" y="772" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:03</text>
+    <text x="244" y="772" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매도 체결</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-131800" viewBox="1536 0 768 1024" />
+  <g transform="translate(1536 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  매도 신호 발행</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 13:18:00</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">신호 발행</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#1855A3" stroke="none">매도</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">매도 조건 충족</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-100512" viewBox="2304 0 768 1024" />
+  <g transform="translate(2304 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">현대차  매수 주문 보류</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">거래량 반등</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">한투 운용계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 10:05:12</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">주문 보류</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#B42335" stroke="none">매수</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">남은 운용 한도 초과</text>
+  </g>
+  <view id="event-20261127-090500" viewBox="3072 0 768 1024" />
+  <g transform="translate(3072 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">기아  시작 건너뜀</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">이평선 이탈</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">연금 계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:05:00</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행 안 함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">시작 건너뜀</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">자동매매 꺼짐</text>
+  </g>
+  <view id="event-20261127-090304" viewBox="3840 0 768 1024" />
+  <g transform="translate(3840 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  매수 체결</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:04</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">체결</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#B42335" stroke="none" font-family="ui-monospace, monospace">560,000원</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#B42335" stroke="none">매수</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">체결 단가</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">70,000원</text>
+    <text x="400" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">체결 수량</text>
+    <text x="400" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">8주</text>
+    <text x="32" y="515" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문번호</text>
+    <text x="32" y="545" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">SP-0271</text>
+    <text x="32" y="625" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">해당 주문의 경과</text>
+    <text x="32" y="674" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:00</text>
+    <text x="244" y="674" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매수 신호 발행</text>
+    <text x="32" y="723" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:02</text>
+    <text x="244" y="723" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매수 주문 전송</text>
+    <text x="32" y="772" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:04</text>
+    <text x="244" y="772" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">매수 체결</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+    <a href="run-detail.svg" aria-label="판단 근거 보기" tabindex="0" transform="translate(212 0)">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">판단 근거 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-090302" viewBox="4608 0 768 1024" />
+  <g transform="translate(4608 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  매수 주문 전송</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:02</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">주문 전송</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#B42335" stroke="none">매수</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문 단가</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">70,000원</text>
+    <text x="400" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문 수량</text>
+    <text x="400" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">8주</text>
+    <text x="32" y="515" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">주문번호</text>
+    <text x="32" y="545" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">SP-0271</text>
+    <text x="32" y="625" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">해당 주문의 경과</text>
+    <text x="32" y="674" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:00</text>
+    <text x="244" y="674" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매수 신호 발행</text>
+    <text x="32" y="723" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:02</text>
+    <text x="244" y="723" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">매수 주문 전송</text>
+    <text x="32" y="772" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:04</text>
+    <text x="244" y="772" font-size="16" font-weight="400" text-anchor="start" fill="#111" stroke="none">매수 체결</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+    <a href="run-detail.svg" aria-label="판단 근거 보기" tabindex="0" transform="translate(212 0)">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">판단 근거 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-090300" viewBox="5376 0 768 1024" />
+  <g transform="translate(5376 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  매수 신호 발행</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:03:00</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">신호 발행</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#B42335" stroke="none">매수</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">매수 조건 충족</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+    <a href="run-detail.svg" aria-label="판단 근거 보기" tabindex="0" transform="translate(212 0)">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">판단 근거 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-090001" viewBox="6144 0 768 1024" />
+  <g transform="translate(6144 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  실행 시작</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:00:01</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행 시작</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 시작</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261127-090000" viewBox="6912 0 768 1024" />
+  <g transform="translate(6912 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  전략 재생성</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-27 09:00:00</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행 안 함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 재생성</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">이전 실행 만료 후 새 실행 생성</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261126-153000" viewBox="7680 0 768 1024" />
+  <g transform="translate(7680 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  유효시간 만료</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-26 15:30:00</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">유효시간 만료</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 유효시간 종료</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261126-090000" viewBox="8448 0 768 1024" />
+  <g transform="translate(8448 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  전략 생성</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-26 09:00:00</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행 안 함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 생성</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 배정 생성</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+  <view id="event-20261126-090001" viewBox="9216 0 768 1024" />
+  <g transform="translate(9216 0)">
+    <rect x="0" y="0" width="768" height="1024" fill="white" />
+    <a href="run-history.svg" aria-label="실행 이력 목록" tabindex="0">
+      <rect x="24" y="16" width="196" height="48" fill="#f4f4f4" />
+      <text x="40" y="47" font-size="16" font-weight="650" text-anchor="start" fill="#111" stroke="none">‹  실행 이력 목록</text>
+    </a>
+    <text x="32" y="117" font-size="28" font-weight="650" text-anchor="start" fill="#111" stroke="none">삼성전자  실행 시작</text>
+    <text x="32" y="239" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">전략명</text>
+    <text x="32" y="269" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전고점 돌파</text>
+    <text x="400" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">계좌</text>
+    <text x="400" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">키움 주계좌</text>
+    <text x="32" y="170" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 일시</text>
+    <text x="32" y="200" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">2026-11-26 09:00:01</text>
+    <text x="32" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">실행 여부</text>
+    <text x="32" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행함</text>
+    <text x="400" y="308" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">발생 사건</text>
+    <text x="400" y="338" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">실행 시작</text>
+    <text x="32" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">금액</text>
+    <text x="32" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="400" y="377" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">방향</text>
+    <text x="400" y="407" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">—</text>
+    <text x="32" y="446" font-size="14" font-weight="400" text-anchor="start" fill="#111" stroke="none">사유</text>
+    <text x="32" y="476" font-size="20" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 시작</text>
+    <a href="run-history-timeline.svg" aria-label="전략 실행 경과" tabindex="0">
+      <rect x="32" y="864" width="192" height="48" fill="#eee" />
+      <text x="48" y="895" font-size="14" font-weight="650" text-anchor="start" fill="#111" stroke="none">전략 실행 경과 보기  ›</text>
+    </a>
+  </g>
+</svg>

@@ -1,34 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
-<!-- 768 × 1024 -->
-<title id="title">종목별 평가손익</title><desc id="desc">보유 종목의 일자별 평가손익을 조회한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">거래·리포트</text>
-<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">종목별 평가손익</text>
-<text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">조회 조건</text>
-<rect x="24" y="216" width="152" height="48" rx="4" fill="#fff"/>
-<text x="40" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">키움 주계좌</text>
-<path d="m144 240 8 8 8-8" fill="none"/>
-<rect x="192" y="216" width="152" height="48" rx="4" fill="#fff"/>
-<text x="208" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">SK하이닉스</text>
-<path d="m312 240 8 8 8-8" fill="none"/>
-<rect x="360" y="216" width="136" height="48" rx="4" fill="#fff"/>
-<text x="376" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">기간 선택</text>
-<path d="m464 240 8 8 8-8" fill="none"/>
-<text x="24" y="312" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">일자별 보유 평가</text>
-<rect x="24" y="336" width="720" height="168" rx="4" fill="#fff"/>
-<text x="40" y="368" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">날짜</text>
-<text x="274" y="368" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">보유 수량</text>
-<text x="728" y="368" font-size="14" font-weight="600" text-anchor="end" fill="#666" stroke="none">평가손익</text>
-<path d="M24 392L744 392" fill="none"/>
-<text x="40" y="424" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">11월 27일</text>
-<text x="274" y="424" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">1주</text>
-<text x="728" y="424" font-size="14" font-weight="400" text-anchor="end" fill="#000" stroke="none">+12,000원</text>
-<path d="M24 448L744 448" fill="none"/>
-<text x="40" y="480" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">11월 26일</text>
-<text x="274" y="480" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">1주</text>
-<text x="728" y="480" font-size="14" font-weight="400" text-anchor="end" fill="#000" stroke="none">+9,000원</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title desc" font-family="system-ui,sans-serif" fill="#202428">
+  <title id="title">보유 종목 상세 · SK하이닉스</title>
+  <desc id="desc">키움 주계좌가 보유한 SK하이닉스 1주의 현재 평가손익은 예시 기준 +12,000원이다. 아래에서 날짜별 평가손익을 확인한다.</desc>
+  <rect width="768" height="1024" fill="#fff"/>
+  <a href="account-dashboard.svg#positions" aria-label="보유 종목 목록으로">
+    <rect x="32" y="16" width="160" height="48" rx="5" fill="white" stroke="#91979c"/>
+    <text x="112" y="47" text-anchor="middle" font-size="16">‹　보유 종목 목록</text>
+  </a>
+  <text x="736" y="46" text-anchor="end" font-size="15">홈 / 계좌 대시보드</text>
+  <path d="M32 80H736" stroke="#adb3b8"/>
+  <text x="32" y="126" font-size="16">키움 주계좌 · 보유 종목 상세</text>
+  <text x="32" y="178" font-size="32" font-weight="700">SK하이닉스</text>
+  <text x="32" y="211" font-size="16">000660　·　보유 1주</text>
+  <rect x="32" y="248" width="704" height="130" fill="#f5f6f7" rx="6"/>
+  <text x="56" y="288" font-size="18" font-weight="600">현재 평가손익</text>
+  <text x="56" y="345" font-size="36" font-weight="700">+12,000원</text>
+  <text x="710" y="345" text-anchor="end" font-size="14">11월 27일 10:32 잔고 기준</text>
+  <text x="32" y="440" font-size="23" font-weight="650">평가손익 추이</text>
+  <rect x="464" y="407" width="272" height="48" rx="5" fill="white" stroke="#aaa"/>
+  <text x="480" y="438" font-size="15">2026.11.23 – 2026.11.26　⌄</text>
+  <g stroke="#d9dcdf" fill="none"><path d="M116 510H712 M116 566H712 M116 622H712"/></g>
+  <g font-size="14" fill="#586068" text-anchor="end"><text x="100" y="515">10,000원</text><text x="100" y="571">5,000원</text><text x="100" y="627">0원</text></g>
+  <path d="M136 577.2 L320 554.8 L504 566 L688 521.2" stroke="#353b40" stroke-width="3" fill="none"/>
+  <g fill="#353b40"><circle cx="136" cy="577.2" r="4"/><circle cx="320" cy="554.8" r="4"/><circle cx="504" cy="566" r="4"/><circle cx="688" cy="521.2" r="4"/></g>
+  <g text-anchor="middle" font-size="14"><text x="136" y="654">11.23</text><text x="320" y="654">11.24</text><text x="504" y="654">11.25</text><text x="688" y="654">11.26</text></g>
+  <text x="32" y="726" font-size="20" font-weight="650">일자별 평가손익</text>
+  <rect x="32" y="749" width="704" height="40" fill="#f1f2f3"/>
+  <g font-size="14" font-weight="600"><text x="48" y="775">날짜 ↓</text><text x="455" y="775" text-anchor="end">보유 수량</text><text x="720" y="775" text-anchor="end">평가손익</text></g>
+  <g font-size="15">
+    <text x="48" y="820">2026-11-26</text><text x="455" y="820" text-anchor="end">1주</text><text x="720" y="820" text-anchor="end">+9,000원</text>
+    <text x="48" y="864">2026-11-25</text><text x="455" y="864" text-anchor="end">1주</text><text x="720" y="864" text-anchor="end">+5,000원</text>
+    <text x="48" y="908">2026-11-24</text><text x="455" y="908" text-anchor="end">1주</text><text x="720" y="908" text-anchor="end">+6,000원</text>
+    <text x="48" y="952">2026-11-23</text><text x="455" y="952" text-anchor="end">1주</text><text x="720" y="952" text-anchor="end">+4,000원</text>
+  </g>
+  <path d="M32 834H736 M32 878H736 M32 922H736 M32 966H736" stroke="#d7dadd"/>
+  <text x="736" y="997" text-anchor="end" font-size="14" fill="#656b70">예시 데이터</text>
 </svg>

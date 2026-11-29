@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title desc" font-family="system-ui,sans-serif">
+<title id="title">AI 리포트 목록</title><desc id="desc">유형을 선택해 목록을 좁히고 행을 누르면 리포트 본문을 연다. 예시 데이터.</desc>
+<view id="all" viewBox="0 0 768 1024"/>
+<g transform="translate(0 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="32" y="48" font-size="20" font-weight="700" fill="#202427" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="48" font-size="15" font-weight="500" fill="#202427" stroke="none" text-anchor="end">거래·리포트</text>
+<rect x="32" y="71" width="704" height="1" rx="0" fill="#adb3b8" stroke="none"/>
+<text x="32" y="140" font-size="32" font-weight="700" fill="#202427" stroke="none" text-anchor="start">AI 리포트</text>
+<text x="736" y="140" font-size="14" font-weight="400" fill="#626970" stroke="none" text-anchor="end">예시 데이터</text>
+<text x="32" y="212" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">리포트 유형</text>
+<a href="#all" aria-label="전체"><rect x="136" y="180" width="88" height="48" rx="5" fill="#24282c" stroke="#42474c"/><text x="180" y="211" font-size="16" font-weight="600" fill="white" stroke="none" text-anchor="middle">전체</text></a>
+<a href="#weekly" aria-label="주간 운용"><rect x="234" y="180" width="116" height="48" rx="5" fill="#fff" stroke="#42474c"/><text x="292" y="211" font-size="16" font-weight="600" fill="#373d43" stroke="none" text-anchor="middle">주간 운용</text></a>
+<a href="#market" aria-label="종목·시장 분석"><rect x="360" y="180" width="152" height="48" rx="5" fill="#fff" stroke="#42474c"/><text x="436" y="211" font-size="16" font-weight="600" fill="#373d43" stroke="none" text-anchor="middle">종목·시장 분석</text></a>
+<text x="32" y="295" font-size="20" font-weight="650" fill="#202427" stroke="none" text-anchor="start">리포트 2건</text>
+<text x="736" y="295" font-size="14" font-weight="400" fill="#61676d" stroke="none" text-anchor="end">작성 일시 최신순 · 한국시간</text>
+<rect x="32" y="321" width="704" height="44" rx="0" fill="#f1f2f3" stroke="none"/>
+<text x="42" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">작성 일시 ↓</text>
+<text x="210" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">유형</text>
+<text x="342" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">대상</text>
+<text x="460" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">제목</text>
+<a href="weekly-report.svg" aria-label="주간 목표 대비 운용 성과"><rect x="32" y="365" width="704" height="64" rx="0" fill="#fff" stroke="none"/><rect x="32" y="428" width="704" height="1" rx="0" fill="#d0d3d5" stroke="none"/><text x="42" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">2026-11-27 14:26</text><text x="210" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">주간 운용</text><text x="342" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">키움 주계좌</text><text x="460" y="403" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">주간 목표 대비 운용 성과</text><text x="716" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">›</text></a>
+<a href="market.svg" aria-label="거래량과 코스피 대비 상승률"><rect x="32" y="429" width="704" height="64" rx="0" fill="#fff" stroke="none"/><rect x="32" y="492" width="704" height="1" rx="0" fill="#d0d3d5" stroke="none"/><text x="42" y="467" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">2026-11-27 08:51</text><text x="210" y="467" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">종목·시장 분석</text><text x="342" y="467" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">삼성전자</text><text x="460" y="467" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">거래량과 코스피 대비 상승률</text><text x="716" y="467" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">›</text></a>
+</g>
+<view id="weekly" viewBox="768 0 768 1024"/>
+<g transform="translate(768 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="32" y="48" font-size="20" font-weight="700" fill="#202427" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="48" font-size="15" font-weight="500" fill="#202427" stroke="none" text-anchor="end">거래·리포트</text>
+<rect x="32" y="71" width="704" height="1" rx="0" fill="#adb3b8" stroke="none"/>
+<text x="32" y="140" font-size="32" font-weight="700" fill="#202427" stroke="none" text-anchor="start">AI 리포트</text>
+<text x="736" y="140" font-size="14" font-weight="400" fill="#626970" stroke="none" text-anchor="end">예시 데이터</text>
+<text x="32" y="212" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">리포트 유형</text>
+<a href="#all" aria-label="전체"><rect x="136" y="180" width="88" height="48" rx="5" fill="#fff" stroke="#42474c"/><text x="180" y="211" font-size="16" font-weight="600" fill="#373d43" stroke="none" text-anchor="middle">전체</text></a>
+<a href="#weekly" aria-label="주간 운용"><rect x="234" y="180" width="116" height="48" rx="5" fill="#24282c" stroke="#42474c"/><text x="292" y="211" font-size="16" font-weight="600" fill="white" stroke="none" text-anchor="middle">주간 운용</text></a>
+<a href="#market" aria-label="종목·시장 분석"><rect x="360" y="180" width="152" height="48" rx="5" fill="#fff" stroke="#42474c"/><text x="436" y="211" font-size="16" font-weight="600" fill="#373d43" stroke="none" text-anchor="middle">종목·시장 분석</text></a>
+<text x="32" y="295" font-size="20" font-weight="650" fill="#202427" stroke="none" text-anchor="start">리포트 1건</text>
+<text x="736" y="295" font-size="14" font-weight="400" fill="#61676d" stroke="none" text-anchor="end">작성 일시 최신순 · 한국시간</text>
+<rect x="32" y="321" width="704" height="44" rx="0" fill="#f1f2f3" stroke="none"/>
+<text x="42" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">작성 일시 ↓</text>
+<text x="210" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">유형</text>
+<text x="342" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">대상</text>
+<text x="460" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">제목</text>
+<a href="weekly-report.svg#from-weekly" aria-label="주간 목표 대비 운용 성과"><rect x="32" y="365" width="704" height="64" rx="0" fill="#fff" stroke="none"/><rect x="32" y="428" width="704" height="1" rx="0" fill="#d0d3d5" stroke="none"/><text x="42" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">2026-11-27 14:26</text><text x="210" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">주간 운용</text><text x="342" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">키움 주계좌</text><text x="460" y="403" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">주간 목표 대비 운용 성과</text><text x="716" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">›</text></a>
+</g>
+<view id="market" viewBox="1536 0 768 1024"/>
+<g transform="translate(1536 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="32" y="48" font-size="20" font-weight="700" fill="#202427" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="48" font-size="15" font-weight="500" fill="#202427" stroke="none" text-anchor="end">거래·리포트</text>
+<rect x="32" y="71" width="704" height="1" rx="0" fill="#adb3b8" stroke="none"/>
+<text x="32" y="140" font-size="32" font-weight="700" fill="#202427" stroke="none" text-anchor="start">AI 리포트</text>
+<text x="736" y="140" font-size="14" font-weight="400" fill="#626970" stroke="none" text-anchor="end">예시 데이터</text>
+<text x="32" y="212" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">리포트 유형</text>
+<a href="#all" aria-label="전체"><rect x="136" y="180" width="88" height="48" rx="5" fill="#fff" stroke="#42474c"/><text x="180" y="211" font-size="16" font-weight="600" fill="#373d43" stroke="none" text-anchor="middle">전체</text></a>
+<a href="#weekly" aria-label="주간 운용"><rect x="234" y="180" width="116" height="48" rx="5" fill="#fff" stroke="#42474c"/><text x="292" y="211" font-size="16" font-weight="600" fill="#373d43" stroke="none" text-anchor="middle">주간 운용</text></a>
+<a href="#market" aria-label="종목·시장 분석"><rect x="360" y="180" width="152" height="48" rx="5" fill="#24282c" stroke="#42474c"/><text x="436" y="211" font-size="16" font-weight="600" fill="white" stroke="none" text-anchor="middle">종목·시장 분석</text></a>
+<text x="32" y="295" font-size="20" font-weight="650" fill="#202427" stroke="none" text-anchor="start">리포트 1건</text>
+<text x="736" y="295" font-size="14" font-weight="400" fill="#61676d" stroke="none" text-anchor="end">작성 일시 최신순 · 한국시간</text>
+<rect x="32" y="321" width="704" height="44" rx="0" fill="#f1f2f3" stroke="none"/>
+<text x="42" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">작성 일시 ↓</text>
+<text x="210" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">유형</text>
+<text x="342" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">대상</text>
+<text x="460" y="349" font-size="14" font-weight="600" fill="#444b50" stroke="none" text-anchor="start">제목</text>
+<a href="market.svg#from-market" aria-label="거래량과 코스피 대비 상승률"><rect x="32" y="365" width="704" height="64" rx="0" fill="#fff" stroke="none"/><rect x="32" y="428" width="704" height="1" rx="0" fill="#d0d3d5" stroke="none"/><text x="42" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">2026-11-27 08:51</text><text x="210" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">종목·시장 분석</text><text x="342" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">삼성전자</text><text x="460" y="403" font-size="15" font-weight="600" fill="#202427" stroke="none" text-anchor="start">거래량과 코스피 대비 상승률</text><text x="716" y="403" font-size="15" font-weight="400" fill="#202427" stroke="none" text-anchor="start">›</text></a>
+</g>
+</svg>

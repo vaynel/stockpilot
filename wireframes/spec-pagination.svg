@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title"><title id="title">페이지 이동 · StockPilot</title><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="40" y="49" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#23282c" text-anchor="start">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 80L728 80" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="144" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#23282c" text-anchor="start">페이지 이동</text>
+<text x="40" y="185" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">Pagination</text>
+<text x="728" y="185" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">주문 목록 · 실행 이력</text>
+<text x="40" y="250" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">페이지 번호</text>
+<path d="M40 264L728 264" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 294) scale(1)"><rect x="0" y="0" width="96" height="48" rx="4" fill="white" stroke="#23282c"/><text x="48.0" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">이전</text><rect x="104" y="0" width="64" height="48" rx="4" fill="#23282c" stroke="#23282c"/><text x="136.0" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="white" text-anchor="middle">2</text><rect x="176" y="0" width="96" height="48" rx="4" fill="white" stroke="#23282c"/><text x="224.0" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">다음</text></g>
+<text x="40" y="462" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">커서 방식</text>
+<path d="M40 476L728 476" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 506) scale(1)"><rect x="0" y="0" width="208" height="48" rx="4" fill="white" stroke="#23282c"/><text x="104.0" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">이전 기록 더 보기</text></g>
+<text x="40" y="674" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">마지막 기록</text>
+<path d="M40 688L728 688" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 718) scale(1)"><text x="0" y="35" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">모든 기록을 불러왔습니다.</text></g>
+<path d="M40 909L728 909" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="956" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">조건을 바꾸면 첫 페이지로 돌아갑니다. 다음 기록이 없으면 끝을 표시합니다.</text>
+</svg>

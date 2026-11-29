@@ -1,34 +1,522 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
-<!-- 768 × 1024 -->
-<title id="title">계좌별 운용 설정</title><desc id="desc">계좌별 자동매매 여부와 한도·위험 기준을 관리한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">설정</text>
-<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">계좌별 운용 설정</text>
-<text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">적용 계좌</text>
-<rect x="24" y="216" width="152" height="48" rx="4" fill="#fff"/>
-<text x="40" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">키움 주계좌</text>
-<path d="m144 240 8 8 8-8" fill="none"/>
-<text x="24" y="312" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">운용 설정</text>
-<text x="24" y="368" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">자동매매</text>
-<rect x="232" y="336" width="512" height="48" rx="4" fill="#fff"/>
-<text x="248" y="368" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">켜짐</text>
-<text x="24" y="432" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">운용 한도 방식</text>
-<rect x="232" y="400" width="512" height="48" rx="4" fill="#fff"/>
-<text x="248" y="432" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">정액 (원)</text>
-<text x="24" y="496" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">운용 한도</text>
-<rect x="232" y="464" width="512" height="48" rx="4" fill="#fff"/>
-<text x="248" y="496" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">500,000</text>
-<text x="24" y="576" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">위험 상태</text>
-<rect x="24" y="600" width="720" height="96" rx="4" fill="#fff"/>
-<text x="40" y="632" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">자동 중지</text>
-<text x="728" y="632" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">해당 없음</text>
-<path d="M24 648L744 648" fill="none"/>
-<text x="40" y="680" font-size="14" font-weight="400" text-anchor="start" fill="#666" stroke="none">최근 적용 설정</text>
-<text x="728" y="680" font-size="14" font-weight="550" text-anchor="end" fill="#000" stroke="none">버전 3</text>
-<rect x="24" y="744" width="120" height="48" rx="4" fill="#000"/>
-<text x="84" y="776" font-size="14" font-weight="600" text-anchor="middle" fill="#fff" stroke="none">변경 저장</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" overflow="hidden" lang="ko" aria-labelledby="title desc" font-family="system-ui,sans-serif"><title id="title">계좌별 운용 설정</title><desc id="desc">계좌별로 저장된 설정을 비교한 후 선택 계좌의 자동매매와 운용 한도를 편집하는 시안.</desc>
+<view id="main-on-amount" viewBox="0 0 768 1024"/><g transform="translate(0 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#main-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+<circle cx="349" cy="237" r="10" fill="#165f51"/><path d="m344 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#main-off-amount" aria-label="자동매매 끄기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#165f51" text-anchor="end">켜짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#165f51" stroke="none"/>
+<circle cx="691" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#main-on-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#main-on-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 금액</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">500,000</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">원</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">설정 한도</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">500,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">선택한 계좌의 자동매매에 적용할 최대 금액입니다.</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 500,000원</text>
+<text x="32" y="963" font-size="14" font-weight="500" fill="#516667" text-anchor="start">저장된 설정과 동일</text>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#e2e8e5" stroke="#e2e8e5"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="#607269" text-anchor="middle">변경 저장</text>
+</g>
+<view id="main-on-percent" viewBox="768 0 768 1024"/><g transform="translate(768 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#main-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+<circle cx="349" cy="237" r="10" fill="#165f51"/><path d="m344 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#main-off-percent" aria-label="자동매매 끄기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#165f51" text-anchor="end">켜짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#165f51" stroke="none"/>
+<circle cx="691" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#main-on-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#main-on-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 비율</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">25</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">%</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">환산 예시</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">250,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">기준 자산을 1,000,000원으로 가정한 예시 (25%).</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 500,000원</text>
+<text x="32" y="963" font-size="15" font-weight="550" fill="#165f51" text-anchor="start">저장 전 변경 사항</text>
+<a href="#main-on-amount" aria-label="되돌리기">
+<rect x="438" y="931" width="110" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="493.0" y="961" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">되돌리기</text>
+</a>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="white" text-anchor="middle">변경 저장</text>
+</g>
+<view id="main-off-amount" viewBox="1536 0 768 1024"/><g transform="translate(1536 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#main-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+<circle cx="349" cy="237" r="10" fill="#165f51"/><path d="m344 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#main-on-amount" aria-label="자동매매 켜기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#516667" text-anchor="end">꺼짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#68767a" stroke="none"/>
+<circle cx="665" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#main-off-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#main-off-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 금액</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">500,000</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">원</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">설정 한도</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">500,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">선택한 계좌의 자동매매에 적용할 최대 금액입니다.</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 500,000원</text>
+<text x="32" y="963" font-size="15" font-weight="550" fill="#165f51" text-anchor="start">저장 전 변경 사항</text>
+<a href="#main-on-amount" aria-label="되돌리기">
+<rect x="438" y="931" width="110" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="493.0" y="961" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">되돌리기</text>
+</a>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="white" text-anchor="middle">변경 저장</text>
+</g>
+<view id="main-off-percent" viewBox="2304 0 768 1024"/><g transform="translate(2304 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#main-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+<circle cx="349" cy="237" r="10" fill="#165f51"/><path d="m344 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#main-on-percent" aria-label="자동매매 켜기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#516667" text-anchor="end">꺼짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#68767a" stroke="none"/>
+<circle cx="665" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#main-off-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#main-off-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 비율</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">25</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">%</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">환산 예시</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">250,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">기준 자산을 1,000,000원으로 가정한 예시 (25%).</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 500,000원</text>
+<text x="32" y="963" font-size="15" font-weight="550" fill="#165f51" text-anchor="start">저장 전 변경 사항</text>
+<a href="#main-on-amount" aria-label="되돌리기">
+<rect x="438" y="931" width="110" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="493.0" y="961" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">되돌리기</text>
+</a>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="white" text-anchor="middle">변경 저장</text>
+</g>
+<view id="long-on-amount" viewBox="3072 0 768 1024"/><g transform="translate(3072 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#long-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+<circle cx="709" cy="237" r="10" fill="#165f51"/><path d="m704 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#long-off-amount" aria-label="자동매매 끄기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#165f51" text-anchor="end">켜짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#165f51" stroke="none"/>
+<circle cx="691" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#long-on-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#long-on-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 금액</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">300,000</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">원</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">설정 한도</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">300,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">선택한 계좌의 자동매매에 적용할 최대 금액입니다.</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 300,000원</text>
+<text x="32" y="963" font-size="15" font-weight="550" fill="#165f51" text-anchor="start">저장 전 변경 사항</text>
+<a href="#long-off-amount" aria-label="되돌리기">
+<rect x="438" y="931" width="110" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="493.0" y="961" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">되돌리기</text>
+</a>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="white" text-anchor="middle">변경 저장</text>
+</g>
+<view id="long-on-percent" viewBox="3840 0 768 1024"/><g transform="translate(3840 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#long-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+<circle cx="709" cy="237" r="10" fill="#165f51"/><path d="m704 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#long-off-percent" aria-label="자동매매 끄기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#165f51" text-anchor="end">켜짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#165f51" stroke="none"/>
+<circle cx="691" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#long-on-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#long-on-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 비율</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">25</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">%</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">환산 예시</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">250,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">기준 자산을 1,000,000원으로 가정한 예시 (25%).</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 300,000원</text>
+<text x="32" y="963" font-size="15" font-weight="550" fill="#165f51" text-anchor="start">저장 전 변경 사항</text>
+<a href="#long-off-amount" aria-label="되돌리기">
+<rect x="438" y="931" width="110" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="493.0" y="961" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">되돌리기</text>
+</a>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="white" text-anchor="middle">변경 저장</text>
+</g>
+<view id="long-off-amount" viewBox="4608 0 768 1024"/><g transform="translate(4608 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#long-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+<circle cx="709" cy="237" r="10" fill="#165f51"/><path d="m704 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#long-on-amount" aria-label="자동매매 켜기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#516667" text-anchor="end">꺼짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#68767a" stroke="none"/>
+<circle cx="665" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#long-off-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#long-off-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 금액</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">300,000</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">원</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">설정 한도</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">300,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">선택한 계좌의 자동매매에 적용할 최대 금액입니다.</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 300,000원</text>
+<text x="32" y="963" font-size="14" font-weight="500" fill="#516667" text-anchor="start">저장된 설정과 동일</text>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#e2e8e5" stroke="#e2e8e5"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="#607269" text-anchor="middle">변경 저장</text>
+</g>
+<view id="long-off-percent" viewBox="5376 0 768 1024"/><g transform="translate(5376 0)">
+<rect x="0" y="0" width="768" height="1024" rx="0" fill="#f6f8f7" stroke="none"/>
+<rect x="0" y="0" width="768" height="68" rx="0" fill="white" stroke="none"/>
+<rect x="0" y="67" width="768" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="32" y="44" font-size="20" font-weight="700" fill="#1d3034" text-anchor="start">StockPilot</text>
+<a href="settings.svg#long-account" aria-label="통합 설정 열기 ›"><rect x="532" y="10" width="212" height="48" fill="white"/><text x="736" y="42" text-anchor="end" font-size="15" fill="#165f51" stroke="none">통합 설정 열기 ›</text></a>
+<text x="32" y="130" font-size="30" font-weight="700" fill="#1d3034" text-anchor="start">계좌별 운용 설정</text>
+<text x="736" y="126" font-size="13" font-weight="450" fill="#516667" text-anchor="end">예시 데이터</text>
+<text x="32" y="186" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">계좌 선택</text>
+<text x="736" y="186" font-size="13" font-weight="450" fill="#516667" text-anchor="end">저장된 설정 기준</text>
+<a href="#main-on-amount" aria-label="키움 주계좌 설정 열기">
+<rect x="32" y="205" width="344" height="102" rx="7" fill="white" stroke="#d6dfdc"/>
+<text x="50" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">키움 주계좌</text>
+<text x="50" y="278" font-size="14" font-weight="550" fill="#165f51" text-anchor="start">자동매매 켜짐</text>
+<text x="356" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 500,000원</text>
+</a>
+<a href="#long-off-amount" aria-label="장기 운용 계좌 설정 열기">
+<rect x="392" y="205" width="344" height="102" rx="7" fill="#e9f3ee" stroke="#165f51"/>
+<text x="410" y="243" font-size="19" font-weight="650" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="410" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="start">자동매매 꺼짐</text>
+<text x="716" y="278" font-size="14" font-weight="550" fill="#516667" text-anchor="end">한도 300,000원</text>
+<circle cx="709" cy="237" r="10" fill="#165f51"/><path d="m704 237 3.5 3.5 6.5 -7" fill="none" stroke="white" stroke-width="1.8"/>
+</a>
+<rect x="32" y="338" width="704" height="576" rx="9" fill="white" stroke="#d6dfdc"/>
+<text x="56" y="384" font-size="23" font-weight="680" fill="#1d3034" text-anchor="start">장기 운용 계좌</text>
+<text x="710" y="381" font-size="14" font-weight="500" fill="#516667" text-anchor="end">운용 설정</text>
+<rect x="56" y="405" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="456" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">자동매매</text>
+<text x="56" y="487" font-size="14" font-weight="450" fill="#516667" text-anchor="start">끄면 신규 자동주문을 중단하고 기존 주문은 계속 추적해요.</text>
+<a href="#long-on-percent" aria-label="자동매매 켜기">
+<rect x="568" y="422" width="144" height="52" rx="0" fill="transparent" stroke="none"/>
+<text x="634" y="456" font-size="15" font-weight="600" fill="#516667" text-anchor="end">꺼짐</text>
+<rect x="648" y="430" width="60" height="34" rx="17" fill="#68767a" stroke="none"/>
+<circle cx="665" cy="447" r="12" fill="white"/>
+</a>
+<rect x="56" y="517" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="568" font-size="20" font-weight="650" fill="#1d3034" text-anchor="start">운용 한도</text>
+<a href="#long-off-amount" aria-label="정액 (원)">
+<rect x="56" y="600" width="103" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="107.5" y="630" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">정액 (원)</text>
+</a>
+<a href="#long-off-percent" aria-label="비율 (%)">
+<rect x="165" y="600" width="103" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="216.5" y="630" font-size="15" font-weight="650" fill="white" text-anchor="middle">비율 (%)</text>
+</a>
+<text x="340" y="589" font-size="14" font-weight="550" fill="#516667" text-anchor="start">한도 비율</text>
+<rect x="340" y="600" width="372" height="48" rx="5" fill="white" stroke="#9dafa8"/>
+<text x="360" y="632" font-size="20" font-weight="620" fill="#1d3034" text-anchor="start">25</text>
+<text x="693" y="631" font-size="15" font-weight="550" fill="#516667" text-anchor="end">%</text>
+<rect x="56" y="678" width="656" height="78" rx="5" fill="#f2f6f4" stroke="none"/>
+<text x="72" y="710" font-size="14" font-weight="550" fill="#516667" text-anchor="start">환산 예시</text>
+<text x="696" y="712" font-size="20" font-weight="680" fill="#1d3034" text-anchor="end">250,000원</text>
+<text x="72" y="740" font-size="14" font-weight="450" fill="#516667" text-anchor="start">기준 자산을 1,000,000원으로 가정한 예시 (25%).</text>
+<rect x="56" y="786" width="656" height="1" rx="0" fill="#d6dfdc" stroke="none"/>
+<text x="56" y="831" font-size="15" font-weight="600" fill="#1d3034" text-anchor="start">위험 기준에 따른 자동 중지</text>
+<text x="712" y="831" font-size="15" font-weight="500" fill="#516667" text-anchor="end">해당 없음</text>
+<text x="56" y="880" font-size="14" font-weight="450" fill="#516667" text-anchor="start">현재 적용 중인 한도</text>
+<text x="712" y="880" font-size="15" font-weight="600" fill="#1d3034" text-anchor="end">정액 300,000원</text>
+<text x="32" y="963" font-size="15" font-weight="550" fill="#165f51" text-anchor="start">저장 전 변경 사항</text>
+<a href="#long-off-amount" aria-label="되돌리기">
+<rect x="438" y="931" width="110" height="48" rx="5" fill="white" stroke="#d6dfdc"/>
+<text x="493.0" y="961" font-size="15" font-weight="650" fill="#1d3034" text-anchor="middle">되돌리기</text>
+</a>
+<rect x="560" y="931" width="176" height="48" rx="5" fill="#165f51" stroke="#165f51"/>
+<text x="648.0" y="961" font-size="15" font-weight="650" fill="white" text-anchor="middle">변경 저장</text>
+</g>
 </svg>

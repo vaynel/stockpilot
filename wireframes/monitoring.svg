@@ -1,47 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
-<!-- 768 × 1024 -->
-<title id="title">오늘의 전략 운용</title><desc id="desc">배정별 종목·금액·최근 판단과 주문 상태를 확인한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">전략·운용</text>
-<text x="24" y="144" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">오늘의 전략 운용</text>
-<text x="24" y="192" font-size="14" font-weight="400" fill="#000" stroke="none" text-anchor="start">키움 주계좌   /   11월 27일</text>
-<text x="744" y="192" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">13:12 기준</text>
-<rect x="24" y="216" width="120" height="48" rx="4" fill="#000"/>
-<text x="84" y="246" font-size="14" font-weight="600" fill="#fff" stroke="none" text-anchor="middle">전체 회차</text>
-<rect x="152" y="216" width="96" height="48" rx="4" fill="#fff"/>
-<text x="200" y="246" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="middle">오전</text>
-<rect x="256" y="216" width="96" height="48" rx="4" fill="#fff"/>
-<text x="304" y="246" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="middle">오후</text>
-<rect x="360" y="216" width="144" height="48" rx="4" fill="#fff"/>
-<text x="432" y="246" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="middle">장 마감 전</text>
-<text x="24" y="328" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">운용 항목</text>
-<text x="744" y="328" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">4건</text>
-<path d="M24 352h720" fill="none"/>
-<text x="32" y="384" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">오전 · 예시 전략 A v2</text>
-<text x="32" y="424" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">삼성전자  005930</text>
-<text x="736" y="392" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="end">1,000,000원</text>
-<text x="736" y="432" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">10:33 매수 신호 · 주문 상세 ›</text>
-<path d="M24 464h720" fill="none"/>
-<text x="32" y="496" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">오전 · 예시 전략 A v2</text>
-<text x="32" y="536" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">현대차  005380</text>
-<text x="736" y="504" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="end">500,000원</text>
-<text x="736" y="544" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">13:12 평가 · 신호 없음</text>
-<path d="M24 576h720" fill="none"/>
-<text x="32" y="608" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">오후 · 거래량 반등 v3</text>
-<text x="32" y="648" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">기아  000270</text>
-<text x="736" y="616" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="end">700,000원</text>
-<text x="736" y="656" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">13:12 평가 보류 · 분봉 지연</text>
-<path d="M24 688h720" fill="none"/>
-<text x="32" y="720" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="start">장 마감 전 · 종가 전략 v1</text>
-<text x="32" y="760" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">KT  030200</text>
-<text x="736" y="728" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="end">300,000원</text>
-<text x="736" y="768" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">시작 전</text>
-<path d="M24 800h720" fill="none"/>
-<text x="24" y="864" font-size="20" font-weight="600" fill="#000" stroke="none" text-anchor="start">선택한 항목 · 현대차</text>
-<text x="24" y="910" font-size="14" font-weight="400" fill="#000" stroke="none" text-anchor="start">오전 배정 02   /   1분봉 마감   /   기준 봉 13:11</text>
-<text x="24" y="952" font-size="14" font-weight="400" fill="#000" stroke="none" text-anchor="start">13:12 평가 완료   ·   진입 조건 미충족</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" role="img" lang="ko" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" stroke-width="1.5"><title id="title">오늘의 전략 운용</title><desc id="desc">거래일과 계좌를 기준으로 룰별 배정 총액을 비교하고 종목별 배정 내역을 확인한다. 금액 단위는 원이다.</desc>
+<rect x="0" y="0" width="768" height="1024" rx="4" fill="#fff" stroke="#000" />
+<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff" stroke="#000" />
+<path d="M40 32h16 M40 40h16 M40 48h16" stroke="#000"/>
+<text x="88" y="48" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="start">StockPilot</text>
+<text x="744" y="48" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">전략·운용</text>
+<path d="M24 80H744" fill="none" stroke="#bbb"/>
+<text x="24" y="136" fill="#000" stroke="none" font-size="28" font-weight="700" text-anchor="start">오늘의 전략 운용</text>
+<text x="744" y="136" fill="#666" stroke="none" font-size="14" font-weight="400" text-anchor="end">13:12 기준</text>
+<rect x="24" y="160" width="200" height="48" rx="4" fill="#fff" stroke="#000" />
+<text x="40" y="190" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="start">11월 27일</text>
+<text x="212" y="190" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="end">▾</text>
+<rect x="240" y="160" width="224" height="48" rx="4" fill="#fff" stroke="#000" />
+<text x="256" y="190" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="start">키움 주계좌</text>
+<text x="452" y="190" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="end">▾</text>
+<text x="24" y="264" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="start">룰별 배정 금액</text>
+<text x="744" y="264" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">총 2,300,000원</text>
+<rect x="24" y="286" width="720" height="40" rx="4" fill="#e6e6e6" stroke="none" />
+<text x="40" y="312" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">룰 이름</text>
+<text x="368" y="312" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="end">배정 총액 ↓ (원)</text>
+<text x="544" y="312" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="end">배정 건수</text>
+<text x="728" y="312" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="end">최근 평가</text>
+<text x="40" y="368" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="start">전고점 돌파</text>
+<text x="368" y="368" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">1,500,000</text>
+<text x="544" y="368" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="end">2건</text>
+<text x="728" y="368" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="end">13:12</text>
+<path d="M24 388H744" fill="none" stroke="#bbb"/>
+<text x="40" y="432" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="start">거래량 반등</text>
+<text x="368" y="432" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">800,000</text>
+<text x="544" y="432" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="end">1건</text>
+<text x="728" y="432" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="end">13:12</text>
+<path d="M24 452H744" fill="none" stroke="#bbb"/>
+<text x="24" y="516" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="start">종목별 배정 내역</text>
+<text x="744" y="516" fill="#000" stroke="none" font-size="14" font-weight="500" text-anchor="end">전체 룰 · 3건</text>
+<rect x="24" y="538" width="720" height="40" rx="4" fill="#e6e6e6" stroke="none" />
+<text x="40" y="564" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">룰</text>
+<text x="208" y="564" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">종목</text>
+<text x="464" y="564" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="end">배정 금액 (원)</text>
+<text x="520" y="564" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">최근 판단 · 주문</text>
+<text x="40" y="608" fill="#000" stroke="none" font-size="14" font-weight="650" text-anchor="start">전고점 돌파</text>
+<text x="208" y="608" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">삼성전자</text>
+<text x="464" y="608" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">1,000,000</text>
+<text x="520" y="608" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">매수 신호</text>
+<text x="520" y="631" fill="#666" stroke="none" font-size="12" font-weight="400" text-anchor="start">10:33 · 주문 상세 ›</text>
+<path d="M24 648H744" fill="none" stroke="#bbb"/>
+<text x="40" y="680" fill="#000" stroke="none" font-size="14" font-weight="650" text-anchor="start">전고점 돌파</text>
+<text x="208" y="680" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">현대차</text>
+<text x="464" y="680" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">500,000</text>
+<text x="520" y="680" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">신호 없음</text>
+<text x="520" y="703" fill="#666" stroke="none" font-size="12" font-weight="400" text-anchor="start">13:12 · 평가 완료</text>
+<path d="M24 720H744" fill="none" stroke="#bbb"/>
+<text x="40" y="752" fill="#000" stroke="none" font-size="14" font-weight="650" text-anchor="start">거래량 반등</text>
+<text x="208" y="752" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">SK하이닉스</text>
+<text x="464" y="752" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="end">800,000</text>
+<text x="520" y="752" fill="#000" stroke="none" font-size="14" font-weight="600" text-anchor="start">평가 보류</text>
+<text x="520" y="775" fill="#666" stroke="none" font-size="12" font-weight="400" text-anchor="start">13:12 · 분봉 지연</text>
+<path d="M24 792H744" fill="none" stroke="#bbb"/>
+<text x="24" y="872" fill="#000" stroke="none" font-size="20" font-weight="650" text-anchor="start">현대차 · 전고점 돌파</text>
+<text x="24" y="912" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="start">1분봉 마감 평가   ·   기준 봉 13:11</text>
+<text x="24" y="944" fill="#000" stroke="none" font-size="14" font-weight="400" text-anchor="start">13:12 평가 완료   ·   진입 조건 미충족</text>
 </svg>

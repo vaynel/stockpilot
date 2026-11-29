@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
   <!-- Tablet portrait, 768 × 1024. All account and order values are examples. -->
   <title id="title">StockPilot 계좌 대시보드 와이어프레임</title>
   <desc id="desc">키움 주계좌를 선택한 태블릿 화면. 접수 확인 중인 주문, 계좌 자산과 한도, 진행 중인 전략, 최근 주문, 보유 종목 순서다.</desc>
@@ -51,6 +51,9 @@
     <rect x="24" y="912" width="720" height="88" rx="4"/>
     <path d="M24 952h720"/>
     <g fill="#666" stroke="none" font-size="14"><text x="48" y="936">종목</text><text x="424" y="936" text-anchor="end">수량</text><text x="720" y="936" text-anchor="end">평가손익</text></g>
-    <g fill="#000" stroke="none" font-size="14"><text x="48" y="984">SK하이닉스</text><text x="424" y="984" text-anchor="end">1주</text><text x="720" y="984" text-anchor="end">+12,000원</text></g>
+    <a href="valuation.svg" aria-label="SK하이닉스 보유 종목 상세">
+      <rect x="25" y="953" width="718" height="46" fill="transparent" stroke="none"/>
+    <g fill="#000" stroke="none" font-size="14"><text x="48" y="984">SK하이닉스</text><text x="424" y="984" text-anchor="end">1주</text><text x="696" y="984" text-anchor="end">+12,000원</text><text x="724" y="984">›</text></g>
+    </a>
   </g>
 </svg>

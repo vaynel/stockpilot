@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" aria-labelledby="title"><title id="title">펼침 목록 · StockPilot</title><rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff" stroke="none"/>
+<text x="40" y="49" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#23282c" text-anchor="start">StockPilot</text>
+<a href="spec-index.svg" aria-label="전체 부품"><rect x="572" y="16" width="156" height="48" rx="4" fill="white" stroke="#23282c"/><text x="650.0" y="46" font-family="system-ui,sans-serif" font-size="14" font-weight="650" fill="#23282c" text-anchor="middle">전체 부품</text></a>
+<path d="M40 80L728 80" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="144" font-family="system-ui,sans-serif" font-size="32" font-weight="700" fill="#23282c" text-anchor="start">펼침 목록</text>
+<text x="40" y="185" font-family="system-ui,sans-serif" font-size="16" font-weight="550" fill="#5a626a" text-anchor="start">SelectField</text>
+<text x="728" y="185" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="end">계좌 선택 · AI 리포트</text>
+<text x="40" y="250" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">닫힘</text>
+<path d="M40 264L728 264" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 294) scale(1)"><rect x="0" y="0" width="320" height="48" rx="4" fill="white" stroke="#b6bdc3"/><text x="14" y="31" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">키움 주계좌</text><text x="302" y="31" font-family="system-ui,sans-serif" font-size="18" font-weight="600" fill="#5a626a" text-anchor="end">⌄</text></g>
+<text x="40" y="462" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">열림</text>
+<path d="M40 476L728 476" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 506) scale(1)"><rect x="0" y="0" width="320" height="48" rx="4" fill="white" stroke="#b6bdc3"/><text x="14" y="31" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">키움 주계좌</text><text x="302" y="31" font-family="system-ui,sans-serif" font-size="18" font-weight="600" fill="#5a626a" text-anchor="end">⌄</text><rect x="0" y="52" width="320" height="88" rx="4" fill="white" stroke="#b6bdc3"/><text x="16" y="81" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">✓  키움 주계좌</text><text x="16" y="123" font-family="system-ui,sans-serif" font-size="16" font-weight="450" fill="#23282c" text-anchor="start">연금 계좌</text></g>
+<text x="40" y="674" font-family="system-ui,sans-serif" font-size="18" font-weight="650" fill="#23282c" text-anchor="start">비활성</text>
+<path d="M40 688L728 688" stroke="#b6bdc3" fill="none"/>
+<g transform="translate(64 718) scale(1)"><rect x="0" y="0" width="320" height="48" rx="4" fill="#eff1f2" stroke="#b6bdc3"/><text x="16" y="31" font-family="system-ui,sans-serif" font-size="14" font-weight="500" fill="#5a626a" text-anchor="start">선택 가능한 계좌 없음</text></g>
+<path d="M40 909L728 909" stroke="#b6bdc3" fill="none"/>
+<text x="40" y="956" font-family="system-ui,sans-serif" font-size="14" font-weight="450" fill="#23282c" text-anchor="start">선택 후 닫고 초점을 선택 필드로 돌립니다.</text>
+</svg>

@@ -1,30 +1,202 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" lang="ko" role="img" aria-labelledby="title desc" font-family="-apple-system,system-ui,sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
-<!-- 768 × 1024 -->
-<title id="title">관심종목</title><desc id="desc">투자자가 추적할 종목 목록을 관리한다.</desc>
-<rect x="0" y="0" width="768" height="1024" rx="0" fill="#fff"/>
-<rect x="24" y="16" width="48" height="48" rx="4" fill="#fff"/>
-<path d="M40 32h16 M40 40h16 M40 48h16"/>
-<text x="88" y="48" font-size="20" font-weight="650" text-anchor="start" fill="#000" stroke="none">StockPilot</text>
-<path d="M0 80L768 80" fill="none"/>
-<text x="744" y="48" font-size="20" font-weight="600" text-anchor="end" fill="#000" stroke="none">전략·운용</text>
-<text x="24" y="144" font-size="28" font-weight="700" text-anchor="start" fill="#000" stroke="none">관심종목</text>
-<text x="24" y="192" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">종목 추가</text>
-<text x="24" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">종목 코드</text>
-<rect x="232" y="216" width="512" height="48" rx="4" fill="#fff"/>
-<text x="248" y="248" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">005930</text>
-<rect x="24" y="328" width="152" height="48" rx="4" fill="#000"/>
-<text x="100" y="360" font-size="14" font-weight="600" text-anchor="middle" fill="#fff" stroke="none">관심종목 추가</text>
-<text x="24" y="408" font-size="20" font-weight="600" text-anchor="start" fill="#000" stroke="none">내 관심종목</text>
-<rect x="24" y="432" width="720" height="168" rx="4" fill="#fff"/>
-<text x="40" y="464" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">종목</text>
-<text x="274" y="464" font-size="14" font-weight="600" text-anchor="start" fill="#666" stroke="none">코드</text>
-<text x="728" y="464" font-size="14" font-weight="600" text-anchor="end" fill="#666" stroke="none">관리</text>
-<path d="M24 488L744 488" fill="none"/>
-<text x="40" y="520" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">삼성전자</text>
-<text x="274" y="520" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">005930</text>
-<text x="728" y="520" font-size="14" font-weight="400" text-anchor="end" fill="#000" stroke="none">해제</text>
-<path d="M24 544L744 544" fill="none"/>
-<text x="40" y="576" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">현대차</text>
-<text x="274" y="576" font-size="14" font-weight="400" text-anchor="start" fill="#000" stroke="none">005380</text>
-<text x="728" y="576" font-size="14" font-weight="400" text-anchor="end" fill="#000" stroke="none">해제</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024" viewBox="0 0 768 1024" overflow="hidden" lang="ko" aria-labelledby="title desc" font-family="-apple-system, system-ui, sans-serif" fill="#fff" stroke="#000" stroke-width="1.5">
+<!-- Tablet portrait 768 × 1024. Fragment views preview the theme filter. -->
+<title id="title">테마별 관심종목</title><desc id="desc">테마를 선택해 관심종목을 모아 보고, 최근 20거래일의 종가 흐름과 기간 등락률을 비교한다. 수치는 예시다.</desc>
+<view id="all" viewBox="0 0 768 1024"/>
+<view id="chips" viewBox="768 0 768 1024"/>
+<view id="autos" viewBox="1536 0 768 1024"/>
+<g transform="translate(0 0)">
+<rect x="0" y="0" width="768" height="1024" rx="4" fill="#fff"/>
+<text x="32" y="48" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="48" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="end">전략·운용</text>
+<path d="M32 72h704"/>
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목</text>
+<text x="736" y="128" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">예시 데이터</text>
+<text x="32" y="168" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">종목 검색</text>
+<rect x="32" y="184" width="232" height="48" rx="4" fill="#fff"/>
+<circle cx="54" cy="205" r="6"/><path d="m59 210 6 6"/>
+<text x="76" y="215" font-size="14" font-weight="500" text-anchor="start" fill="#666" stroke="none">종목명 또는 코드</text>
+<text x="280" y="168" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">테마</text>
+<a href="#all" aria-label="전체 테마 보기" aria-current="true"><rect x="280" y="184" width="112" height="48" rx="4" fill="#000"/><text x="336" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#fff" stroke="none">전체  4</text></a>
+<a href="#chips" aria-label="반도체 테마 보기"><rect x="400" y="184" width="144" height="48" rx="4" fill="#fff"/><text x="472" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">반도체  2</text></a>
+<a href="#autos" aria-label="자동차 테마 보기"><rect x="552" y="184" width="144" height="48" rx="4" fill="#fff"/><text x="624" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">자동차  2</text></a>
+<text x="32" y="288" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">관심종목 4개</text>
+<text x="736" y="288" font-size="14" font-weight="500" text-anchor="end" fill="#666" stroke="none">11월 26일 종가 기준</text>
+<path d="M32 304h704"/>
+<text x="40" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">종목</text>
+<text x="320" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">종가</text>
+<text x="424" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="middle">최근 20거래일</text>
+<text x="620" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">기간 등락률</text>
+<text x="720" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">관리</text>
+<path d="M32 352h704"/>
+<text x="40" y="384" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">반도체</text>
+<text x="720" y="384" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">2종목</text>
+<text x="40" y="424" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">삼성전자</text>
+<text x="40" y="446" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">005930</text>
+<text x="320" y="436" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">53,000원</text>
+<g role="img" aria-label="삼성전자 최근 20거래일 종가 추이, 기간 등락률 +6%">
+<path d="M356 430h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,430.0 363.2,432.7 370.3,430.0 377.5,427.3 384.6,430.0 391.8,427.3 398.9,424.6 406.1,427.3 413.3,424.6 420.4,424.6 427.6,421.9 434.7,424.6 441.9,421.9 449.1,419.2 456.2,421.9 463.4,419.2 470.5,416.5 477.7,419.2 484.8,416.5 492.0,413.8" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="413.8" r="2.5" fill="#000"/></g>
+<text x="620" y="436" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">+6.0%</text>
+<text x="720" y="436" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 464h704"/>
+<text x="40" y="488" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">SK하이닉스</text>
+<text x="40" y="510" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">000660</text>
+<text x="320" y="500" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">214,000원</text>
+<g role="img" aria-label="SK하이닉스 최근 20거래일 종가 추이, 기간 등락률 +7%">
+<path d="M356 494h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,494.0 363.2,491.3 370.3,488.6 377.5,491.3 384.6,494.0 391.8,496.7 398.9,499.4 406.1,494.0 413.3,491.3 420.4,488.6 427.6,491.3 434.7,485.9 441.9,488.6 449.1,483.2 456.2,485.9 463.4,480.5 470.5,483.2 477.7,477.8 484.8,480.5 492.0,475.1" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="475.1" r="2.5" fill="#000"/></g>
+<text x="620" y="500" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">+7.0%</text>
+<text x="720" y="500" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 528h704"/>
+<text x="40" y="560" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">자동차</text>
+<text x="720" y="560" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">2종목</text>
+<text x="40" y="600" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">현대차</text>
+<text x="40" y="622" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">005380</text>
+<text x="320" y="612" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">194,000원</text>
+<g role="img" aria-label="현대차 최근 20거래일 종가 추이, 기간 등락률 -3%">
+<path d="M356 606h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,606.0 363.2,603.3 370.3,606.0 377.5,603.3 384.6,600.6 391.8,603.3 398.9,606.0 406.1,608.7 413.3,606.0 420.4,608.7 427.6,611.4 434.7,608.7 441.9,614.1 449.1,611.4 456.2,614.1 463.4,616.8 470.5,614.1 477.7,616.8 484.8,611.4 492.0,614.1" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="614.1" r="2.5" fill="#000"/></g>
+<text x="620" y="612" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">-3.0%</text>
+<text x="720" y="612" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 640h704"/>
+<text x="40" y="664" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">기아</text>
+<text x="40" y="686" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">000270</text>
+<text x="320" y="676" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">102,000원</text>
+<g role="img" aria-label="기아 최근 20거래일 종가 추이, 기간 등락률 +2%">
+<path d="M356 670h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,670.0 363.2,672.7 370.3,675.4 377.5,678.1 384.6,675.4 391.8,672.7 398.9,675.4 406.1,672.7 413.3,670.0 420.4,667.3 427.6,670.0 434.7,672.7 441.9,670.0 449.1,667.3 456.2,664.6 463.4,667.3 470.5,664.6 477.7,661.9 484.8,667.3 492.0,664.6" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="664.6" r="2.5" fill="#000"/></g>
+<text x="620" y="676" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">+2.0%</text>
+<text x="720" y="676" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 704h704"/>
+<text x="32" y="736" font-size="14" font-weight="400" fill="#666" stroke="none" text-anchor="start">점선은 첫날 종가입니다. 모든 선은 같은 등락률 눈금을 사용합니다.</text>
+<text x="32" y="808" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목 추가</text>
+<text x="32" y="840" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">종목 코드</text>
+<text x="320" y="840" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">테마</text>
+<rect x="32" y="856" width="272" height="48" rx="4" fill="#fff"/>
+<text x="48" y="888" font-size="14" font-weight="400" fill="#666" stroke="none" text-anchor="start">종목 코드 입력</text>
+<rect x="320" y="856" width="248" height="48" rx="4" fill="#fff"/>
+<text x="336" y="888" font-size="14" font-weight="400" fill="#000" stroke="none" text-anchor="start">테마 선택</text>
+<path d="m536 876 6 6 6-6" fill="none"/>
+<rect x="584" y="856" width="152" height="48" rx="4" fill="#000"/><text x="660" y="887" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">추가</text>
+</g>
+<g transform="translate(768 0)">
+<rect x="0" y="0" width="768" height="1024" rx="4" fill="#fff"/>
+<text x="32" y="48" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="48" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="end">전략·운용</text>
+<path d="M32 72h704"/>
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목</text>
+<text x="736" y="128" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">예시 데이터</text>
+<text x="32" y="168" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">종목 검색</text>
+<rect x="32" y="184" width="232" height="48" rx="4" fill="#fff"/>
+<circle cx="54" cy="205" r="6"/><path d="m59 210 6 6"/>
+<text x="76" y="215" font-size="14" font-weight="500" text-anchor="start" fill="#666" stroke="none">종목명 또는 코드</text>
+<text x="280" y="168" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">테마</text>
+<a href="#all" aria-label="초기화"><rect x="648" y="132" width="88" height="48" fill="transparent" stroke="none"/><text x="728" y="167" font-size="14" font-weight="500" text-anchor="end" fill="#000" stroke="none">초기화</text></a>
+<a href="#all" aria-label="전체 테마 보기"><rect x="280" y="184" width="112" height="48" rx="4" fill="#fff"/><text x="336" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">전체  4</text></a>
+<a href="#chips" aria-label="반도체 테마 보기" aria-current="true"><rect x="400" y="184" width="144" height="48" rx="4" fill="#000"/><text x="472" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#fff" stroke="none">반도체  2</text></a>
+<a href="#autos" aria-label="자동차 테마 보기"><rect x="552" y="184" width="144" height="48" rx="4" fill="#fff"/><text x="624" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">자동차  2</text></a>
+<text x="32" y="288" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">관심종목 2개</text>
+<text x="736" y="288" font-size="14" font-weight="500" text-anchor="end" fill="#666" stroke="none">11월 26일 종가 기준</text>
+<path d="M32 304h704"/>
+<text x="40" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">종목</text>
+<text x="320" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">종가</text>
+<text x="424" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="middle">최근 20거래일</text>
+<text x="620" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">기간 등락률</text>
+<text x="720" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">관리</text>
+<path d="M32 352h704"/>
+<text x="40" y="384" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">반도체</text>
+<text x="720" y="384" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">2종목</text>
+<text x="40" y="424" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">삼성전자</text>
+<text x="40" y="446" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">005930</text>
+<text x="320" y="436" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">53,000원</text>
+<g role="img" aria-label="삼성전자 최근 20거래일 종가 추이, 기간 등락률 +6%">
+<path d="M356 430h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,430.0 363.2,432.7 370.3,430.0 377.5,427.3 384.6,430.0 391.8,427.3 398.9,424.6 406.1,427.3 413.3,424.6 420.4,424.6 427.6,421.9 434.7,424.6 441.9,421.9 449.1,419.2 456.2,421.9 463.4,419.2 470.5,416.5 477.7,419.2 484.8,416.5 492.0,413.8" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="413.8" r="2.5" fill="#000"/></g>
+<text x="620" y="436" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">+6.0%</text>
+<text x="720" y="436" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 464h704"/>
+<text x="40" y="488" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">SK하이닉스</text>
+<text x="40" y="510" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">000660</text>
+<text x="320" y="500" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">214,000원</text>
+<g role="img" aria-label="SK하이닉스 최근 20거래일 종가 추이, 기간 등락률 +7%">
+<path d="M356 494h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,494.0 363.2,491.3 370.3,488.6 377.5,491.3 384.6,494.0 391.8,496.7 398.9,499.4 406.1,494.0 413.3,491.3 420.4,488.6 427.6,491.3 434.7,485.9 441.9,488.6 449.1,483.2 456.2,485.9 463.4,480.5 470.5,483.2 477.7,477.8 484.8,480.5 492.0,475.1" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="475.1" r="2.5" fill="#000"/></g>
+<text x="620" y="500" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">+7.0%</text>
+<text x="720" y="500" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 528h704"/>
+<text x="32" y="560" font-size="14" font-weight="400" fill="#666" stroke="none" text-anchor="start">점선은 첫날 종가입니다. 모든 선은 같은 등락률 눈금을 사용합니다.</text>
+<text x="32" y="632" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목 추가</text>
+<text x="32" y="664" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">종목 코드</text>
+<text x="320" y="664" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">테마</text>
+<rect x="32" y="680" width="272" height="48" rx="4" fill="#fff"/>
+<text x="48" y="712" font-size="14" font-weight="400" fill="#666" stroke="none" text-anchor="start">종목 코드 입력</text>
+<rect x="320" y="680" width="248" height="48" rx="4" fill="#fff"/>
+<text x="336" y="712" font-size="14" font-weight="400" fill="#000" stroke="none" text-anchor="start">반도체</text>
+<path d="m536 700 6 6 6-6" fill="none"/>
+<rect x="584" y="680" width="152" height="48" rx="4" fill="#000"/><text x="660" y="711" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">추가</text>
+</g>
+<g transform="translate(1536 0)">
+<rect x="0" y="0" width="768" height="1024" rx="4" fill="#fff"/>
+<text x="32" y="48" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">StockPilot</text>
+<text x="736" y="48" font-size="14" font-weight="600" fill="#000" stroke="none" text-anchor="end">전략·운용</text>
+<path d="M32 72h704"/>
+<text x="32" y="128" font-size="28" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목</text>
+<text x="736" y="128" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">예시 데이터</text>
+<text x="32" y="168" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">종목 검색</text>
+<rect x="32" y="184" width="232" height="48" rx="4" fill="#fff"/>
+<circle cx="54" cy="205" r="6"/><path d="m59 210 6 6"/>
+<text x="76" y="215" font-size="14" font-weight="500" text-anchor="start" fill="#666" stroke="none">종목명 또는 코드</text>
+<text x="280" y="168" font-size="14" font-weight="500" text-anchor="start" fill="#000" stroke="none">테마</text>
+<a href="#all" aria-label="초기화"><rect x="648" y="132" width="88" height="48" fill="transparent" stroke="none"/><text x="728" y="167" font-size="14" font-weight="500" text-anchor="end" fill="#000" stroke="none">초기화</text></a>
+<a href="#all" aria-label="전체 테마 보기"><rect x="280" y="184" width="112" height="48" rx="4" fill="#fff"/><text x="336" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">전체  4</text></a>
+<a href="#chips" aria-label="반도체 테마 보기"><rect x="400" y="184" width="144" height="48" rx="4" fill="#fff"/><text x="472" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#000" stroke="none">반도체  2</text></a>
+<a href="#autos" aria-label="자동차 테마 보기" aria-current="true"><rect x="552" y="184" width="144" height="48" rx="4" fill="#000"/><text x="624" y="215" font-size="14" font-weight="650" text-anchor="middle" fill="#fff" stroke="none">자동차  2</text></a>
+<text x="32" y="288" font-size="20" font-weight="700" text-anchor="start" fill="#000" stroke="none">관심종목 2개</text>
+<text x="736" y="288" font-size="14" font-weight="500" text-anchor="end" fill="#666" stroke="none">11월 26일 종가 기준</text>
+<path d="M32 304h704"/>
+<text x="40" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="start">종목</text>
+<text x="320" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">종가</text>
+<text x="424" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="middle">최근 20거래일</text>
+<text x="620" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">기간 등락률</text>
+<text x="720" y="336" font-size="14" font-weight="600" fill="#666" stroke="none" text-anchor="end">관리</text>
+<path d="M32 352h704"/>
+<text x="40" y="384" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">자동차</text>
+<text x="720" y="384" font-size="14" font-weight="500" fill="#666" stroke="none" text-anchor="end">2종목</text>
+<text x="40" y="424" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">현대차</text>
+<text x="40" y="446" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">005380</text>
+<text x="320" y="436" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">194,000원</text>
+<g role="img" aria-label="현대차 최근 20거래일 종가 추이, 기간 등락률 -3%">
+<path d="M356 430h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,430.0 363.2,427.3 370.3,430.0 377.5,427.3 384.6,424.6 391.8,427.3 398.9,430.0 406.1,432.7 413.3,430.0 420.4,432.7 427.6,435.4 434.7,432.7 441.9,438.1 449.1,435.4 456.2,438.1 463.4,440.8 470.5,438.1 477.7,440.8 484.8,435.4 492.0,438.1" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="438.1" r="2.5" fill="#000"/></g>
+<text x="620" y="436" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">-3.0%</text>
+<text x="720" y="436" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 464h704"/>
+<text x="40" y="488" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="start">기아</text>
+<text x="40" y="510" font-size="12" font-weight="400" fill="#666" stroke="none" text-anchor="start">000270</text>
+<text x="320" y="500" font-size="14" font-weight="550" fill="#000" stroke="none" text-anchor="end">102,000원</text>
+<g role="img" aria-label="기아 최근 20거래일 종가 추이, 기간 등락률 +2%">
+<path d="M356 494h136" stroke="#666" stroke-dasharray="2 4"/>
+<polyline points="356.0,494.0 363.2,496.7 370.3,499.4 377.5,502.1 384.6,499.4 391.8,496.7 398.9,499.4 406.1,496.7 413.3,494.0 420.4,491.3 427.6,494.0 434.7,496.7 441.9,494.0 449.1,491.3 456.2,488.6 463.4,491.3 470.5,488.6 477.7,485.9 484.8,491.3 492.0,488.6" stroke-linejoin="round" fill="none"/>
+<circle cx="492" cy="488.6" r="2.5" fill="#000"/></g>
+<text x="620" y="500" font-size="14" font-weight="650" fill="#000" stroke="none" text-anchor="end">+2.0%</text>
+<text x="720" y="500" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="end">해제</text>
+<path d="M32 528h704"/>
+<text x="32" y="560" font-size="14" font-weight="400" fill="#666" stroke="none" text-anchor="start">점선은 첫날 종가입니다. 모든 선은 같은 등락률 눈금을 사용합니다.</text>
+<text x="32" y="632" font-size="20" font-weight="700" fill="#000" stroke="none" text-anchor="start">관심종목 추가</text>
+<text x="32" y="664" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">종목 코드</text>
+<text x="320" y="664" font-size="14" font-weight="500" fill="#000" stroke="none" text-anchor="start">테마</text>
+<rect x="32" y="680" width="272" height="48" rx="4" fill="#fff"/>
+<text x="48" y="712" font-size="14" font-weight="400" fill="#666" stroke="none" text-anchor="start">종목 코드 입력</text>
+<rect x="320" y="680" width="248" height="48" rx="4" fill="#fff"/>
+<text x="336" y="712" font-size="14" font-weight="400" fill="#000" stroke="none" text-anchor="start">자동차</text>
+<path d="m536 700 6 6 6-6" fill="none"/>
+<rect x="584" y="680" width="152" height="48" rx="4" fill="#000"/><text x="660" y="711" font-size="14" font-weight="650" fill="#fff" stroke="none" text-anchor="middle">추가</text>
+</g>
 </svg>
