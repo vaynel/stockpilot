@@ -8,6 +8,17 @@ export function SideMark({ side }: { side: Side }) {
 export function Badge({ tone, children }: { tone: 'ok' | 'bad' | 'none'; children: ReactNode }) {
   return <span className={'badge ' + tone}>{children}</span>
 }
+// A value that does not exist for this row. A stacked row keeps it for screen readers and drops it from view.
+export const none = <span className="muted empty-value">없음</span>
+// A date and time such as 2026-11-27 and 14:52:16. A stacked row drops the year to fit half a line.
+export function Stamp({ date, time }: { date: string; time: string }) {
+  return (
+    <span className="stamp">
+      <span className="year">{date.slice(0, 4)}.</span>
+      {date.slice(5).replace('-', '.')} {time}
+    </span>
+  )
+}
 export const signClass = (text: string) => (text.startsWith('+') ? 'buy' : /^[−-]/.test(text) ? 'sell' : '')
 
 export interface Column {
@@ -15,6 +26,8 @@ export interface Column {
   numeric?: boolean
   // The action column sits at the right edge of the table.
   end?: boolean
+  // A long value takes a whole line of a stacked row.
+  wide?: boolean
 }
 export interface Row {
   key: string
@@ -61,7 +74,7 @@ export function DataTable({ label, columns, rows, title = 0, compact }: { label:
   const wrap = useRef<HTMLDivElement>(null)
   const stacked = useStacked(wrap)
   const cellClass = (i: number) =>
-    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
+    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', columns[i].wide ? 'wide' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
   return (
     <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (stacked ? ' stacked' : '')}>
       <table className="data-table" role="table" aria-label={label}>

@@ -241,7 +241,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await page.reload()
   await expect(page.getByRole('status')).toHaveText('')
   await strategyTabs(page).getByRole('link', { name: '오늘의 운용' }).click()
-  await page.getByLabel('거래일').selectOption('2026-11-30')
+  await page.getByRole('combobox', { name: /^거래일/ }).selectOption('2026-11-30')
   const row = page.getByRole('row', { name: /거래량 돌파 v1\.3/ })
   await expect(row).toContainText('SK하이닉스')
   await expect(row).toContainText('700,000원')
@@ -632,10 +632,14 @@ test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 �
   await page.goto('/#/log')
   const table = page.getByRole('table', { name: '회차 실행 이력' })
   const first = table.getByRole('row').nth(1)
-  const stock = (await first.getByRole('cell', { name: 'KT&G', exact: true }).boundingBox())!
-  const ran = (await first.getByRole('cell', { name: '실행함', exact: true }).boundingBox())!
-  expect(ran.y).toBeCloseTo(stock.y, 0)
-  expect(ran.x).toBeGreaterThan(stock.x + stock.width)
+  // The same value sits at the same place in every row: the time on the left, the stock beside it.
+  for (const row of [first, table.getByRole('row').nth(2)]) {
+    const time = (await row.getByRole('cell').nth(0).boundingBox())!
+    const stock = (await row.getByRole('cell').nth(2).boundingBox())!
+    expect(stock.y).toBeCloseTo(time.y, 0)
+    expect(stock.x).toBeGreaterThan(time.x + time.width)
+    expect(Math.round(time.x)).toBe(32)
+  }
   expect((await first.boundingBox())!.height).toBeLessThan(180)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
   await page.goto('/#/monitor')
@@ -656,7 +660,7 @@ test('리포트는 목록에서 본문으로 갔다 돌아오고 주간 목표�
   const goal = page.getByLabel('목표 수익률 (%)')
   await goal.fill('0')
   await page.getByRole('button', { name: '목표 저장' }).click()
-  await expect(page.getByRole('alert')).toHaveText('목표 수익률을 0보다 크고 100 이하인 숫자로 입력하세요.')
+  await expect(page.getByRole('alert')).toHaveText('목표 수익률을 0.01 이상 100 이하인 숫자로 입력하세요.')
   await expect(goal).toBeFocused()
   await goal.fill('1.5')
   await page.getByRole('button', { name: '목표 저장' }).click()
@@ -689,4 +693,39 @@ test('계좌 운용 설정은 계좌를 주소에 남기고 한도 오류를 입
   await expect(page.getByRole('table', { name: '변경 전후 값' })).toContainText('800,000원')
   await page.getByRole('link', { name: '계좌 운용 설정' }).click()
   await expect(page.getByRole('combobox', { name: /^설정할 계좌/ })).toHaveValue('키움증권')
+})
+
+test('리포트의 근거 링크는 그 주의 주문과 일지를 열고 일지에서 리포트로 돌아온다', async ({ page }) => {
+  await page.goto('/#/settings?account=한국투자증권')
+  await page.getByRole('navigation', { name: '설정', exact: true }).getByRole('link', { name: '알림' }).click()
+  await expect(page.getByRole('combobox', { name: /^설정할 계좌/ })).toHaveValue('한국투자증권')
+  // The account of a setting screen is not a condition of the order list.
+  await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '로그' }).click()
+  await expect(page.getByRole('status', { name: '적용된 조회 결과' })).toContainText('체결 4건')
+  await page.goto('/#/weekly')
+  await page.getByRole('link', { name: '이 주의 주문 이력' }).click()
+  await expect(page.getByRole('status', { name: '적용된 조회 결과' })).toContainText('2026.11.23')
+  await expect(page).toHaveURL(/start=2026-11-23/)
+  await page.goto('/#/weekly')
+  await page.getByRole('link', { name: '11월 23일 매매일지' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '매매일지' })).toBeVisible()
+  await page.getByRole('button', { name: '주간 운용 리포트로' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '11월 4주차 운용 성과' })).toBeVisible()
+  await page.goto('/#/journal/2026-11-27')
+  await expect(page.getByRole('button', { name: '달력으로' })).toBeVisible()
+})
+
+test('운용 비율의 쉼표는 오류로 알리고 좁은 화면에서 삭제 버튼이 값을 가리지 않는다', async ({ page }) => {
+  await page.goto('/#/settings')
+  await page.getByRole('radio', { name: '비율' }).check()
+  const ratio = page.getByLabel('운용 비율 (%)')
+  await ratio.fill('1,5')
+  await page.getByRole('button', { name: '한도 저장' }).click()
+  await expect(page.getByRole('alert')).toContainText('운용 비율을 0보다 큰 숫자로 입력하세요.')
+  await expect(ratio).toBeFocused()
+  await page.goto('/#/watch')
+  const row = page.getByRole('table').getByRole('row').nth(1)
+  const remove = (await row.getByRole('button', { name: /삭제/ }).boundingBox())!
+  const price = (await row.getByRole('cell').nth(2).boundingBox())!
+  expect(remove.y + remove.height <= price.y + 1 || price.y + price.height <= remove.y + 1 || remove.x >= price.x + price.width).toBe(true)
 })

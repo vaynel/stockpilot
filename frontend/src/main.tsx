@@ -184,7 +184,9 @@ function App() {
       {page === 'missing' && (
         <main className="container work-page">
           <div className="page-head">
-            <h1>찾을 수 없는 주소입니다</h1>
+            <h1 tabIndex={-1} ref={(el) => el?.focus()}>
+              찾을 수 없는 주소입니다
+            </h1>
           </div>
           <section className="card">
             <p>주소가 바뀌었거나 없는 화면입니다.</p>

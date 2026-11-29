@@ -55,8 +55,16 @@ const context: Record<string, string[]> = {
   research: ['version'],
   assign: ['account', 'date'],
   monitor: ['account', 'date'],
+  settings: ['account'],
+  alerts: ['account'],
 }
-const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day']
+// A sub-menu link keeps what both screens share, such as the chosen account.
+export function tabLink(id: string, params?: URLSearchParams) {
+  const query = new URLSearchParams()
+  for (const key of context[id] ?? []) if (params?.get(key)) query.set(key, params.get(key)!)
+  return '#/' + id + (query.size ? '?' + query : '')
+}
+const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day', 'type']
 // A screen that shows one record cannot be a return target without the id of that record.
 const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order', journal: 'day' }
 // Screens whose address carries the record in the path, not in the query.
@@ -93,12 +101,15 @@ export function onward(screen: string, target: string, params: URLSearchParams, 
   next.set('from', [...trail(params, screen), screen].join(','))
   return '#/' + target + '?' + next
 }
-// An order detail lives at #/orders/<id>, so its link is built here with the same trail as other screens.
-export function orderLink(screen: string, params: URLSearchParams, order: string) {
-  const link = new URL(onward(screen, 'order', params, { order }).slice(1), 'http://x')
-  link.searchParams.delete('order')
-  return '#/orders/' + order + link.search
+// An order detail and a journal carry their record in the path, so their links are built here with the same trail as other screens.
+function recordLink(screen: string, target: string, params: URLSearchParams, id: string, query: Record<string, string> = {}) {
+  const link = new URL(onward(screen, target, params, { ...query, [needs[target]]: id }).slice(1), 'http://x')
+  link.searchParams.delete(needs[target])
+  return '#/' + paths[target] + id + link.search
 }
+export const orderLink = (screen: string, params: URLSearchParams, order: string) => recordLink(screen, 'order', params, order)
+export const journalLink = (screen: string, params: URLSearchParams, day: string, query: Record<string, string> = {}) =>
+  recordLink(screen, 'journal', params, day, query)
 // A screen returns to the screen it was opened from. Opened directly, it returns to its parent in the menu tree.
 export function backLink(screen: string, params: URLSearchParams): [string, string] | undefined {
   // A screen that is itself a menu item has no parent to return to.
@@ -131,5 +142,6 @@ export function areaOf(screen: string) {
   const tab = tabOf(screen)
   const section = sectionOf(screen)
   const group = section?.groups.find((g) => g.links.some(([id]) => id === tab))
-  return section ? (group?.label ?? section.label) : ''
+  return section ? (group?.label ?? section.label) : (topAreas[tab] ?? '')
 }
+const topAreas: Record<string, string> = { journal: '대시보드', portfolio: '포트폴리오', reports: '리포트' }

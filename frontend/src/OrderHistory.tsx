@@ -5,7 +5,7 @@ import { QueryBar } from './QueryBar'
 import { accounts, defaults, fills, filterFills, sampleDate, won } from './orders'
 import type { Fill } from './orders'
 import { Crumb, SectionTabs } from './workspace/Frame'
-import { backLink, onward } from './workspace/nav'
+import { backLink, journalLink, onward } from './workspace/nav'
 import { DataTable } from './strategy/Table'
 import { runs } from './strategy/model'
 
@@ -14,6 +14,24 @@ function readOrder() {
   return /^#\/orders\/([^?]+)/.exec(location.hash)?.[1] ?? ''
 }
 const orderParams = () => new URLSearchParams(location.hash.split('?')[1])
+
+const onList = () => /^#\/orders(\?|$)/.test(location.hash)
+// Conditions in the address of the list. Another screen's address is never read, and a reversed period is ignored.
+function listConditions() {
+  const params = onList() ? orderParams() : new URLSearchParams()
+  const day = (key: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(key) ?? '') ? params.get(key)! : '')
+  const start = day('start') || defaults.start
+  const end = day('end') || defaults.end
+  return {
+    query: params.get('q') ?? '',
+    active: {
+      account: accounts.includes(params.get('account') ?? '') ? params.get('account')! : defaults.account,
+      start: start <= end ? start : defaults.start,
+      end: start <= end ? end : defaults.end,
+      source: ['자동', '직접'].includes(params.get('source') ?? '') ? params.get('source')! : defaults.source,
+    },
+  }
+}
 
 function OrderDetail({ fill }: { fill: Fill }) {
   const price = fill.amount / fill.quantity
@@ -78,7 +96,7 @@ function OrderDetail({ fill }: { fill: Fill }) {
         rows={[{ key: 'fill', cells: ['체결', fill.date.replaceAll('-', '.') + ' ' + fill.time, won(price), fill.quantity + '주', fill.quantity + '주', '0주'] }]}
       />
       <nav className="work-actions detail-links" aria-label="관련 기록">
-        <a href={'#/journal/' + fill.date + '?fill=' + fill.id}>체결일 매매일지</a>
+        <a href={journalLink('order', new URLSearchParams([...params, ['order', fill.id]]), fill.date, { fill: fill.id })}>체결일 매매일지</a>
         {fill.source === '자동' && (
           <>
             {run && params.get('from')?.split(',').at(-1) !== 'decision' && (
@@ -93,16 +111,8 @@ function OrderDetail({ fill }: { fill: Fill }) {
 }
 
 export function OrderHistory({ shown }: { shown: boolean }) {
-  const [query, setQuery] = useState(() => (readOrder() ? '' : (orderParams().get('q') ?? '')))
-  const [active, setActive] = useState(() => {
-    const params = readOrder() ? new URLSearchParams() : orderParams()
-    return {
-      account: accounts.includes(params.get('account') ?? '') ? params.get('account')! : defaults.account,
-      start: /^\d{4}-\d{2}-\d{2}$/.test(params.get('start') ?? '') ? params.get('start')! : defaults.start,
-      end: /^\d{4}-\d{2}-\d{2}$/.test(params.get('end') ?? '') ? params.get('end')! : defaults.end,
-      source: ['자동', '직접'].includes(params.get('source') ?? '') ? params.get('source')! : defaults.source,
-    }
-  })
+  const [query, setQuery] = useState(() => listConditions().query)
+  const [active, setActive] = useState(() => listConditions().active)
   const [order, setOrder] = useState(readOrder)
   const lastFill = useRef<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -111,11 +121,19 @@ export function OrderHistory({ shown }: { shown: boolean }) {
 
   useEffect(() => {
     const readLocation = () => setOrder(readOrder())
+    // A link from another screen can carry conditions, such as the week of a report.
+    const readConditions = () => {
+      readLocation()
+      if (!onList() || !location.hash.includes('?')) return
+      const next = listConditions()
+      setQuery(next.query)
+      setActive(next.active)
+    }
     window.addEventListener('popstate', readLocation)
-    window.addEventListener('hashchange', readLocation)
+    window.addEventListener('hashchange', readConditions)
     return () => {
       window.removeEventListener('popstate', readLocation)
-      window.removeEventListener('hashchange', readLocation)
+      window.removeEventListener('hashchange', readConditions)
     }
   }, [])
   // The applied conditions are written to the address so a reload or a shared link shows the same list.

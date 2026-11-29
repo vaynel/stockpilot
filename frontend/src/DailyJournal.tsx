@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Crumb } from './workspace/Frame'
+import { backLink } from './workspace/nav'
 import { accounts, fills, realizedOf, sampleDate } from './orders'
 import {
   dateTitle,
@@ -145,10 +146,12 @@ function JournalDay({
     document.addEventListener('click', guard, true)
     return () => document.removeEventListener('click', guard, true)
   })
+  // Opened from a report or an order, the journal returns there. Opened from the calendar, it returns to the calendar.
+  const back = backLink('journal', new URLSearchParams([...new URLSearchParams(location.hash.split('?')[1]), ['day', date]]))
   const focusSummary = () => requestAnimationFrame(() => document.getElementById('daily-memo')?.focus())
   return (
     <main className="container daily-journal">
-      <Crumb screen="journal" label="달력으로" onClick={() => leave(onReturn)} />
+      <Crumb screen="journal" label={back ? back[1] : '달력으로'} onClick={() => leave(back ? () => (location.hash = back[0].slice(1)) : onReturn)} />
       {blocked && (
         <div className="notice warn leave-blocked" role="alert" tabIndex={-1} ref={blockedAlert}>
           <p>일지를 저장하지 못해 이동을 멈췄습니다. 입력한 내용은 이 화면에 남아 있습니다. 브라우저 저장 공간을 확인한 뒤 다시 저장하세요.</p>

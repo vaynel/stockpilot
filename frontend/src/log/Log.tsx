@@ -4,10 +4,9 @@ import { useWorkspaceState } from '../workspace/state'
 import type { AuditEntry } from '../workspace/state'
 import { SearchField } from '../SearchField'
 import { fills, won } from '../orders'
-import { Badge, DataTable, SideMark } from '../strategy/Table'
+import { Badge, DataTable, SideMark, Stamp, none } from '../strategy/Table'
 import { accounts, runs, stock, useStrategyData, versionName } from '../strategy/model'
 
-const stamp = (time: string) => '2026.11.27 ' + time
 // One row per event of a session: the decision, the fill, or the reason nothing ran.
 function sessionEvents(versions: ReturnType<typeof useStrategyData>['versions']) {
   const ran = runs.flatMap((run) => {
@@ -79,7 +78,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
             title={4}
             columns={[
               { label: '발생 일시' },
-              { label: '전략과 버전' },
+              { label: '전략과 버전', wide: true },
               { label: '종목' },
               { label: '실행 여부' },
               { label: '발생 사건' },
@@ -94,16 +93,16 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
                 key: e.key,
                 href,
                 cells: [
-                  stamp(e.time),
+                  <Stamp date="2026-11-27" time={e.time} />,
                   e.strategy,
-                  e.name || <span className="muted">없음</span>,
+                  e.name || none,
                   e.ran === '실행함' ? e.ran : <Badge tone="none">{e.ran}</Badge>,
                   <>
                     {e.event}
                     {e.reason && <small>{e.reason}</small>}
                   </>,
-                  e.side ? <SideMark side={e.side} /> : <span className="muted">없음</span>,
-                  e.amount ? won(e.amount) : <span className="muted">없음</span>,
+                  e.side ? <SideMark side={e.side} /> : none,
+                  e.amount ? won(e.amount) : none,
                   e.account,
                   href ? (
                     <a className="text-link" href={href}>
@@ -111,7 +110,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
                       <span className="visually-hidden"> {e.name}</span>
                     </a>
                   ) : (
-                    <span className="muted">없음</span>
+                    none
                   ),
                 ],
               }
@@ -177,7 +176,7 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
           <DataTable
             label="감사 로그"
             title={1}
-            columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '결과' }, { label: '행위자' }, { label: '계좌' }, { label: '내용' }, { label: '상세', end: true }]}
+            columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '결과' }, { label: '행위자' }, { label: '계좌' }, { label: '내용', wide: true }, { label: '상세', end: true }]}
             rows={rows.map((e) => {
               const href = onward('audit', 'auditDetails', params, { event: e.id })
               const first = e.items[0]

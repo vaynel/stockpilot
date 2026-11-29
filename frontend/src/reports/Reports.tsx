@@ -1,5 +1,5 @@
 import { Frame } from '../workspace/Frame'
-import { onward, orderLink } from '../workspace/nav'
+import { journalLink, onward, orderLink } from '../workspace/nav'
 import { useWorkspaceValues } from '../workspace/state'
 import { won } from '../orders'
 import { Badge, DataTable } from '../strategy/Table'
@@ -105,7 +105,7 @@ export function WeeklyReport({ params }: { params: URLSearchParams }) {
           <ul className="link-list">
             {week.map((date) => (
               <li key={date}>
-                <a className="text-link" href={'#/journal/' + date}>
+                <a className="text-link" href={journalLink('weekly', params, date)}>
                   {Number(date.slice(5, 7))}월 {Number(date.slice(8))}일 매매일지
                 </a>
               </li>

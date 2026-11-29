@@ -180,7 +180,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           <DataTable
             label="배정"
             title={1}
-            columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '주문 결과' }, { label: '배정액', numeric: true }, { label: '판단 기록', end: true }]}
+            columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전', wide: true }, { label: '주문 결과', wide: true }, { label: '배정액', numeric: true }, { label: '판단 기록', end: true }]}
             rows={list.map((a) => {
               const run = runOf(a.id)
               const stop = blocked(a, versions)
@@ -271,7 +271,7 @@ export function AssignList({ params }: { params: URLSearchParams }) {
           <DataTable
             label="종목별 배정 내역"
             title={2}
-            columns={[{ label: '계좌' }, { label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '배정액', numeric: true }, { label: '변경', end: true }]}
+            columns={[{ label: '계좌' }, { label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전', wide: true }, { label: '배정액', numeric: true }, { label: '변경', end: true }]}
             rows={list.map((a) => {
               const href = editable ? onward('assign', 'assignment', params, { id: a.id }) : undefined
               return {

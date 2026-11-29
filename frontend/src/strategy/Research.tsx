@@ -191,7 +191,7 @@ export function Research({ params }: { params: URLSearchParams }) {
         <DataTable
           label="실제 회차"
           title={1}
-          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '방향' }, { label: '계좌' }, { label: '재생', end: true }]}
+          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전', wide: true }, { label: '방향' }, { label: '계좌' }, { label: '재생', end: true }]}
           rows={runs.map((run) => {
             const href = onward('research', 'replay', params, { run: run.id })
             return {
@@ -267,7 +267,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
           <DataTable
             compact
             label="검증 기준"
-            columns={[{ label: '검증 기준' }, { label: '통과 조건' }, { label: '측정값', numeric: true }, { label: '판정' }]}
+            columns={[{ label: '검증 기준' }, { label: '통과 조건', wide: true }, { label: '측정값', numeric: true }, { label: '판정' }]}
             rows={test.criteria.map((c) => ({
               key: c.label,
               cells: [c.label, c.threshold, <span className={signClass(c.value)}>{c.value}</span>, <Badge tone={c.pass ? 'ok' : 'bad'}>{c.pass ? '통과' : '미달'}</Badge>],
@@ -598,7 +598,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
         ) : (
           <DataTable
             label="관심종목"
-            columns={[{ label: '종목' }, { label: '코드' }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트' }, { label: '관리', end: true }]}
+            columns={[{ label: '종목' }, { label: '코드' }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트', wide: true }, { label: '관리', end: true }]}
             rows={rows.map((s) => {
               const change = (s.change > 0 ? '+' : s.change < 0 ? '−' : '') + Math.abs(s.change).toFixed(2) + '%'
               return {

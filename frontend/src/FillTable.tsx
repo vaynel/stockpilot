@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { MouseEvent } from 'react'
-import { useStacked } from './strategy/Table'
+import { Stamp, useStacked } from './strategy/Table'
 import { won, type Fill } from './orders'
 
 export function TradeSide({ side }: Pick<Fill, 'side'>) {
@@ -56,7 +56,7 @@ export function FillTable({
         <tbody role="rowgroup">
           {rows.map((fill) => {
             const cells = [
-              fill.date.replaceAll('-', '.') + ' ' + fill.time,
+              <Stamp date={fill.date} time={fill.time} />,
               review ? (
                 <>
                   <button type="button" className="stock-choice" aria-pressed={review.selected === fill.id} aria-label={fill.name + ' ' + fill.time + ' 복기'} onClick={() => review.onSelect(fill)}>

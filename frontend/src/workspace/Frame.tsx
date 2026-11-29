@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
-import { areaOf, backLink, sectionOf, tabOf } from './nav'
+import { areaOf, backLink, sectionOf, tabLink, tabOf } from './nav'
 
 // Sub-menu of the current top-level group. Shared by every screen under 로그 and 전략.
-export function SectionTabs({ screen }: { screen: string }) {
+export function SectionTabs({ screen, params }: { screen: string; params?: URLSearchParams }) {
   const section = sectionOf(screen)
   if (!section) return null
   const tab = tabOf(screen)
@@ -14,7 +14,7 @@ export function SectionTabs({ screen }: { screen: string }) {
           {group.label && <span className="tab-group-label">{group.label}</span>}
           <div className="work-tabs">
             {group.links.map(([id, label]) => (
-              <a key={id} href={'#/' + id} aria-current={id === screen ? 'page' : id === tab ? 'location' : undefined}>
+              <a key={id} href={tabLink(id, params)} aria-current={id === screen ? 'page' : id === tab ? 'location' : undefined}>
                 {label}
               </a>
             ))}
@@ -74,7 +74,7 @@ export function Frame({
   const back = backLink(screen, params)
   return (
     <main className="container work-page" data-screen={screen}>
-      {back ? <Crumb screen={screen} href={back[0]} label={back[1]} /> : <SectionTabs screen={screen} />}
+      {back ? <Crumb screen={screen} href={back[0]} label={back[1]} /> : <SectionTabs screen={screen} params={params} />}
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
           {title}

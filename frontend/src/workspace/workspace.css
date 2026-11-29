@@ -448,30 +448,39 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .choice-list label:has(:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
 .choice-list label:hover { background: var(--divider); }
 .choice-list input { width: 16px; height: 16px; min-height: 0; margin: 3px 0 0; padding: 0; }
-.choice-list span { display: block; font-weight: 600; }
 .choice-list .badge { margin-left: 8px; }
 .choice-list small { display: block; margin-top: 2px; font-weight: 400; }
 .link-list { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0; padding: 0; list-style: none; }
 .link-list .text-link { display: inline-flex; align-items: center; min-height: 40px; }
-.data-table-wrap.stacked td.title .cell > small { display: block; margin: 0; }
 .report-body h3 { margin-bottom: 0; font-size: 14px; }
 .report-body h3 + .link-list { margin-top: 8px; }
 
-/* Phone: a screen should read in few scrolls. Rows of a stacked table pack two values to a line. */
-.data-table-wrap.stacked .data-table tr { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 20px; padding: 8px 0; }
-.data-table-wrap.stacked .data-table td { flex: 1 1 auto; min-width: calc(50% - 10px); min-height: 24px; gap: 8px; align-items: baseline; font-size: 13px; }
-.data-table-wrap.stacked .data-table td.title { flex-basis: 100%; min-height: 28px; margin-bottom: 0; order: -2; }
-/* The action of a row sits at the right end of its title line. */
-.data-table-wrap.stacked .data-table tr { position: relative; }
-.data-table-wrap.stacked .data-table tr:has(td.end) td.title { padding-right: 96px !important; }
-.data-table-wrap.stacked .data-table td.end { position: absolute; top: 0; right: 0; min-width: 0; min-height: 44px; align-items: center; }
-.data-table-wrap.stacked td.end .cell-label { display: none; }
+/* Phone: a screen should read in few scrolls. A stacked row is a grid of two values to a line,
+   so the same value sits at the same place in every row. A long value takes a whole line. */
+.data-table-wrap.stacked .data-table tr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-flow: dense; column-gap: 20px; align-items: baseline; padding: 8px 0; }
+.data-table-wrap.stacked .data-table td { min-width: 0; min-height: 24px; gap: 8px; align-items: baseline; font-size: 13px; }
+.data-table-wrap.stacked .data-table td.title, .data-table-wrap.stacked .data-table td.wide { grid-column: 1 / -1; }
+.data-table-wrap.stacked .data-table td.title { min-height: 28px; margin-bottom: 0; order: -2; }
 .data-table-wrap.stacked td.title .cell { font-size: 15px; }
-.data-table-wrap.stacked .data-table td:has(> .cell:empty), .data-table-wrap.stacked .data-table td:not(.title):has(> .cell > .muted:only-child) { display: none; }
-.fill-table.stacked .data-table tr { display: flex; }
+.data-table-wrap.stacked .year { display: none; }
+/* The action of a row sits at the right end of its title line, which is as tall as the action. */
+.data-table-wrap.stacked .data-table tr:has(td.end) { padding-top: 0; }
+.data-table-wrap.stacked .data-table tr:has(td.end) td.title { min-height: 44px; align-items: center; padding-right: 96px !important; }
+.data-table-wrap.stacked .data-table td.end { position: absolute; top: 0; right: 0; min-height: 44px; align-items: center; }
+.data-table-wrap.stacked td.end .cell-label { display: none; }
+.data-table-wrap.stacked .data-table td:has(> .cell:empty), .data-table-wrap.stacked .data-table td:not(.title):has(> .cell > .empty-value:only-child) { position: absolute; width: 1px; min-width: 0; height: 1px; min-height: 0; overflow: hidden; clip-path: inset(50%); }
 .fill-table.stacked .data-table td { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 24px; padding: 0 !important; }
 .fill-table.stacked .data-table td .cell { text-align: right; }
 .fill-table.stacked .data-table td.title .cell { text-align: left; }
+.crumb { border-bottom: 0; box-shadow: inset 0 -1px var(--border); }
+.crumb .work-parent, main .crumb button.work-parent { min-height: 44px; color: var(--text); }
+.choice-list label > span { display: block; font-weight: 600; }
+.choice-list span.badge { display: inline-block; }
+.state-grid:not(.plain) dd { white-space: nowrap; }
+@container (min-width: 520px) { .state-grid.quad { grid-template-columns: repeat(2, 1fr); } }
+@container (min-width: 640px) { .state-grid.quad { grid-template-columns: repeat(4, 1fr); } }
+.tab-group-label { padding: 2px 6px; margin-right: 4px; border-radius: 4px; background: var(--divider); font-size: 11px; }
+.dashboard { word-break: keep-all; }
 @media (max-width: 620px) {
   .section-tabs, .crumb { margin-top: 8px; }
   .section-tabs { overflow-x: auto; scrollbar-width: none; column-gap: 0; }
@@ -492,8 +501,34 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .work-page .section-head { min-height: 32px; }
   .scope-filters { gap: 8px 12px; }
   .scope-filters label { flex: 1 1 140px; }
+  .section-head > a.text-link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; }
+  .check-row { min-height: 44px; }
+  .state-grid { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
   .work-page .scope-filters .work-search { flex-basis: 100%; max-width: none; }
   .state-grid { gap: 8px 16px; padding: 12px 0; }
-  .state-grid dd { font-size: 18px; line-height: 26px; }
+  .state-grid dd { font-size: 16px; line-height: 24px; }
   .work-facts > div { padding: 8px 0; }
+}
+
+/* Review of the report and setting unit */
+.section-tabs { overflow-x: auto; scrollbar-width: none; }
+.data-table-wrap { position: relative; }
+/* In a stacked row a value follows its own label, so it is not read with the label of the next value. */
+.data-table-wrap.stacked .data-table tr { column-gap: 24px; }
+.data-table-wrap.stacked .data-table td:not(.title, .end) { justify-content: flex-start; }
+.stamp { white-space: nowrap; }
+.data-table-wrap.stacked td.title .cell { font-size: 16px; }
+.choice-row label { padding-inline: 16px; }
+.choice-list { gap: 8px; }
+.choice-list label { gap: 12px; padding: 12px 16px; }
+.choice-row input, .choice-list input, .check-row input { accent-color: var(--text); }
+.work-page .choice-row input, .work-page .choice-list input, .work-page .check-row input { min-height: 0; }
+.work-parent { gap: 8px; }
+.month-nav button:disabled { opacity: .6; }
+[data-screen="settings"] > .card, [data-screen="alerts"] > .card { max-width: 560px; }
+@media (max-width: 620px) {
+  .section-tabs .work-tabs a { padding-inline: 6px; }
+  .tab-group + .tab-group { padding-left: 4px; margin-left: 4px; }
+  .date-nav > a, .date-nav > span { padding-inline: 8px; }
+  .scope-filters { gap: 8px 16px; }
 }

@@ -61,6 +61,8 @@ function Connection({ name, prefix, values }: { name: string; prefix: string; va
   const [key, setKey] = useState('')
   const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
+  const keyField = useRef<HTMLInputElement>(null)
+  const secretField = useRef<HTMLInputElement>(null)
   return (
     <section className="card" aria-labelledby="connection-title">
       <div className="section-head">
@@ -92,14 +94,25 @@ function Connection({ name, prefix, values }: { name: string; prefix: string; va
         </button>
       </div>
       <Saved>{message}</Saved>
-      <dialog ref={dialog} aria-labelledby="key-title" onClose={() => setError('')}>
+      <dialog
+        ref={dialog}
+        aria-labelledby="key-title"
+        onClose={() => {
+          setError('')
+          setKey('')
+          setSecret('')
+        }}
+      >
         <h2 id="key-title">{name} 키 교체</h2>
         <form
           className="work-form"
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            if (!key.trim() || !secret.trim()) return setError('앱 키와 시크릿을 모두 입력하세요.')
+            if (!key.trim() || !secret.trim()) {
+              setError('앱 키와 시크릿을 모두 입력하세요.')
+              return (key.trim() ? secretField : keyField).current?.focus()
+            }
             saveValues({ [prefix + 'Connection']: '키 교체 및 연결 확인 완료' }, '증권사 키 교체')
             setKey('')
             setSecret('')
@@ -110,14 +123,14 @@ function Connection({ name, prefix, values }: { name: string; prefix: string; va
           <p>새 키로 이 계좌를 조회해 확인한 뒤 교체합니다. 확인에 실패하면 기존 연결을 유지합니다.</p>
           <label>
             새 앱 키
-            <input type="text" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} />
+            <input ref={keyField} type="text" autoComplete="off" value={key} aria-invalid={!!error && !key.trim()} aria-describedby={error ? 'key-error' : undefined} onChange={(e) => setKey(e.target.value)} />
           </label>
           <label>
             새 시크릿
-            <input type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} />
+            <input ref={secretField} type="password" autoComplete="off" value={secret} aria-invalid={!!error && !secret.trim()} aria-describedby={error ? 'key-error' : undefined} onChange={(e) => setSecret(e.target.value)} />
           </label>
           {error && (
-            <p className="field-error" role="alert">
+            <p id="key-error" className="field-error" role="alert">
               {error}
             </p>
           )}
@@ -187,7 +200,9 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
   const amountField = useRef<HTMLInputElement>(null)
   const limitField = useRef<HTMLInputElement>(null)
   const total = portfolioFor(name).total
-  const number = Number(amount.replaceAll(',', ''))
+  // A fixed amount is whole won with optional separators. A ratio is a plain decimal, so 1,5 is not read as 15.
+  const amountText = amount.trim()
+  const number = (mode === '정액' ? /^\d[\d,]*$/ : /^\d+(\.\d+)?$/).test(amountText) ? Number(amountText.replaceAll(',', '')) : NaN
   const eligible = mode === '정액' ? number : Math.floor((total * number) / 100)
   const grouped = (text: string) => (/^\d+$/.test(text.replaceAll(',', '')) ? Number(text.replaceAll(',', '')).toLocaleString('ko-KR') : text)
   function fail(field: 'amount' | 'limit', text: string) {
@@ -203,9 +218,11 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
         noValidate
         onSubmit={(e) => {
           e.preventDefault()
-          const order = Number(limit.replaceAll(',', ''))
-          if (!Number.isFinite(number) || number <= 0) return fail('amount', mode === '정액' ? '운용 금액을 1원 이상의 숫자로 입력하세요.' : '운용 비율을 0보다 큰 숫자로 입력하세요.')
+          const order = /^\d[\d,]*$/.test(limit.trim()) ? Number(limit.replaceAll(',', '')) : NaN
+          if (!Number.isFinite(number) || number <= 0) return fail('amount', mode === '정액' ? '운용 금액을 1원 이상의 숫자로 입력하세요.' : '운용 비율을 0보다 큰 숫자로 입력하세요. 소수점은 마침표로 씁니다.')
           if (mode === '비율' && number > 100) return fail('amount', '운용 비율은 100% 이하로 입력하세요.')
+          if (mode === '정액' && number > total) return fail('amount', '운용 금액은 계좌 평가자산 ' + won(total) + ' 이하로 입력하세요.')
+          if (eligible < 1) return fail('amount', '운용 한도가 1원보다 작습니다. 비율을 높이세요.')
           if (!Number.isInteger(order) || order <= 0) return fail('limit', '1회 주문 한도를 1원 이상의 숫자로 입력하세요.')
           if (order > eligible) return fail('limit', '1회 주문 한도는 운용 한도 ' + won(eligible) + ' 이하여야 합니다.')
           saveValues({ [prefix + 'Budget']: mode + ' ' + (mode === '정액' ? won(number) : number + '%'), [prefix + 'OrderLimit']: won(order) }, '운용 한도 변경')
@@ -239,7 +256,7 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
             inputMode="decimal"
             value={mode === '정액' ? grouped(amount) : amount}
             aria-invalid={error?.field === 'amount'}
-            aria-describedby="amount-setting-error amount-setting-help"
+            aria-describedby={(error?.field === 'amount' ? 'amount-setting-error ' : '') + 'amount-setting-help'}
             onChange={(e) => {
               setAmount(e.target.value)
               setError(null)
@@ -262,7 +279,7 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
             inputMode="numeric"
             value={grouped(limit)}
             aria-invalid={error?.field === 'limit'}
-            aria-describedby="limit-setting-error"
+            aria-describedby={(error?.field === 'limit' ? 'limit-setting-error ' : '') + 'limit-setting-help'}
             onChange={(e) => {
               setLimit(e.target.value)
               setError(null)
@@ -274,7 +291,9 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
             {error.text}
           </p>
         )}
-        <p className="help">주문 수량은 이 한도 안에서 AI가 정합니다.</p>
+        <p id="limit-setting-help" className="help">
+          주문 수량은 이 한도 안에서 AI가 정합니다.
+        </p>
         <div className="work-actions">
           <button className="primary">한도 저장</button>
         </div>
@@ -291,7 +310,13 @@ export function AlertSettings({ params }: { params: URLSearchParams }) {
   const [message, setMessage] = useState({ account: '', text: '' })
   return (
     <Frame screen="alerts" title="알림 설정" params={params} caption="선택한 계좌에만 적용됩니다">
-      <AccountPicker value={account.name} onPick={pick} />
+      <AccountPicker
+        value={account.name}
+        onPick={(name) => {
+          setMessage({ account: '', text: '' })
+          pick(name)
+        }}
+      />
       <section className="card form-card" aria-labelledby="alerts-title">
         <h2 id="alerts-title">주문과 체결 알림</h2>
         <p>주문 전송, 접수, 거절, 체결, 취소 결과를 알립니다. 알림을 다시 보내도 주문을 다시 보내지는 않습니다.</p>
@@ -334,6 +359,7 @@ export function ModelSettings({ params }: { params: URLSearchParams }) {
           className="work-form"
           onSubmit={(e) => {
             e.preventDefault()
+            if (model === saved) return setMessage(model + '은 이미 적용 중입니다.')
             saveValues({ analysisModel: model }, 'AI 모델 변경')
             setMessage(model + '을 저장했습니다. 다음 회차부터 적용하고 이전 회차의 기록은 당시 모델로 남습니다.')
           }}
@@ -360,9 +386,7 @@ export function ModelSettings({ params }: { params: URLSearchParams }) {
             ))}
           </fieldset>
           <div className="work-actions">
-            <button className="primary" disabled={model === saved}>
-              모델 저장
-            </button>
+            <button className="primary">모델 저장</button>
           </div>
         </form>
         <Saved>{message}</Saved>
@@ -378,7 +402,7 @@ export function GoalSettings({ params }: { params: URLSearchParams }) {
   const [message, setMessage] = useState('')
   const field = useRef<HTMLInputElement>(null)
   const base = 12_000_000
-  const number = Number(target)
+  const number = /^\d+(\.\d+)?$/.test(target.trim()) ? Number(target) : NaN
   return (
     <Frame screen="goal" title="주간 목표 설정" params={params} caption="모든 계좌의 합계에 적용됩니다">
       <section className="card form-card" aria-labelledby="goal-title">
@@ -388,8 +412,8 @@ export function GoalSettings({ params }: { params: URLSearchParams }) {
           noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            if (!target.trim() || !Number.isFinite(number) || number <= 0 || number > 100) {
-              setError('목표 수익률을 0보다 크고 100 이하인 숫자로 입력하세요.')
+            if (!Number.isFinite(number) || number < 0.01 || number > 100) {
+              setError('목표 수익률을 0.01 이상 100 이하인 숫자로 입력하세요.')
               setMessage('')
               return field.current?.focus()
             }
@@ -407,7 +431,7 @@ export function GoalSettings({ params }: { params: URLSearchParams }) {
               inputMode="decimal"
               value={target}
               aria-invalid={!!error}
-              aria-describedby="goal-error goal-help"
+              aria-describedby={(error ? 'goal-error ' : '') + 'goal-help'}
               onChange={(e) => {
                 setTarget(e.target.value)
                 setError('')
