@@ -102,7 +102,7 @@ export const stock = (code: string) => stocks.find((s) => s.code === code)
 // The feed carries a limited number of stocks in real time, so a group is a bounded list.
 export const feedLimit = 100
 export const groups = [
-  { id: 'watch', name: '관심종목', note: '관심종목 메뉴에서 고른 종목' },
+  { id: 'watch', name: '관심종목', note: '포트폴리오의 관심종목에서 고른 종목' },
   { id: 'holdings', name: '보유 종목', note: '이 계좌가 보유한 종목' },
   { id: 'kospi30', name: '코스피 Top 30', note: '시가총액 상위 30종목', count: 30 },
   { id: 'kospi100', name: '코스피 Top 100', note: '시가총액 상위 100종목', count: 100 },

@@ -8,7 +8,7 @@ import type { Holding } from './portfolioData'
 import { ProfitTrend } from './ProfitTrend'
 import { Badge, DataTable } from './strategy/Table'
 import { useWorkspaceValues } from './workspace/state'
-import { BackLink, Crumb } from './workspace/Frame'
+import { BackLink, Crumb, SectionTabs } from './workspace/Frame'
 
 function HoldingDetail({
   stock,
@@ -183,6 +183,7 @@ export function Portfolio({ route }: { route: string }) {
           </select>
         </label>
         <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')} 장 마감</small>
+        {!code && <SectionTabs screen="portfolio" />}
       </div>
       {corrected && (
         <p className="notice warn" role="status">

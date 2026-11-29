@@ -7,7 +7,7 @@ import { DailyJournal } from './DailyJournal'
 import { journalDate } from './journalData'
 import { sampleDate } from './orders'
 import { Crumb } from './workspace/Frame'
-import { logSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
+import { logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
@@ -50,7 +50,7 @@ const strategyScreens = {
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
-  { path: 'portfolio', label: '포트폴리오', children: [] },
+  { path: 'portfolio', label: portfolioSection.label, section: portfolioSection, children: [] },
   { path: 'monitor', label: strategySection.label, section: strategySection, children: [] },
   { path: 'reports', label: '리포트', children: ['weekly', 'market'] },
   { path: 'orders', label: logSection.label, section: logSection, children: [] },

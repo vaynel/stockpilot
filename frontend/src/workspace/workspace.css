@@ -752,3 +752,7 @@ button.switch:hover { background: none !important; }
 [data-screen="assign"] .form-card .work-form input[type=text] { width: 100%; }
 @media (max-width: 850px) { [data-screen="assign"] .form-card .work-form { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 520px) { .data-table-wrap.grid .wide-only { display: none; } .data-table-wrap.grid .data-table td { max-width: 104px; } }
+/* Portfolio has a sub-menu, so its note stays on the location line on every width. */
+.portfolio .crumb-note { display: block !important; }
+.page-head:has(.section-tabs) .head-scope + small { display: none; }
+.data-table .cell small.grid-only { display: none; }

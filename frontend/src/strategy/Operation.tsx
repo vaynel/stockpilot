@@ -584,7 +584,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
             </select>
           </label>
           <p id="group-help" className="help">
-            전략은 이 그룹 안에서 종목을 고릅니다. 실시간 시세는 최대 {feedLimit}종목까지 받으므로 그룹으로 범위를 정합니다. 관심종목은 관심종목 메뉴에서 바꿉니다.
+            전략은 이 그룹 안에서 종목을 고릅니다. 실시간 시세는 최대 {feedLimit}종목까지 받으므로 그룹으로 범위를 정합니다. 관심종목은 포트폴리오의 관심종목에서 바꿉니다.
           </p>
           <label>
             운용 회차

@@ -11,14 +11,19 @@ export const strategySection: Section = {
   label: '전략',
   groups: [
     { label: '자동매매 운용', links: [['monitor', '오늘의 운용'], ['assign', '전략 배정']] },
-    { label: '전략 연구', links: [['strategies', '전략 목록'], ['research', '퀀트 연구'], ['watch', '관심종목']] },
+    { label: '전략 연구', links: [['strategies', '전략 목록'], ['research', '퀀트 연구']] },
   ],
 }
 export const settingsSection: Section = {
   label: '설정',
   groups: [{ links: [['settings', '계좌 연결'], ['alerts', '알림'], ['model', 'AI 모델'], ['goal', '주간 목표']] }],
 }
-const sections = [logSection, strategySection, settingsSection]
+// The watchlist sits beside the holdings: both are lists of stocks the investor follows.
+export const portfolioSection: Section = {
+  label: '포트폴리오',
+  groups: [{ links: [['portfolio', '보유 종목'], ['watch', '관심종목']] }],
+}
+const sections = [logSection, strategySection, settingsSection, portfolioSection]
 
 export const detailTitles: Record<string, string> = {
   order: '주문 상세',

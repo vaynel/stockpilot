@@ -632,8 +632,8 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
 
 test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
   const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
-  const plain = ['dashboard', 'portfolio', 'reports', 'login', 'nope']
-  const tabbed = ['orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
+  const plain = ['dashboard', 'reports', 'login', 'nope']
+  const tabbed = ['portfolio', 'orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
   const visible = (selector: string) => page.locator(selector).filter({ visible: true }).first()
   const spot = async (selector: string) => {
     const box = (await visible(selector).boundingBox())!
@@ -829,4 +829,16 @@ test('표의 머리 칸과 행은 모든 화면에서 한 줄이다', async ({ p
     )
     expect(broken, route).toEqual([])
   }
+})
+
+test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴에는 없다', async ({ page }) => {
+  await page.goto('/#/portfolio')
+  const tabs = page.getByRole('navigation', { name: '포트폴리오', exact: true })
+  await expect(tabs.getByRole('link')).toHaveText(['보유 종목', '관심종목'])
+  await tabs.getByRole('link', { name: '관심종목' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '관심종목' })).toBeVisible()
+  await expect(page.getByRole('navigation', { name: '주 메뉴' }).locator('[aria-current=page]')).toHaveText('포트폴리오')
+  await expect(page.locator('.crumb-path').filter({ visible: true }).locator('li')).toHaveText(['포트폴리오', '관심종목'])
+  await page.goto('/#/monitor')
+  await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '퀀트 연구'])
 })
