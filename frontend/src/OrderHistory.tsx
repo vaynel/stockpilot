@@ -4,7 +4,7 @@ import { FillTable, TradeSide } from './FillTable'
 import { QueryBar } from './QueryBar'
 import { accounts, defaults, fills, filterFills, sampleDate, won } from './orders'
 import type { Fill } from './orders'
-import { Crumb } from './workspace/Frame'
+import { Crumb, SectionTabs } from './workspace/Frame'
 import { backLink, journalLink, onward } from './workspace/nav'
 import { DataTable } from './strategy/Table'
 import { runs } from './strategy/model'
@@ -173,12 +173,12 @@ export function OrderHistory({ shown }: { shown: boolean }) {
   }
   return (
     <main className="container work-page orders">
-      <Crumb screen={back ? 'order' : 'orders'} href={back?.[0]} label={back?.[1]} onClick={goBack} />
+      <Crumb screen={back ? 'order' : 'orders'} href={back?.[0]} label={back?.[1]} onClick={goBack} note={back ? undefined : '증권사에서 확인한 주문과 체결입니다'} />
       <div className="page-head">
         <h1 tabIndex={-1} ref={heading}>
           {order ? '주문 상세' : '주문 이력'}
         </h1>
-        <small>증권사에서 확인한 주문과 체결입니다</small>
+        {back ? <small>증권사에서 확인한 주문과 체결입니다</small> : <SectionTabs screen="orders" />}
       </div>
       <section className="card" hidden={!!order} aria-label="체결 조회">
         <QueryBar title="체결 조회" accounts={accounts} initial={defaults} maxDate={sampleDate} query={query} onSearch={setQuery} active={active} onApply={setActive} orderSource />

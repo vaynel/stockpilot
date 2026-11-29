@@ -584,24 +584,31 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 }
 @media (max-width: 620px) { .app-header { min-height: 96px; align-content: start; } }
 
-/* The sub-menu sits on the location line, so the title is at the same height on every screen. */
-.crumb .section-tabs { flex: 1; min-width: 0; height: 100%; margin: 0; border: 0; column-gap: 24px; }
-.crumb .section-tabs .work-tabs { gap: 4px; }
-.crumb .section-tabs .work-tabs a { position: relative; margin: 0; padding: 0 12px; font-size: 14px; border-bottom-width: 2px; }
-.crumb .section-tabs .work-tabs a:first-child { margin-left: -12px; }
-.crumb .tab-group + .tab-group { padding-left: 24px; }
-.crumb .tab-group + .tab-group .work-tabs a:first-child { margin-left: 0; }
-.crumb .tab-group:has(.tab-group-label) .work-tabs a:first-child { margin-left: 0; }
-.crumb .tab-group-label { margin-right: 8px; }
-.crumb:has(.section-tabs) { box-shadow: inset 0 -1px var(--border); }
+/* The sub-menu sits on the title row, after the title. The title and the content below it start at the same
+   height on every screen. On a phone the sub-menu takes the line under the title. */
+.crumb-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-head { min-height: 40px; }
+.page-head .section-tabs { flex: 0 1 auto; min-width: 0; height: 40px; margin: 0; border: 0; column-gap: 24px; }
+.page-head .section-tabs .work-tabs { gap: 4px; }
+.page-head .section-tabs .work-tabs a { position: relative; margin: 0; padding: 0 12px; font-size: 14px; }
+.page-head .tab-group + .tab-group { padding-left: 24px; }
+.page-head .tab-group-label { margin-right: 4px; }
+.page-head .tab-group:last-child .work-tabs a:last-child { margin-right: -12px; }
 @media (max-width: 620px) {
-  .crumb .section-tabs { column-gap: 0; }
-  .crumb .section-tabs .work-tabs { gap: 0; }
-  .crumb .section-tabs .work-tabs a { padding: 0 6px; font-size: 13px; }
-  .crumb .section-tabs .work-tabs a:first-child { margin-left: -6px; }
-  .crumb .tab-group + .tab-group { padding-left: 4px; }
-  .crumb .tab-group + .tab-group .work-tabs a:first-child, .crumb .tab-group:has(.tab-group-label) .work-tabs a:first-child { margin-left: 0; }
-  .crumb .tab-group:first-child .work-tabs a:first-child { margin-left: -6px; }
-  .crumb .section-tabs .work-tabs a::after { content: ""; position: absolute; inset: -6px 0; }
+  .page-head:has(.section-tabs) { row-gap: 4px; }
+  .page-head .section-tabs { flex: 1 1 100%; height: 36px; column-gap: 0; box-shadow: inset 0 -1px var(--border); }
+  .page-head .section-tabs .work-tabs { gap: 0; }
+  .page-head .section-tabs .work-tabs a { padding: 0 6px; font-size: 13px; }
+  .page-head .tab-group:first-child .work-tabs a:first-child { margin-left: -6px; }
+  .page-head .tab-group:last-child .work-tabs a:last-child { margin-right: 0; }
+  .page-head .tab-group + .tab-group { padding-left: 4px; }
+  .page-head .section-tabs .work-tabs a::after { content: ""; position: absolute; inset: -4px 0; }
 }
-.dashboard .page-head { min-height: 0; }
+/* Phone: the line under the title holds the sub-menu or the note, so the content starts at one height. */
+@media (max-width: 620px) {
+  .page-head, .dashboard .page-head { min-height: 0; row-gap: 4px; align-items: center; }
+  .page-head h1 { flex: 1 1 100%; min-height: 28px; }
+  .page-head > small { flex: 1 1 100%; display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; overflow: hidden; white-space: nowrap; }
+  .page-head .section-tabs { height: 32px; }
+}
+.orders > .card[hidden] + .card { margin-top: 0 !important; }

@@ -26,27 +26,20 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
 }
 
 // The first line under the header, at the same place on every screen. A detail screen shows its return link there
-// and its place in the menu at the right end. A screen with a sub-menu shows the sub-menu. Any other screen shows its place in the menu.
+// and its place in the menu at the right end. Any other screen shows its place in the menu, and a note at the right end.
 export function Crumb({
   screen,
   label,
   href,
   onClick,
-  params,
+  note,
 }: {
   screen: string
   label?: string
   href?: string
   onClick?: (event: MouseEvent<HTMLElement>) => void
-  params?: URLSearchParams
+  note?: string
 }) {
-  // A menu screen with a sub-menu shows the sub-menu on this line, so no screen needs a second line.
-  if (!label && sectionOf(screen))
-    return (
-      <div className="crumb">
-        <SectionTabs screen={screen} params={params} />
-      </div>
-    )
   const path = pathOf(screen)
   const place = (
     <ol className="crumb-path" aria-label="현재 위치">
@@ -57,7 +50,13 @@ export function Crumb({
       ))}
     </ol>
   )
-  if (!label) return <div className="crumb">{place}</div>
+  if (!label)
+    return (
+      <div className="crumb">
+        {place}
+        {note && <small className="crumb-note">{note}</small>}
+      </div>
+    )
   const content = (
     <>
       <span aria-hidden="true">← </span>
@@ -102,14 +101,16 @@ export function Frame({
     document.title = title + ' | StockPilot'
   }, [title])
   const back = backLink(screen, params)
+  // The title row is at the same height on every screen. A sub-menu sits on that row, after the title.
+  const tabs = !back && !!sectionOf(screen)
   return (
     <main className="container work-page" data-screen={screen}>
-      <Crumb screen={screen} href={back?.[0]} label={back?.[1]} params={params} />
+      <Crumb screen={screen} href={back?.[0]} label={back?.[1]} note={tabs ? caption : undefined} />
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
-        <small>{caption}</small>
+        {tabs ? <SectionTabs screen={screen} params={params} /> : <small>{caption}</small>}
       </div>
       {children}
     </main>

@@ -189,6 +189,7 @@ function App() {
             <h1 tabIndex={-1} ref={(el) => el?.focus()}>
               찾을 수 없는 주소입니다
             </h1>
+            <small>주소를 다시 확인하세요</small>
           </div>
           <section className="card">
             <p>주소가 바뀌었거나 없는 화면입니다.</p>

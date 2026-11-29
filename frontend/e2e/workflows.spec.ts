@@ -604,7 +604,7 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await expect(page.getByText('변경 기록을 찾을 수 없습니다')).toBeVisible()
 })
 
-test('위치 표시 줄, 복귀 링크, 화면 제목은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
+test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
   const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
   const plain = ['dashboard', 'portfolio', 'reports', 'login', 'nope']
   const tabbed = ['orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
@@ -616,19 +616,30 @@ test('위치 표시 줄, 복귀 링크, 화면 제목은 모든 화면에서 같
   const lines: string[] = []
   const links: string[] = []
   const titles: string[] = []
+  const contents: number[] = []
   for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
     lines.push(await spot('.crumb'))
     titles.push((await spot('h1')).split(',')[1])
+    // The content starts right under the title row, whether or not the screen has a sub-menu.
+    const head = (await visible('.page-head').boundingBox())!
+    contents.push(Math.round(head.y + head.height))
     if (details.includes(route)) links.push(await spot('.work-parent'))
     else await expect(visible('.work-parent')).toHaveCount(0)
-    // The line always says where the screen is: a path, or the sub-menu with its current item.
-    if (tabbed.includes(route)) await expect(visible('.crumb .section-tabs [aria-current=page]')).toBeVisible()
-    else await expect(visible('.crumb-path')).not.toHaveText('')
+    await expect(visible('.crumb-path')).not.toHaveText('')
+    // The sub-menu comes after the title, never above it.
+    if (tabbed.includes(route)) {
+      const tabs = (await visible('.page-head .section-tabs').boundingBox())!
+      const title = (await visible('h1').boundingBox())!
+      expect(tabs.y + tabs.height, route).toBeGreaterThanOrEqual(title.y + title.height - 8)
+      expect(tabs.x > title.x + title.width || tabs.y >= title.y + title.height, route).toBe(true)
+      await expect(visible('.page-head .section-tabs [aria-current=page]')).toBeVisible()
+    }
   }
   expect(new Set(lines).size, lines.join(' ')).toBe(1)
   expect(new Set(links).size, links.join(' ')).toBe(1)
   expect(new Set(titles).size, titles.join(' ')).toBe(1)
+  expect(new Set(contents).size, contents.join(' ')).toBe(1)
   await page.goto('/#/decision?run=r-1')
   await expect(visible('.crumb-path')).toContainText('로그')
 })
