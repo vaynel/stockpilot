@@ -102,7 +102,6 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
           const detail = onward('strategies', tested ? 'result' : 'research', params, { version: current.id })
           return (
             <section className="card strategy-card" key={s.id} aria-labelledby={'strategy-' + s.id}>
-              <StrategyArt strategy={s} />
               <div>
                 <div className="strategy-name">
                   <h2 id={'strategy-' + s.id}>{s.name}</h2>
@@ -110,6 +109,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                 </div>
                 <p>{s.summary}</p>
               </div>
+              <StrategyArt strategy={s} />
               <div className="strategy-check" role="group" aria-label={s.name + ' 백테스트 검증'}>
                 <div className="section-head">
                   <h3>백테스트 검증</h3>
