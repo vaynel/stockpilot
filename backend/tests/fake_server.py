@@ -7,6 +7,8 @@ Keys that work: app key "good-key", secret "good-secret". KIS account 87654321-0
 import os
 
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+# This server is reached over plain HTTP, which would not send back a cookie marked Secure.
+os.environ["COOKIE_SECURE"] = "false"
 
 import httpx
 import uvicorn
@@ -36,6 +38,7 @@ if __name__ == "__main__":
                                   "tdy_sel_pl": str(7200 * (-1 if n % 3 == 0 else 1) * n), "pl_rt": "2.25", "tdy_trde_cmsn": "100", "tdy_trde_tax": "700"})
         day -= timedelta(days=1)
     brokers.Kiwoom.PAUSE = 0
+    brokers.Kis.PAUSE = {"real": 0, "paper": 0}
     sync.STOCK_LIST_MIN = 1
     brokers.transport = httpx.MockTransport(fake)
     uvicorn.run(app, host="127.0.0.1", port=8001, log_level="warning")

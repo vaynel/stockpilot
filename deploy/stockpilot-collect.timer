@@ -1,0 +1,12 @@
+# Every five minutes on weekdays, from before the first session to after the last one. The server clock is Korean time.
+# app.collect checks the hours again, so a run outside them reads nothing.
+[Unit]
+Description=StockPilot account collection every five minutes on trading days
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 07..20:00/5:00
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

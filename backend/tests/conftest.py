@@ -4,6 +4,8 @@ import os
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ.setdefault("CREDENTIAL_KEY", "tNw8sVn0Qx2lH3dQe0k5aC0mY4r7b1uJ9pZ6fXcGk3E=")
 os.environ["SIGNUP_MODE"] = "first_user"
+# The test client speaks plain HTTP, which would not send back a cookie marked Secure.
+os.environ["COOKIE_SECURE"] = "false"
 
 import httpx
 import pytest
@@ -29,6 +31,10 @@ class FakeBrokers:
         # Kiwoom order rows by day (YYYYMMDD) and realized-profit rows, in the broker's own field names.
         self.orders: dict[str, list[dict]] = {}
         self.realized: list[dict] = []
+        # KIS order rows by day (YYYYMMDD) and realized-profit rows, in the broker's own field names.
+        self.kis_orders: dict[str, list[dict]] = {}
+        self.kis_realized: list[dict] = []
+        self.kis_no_buying_power = False
         # Kiwoom stock list rows (ka10099) by market code: "0" KOSPI, "10" KOSDAQ.
         self.stocks: dict[str, list[dict]] = {
             "0": [{"code": "005930", "name": "삼성전자", "auditInfo": "정상", "state": "증거금20%|담보대출|신용가능", "orderWarning": "0"},
@@ -98,6 +104,16 @@ class FakeBrokers:
             return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."})
         if request.url.params.get("CANO") not in self.kis_accounts:
             return httpx.Response(200, json={"rt_cd": "1", "msg_cd": "OPSQ2000", "msg1": "ERROR : INPUT INVALID_CHECK_ACNO"})
+        tr, query = request.headers.get("tr_id"), request.url.params
+        ok = {"rt_cd": "0", "msg_cd": "KIOK0510", "msg1": "조회가 완료되었습니다", "ctx_area_fk100": "", "ctx_area_nk100": ""}
+        if tr in ("TTTC8908R", "VTTC8908R"):
+            if self.kis_no_buying_power:
+                return httpx.Response(200, json={"rt_cd": "1", "msg_cd": "APBK0952", "msg1": "주문가능금액을 조회할 수 없습니다."})
+            return httpx.Response(200, json={**ok, "output": {"ord_psbl_cash": "1030000", "nrcvb_buy_amt": "1020000", "max_buy_amt": "2500000"}})
+        if tr in ("TTTC0081R", "VTTC0081R"):
+            return httpx.Response(200, json={**ok, "output1": self.kis_orders.get(query.get("INQR_STRT_DT"), []), "output2": {}})
+        if tr == "TTTC8715R":
+            return httpx.Response(200, json={**ok, "output1": [r for r in self.kis_realized if query["INQR_STRT_DT"] <= r["trad_dt"] <= query["INQR_END_DT"]], "output2": {}})
         return httpx.Response(200, headers={"tr_cont": ""}, json={
             "rt_cd": "0", "msg_cd": "KIOK0510", "msg1": "조회가 완료되었습니다", "ctx_area_fk100": "", "ctx_area_nk100": "",
             "output1": [{"pdno": "035420", "prdt_name": "NAVER", "hldg_qty": "5", "ord_psbl_qty": "5", "pchs_avg_pric": "202000.0000", "prpr": "202000", "evlu_amt": "1010000", "evlu_pfls_amt": "0"},
@@ -110,6 +126,7 @@ def fake():
     fake = FakeBrokers()
     brokers.transport = httpx.MockTransport(fake)
     brokers.Kiwoom.PAUSE = 0
+    brokers.Kis.PAUSE = {"real": 0, "paper": 0}
     sync.STOCK_LIST_MIN = 1
     yield fake
     brokers.transport = None

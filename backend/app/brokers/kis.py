@@ -1,16 +1,22 @@
-"""Korea Investment & Securities Open API: token and domestic stock balance.
+"""Korea Investment & Securities Open API: token, domestic stock balance, buying power, orders and realized profit.
 
-Follows the official examples (koreainvestment/open-trading-api): /oauth2/tokenP and
-/uapi/domestic-stock/v1/trading/inquire-balance with TR TTTC8434R (real) or VTTC8434R (paper).
+Follows the official examples (koreainvestment/open-trading-api). Every call here reads. None sends an order.
 """
-from datetime import datetime
+import time
+from datetime import date, datetime
 
 import httpx
 
-from .base import KST, TIMEOUT, Balance, BrokerError, Position, Token, digits, number
+from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, Token, digits, number
 
 HOSTS = {"real": "https://openapi.koreainvestment.com:9443", "paper": "https://openapivts.koreainvestment.com:29443"}
+TRADING = "/uapi/domestic-stock/v1/trading/"
 BALANCE_TR = {"real": "TTTC8434R", "paper": "VTTC8434R"}
+BUYING_POWER_TR = {"real": "TTTC8908R", "paper": "VTTC8908R"}
+# Orders of the last three months. Older ones need another TR, which the sync does not use.
+ORDERS_TR = {"real": "TTTC0081R", "paper": "VTTC0081R"}
+# Realized profit by day and stock. The paper host does not offer it.
+REALIZED_TR = "TTTC8715R"
 MAX_PAGES = 20
 
 
@@ -20,13 +26,19 @@ class Kis:
     def __init__(self, environment: str, transport: httpx.BaseTransport | None = None):
         self.environment = environment
         self.http = httpx.Client(base_url=HOSTS[environment], timeout=TIMEOUT, transport=transport)
+        self.secret: dict = {}
+
+    def use(self, secret: dict) -> None:
+        """Every KIS call needs the app key, the app secret and the account number. They are kept for the calls that follow."""
+        self.secret = secret
 
     def _send(self, method: str, path: str, **kwargs) -> httpx.Response:
         try:
             response = self.http.request(method, path, **kwargs)
         except httpx.HTTPError as error:
             raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
-        if response.status_code in (401, 403):
+        # KIS answers an expired or revoked token with HTTP 500 and EGW00121 to EGW00123. That is a refusal, not an outage.
+        if response.status_code in (401, 403) or (response.status_code >= 500 and "EGW0012" in self._message(response)):
             raise BrokerError("broker_auth_failed", f"HTTP {response.status_code} {self._message(response)}")
         if response.status_code >= 500 or response.status_code == 429:
             raise BrokerError("broker_unavailable", f"HTTP {response.status_code} {self._message(response)}", retryable=True)
@@ -52,38 +64,23 @@ class Kis:
         # A KIS key can reach several accounts and no call lists them, so the user names the account.
         return []
 
-    def balance(self, token: str, account_number: str, app_key: str = "", app_secret: str = "") -> Balance:
-        number_digits = digits(account_number)
-        params = {
-            "CANO": number_digits[:8],
-            "ACNT_PRDT_CD": number_digits[8:10] or "01",
-            "AFHR_FLPR_YN": "N",
-            "OFL_YN": "",
-            "INQR_DVSN": "02",
-            "UNPR_DVSN": "01",
-            "FUND_STTL_ICLD_YN": "N",
-            "FNCG_AMT_AUTO_RDPT_YN": "N",
-            "PRCS_DVSN": "00",
-            "CTX_AREA_FK100": "",
-            "CTX_AREA_NK100": "",
-        }
-        headers = {
-            "content-type": "application/json; charset=utf-8",
-            "authorization": "Bearer " + token,
-            "appkey": app_key,
-            "appsecret": app_secret,
-            "tr_id": BALANCE_TR[self.environment],
-            "custtype": "P",
-            "tr_cont": "",
-        }
-        positions: list[Position] = []
-        summary: dict = {}
+    # The real host allows 20 calls a second and the paper host 2.
+    PAUSE = {"real": 0.06, "paper": 0.55}
+
+    def _pages(self, token: str, name: str, tr_id: str, params: dict) -> list[dict]:
+        """One trading TR for the account in use, following tr_cont until the last page."""
+        account = digits(self.secret.get("account_number", ""))
+        params = {"CANO": account[:8], "ACNT_PRDT_CD": account[8:10] or "01", **params}
+        headers = {"content-type": "application/json; charset=utf-8", "authorization": "Bearer " + token, "appkey": self.secret.get("app_key", ""),
+                   "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P", "tr_cont": ""}
+        pages: list[dict] = []
         for _ in range(MAX_PAGES):
-            response = self._send("GET", "/uapi/domestic-stock/v1/trading/inquire-balance", params=params, headers=headers)
+            time.sleep(self.PAUSE[self.environment])
+            response = self._send("GET", TRADING + name, params=params, headers=headers)
             try:
                 data = response.json()
             except ValueError:
-                raise BrokerError("broker_response_invalid", "inquire-balance did not return JSON") from None
+                raise BrokerError("broker_response_invalid", f"{name} did not return JSON") from None
             if response.status_code >= 400 or str(data.get("rt_cd")) != "0":
                 message = self._message(response)
                 # EGW00121 to EGW00123: invalid or expired token. EGW00002 and the like: key problems.
@@ -92,36 +89,94 @@ class Kis:
                 mismatch = any(word in message for word in ("계좌", "INVALID_CHECK_ACNO"))
                 code = "broker_auth_failed" if auth else "account_mismatch" if mismatch else "broker_unavailable"
                 raise BrokerError(code, message, retryable=code == "broker_unavailable")
-            for row in data.get("output1") or []:
-                quantity = int(number(row.get("hldg_qty"), "hldg_qty"))
-                if quantity <= 0:
-                    continue
-                positions.append(
-                    Position(
-                        symbol=str(row.get("pdno", "")).strip(),
-                        name=str(row.get("prdt_name", "")).strip(),
-                        position_qty=quantity,
-                        sellable_qty=int(number(row.get("ord_psbl_qty"), "ord_psbl_qty")),
-                        avg_price_krw=number(row.get("pchs_avg_pric"), "pchs_avg_pric"),
-                        price_krw=number(row.get("prpr"), "prpr"),
-                        value_krw=number(row.get("evlu_amt"), "evlu_amt"),
-                        valuation_pnl_krw=number(row.get("evlu_pfls_amt"), "evlu_pfls_amt"),
-                    )
-                )
-            output2 = data.get("output2") or []
-            if output2:
-                summary = output2[0] if isinstance(output2, list) else output2
+            pages.append(data)
             if response.headers.get("tr_cont") not in ("M", "F"):
                 break
             params = {**params, "CTX_AREA_FK100": data.get("ctx_area_fk100", ""), "CTX_AREA_NK100": data.get("ctx_area_nk100", "")}
             headers = {**headers, "tr_cont": "N"}
+        return pages
+
+    def balance(self, token: str, account_number: str = "", app_key: str = "", app_secret: str = "") -> Balance:
+        if account_number:
+            self.use({"account_number": account_number, "app_key": app_key, "app_secret": app_secret})
+        params = {"AFHR_FLPR_YN": "N", "OFL_YN": "", "INQR_DVSN": "02", "UNPR_DVSN": "01", "FUND_STTL_ICLD_YN": "N", "FNCG_AMT_AUTO_RDPT_YN": "N", "PRCS_DVSN": "00",
+                  "CTX_AREA_FK100": "", "CTX_AREA_NK100": ""}
+        positions: list[Position] = []
+        summary: dict = {}
+        for data in self._pages(token, "inquire-balance", BALANCE_TR[self.environment], params):
+            for row in data.get("output1") or []:
+                quantity = int(number(row.get("hldg_qty"), "hldg_qty"))
+                if quantity <= 0:
+                    continue
+                positions.append(Position(
+                    symbol=str(row.get("pdno", "")).strip(), name=str(row.get("prdt_name", "")).strip(), position_qty=quantity,
+                    sellable_qty=int(number(row.get("ord_psbl_qty"), "ord_psbl_qty")), avg_price_krw=number(row.get("pchs_avg_pric"), "pchs_avg_pric"),
+                    price_krw=number(row.get("prpr"), "prpr"), value_krw=number(row.get("evlu_amt"), "evlu_amt"), valuation_pnl_krw=number(row.get("evlu_pfls_amt"), "evlu_pfls_amt")))
+            output2 = data.get("output2") or []
+            if output2:
+                summary = output2[0] if isinstance(output2, list) else output2
         if not summary:
             raise BrokerError("broker_response_invalid", "inquire-balance returned no output2")
         return Balance(
             # D+2 settled deposit, the same basis as Kiwoom's d2_entra.
             cash_krw=number(summary.get("prvs_rcdl_excc_amt"), "prvs_rcdl_excc_amt"),
-            # The balance TR does not report buying power. It stays unknown until the order-capacity TR is added.
-            buying_power_krw=None,
+            buying_power_krw=self.buying_power(token),
             equity_krw=number(summary.get("tot_evlu_amt"), "tot_evlu_amt"),
             positions=positions,
         )
+
+    def buying_power(self, token: str):
+        """Cash that can buy without credit (inquire-psbl-order, nrcvb_buy_amt). None when the broker does not answer it: the balance is still good."""
+        params = {"PDNO": "", "ORD_UNPR": "", "ORD_DVSN": "01", "CMA_EVLU_AMT_ICLD_YN": "N", "OVRS_ICLD_YN": "N"}
+        try:
+            output = self._pages(token, "inquire-psbl-order", BUYING_POWER_TR[self.environment], params)[0].get("output") or {}
+            return number(output.get("nrcvb_buy_amt"), "nrcvb_buy_amt")
+        except BrokerError as error:
+            if error.code == "broker_auth_failed":
+                raise
+            return None
+
+    def orders(self, token: str, day: date) -> list[BrokerOrder]:
+        """Every order of one day (inquire-daily-ccld), filled or not."""
+        stamp = day.strftime("%Y%m%d")
+        params = {"INQR_STRT_DT": stamp, "INQR_END_DT": stamp, "SLL_BUY_DVSN_CD": "00", "PDNO": "", "CCLD_DVSN": "00", "INQR_DVSN": "01", "INQR_DVSN_3": "00",
+                  "ORD_GNO_BRNO": "", "ODNO": "", "INQR_DVSN_1": "", "CTX_AREA_FK100": "", "CTX_AREA_NK100": "", "EXCG_ID_DVSN_CD": "ALL"}
+        found = []
+        for data in self._pages(token, "inquire-daily-ccld", ORDERS_TR[self.environment], params):
+            for row in data.get("output1") or []:
+                side = {"01": "sell", "02": "buy"}.get(str(row.get("sll_buy_dvsn_cd", "")).strip())
+                if not str(row.get("odno", "")).strip() or not side:
+                    continue
+                clock = str(row.get("ord_tmd", "")).strip() or "000000"
+                try:
+                    ordered = datetime.strptime(stamp + clock, "%Y%m%d%H%M%S").replace(tzinfo=KST)
+                except ValueError:
+                    raise BrokerError("broker_response_invalid", "inquire-daily-ccld ord_tmd is not a time") from None
+                found.append(BrokerOrder(
+                    order_no=str(row["odno"]).strip(), order_date=day, ordered_at=ordered, symbol=str(row.get("pdno", "")).strip(), name=str(row.get("prdt_name", "")).strip(),
+                    # KIS does not say where an order came from. The kind of order, such as 지정가, stands in the channel field, as in the records moved from MyFin.
+                    side=side, channel=str(row.get("ord_dvsn_name", "")).strip(),
+                    order_qty=int(number(row.get("ord_qty"), "ord_qty")), order_price_krw=number(row.get("ord_unpr") or 0, "ord_unpr"),
+                    filled_qty=int(number(row.get("tot_ccld_qty") or 0, "tot_ccld_qty")), fill_price_krw=number(row.get("avg_prvs") or 0, "avg_prvs"),
+                    open_qty=int(number(row.get("rmn_qty") or 0, "rmn_qty")), cancelled=str(row.get("cncl_yn", "")).strip() == "Y", raw=row))
+        return found
+
+    def realized(self, token: str, start: date, end: date) -> list[BrokerRealized]:
+        """Realized profit per day and stock over a period (inquire-period-trade-profit). Real accounts only."""
+        if self.environment != "real":
+            return []
+        params = {"SORT_DVSN": "01", "INQR_STRT_DT": start.strftime("%Y%m%d"), "INQR_END_DT": end.strftime("%Y%m%d"), "CBLC_DVSN": "00", "PDNO": "",
+                  "CTX_AREA_FK100": "", "CTX_AREA_NK100": ""}
+        found = []
+        for data in self._pages(token, "inquire-period-trade-profit", REALIZED_TR, params):
+            for row in data.get("output1") or []:
+                quantity = int(number(row.get("sll_qty") or 0, "sll_qty"))
+                if quantity <= 0 or not str(row.get("trad_dt", "")).strip():
+                    continue
+                rate = str(row.get("pfls_rt", "")).strip()
+                found.append(BrokerRealized(
+                    day=datetime.strptime(str(row["trad_dt"]).strip(), "%Y%m%d").date(), symbol=str(row.get("pdno", "")).strip(), name=str(row.get("prdt_name", "")).strip(), qty=quantity,
+                    buy_price_krw=number(row.get("pchs_unpr") or 0, "pchs_unpr"), sell_price_krw=number(row.get("sll_pric") or 0, "sll_pric"),
+                    net_pnl_krw=number(row.get("rlzt_pfls"), "rlzt_pfls"), return_pct=number(rate, "pfls_rt") if rate else None,
+                    fee_krw=abs(number(row.get("fee") or 0, "fee")), tax_krw=abs(number(row.get("tl_tax") or 0, "tl_tax"))))
+        return found

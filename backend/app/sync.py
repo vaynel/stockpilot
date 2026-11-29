@@ -102,11 +102,11 @@ def sync_account(db: Session, account: Account) -> AccountSnapshot | None:
     secret = decrypt_json(account.credential.secret_ciphertext)
     api = brokers.client(account.broker, account.environment)
 
+    if hasattr(api, "use"):
+        api.use(secret)
+
     def read(fresh: bool) -> Balance:
-        token = _token(db, account, secret, api, fresh)
-        if account.broker == "kiwoom":
-            return api.balance(token)
-        return api.balance(token, secret["account_number"], secret["app_key"], secret["app_secret"])
+        return api.balance(_token(db, account, secret, api, fresh))
 
     try:
         try:

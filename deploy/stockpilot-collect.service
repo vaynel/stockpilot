@@ -1,0 +1,11 @@
+# Reads every connected account from its broker once. Started by stockpilot-collect.timer.
+# Install: cp deploy/stockpilot-collect.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-collect.timer
+[Unit]
+Description=StockPilot account collection (balance, orders, realized profit)
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.collect
+TimeoutStartSec=240

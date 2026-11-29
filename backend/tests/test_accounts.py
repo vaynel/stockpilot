@@ -72,18 +72,21 @@ def test_connect_kis_account(signed_in):
     assert made.status_code == 201, made.text
     body = made.json()
     assert Decimal(body["cash_krw"]) == 1_026_000 and Decimal(body["equity_krw"]) == 3_388_000
-    # The balance call does not report buying power, so it is unknown, not zero.
-    assert body["buying_power_krw"] is None
+    # Buying power comes from a call of its own: cash that buys without credit.
+    assert Decimal(body["buying_power_krw"]) == 1_020_000
     assert {p["symbol"]: (p["position_qty"], p["sellable_qty"]) for p in body["positions"]} == {"035420": (5, 5), "005930": (16, 10)}
 
 
-def test_portfolio_adds_up_accounts(signed_in):
+def test_portfolio_adds_up_accounts(signed_in, fake):
     kiwoom = signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"]
-    signed_in.post("/api/accounts", json=KIS)
+    kis = signed_in.post("/api/accounts", json=KIS).json()["account_id"]
     whole = signed_in.get("/api/portfolio").json()
     assert Decimal(whole["cash_krw"]) == 3_426_000 and Decimal(whole["equity_krw"]) == 7_478_000 + 3_388_000
+    assert Decimal(whole["buying_power_krw"]) == 2_350_000 + 1_020_000
     # One account does not know its buying power, so the total is unknown too.
-    assert whole["buying_power_krw"] is None
+    fake.kis_no_buying_power = True
+    signed_in.post(f"/api/accounts/{kis}/sync-runs")
+    assert signed_in.get("/api/portfolio").json()["buying_power_krw"] is None
     samsung = next(p for p in whole["positions"] if p["symbol"] == "005930")
     assert samsung["position_qty"] == 40 and len(samsung["lots"]) == 2
     assert Decimal(samsung["avg_price_krw"]) == Decimal(24 * 81500 + 16 * 82750) / 40
