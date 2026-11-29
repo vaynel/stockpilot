@@ -11,7 +11,8 @@ export const strategySection: Section = {
   label: '전략',
   groups: [
     { label: '자동매매 운용', links: [['monitor', '오늘의 운용'], ['assign', '전략 배정']] },
-    { label: '전략 연구', links: [['strategies', '전략 목록'], ['research', '퀀트 연구']] },
+    // Research follows its objects in the order they are made: a factor, a strategy made of factors, a run of that strategy.
+    { label: '전략 연구', links: [['factors', '팩터'], ['strategies', '전략 목록'], ['backtests', '백테스트']] },
   ],
 }
 export const settingsSection: Section = {
@@ -37,6 +38,11 @@ export const detailTitles: Record<string, string> = {
   decision: '회차 판단 기록',
   auditDetails: '설정 변경 상세',
   assignment: '배정 추가와 수정',
+  factor: '팩터 상세',
+  strategy: '전략 상세',
+  builder: '전략 만들기',
+  research: '새 백테스트',
+  bar: '검증 기준',
   result: '백테스트 결과',
   replay: '회차 재생',
   compare: '실전과 재생 비교',
@@ -49,8 +55,13 @@ const parents: Record<string, string> = {
   decision: 'log',
   auditDetails: 'audit',
   assignment: 'assign',
-  result: 'research',
-  replay: 'research',
+  factor: 'factors',
+  strategy: 'strategies',
+  builder: 'strategies',
+  research: 'backtests',
+  bar: 'backtests',
+  result: 'backtests',
+  replay: 'log',
   compare: 'replay',
 }
 // What a screen needs in its address to show the same thing again when a link returns to it.
@@ -71,9 +82,9 @@ export function tabLink(id: string, params?: URLSearchParams) {
   for (const key of context[id] ?? []) if (params?.get(key)) query.set(key, params.get(key)!)
   return '#/' + id + (query.size ? '?' + query : '')
 }
-const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day', 'type']
+const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day', 'type', 'factor', 'strategy']
 // A screen that shows one record cannot be a return target without the id of that record.
-const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order', journal: 'day' }
+const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order', journal: 'day', factor: 'factor', strategy: 'strategy' }
 // Screens whose address carries the record in the path, not in the query.
 const paths: Record<string, string> = { order: 'orders/', journal: 'journal/' }
 

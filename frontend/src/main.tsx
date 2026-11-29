@@ -14,6 +14,7 @@ import type { Section } from './workspace/nav'
 import { AssignForm, AssignList, Monitor } from './strategy/Operation'
 import { AuditDetail, AuditLog, SessionLog } from './log/Log'
 import { Compare, Decision, Replay, Research, Result, StrategyList, Watch } from './strategy/Research'
+import { BacktestList, BarPage, Builder, FactorDetail, FactorList, StrategyDetail } from './strategy/Quant'
 import './styles.css'
 import './dashboard.css'
 import './journal.css'
@@ -29,6 +30,12 @@ const strategyScreens = {
   assign: AssignList,
   assignment: AssignForm,
   strategies: StrategyList,
+  factors: FactorList,
+  factor: FactorDetail,
+  builder: Builder,
+  strategy: StrategyDetail,
+  backtests: BacktestList,
+  bar: BarPage,
   research: Research,
   result: Result,
   replay: Replay,

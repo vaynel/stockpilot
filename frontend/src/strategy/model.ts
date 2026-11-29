@@ -2,6 +2,8 @@ import { useMemo, useSyncExternalStore } from 'react'
 import { balances, portfolioFor } from '../portfolioData'
 import { sampleDate } from '../orders'
 import { readGroups } from '../workspace/state'
+import { conditionText, ruleFactors } from './factors'
+import type { Condition } from './factors'
 
 // Research objects carry no account. An assignment is the first record that does.
 export type ValidationStatus = '통과' | '미달' | '미검증' | '만료'
@@ -46,6 +48,8 @@ export interface Strategy {
   summary: string
   entry: string
   exit: string
+  // A strategy built from conditions on factors, instead of one ready-made rule for each side.
+  conditions?: { entry: Condition[]; exit: Condition[]; takeProfit: number; stopLoss: number; closeAt: string }
 }
 export interface Rule {
   id: string
@@ -260,6 +264,26 @@ export function addRevision(from: Version, siblings: Version[], params: Record<s
   write((s) => ({ ...s, revisions: [...(s.revisions ?? []), version] }))
   return version.id
 }
+// What a strategy does, in words: when it buys and when it sells, with the numbers of one version.
+export function entryText(s: Strategy, params?: Record<string, number[]>) {
+  if (s.conditions) return s.conditions.entry.map(conditionText).join(', 그리고 ') + '이면 매수'
+  return s.entry ? ruleText(s.entry, params) : '직접 산 보유 종목에만 적용'
+}
+export function exitText(s: Strategy, params?: Record<string, number[]>) {
+  if (!s.conditions) return ruleText(s.exit, params)
+  const c = s.conditions
+  return [...c.exit.map(conditionText), '평균 단가 +' + c.takeProfit + '%에서 익절', '-' + c.stopLoss + '%에서 손절', ...(c.closeAt ? [c.closeAt + '에 모두 매도'] : [])].join(', ')
+}
+export const factorsOf = (s: Strategy) => (s.conditions ? [...s.conditions.entry, ...s.conditions.exit].map((c) => c.factor) : [...(ruleFactors[s.entry] ?? []), ...(ruleFactors[s.exit] ?? [])])
+// A strategy made in the builder starts with one unverified version. Its example result comes from its conditions.
+export function registerStrategy(name: string, conditions: NonNullable<Strategy['conditions']>) {
+  const id = 'u-' + crypto.randomUUID().slice(0, 8)
+  const strategy: Strategy = { id, name, summary: '', entry: '', exit: '', conditions }
+  const seed = [...JSON.stringify(conditions)].reduce((sum, ch, i) => (sum + ch.charCodeAt(0) * (i + 3)) % 997, 5)
+  const version: Version = { id: id + '@1.0', strategy: id, label: 'v1.0', change: '전략 만들기에서 등록', status: '미검증', validatedOn: '', verdict: '', reason: '', backtest: backtest('관심종목', 0.6 + (seed % 22) / 10, 1.1, 1 + (seed % 26) / 10, 8 + (seed % 12)) }
+  write((s) => ({ ...s, custom: [...(s.custom ?? []), strategy], revisions: [...(s.revisions ?? []), version] }))
+  return version.id
+}
 const allStrategies = (stored: Stored) => [...strategies, ...(stored.custom ?? [])]
 // True once an assignment applies to today's sessions. A newer one starts on the next trading day.
 export const locked = (a: Pick<Assignment, 'date'>) => a.date <= sampleDate
@@ -304,7 +328,7 @@ export function useStrategyData() {
   const raw = useSyncExternalStore(subscribe, snapshot)
   return useMemo(() => {
     const stored = read(raw)
-    const versions = [...seedVersions, ...(stored.custom ?? []).map(trialVersion), ...(stored.revisions ?? [])].map((v) => ({ ...v, ...stored.versions[v.id] }))
+    const versions = [...seedVersions, ...(stored.custom ?? []).filter((c) => !c.conditions).map(trialVersion), ...(stored.revisions ?? [])].map((v) => ({ ...v, ...stored.versions[v.id] }))
     return { versions, assignments: stored.assignments, strategies: allStrategies(stored) }
   }, [raw])
 }

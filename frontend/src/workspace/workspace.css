@@ -889,3 +889,32 @@ dialog.stock-add input[type=search] { width: 100%; }
 .watch-head h2 { margin: 0; }
 .watch-head > button { height: 40px; min-height: 40px; padding-inline: 16px; }
 @media (max-width: 620px) { .group-list a { min-height: 44px; } .group-list button.quiet, main .group-list button.quiet { width: 40px; height: 40px; } }
+
+/* Quant area: condition rows of the builder, month bars, and the action row above a card grid. */
+.list-head { margin-bottom: 16px; }
+.cond-list { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.cond-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+.cond-row label { margin: 0; line-height: 0; }
+.cond-row select, .cond-row input { width: 100%; margin: 0; }
+.cond-row button.quiet, main .cond-row button.quiet { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 8px; font-size: 18px; color: var(--secondary); cursor: pointer; }
+.cond-row button.quiet:hover { color: #b91c1c; }
+.cond-list .group-add, main .cond-list button.group-add { width: 100%; height: 40px; border-style: dashed; color: var(--secondary); font-weight: 500; }
+.builder { max-width: 760px; }
+.fifths.months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.work-panels .card h3 { margin-bottom: 0; font-size: 14px; }
+@media (max-width: 620px) { .cond-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; } .cond-row > label:nth-child(1) { grid-column: 1 / 3; } }
+
+/* Quant area: condition rows of the builder, month bars, and the action row above a card grid. */
+.list-head { margin-bottom: 16px; }
+.cond-list { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.cond-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 40px; gap: 8px; align-items: center; }
+.cond-row label { margin: 0; line-height: 0; }
+.cond-row select, .cond-row input { width: 100%; margin: 0; }
+.cond-row button.quiet, main .cond-row button.quiet { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 8px; font-size: 18px; color: var(--secondary); cursor: pointer; }
+.cond-row button.quiet:hover { color: #b91c1c; }
+.cond-list .group-add, main .cond-list button.group-add { width: 100%; height: 40px; border-style: dashed; color: var(--secondary); font-weight: 500; }
+.builder { max-width: 760px; }
+.fifths.months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.work-panels .card h3 { margin-bottom: 0; font-size: 14px; }
+@media (max-width: 620px) { .cond-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; } .cond-row > label:nth-child(1) { grid-column: 1 / 3; } }
+.data-table-wrap + .help { margin-top: 16px !important; }

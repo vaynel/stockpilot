@@ -21,6 +21,8 @@ import {
   feedLimit,
   exitRules,
   addRevision,
+  entryText,
+  exitText,
   registerTrial,
   ruleSpecs,
   ruleText,
@@ -121,6 +123,11 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
   const { versions, assignments, strategies } = useStrategyData()
   return (
     <Frame screen="strategies" title="전략 목록" params={params}>
+      <div className="watch-head list-head">
+        <a className="button-link primary" href={onward('strategies', 'builder', params)}>
+          <span aria-hidden="true">+ </span>전략 만들기
+        </a>
+      </div>
       <div className="card-row strategy-cards">
         {strategies.map((s) => {
           const own = versions.filter((v) => v.strategy === s.id)
@@ -136,16 +143,16 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
               <div>
                 <div className="strategy-name">
                   <h2 id={'strategy-' + s.id}>{s.name}</h2>
-                  {!s.entry && <Badge tone="none">청산 전용</Badge>}
+                  {!s.entry && !s.conditions && <Badge tone="none">청산 전용</Badge>}
                 </div>
                 <dl className="strategy-rules">
                   <div>
                     <dt className="buy">진입</dt>
-                    <dd>{s.entry ? ruleText(s.entry, current.params) : '직접 산 보유 종목에만 적용'}</dd>
+                    <dd>{entryText(s, current.params)}</dd>
                   </div>
                   <div>
                     <dt className="sell">청산</dt>
-                    <dd>{ruleText(s.exit, current.params)}</dd>
+                    <dd>{exitText(s, current.params)}</dd>
                   </div>
                 </dl>
               </div>
@@ -192,6 +199,9 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                     검증 결과<span className="visually-hidden"> {s.name}</span>
                   </a>
                 )}
+                <a href={onward('strategies', 'strategy', params, { strategy: s.id })}>
+                  상세<span className="visually-hidden"> {s.name}</span>
+                </a>
                 <span className="muted">{inUse ? '배정 ' + inUse + '건 운용 중' : '배정 없음'}</span>
               </div>
               {drafts.length > 0 && (
@@ -298,7 +308,7 @@ function RunForm({ version, params }: { version: Version; params: URLSearchParam
   )
 }
 // Changing a number of a rule makes a new version of the strategy. The old version keeps its own numbers and results.
-function RevisionCard({ version, versions, strategy, params }: { version: Version; versions: Version[]; strategy: Strategy; params: URLSearchParams }) {
+export function RevisionCard({ version, versions, strategy, params }: { version: Version; versions: Version[]; strategy: Strategy; params: URLSearchParams }) {
   const rules = [strategy.entry, strategy.exit].filter(Boolean)
   const start = Object.fromEntries(rules.map((id) => [id, (version.params?.[id] ?? ruleSpecs[id].fields.map((f) => f[1])).map(String)]))
   const [draft, setDraft] = useState<Record<string, string[]>>(start)
@@ -356,7 +366,7 @@ function RevisionCard({ version, versions, strategy, params }: { version: Versio
   )
 }
 // The bar every version must clear. It is set here, once, and shown again beside every result.
-function BarCard({ versions }: { versions: Version[] }) {
+export function BarCard({ versions }: { versions: Version[] }) {
   const { bar } = useLab(versions)
   const [draft, setDraft] = useState({ maxDrawdown: String(bar.maxDrawdown), minTrades: String(bar.minTrades), minExcess: String(bar.minExcess), minWinRate: String(bar.minWinRate) })
   const [message, setMessage] = useState('')
@@ -418,7 +428,7 @@ function BarCard({ versions }: { versions: Version[] }) {
 }
 
 // Every pair of the picked rules is tried at once. A pair that holds up on a period it never saw can become a strategy.
-function TrialLab({ params, strategies }: { params: URLSearchParams; strategies: Strategy[] }) {
+export function TrialLab({ params, strategies }: { params: URLSearchParams; strategies: Strategy[] }) {
   const [entries, setEntries] = useState(entryRules.map((r) => r.id))
   const [exits, setExits] = useState(exitRules.map((r) => r.id))
   const [ran, setRan] = useState(false)
@@ -526,7 +536,7 @@ function TrialLab({ params, strategies }: { params: URLSearchParams; strategies:
 
 export function Research({ params }: { params: URLSearchParams }) {
   const { versions, version, strategy, strategies } = useVersion(params)
-  if (!version || !strategy) return missingVersion('research', params, '퀀트 연구')
+  if (!version || !strategy) return missingVersion('research', params, '새 백테스트')
   const test = version.backtest
   const pick = (id: string) => {
     const next = new URLSearchParams(params)
@@ -534,10 +544,9 @@ export function Research({ params }: { params: URLSearchParams }) {
     location.replace('#/research?' + next)
   }
   return (
-    <Frame screen="research" title="퀀트 연구" params={params}>
-      <TrialLab params={params} strategies={strategies} />
+    <Frame screen="research" title="새 백테스트" params={params} caption="전략 버전을 골라 설정을 정하고 실행합니다">
       <section className="card" aria-labelledby="research-version">
-        <h2 id="research-version">백테스트</h2>
+        <h2 id="research-version">백테스트할 전략</h2>
         <div className="scope-filters">
           <label>
             전략
@@ -562,7 +571,16 @@ export function Research({ params }: { params: URLSearchParams }) {
             </select>
           </label>
         </div>
-        <p>{strategy.summary}</p>
+        <dl className="strategy-rules">
+          <div>
+            <dt className="buy">진입</dt>
+            <dd>{entryText(strategy, version.params)}</dd>
+          </div>
+          <div>
+            <dt className="sell">청산</dt>
+            <dd>{exitText(strategy, version.params)}</dd>
+          </div>
+        </dl>
         <dl className="state-grid plain">
           <div>
             <dt>이 버전의 변경점</dt>
@@ -588,39 +606,6 @@ export function Research({ params }: { params: URLSearchParams }) {
           </div>
         </dl>
         <RunForm version={version} params={params} />
-      </section>
-      <BarCard versions={versions} />
-      <RevisionCard key={version.id} version={version} versions={versions} strategy={strategy} params={params} />
-      <section className="card" aria-labelledby="research-runs">
-        <h2 id="research-runs">
-          실제 회차 재생 <Badge tone="none">실계좌 기록</Badge>
-        </h2>
-        <p>실계좌에서 판단한 회차를 당시 자료로 다시 계산해 체결과 비교합니다. 새 주문은 보내지 않습니다.</p>
-        <DataTable
-          grid
-          label="실제 회차"
-          title={1}
-          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '방향' }, { label: '계좌', detail: true }, { label: '재생', end: true, detail: true }]}
-          rows={runs.map((run) => {
-            const href = onward('research', 'replay', params, { run: run.id })
-            return {
-              key: run.id,
-              href,
-              cells: [
-                '11.27 ' + run.session,
-                stock(run.code)?.name,
-                versionName(versions, run.version),
-                <>
-                  <SideMark side={run.side} /> {run.quantity}주
-                </>,
-                run.account,
-                <a className="text-link" href={href}>
-                  회차 재생<span className="visually-hidden"> {stock(run.code)?.name}</span>
-                </a>,
-              ],
-            }
-          })}
-        />
       </section>
     </Frame>
   )
@@ -649,7 +634,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
   const firstChoice = useRef<HTMLInputElement>(null)
   if (version.status === '미검증')
     return (
-      <NotFound screen="result" params={params} title="백테스트 결과" text={name + '은 아직 백테스트를 실행하지 않았습니다. 퀀트 연구에서 실행하면 결과가 여기에 나옵니다.'} to={'#/research?version=' + version.id} label="퀀트 연구" />
+      <NotFound screen="result" params={params} title="백테스트 결과" text={name + '은 아직 백테스트를 실행하지 않았습니다. 새 백테스트에서 실행하면 결과가 여기에 나옵니다.'} to={'#/research?version=' + version.id} label="새 백테스트" />
     )
   const passed = version.status === '통과'
   const pending = assignments.filter((a) => a.version === version.id).length

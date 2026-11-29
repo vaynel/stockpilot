@@ -506,7 +506,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
           <p className="notice warn">
             {versionName(versions, requested.id)}은 배정할 수 없습니다. {blockedReason(requested)}{' '}
             <a className="text-link" href={'#/research?version=' + requested.id}>
-              퀀트 연구
+              새 백테스트
             </a>
             에서 검증하거나 다른 버전을 고르세요.
           </p>

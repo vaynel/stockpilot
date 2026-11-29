@@ -178,7 +178,7 @@ test('상단 메뉴는 최상위 묶음 다섯 개이고 로그에서 세 이력
 
 const strategyTabs = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: '전략', exact: true })
 
-test('전략 목록은 그림과 검증 상태로 전략을 보여주고 퀀트 연구에서는 탭 하나만 현재로 표시한다', async ({ page }) => {
+test('전략 목록은 그림과 검증 상태로 전략을 보여주고 새 백테스트는 백테스트 아래에 있다', async ({ page }) => {
   await page.goto('/#/dashboard')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '전략', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
@@ -198,10 +198,10 @@ test('전략 목록은 그림과 검증 상태로 전략을 보여주고 퀀트 
   await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
   await page.getByRole('link', { name: '전략 목록으로' }).click()
   await card.getByRole('link', { name: /검증 전 개선안 1개/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '퀀트 연구' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: '새 백테스트' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('combobox', { name: /^버전/ })).toHaveValue('volume@1.3')
-  await expect(strategyTabs(page).locator('[aria-current]')).toHaveText(['퀀트 연구'])
+  await expect(page.locator('.crumb-path').filter({ visible: true }).locator('li')).toHaveText(['전략', '전략 연구', '백테스트', '새 백테스트'])
   await page.getByRole('combobox', { name: /^전략/ }).focus()
   await page.getByRole('combobox', { name: /^전략/ }).selectOption('rebound')
   await expect(page.getByRole('combobox', { name: /^전략/ })).toBeFocused()
@@ -308,7 +308,7 @@ test('판단 기록, 회차 재생, 비교는 본문 링크만으로 출발한 �
   await expect(page.getByRole('link', { name: '오늘의 운용으로' })).toBeVisible()
   await page.getByRole('link', { name: '전략 연구에서 회차 재생' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '회차 재생' })).toBeVisible()
-  await expect(page.locator('.crumb-path').filter({ visible: true })).toContainText('전략')
+  await expect(page.locator('.crumb-path').filter({ visible: true })).toContainText('로그')
   await page.getByRole('link', { name: '재생하고 실전과 비교' }).click()
   await expect(page.getByText('첫 불일치: 체결가')).toBeVisible()
   await page.reload()
@@ -392,12 +392,11 @@ test('금액 중간을 고쳐도 커서가 제자리에 있고 직접 쓴 사유
 })
 
 test('복귀 링크는 보던 버전과 주문을 기억하고 주소로 넣은 잘못된 경로는 따르지 않는다', async ({ page }) => {
-  await page.goto('/#/research?version=rebound@2.0')
-  await openRow(page.getByRole('link', { name: '회차 재생 KT&G' }))
-  await page.getByRole('link', { name: '회차 판단 기록', exact: true }).click()
-  await page.getByRole('link', { name: '회차 재생으로' }).click()
-  await page.getByRole('link', { name: '퀀트 연구로' }).click()
-  await expect(page.getByRole('combobox', { name: /^버전/ })).toHaveValue('rebound@2.0')
+  await page.goto('/#/strategy?strategy=rebound')
+  await openRow(page.getByRole('link', { name: '백테스트 결과 v2.0' }))
+  await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
+  await page.getByRole('link', { name: '전략 상세로' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '가격 회복' })).toBeVisible()
   await page.goto('/#/orders/sp-1127-04')
   await page.getByRole('link', { name: '회차 판단 기록' }).click()
   await page.getByRole('link', { name: '주문 상세로' }).click()
@@ -632,9 +631,9 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
 })
 
 test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
-  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
+  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market', 'research', 'factor?factor=ta.rsi', 'strategy?strategy=volume', 'builder', 'bar']
   const plain = ['dashboard', 'reports', 'login', 'nope']
-  const tabbed = ['portfolio', 'orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
+  const tabbed = ['portfolio', 'orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'factors', 'backtests', 'watch', 'settings', 'alerts', 'model', 'goal']
   const visible = (selector: string) => page.locator(selector).filter({ visible: true }).first()
   const spot = async (selector: string) => {
     const box = (await visible(selector).boundingBox())!
@@ -677,7 +676,7 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   // A phone gives every screen one line under the title, so all content starts at the same height.
   if (page.viewportSize()!.width <= 620) expect(underTabs[0]).toBe(contents[0])
   await page.goto('/#/compare?run=r-1')
-  await expect(visible('.crumb-path').locator('li')).toHaveText(['전략', '전략 연구', '퀀트 연구', '회차 재생', '실전과 재생 비교'])
+  await expect(visible('.crumb-path').locator('li')).toHaveText(['로그', '회차 실행 이력', '회차 재생', '실전과 재생 비교'])
   // The return button sits just before the title and says where it leads.
   const back = (await visible('.back-button').boundingBox())!
   const title = (await visible('h1').boundingBox())!
@@ -841,11 +840,11 @@ test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴�
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).locator('[aria-current=page]')).toHaveText('포트폴리오')
   await expect(page.locator('.crumb-path').filter({ visible: true }).locator('li')).toHaveText(['포트폴리오', '관심종목'])
   await page.goto('/#/monitor')
-  await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '퀀트 연구'])
+  await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '팩터', '전략 목록', '백테스트'])
 })
 
 test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합만 전략이 된다', async ({ page }) => {
-  await page.goto('/#/research')
+  await page.goto('/#/builder')
   await page.getByRole('checkbox', { name: '눌림목 반등' }).uncheck()
   await page.getByRole('button', { name: '조합 6개 시험' }).click()
   await expect(page.getByRole('status').filter({ hasText: '조합 6개 중' })).toHaveText('조합 6개 중 3개가 두 기간을 모두 통과했습니다.')
@@ -931,7 +930,7 @@ async function addStocks(page: import('@playwright/test').Page, names: string[])
 
 test('백테스트는 설정을 정해 실행하고 결과에 지표, 곡선, 거래, 이력이 남는다', async ({ page }) => {
   await page.goto('/#/research?version=volume@1.2')
-  const form = page.getByRole('region', { name: '백테스트' })
+  const form = page.getByRole('region', { name: '백테스트할 전략' })
   await form.getByLabel('검증 시작일').fill('2026-11-28')
   await form.getByRole('button', { name: '백테스트 다시 실행' }).click()
   await expect(form.getByRole('alert')).toHaveText('검증 기간의 시작일은 종료일보다 앞서야 합니다.')
@@ -955,7 +954,8 @@ test('백테스트는 설정을 정해 실행하고 결과에 지표, 곡선, �
 })
 
 test('검증 기준을 올리면 같은 결과가 미달이 되고 배정이 자동으로 멈춘다', async ({ page }) => {
-  await page.goto('/#/research?version=volume@1.2')
+  await page.goto('/#/backtests')
+  await page.getByRole('link', { name: '검증 기준' }).click()
   const bar = page.getByRole('region', { name: '검증 기준' })
   await bar.getByLabel('최소 승률 (%)').fill('120')
   await bar.getByRole('button', { name: '기준 저장' }).click()
@@ -963,7 +963,8 @@ test('검증 기준을 올리면 같은 결과가 미달이 되고 배정이 자
   await bar.getByLabel('최소 승률 (%)').fill('90')
   await bar.getByRole('button', { name: '기준 저장' }).click()
   await expect(bar.getByRole('status')).toContainText('검증 기준을 저장했습니다')
-  await page.getByRole('region', { name: '백테스트' }).getByRole('button', { name: '백테스트 다시 실행' }).click()
+  await page.goto('/#/research?version=volume@1.2')
+  await page.getByRole('button', { name: '백테스트 다시 실행' }).click()
   await expect(page.getByRole('table', { name: '검증 기준' }).getByRole('row', { name: /승률/ })).toContainText('미달')
   await expect(page.getByText('검증 기준에 미달해 채택할 수 없습니다')).toBeVisible()
   await page.goto('/#/assign')
@@ -971,7 +972,7 @@ test('검증 기준을 올리면 같은 결과가 미달이 되고 배정이 자
 })
 
 test('수치를 바꾸면 새 버전이 생기고 모의 배정은 한도를 쓰지 않는다', async ({ page }) => {
-  await page.goto('/#/research?version=volume@1.2')
+  await page.goto('/#/strategy?strategy=volume')
   const revise = page.getByRole('region', { name: /수치를 바꿔 새 버전 만들기/ })
   await revise.getByRole('button', { name: '새 버전 만들기' }).click()
   await expect(revise.getByRole('alert')).toHaveText('바꾼 수치가 없습니다. 수치를 하나 이상 바꾸세요.')
@@ -980,8 +981,8 @@ test('수치를 바꾸면 새 버전이 생기고 모의 배정은 한도를 쓰
   await revise.getByRole('button', { name: '새 버전 만들기' }).click()
   // The new version is unverified, and the old one keeps its numbers.
   await expect(page.getByRole('combobox', { name: /^버전/ })).toHaveValue('volume@1.4')
-  await expect(page.getByRole('region', { name: '백테스트' })).toContainText('손절 2%에서 1.5%')
-  await page.getByRole('region', { name: '백테스트' }).getByRole('button', { name: '백테스트 실행' }).click()
+  await expect(page.getByRole('region', { name: '백테스트할 전략' })).toContainText('손절 2%에서 1.5%')
+  await page.getByRole('region', { name: '백테스트할 전략' }).getByRole('button', { name: '백테스트 실행' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
   await expect(page.getByRole('region', { name: /진입 규칙 진단/ }).getByRole('img')).toHaveAccessibleName(/신호 세기 다섯 묶음의 이후 수익률/)
   await page.goto('/#/result?version=volume@1.2')
@@ -1009,4 +1010,62 @@ test('수치를 바꾸면 새 버전이 생기고 모의 배정은 한도를 쓰
   await page.getByRole('button', { name: '한도 저장' }).click()
   await page.goto('/#/monitor')
   await expect(page.getByText('주간 손실 한도 400,000원, 1회 거래 손실 한도 2%, 동시 보유 4종목까지')).toBeVisible()
+})
+
+test('팩터를 진단하고 그 팩터의 조건으로 전략을 만들어 백테스트 기록까지 간다', async ({ page }) => {
+  await page.goto('/#/factors')
+  const factors = page.getByRole('table', { name: '팩터 목록' })
+  await expect(factors.getByRole('row')).toHaveCount(9)
+  await openRow(page.getByRole('link', { name: '팩터 상세 평균 대비 거래량' }))
+  await expect(page.getByRole('heading', { level: 1, name: '평균 대비 거래량' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /다섯 묶음의 이후 수익률/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /이 팩터를 쓰는 전략/ })).toContainText('거래량 돌파')
+  await page.getByRole('link', { name: '이 팩터로 전략 만들기' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '전략 만들기' })).toBeVisible()
+  // The factor the investor came from is already on the first condition.
+  await expect(page.getByLabel('진입 조건 1 팩터')).toHaveValue('qlib.vma_ratio')
+  await page.getByRole('button', { name: '전략 저장' }).click()
+  await expect(page.getByRole('alert')).toHaveText('전략의 이름을 입력하세요.')
+  await page.getByLabel('전략 이름').fill('거래량 상위 모멘텀')
+  await page.getByLabel(/진입 조건 1 값/).fill('1.8')
+  await page.getByRole('button', { name: '진입 조건 추가' }).click()
+  await page.getByLabel('진입 조건 2 팩터').selectOption('lean.mom')
+  await page.getByLabel('진입 조건 2 읽는 방식').selectOption('순위')
+  await page.getByLabel(/진입 조건 2 값/).fill('10')
+  await page.getByLabel('손절 (%)').fill('0')
+  await page.getByRole('button', { name: '전략 저장' }).click()
+  await expect(page.getByRole('alert')).toContainText('손절이 없는 전략은 만들 수 없습니다')
+  await page.getByLabel('손절 (%)').fill('1.5')
+  await page.getByRole('button', { name: '전략 저장' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '거래량 상위 모멘텀' })).toBeVisible()
+  await expect(page.locator('.strategy-rules')).toContainText('평균 대비 거래량 1.8배 이상, 그리고 가격 모멘텀 그룹 안 상위 10종목이면 매수')
+  await expect(page.locator('.strategy-rules')).toContainText('-1.5%에서 손절')
+  // An unverified strategy is tested before anything else, and the run is kept in the list of runs.
+  await page.getByRole('link', { name: '백테스트 실행', exact: true }).click()
+  await page.getByRole('button', { name: '백테스트 실행' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
+  await page.goto('/#/backtests')
+  await expect(page.getByRole('table', { name: '백테스트 실행 기록' }).getByRole('row').nth(1)).toContainText('거래량 상위 모멘텀 v1.0')
+  await page.goto('/#/factor?factor=lean.mom')
+  await expect(page.getByRole('region', { name: /이 팩터를 쓰는 전략/ })).toContainText('거래량 상위 모멘텀')
+})
+
+test('모델 점수는 팩터로 등록하고 학습 기준일을 남긴다', async ({ page }) => {
+  await page.goto('/#/factors')
+  await page.getByRole('button', { name: '팩터 추가' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: '팩터 추가' }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('팩터의 이름을 입력하세요.')
+  await dialog.getByLabel('팩터 이름').fill('다음 날 상승 점수')
+  await dialog.getByRole('radio', { name: '모델 점수' }).check()
+  await dialog.getByLabel('모델이 예측하는 값').fill('다음 거래일 수익률의 순위')
+  await dialog.getByLabel('학습 기준일').fill('2026-11-20')
+  await dialog.getByRole('button', { name: '팩터 추가' }).click()
+  await openRow(page.getByRole('link', { name: '팩터 상세 다음 날 상승 점수' }))
+  await expect(page.getByText('모델 점수는 학습 기준일 이후의 기간에만 백테스트에 쓸 수 있습니다')).toBeVisible()
+  await expect(page.getByRole('region', { name: '정의' })).toContainText('2026.11.20')
+  await page.goto('/#/builder')
+  await page.getByLabel('진입 조건 1 팩터').selectOption({ label: '다음 날 상승 점수' })
+  await page.getByLabel('진입 조건 1 읽는 방식').selectOption('순위')
+  await expect(page.getByRole('status').filter({ hasText: '매수' })).toContainText('다음 날 상승 점수 그룹 안 상위')
 })
