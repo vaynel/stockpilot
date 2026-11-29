@@ -51,10 +51,10 @@ function useAccount(name: string) {
     cash: cashOf(account.name),
   }
 }
-// Blocked and paused assignments send no orders, so they do not use the limit.
+// Blocked, paused and paper assignments send no orders, so they do not use the limit.
 const used = (list: Assignment[], versions: Version[], account: string, except = '') =>
   list
-    .filter((a) => a.account === account && a.id !== except && !a.paused && !blocked(a, versions))
+    .filter((a) => a.account === account && a.id !== except && !a.paused && a.mode === '실전' && !blocked(a, versions))
     .reduce((sum, a) => sum + a.amount, 0)
 const numberOf = (text: string) => Number(text.replace(/\D/g, ''))
 
@@ -86,6 +86,7 @@ function StateOf({ a, versions, running }: { a: Assignment; versions: Version[];
   if (a.paused) return <Badge tone="none">일시 중지</Badge>
   if (!running) return <Badge tone="none">자동매매 꺼짐</Badge>
   if (!locked(a)) return <Badge tone="none">다음 거래일부터</Badge>
+  if (a.mode === '모의') return <Badge tone="none">모의 운용</Badge>
   return <Badge tone="ok">운용</Badge>
 }
 
@@ -146,7 +147,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
             <dd className={profit > 0 ? 'buy' : profit < 0 ? 'sell' : undefined}>{signedWon(profit)}</dd>
           </div>
         </dl>
-        <p className="help">하루 손실 한도 {won(lossLimit)}. 실현손실이 이 금액에 닿으면 그날은 새 자동주문을 보내지 않습니다.</p>
+        <p className="help">
+          하루 손실 한도 {won(lossLimit)}, 주간 손실 한도 {values[account.key + 'WeekLoss']}, 1회 거래 손실 한도 {values[account.key + 'TradeLoss']}, 동시 보유 {values[account.key + 'MaxHold']}까지. 한도에 닿으면 새 자동주문을 멈춥니다.
+        </p>
       </section>
       <section className="card" aria-labelledby="assignments-title">
         <div className="section-head">
@@ -382,6 +385,7 @@ export function AssignList({ params }: { params: URLSearchParams }) {
               { label: '배정 금액', numeric: true },
               { label: '하루 손실 한도', numeric: true, detail: true },
               { label: '재검증', detail: true },
+              { label: '실행 모드', detail: true },
               { label: '상태' },
               { label: '변경', end: true, detail: true },
             ]}
@@ -399,6 +403,7 @@ export function AssignList({ params }: { params: URLSearchParams }) {
                   won(a.amount),
                   won(a.lossLimit),
                   (version && nextCheck(version) ? '다음 ' + nextCheck(version) : '검증 기록 없음') + ', 통과하면 ' + (a.resume === '자동' ? '자동 재개' : '확인 후 재개'),
+                  a.mode,
                   <StateOf a={a} versions={versions} running={account.running} />,
                   <a className="text-link" href={href}>
                     수정<span className="visually-hidden"> {versionName(versions, a.version)}</span>
@@ -453,6 +458,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
     amount: existing ? String(existing.amount) : '',
     loss: existing ? String(existing.lossLimit) : '',
     resume: existing?.resume ?? ('자동' as Assignment['resume']),
+    mode: existing?.mode ?? ('모의' as Assignment['mode']),
     paused: existing?.paused ?? false,
   })
   const [error, setError] = useState<{ field: 'version' | 'amount' | 'loss' | 'form'; text: string } | null>(null)
@@ -521,16 +527,17 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
             // A strategy with no entry rule only sells, so it can only work on stocks the account already holds.
             const chosen = strategies.find((st) => st.id === versions.find((v) => v.id === form.version)?.strategy)
             if (chosen && !chosen.entry && form.code !== 'holdings') return fail('form', chosen.name + '은 청산 전용 전략이라 보유 종목 그룹에만 배정할 수 있습니다.')
-            if (!form.paused && amount > available) return fail('amount', '배정 가능액 ' + won(available) + '을 넘습니다. 금액을 줄이거나 계좌 운용 한도를 바꾸세요.')
+            if (!form.paused && form.mode === '실전' && amount > available) return fail('amount', '배정 가능액 ' + won(available) + '을 넘습니다. 금액을 줄이거나 계좌 운용 한도를 바꾸세요.')
             if (!/^\d+$/.test(lossDigits) || Number(lossDigits) <= 0) return fail('loss', '하루 손실 한도를 1원 이상의 숫자로 입력하세요. 예: 20,000')
             const lossLimit = Number(lossDigits)
             if (lossLimit > amount) return fail('loss', '하루 손실 한도는 배정 금액 ' + won(amount) + ' 이하여야 합니다.')
-            const saved = saveAssignment({ id: existing?.id, account: form.account, date, session: form.session, version: form.version, code: form.code, amount, lossLimit, resume: form.resume, paused: form.paused })
+            const saved = saveAssignment({ id: existing?.id, account: form.account, date, session: form.session, version: form.version, code: form.code, amount, lossLimit, resume: form.resume, paused: form.paused, mode: form.mode })
             const name = form.account + ' ' + versionName(versions, form.version) + ' ' + targetName(form.code)
             recordAudit(existing ? '전략 배정 수정' : '전략 배정 추가', [
               { field: name, before: existing ? won(existing.amount) : '없음', after: won(amount) },
               { field: name + ' 하루 손실 한도', before: existing ? won(existing.lossLimit) : '없음', after: won(lossLimit) },
               { field: name + ' 상태', before: existing ? (existing.paused ? '일시 중지' : '운용') : '없음', after: form.paused ? '일시 중지' : '운용' },
+              { field: name + ' 실행 모드', before: existing ? existing.mode : '없음', after: form.mode },
             ])
             flash(saved + '|배정을 저장했습니다. ' + versionName(versions, form.version) + ', ' + targetName(form.code) + ', ' + won(amount))
             done()
@@ -644,6 +651,16 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
           <p id="loss-help" className="help">
             이 배정의 하루 실현손실이 이 금액에 닿으면 그날은 이 배정으로 주문을 보내지 않습니다.
           </p>
+          <fieldset className="choice-row">
+            <legend className="field-caption">실행 모드</legend>
+            {(['모의', '실전'] as const).map((m) => (
+              <label key={m}>
+                <input type="radio" name="mode" checked={form.mode === m} onChange={() => setForm({ ...form, mode: m })} />
+                {m}
+              </label>
+            ))}
+          </fieldset>
+          <p className="help">모의는 판단과 기록은 실전과 같고 주문만 보내지 않습니다. 계좌 한도도 쓰지 않습니다. 모의로 지켜본 뒤 실전으로 바꾸세요.</p>
           <fieldset className="choice-row">
             <legend className="field-caption">매주 재검증에 미달했다가 다시 통과하면</legend>
             {(

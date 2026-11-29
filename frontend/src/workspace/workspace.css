@@ -865,3 +865,8 @@ dialog.stock-add input[type=search] { width: 100%; }
 .curve-dd { fill: var(--down); opacity: .35; }
 .curve-label { font-size: 11px; fill: var(--secondary); }
 .curve-label.main { font-weight: 700; fill: var(--text); }
+.fifths { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: end; max-width: 480px; min-height: 96px; }
+.fifths > div { display: grid; justify-items: center; gap: 2px; }
+.fifths span { display: block; width: 100%; max-width: 48px; border-radius: 4px 4px 0 0; }
+.fifths span.buy { background: var(--up); }
+.fifths span.sell { background: var(--down); }

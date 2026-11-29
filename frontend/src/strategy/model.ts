@@ -34,6 +34,8 @@ export interface Version {
   verdict: Verdict | ''
   reason: string
   backtest: Backtest
+  // Numbers of the rules this version runs with, when they differ from the defaults.
+  params?: Record<string, number[]>
 }
 // A strategy is one combination of rules: when to buy and when to sell. It is tested, adopted and
 // assigned as one unit, so a position always has a way out. `entry` is empty for a strategy that only
@@ -67,6 +69,8 @@ export interface Assignment {
   // What happens when the version passes its weekly check again after failing it.
   resume: '자동' | '확인'
   paused: boolean
+  // A paper assignment decides and records like a real one but sends no order.
+  mode: '모의' | '실전'
 }
 // A run keeps what was true when it was decided. Editing an assignment later must not rewrite it.
 export interface Run {
@@ -132,7 +136,18 @@ export const exitRules: Rule[] = [
   { id: 'maexit', name: '이동평균 이탈', text: '가격이 20분 이동평균 아래로 내려가면 매도' },
   { id: 'time', name: '시간 청산', text: '14:50에 남은 수량을 모두 매도' },
 ]
+// The numbers of a rule that a new version can change, and the sentence they make.
+export const ruleSpecs: Record<string, { fields: [string, number, string][]; text: (p: number[]) => string }> = {
+  volume: { fields: [['거래량 배수', 1.5, '배']], text: (p) => '거래량이 평소의 ' + p[0] + '배로 늘며 직전 고점을 넘으면 매수' },
+  ma: { fields: [['이동평균 길이', 20, '분']], text: (p) => '가격이 ' + p[0] + '분 이동평균을 아래에서 위로 넘으면 매수' },
+  pullback: { fields: [['기준선 길이', 20, '분']], text: (p) => '급락한 뒤 ' + p[0] + '분 기준선을 다시 회복하면 매수' },
+  target: { fields: [['익절', 3, '%'], ['손절', 2, '%']], text: (p) => '평균 단가 +' + p[0] + '%에서 익절, -' + p[1] + '%에서 손절' },
+  maexit: { fields: [['이동평균 길이', 20, '분']], text: (p) => '가격이 ' + p[0] + '분 이동평균 아래로 내려가면 매도' },
+  time: { fields: [['청산 시각', 1450, '시분']], text: (p) => String(Math.floor(p[0] / 100)).padStart(2, '0') + ':' + String(p[0] % 100).padStart(2, '0') + '에 남은 수량을 모두 매도' },
+}
 export const ruleOf = (id: string) => [...entryRules, ...exitRules].find((r) => r.id === id)
+// The sentence of a rule with the numbers of one version.
+export const ruleText = (id: string, params?: Record<string, number[]>) => (ruleSpecs[id] ? ruleSpecs[id].text(params?.[id] ?? ruleSpecs[id].fields.map((f) => f[1])) : (ruleOf(id)?.text ?? ''))
 export const strategies: Strategy[] = [
   { id: 'volume', name: '거래량 돌파', summary: '거래량이 늘며 직전 고점을 넘을 때 사고, 목표가나 손절선에 닿으면 판다.', entry: 'volume', exit: 'target' },
   { id: 'rebound', name: '가격 회복', summary: '급락 뒤 기준선을 회복할 때 사고, 이동평균을 이탈하면 판다.', entry: 'pullback', exit: 'maexit' },
@@ -195,9 +210,9 @@ const seedVersions: Version[] = [
   { id: 'target@1.1', strategy: 'target', label: 'v1.1', change: '목표가 평균 단가 +3%', status: '통과', validatedOn: '2026-11-25', verdict: '채택', reason: '기준 전략보다 순수익률이 높았다.', backtest: backtest('KT&G', 1.9, 1.2, 0.7, 10) },
 ]
 const seedAssignments: Assignment[] = [
-  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: 'watch', amount: 1_000_000, lossLimit: 30_000, resume: '자동', paused: false },
-  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: 'holdings', amount: 500_000, lossLimit: 15_000, resume: '자동', paused: false },
-  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: 'holdings', amount: 300_000, lossLimit: 10_000, resume: '확인', paused: false },
+  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: 'watch', amount: 1_000_000, lossLimit: 30_000, resume: '자동', paused: false, mode: '실전' },
+  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: 'holdings', amount: 500_000, lossLimit: 15_000, resume: '자동', paused: false, mode: '실전' },
+  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: 'holdings', amount: 300_000, lossLimit: 10_000, resume: '확인', paused: false, mode: '실전' },
 ]
 export const runs: Run[] = [
   {
@@ -223,6 +238,8 @@ interface Stored {
   assignments: Assignment[]
   // Strategies the investor made from a pair of rules that held up in a trial.
   custom?: Strategy[]
+  // Versions the investor made by changing the numbers of a rule.
+  revisions?: Version[]
 }
 // The first version of a strategy made from a trial carries the numbers of that trial.
 function trialVersion(s: Strategy): Version {
@@ -234,6 +251,14 @@ export function registerTrial(t: Trial) {
   const strategy: Strategy = { id, name: ruleOf(t.entry)!.name + '와 ' + ruleOf(t.exit)!.name, summary: ruleOf(t.entry)!.text + '하고, ' + ruleOf(t.exit)!.text + '한다.', entry: t.entry, exit: t.exit }
   write((s) => ({ ...s, custom: [...(s.custom ?? []).filter((c) => c.id !== id), strategy] }))
   return id + '@1.0'
+}
+// A change of a number makes a new version. It starts unverified, so it cannot be assigned until it is tested and adopted.
+export function addRevision(from: Version, siblings: Version[], params: Record<string, number[]>, change: string) {
+  const minors = siblings.filter((v) => v.strategy === from.strategy).map((v) => Number(v.label.split('.')[1] ?? 0))
+  const label = from.label.split('.')[0] + '.' + (Math.max(...minors) + 1)
+  const version: Version = { ...from, id: from.strategy + '@' + label.slice(1), label, change, status: '미검증', validatedOn: '', verdict: '', reason: '', params }
+  write((s) => ({ ...s, revisions: [...(s.revisions ?? []), version] }))
+  return version.id
 }
 const allStrategies = (stored: Stored) => [...strategies, ...(stored.custom ?? [])]
 // True once an assignment applies to today's sessions. A newer one starts on the next trading day.
@@ -247,8 +272,9 @@ function read(raw: string | null): Stored {
       return {
         versions: stored.versions ?? {},
         custom: stored.custom ?? [],
+        revisions: stored.revisions ?? [],
         // Records saved before the safeguards existed get the defaults.
-        assignments: stored.assignments.map((a: Assignment) => ({ ...a, lossLimit: a.lossLimit ?? Math.round(a.amount * 0.03), resume: a.resume ?? '자동', paused: a.paused ?? false })),
+        assignments: stored.assignments.map((a: Assignment) => ({ ...a, lossLimit: a.lossLimit ?? Math.round(a.amount * 0.03), resume: a.resume ?? '자동', paused: a.paused ?? false, mode: a.mode ?? '실전' })),
       }
   } catch {
     // Fall through to the seed data.
@@ -278,7 +304,7 @@ export function useStrategyData() {
   const raw = useSyncExternalStore(subscribe, snapshot)
   return useMemo(() => {
     const stored = read(raw)
-    const versions = [...seedVersions, ...(stored.custom ?? []).map(trialVersion)].map((v) => ({ ...v, ...stored.versions[v.id] }))
+    const versions = [...seedVersions, ...(stored.custom ?? []).map(trialVersion), ...(stored.revisions ?? [])].map((v) => ({ ...v, ...stored.versions[v.id] }))
     return { versions, assignments: stored.assignments, strategies: allStrategies(stored) }
   }, [raw])
 }

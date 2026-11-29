@@ -12,6 +12,12 @@ const defaults: Record<string, string> = {
   kiwoomOrderLimit: '1,000,000원',
   kiwoomLossLimit: '100,000원',
   koreaLossLimit: '50,000원',
+  kiwoomWeekLoss: '300,000원',
+  koreaWeekLoss: '150,000원',
+  kiwoomTradeLoss: '2%',
+  koreaTradeLoss: '2%',
+  kiwoomMaxHold: '5종목',
+  koreaMaxHold: '3종목',
   kiwoomAlerts: '체결 알림 켜짐',
   analysisModel: '기본 분석 모델',
   koreaConnection: '연결 확인 완료',
@@ -73,13 +79,16 @@ const fields: Record<string, string> = {
   validation: '검증 상태',
 }
 function fieldLabel(key: string) {
-  const match = /^(kiwoom|korea)(Automation|Budget|OrderLimit|LossLimit|Connection|Alerts)$/.exec(key)
+  const match = /^(kiwoom|korea)(Automation|Budget|OrderLimit|LossLimit|WeekLoss|TradeLoss|MaxHold|Connection|Alerts)$/.exec(key)
   if (!match) return fields[key] ?? key
   const labels: Record<string, string> = {
     Automation: '자동매매',
     Budget: '운용 한도',
     OrderLimit: '주문 한도',
     LossLimit: '하루 손실 한도',
+    WeekLoss: '주간 손실 한도',
+    TradeLoss: '1회 거래 손실 한도',
+    MaxHold: '동시 보유 종목 수',
     Connection: '연결 상태',
     Alerts: '체결 알림',
   }

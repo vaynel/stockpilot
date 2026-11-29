@@ -196,6 +196,7 @@ export function Limits({ name, label, prefix, values }: { name: string; label: s
   const [amount, setAmount] = useState(budget.replace(/[^0-9.]/g, ''))
   const [limit, setLimit] = useState(values[prefix + 'OrderLimit'].replace(/\D/g, ''))
   const [loss, setLoss] = useState(values[prefix + 'LossLimit'].replace(/\D/g, ''))
+  const [more, setMore] = useState({ week: values[prefix + 'WeekLoss'].replace(/\D/g, ''), trade: values[prefix + 'TradeLoss'].replace(/[^0-9.]/g, ''), hold: values[prefix + 'MaxHold'].replace(/\D/g, '') })
   const [error, setError] = useState<{ field: 'amount' | 'limit' | 'loss'; text: string } | null>(null)
   const [message, setMessage] = useState('')
   const amountField = useRef<HTMLInputElement>(null)
@@ -230,8 +231,21 @@ export function Limits({ name, label, prefix, values }: { name: string; label: s
           const lossLimit = /^\d[\d,]*$/.test(loss.trim()) ? Number(loss.replaceAll(',', '')) : NaN
           if (!Number.isInteger(lossLimit) || lossLimit <= 0) return fail('loss', '하루 손실 한도를 1원 이상의 숫자로 입력하세요.')
           if (lossLimit > eligible) return fail('loss', '하루 손실 한도는 운용 한도 ' + won(eligible) + ' 이하여야 합니다.')
+          const week = Number(more.week.replaceAll(',', ''))
+          const trade = Number(more.trade)
+          const hold = Number(more.hold)
+          if (!Number.isInteger(week) || week < lossLimit) return fail('loss', '주간 손실 한도는 하루 손실 한도 ' + won(lossLimit) + ' 이상의 숫자로 입력하세요.')
+          if (!(trade > 0 && trade <= 100)) return fail('loss', '1회 거래 손실 한도를 0보다 크고 100 이하인 숫자로 입력하세요.')
+          if (!Number.isInteger(hold) || hold < 1) return fail('loss', '동시 보유 종목 수를 1 이상의 숫자로 입력하세요.')
           saveValues(
-            { [prefix + 'Budget']: mode + ' ' + (mode === '정액' ? won(number) : number + '%'), [prefix + 'OrderLimit']: won(order), [prefix + 'LossLimit']: won(lossLimit) },
+            {
+              [prefix + 'Budget']: mode + ' ' + (mode === '정액' ? won(number) : number + '%'),
+              [prefix + 'OrderLimit']: won(order),
+              [prefix + 'LossLimit']: won(lossLimit),
+              [prefix + 'WeekLoss']: won(week),
+              [prefix + 'TradeLoss']: trade + '%',
+              [prefix + 'MaxHold']: hold + '종목',
+            },
             '운용 한도 변경',
           )
           setError(null)
@@ -331,6 +345,23 @@ export function Limits({ name, label, prefix, values }: { name: string; label: s
             이 계좌의 하루 실현손실이 이 금액에 닿으면 그날은 새 자동주문을 보내지 않습니다. 다음 거래일에 다시 시작합니다.
           </p>
         </div>
+        {(
+          [
+            ['week', '주간 손실 한도 (원)', '이번 주 실현손실이 이 금액에 닿으면 다음 주 첫 거래일까지 새 자동주문을 보내지 않습니다.', true],
+            ['trade', '1회 거래 손실 한도 (%)', '한 거래의 손실이 이 비율에 닿으면 그 종목을 바로 정리합니다.', false],
+            ['hold', '동시 보유 종목 수', '자동매매로 동시에 들고 있을 수 있는 종목 수입니다. 넘으면 새로 사지 않습니다.', false],
+          ] as const
+        ).map(([key, label, help, money]) => (
+          <div className="field" key={key}>
+            <label>
+              {label}
+              <input type="text" inputMode="decimal" value={money ? grouped(more[key]) : more[key]} aria-describedby={key + '-setting-help'} onChange={(e) => (setMore({ ...more, [key]: e.target.value }), setError(null))} />
+            </label>
+            <p id={key + '-setting-help'} className="help">
+              {help}
+            </p>
+          </div>
+        ))}
         <div className="work-actions">
           <button className="primary">한도 저장</button>
         </div>

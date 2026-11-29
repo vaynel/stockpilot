@@ -20,7 +20,10 @@ import {
   entryRules,
   feedLimit,
   exitRules,
+  addRevision,
   registerTrial,
+  ruleSpecs,
+  ruleText,
   ruleOf,
   trialFault,
   trialPeriods,
@@ -138,11 +141,11 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                 <dl className="strategy-rules">
                   <div>
                     <dt className="buy">진입</dt>
-                    <dd>{s.entry ? ruleOf(s.entry)?.text : '직접 산 보유 종목에만 적용'}</dd>
+                    <dd>{s.entry ? ruleText(s.entry, current.params) : '직접 산 보유 종목에만 적용'}</dd>
                   </div>
                   <div>
                     <dt className="sell">청산</dt>
-                    <dd>{ruleOf(s.exit)?.text}</dd>
+                    <dd>{ruleText(s.exit, current.params)}</dd>
                   </div>
                 </dl>
               </div>
@@ -292,6 +295,64 @@ function RunForm({ version, params }: { version: Version; params: URLSearchParam
         {version.status !== '미검증' && <a href={onward('research', 'result', params, { version: version.id })}>최근 백테스트 결과</a>}
       </div>
     </form>
+  )
+}
+// Changing a number of a rule makes a new version of the strategy. The old version keeps its own numbers and results.
+function RevisionCard({ version, versions, strategy, params }: { version: Version; versions: Version[]; strategy: Strategy; params: URLSearchParams }) {
+  const rules = [strategy.entry, strategy.exit].filter(Boolean)
+  const start = Object.fromEntries(rules.map((id) => [id, (version.params?.[id] ?? ruleSpecs[id].fields.map((f) => f[1])).map(String)]))
+  const [draft, setDraft] = useState<Record<string, string[]>>(start)
+  const [error, setError] = useState('')
+  const changed = rules.flatMap((id) => ruleSpecs[id].fields.flatMap(([label, , unit], i) => (draft[id][i] !== start[id][i] ? [label + ' ' + start[id][i] + unit + '에서 ' + draft[id][i] + unit] : [])))
+  return (
+    <section className="card" aria-labelledby="revision-title">
+      <h2 id="revision-title">
+        수치를 바꿔 새 버전 만들기 <small>{strategy.name} {version.label} 기준</small>
+      </h2>
+      <p>규칙의 수치를 바꾸면 새 버전이 생깁니다. 새 버전은 백테스트로 검증하고 채택해야 배정할 수 있고, 지금 버전의 수치와 결과는 그대로 남습니다.</p>
+      <form
+        className="run-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!changed.length) return setError('바꾼 수치가 없습니다. 수치를 하나 이상 바꾸세요.')
+          const next = Object.fromEntries(rules.map((id) => [id, draft[id].map(Number)]))
+          if (Object.values(next).some((list) => list.some((n) => !Number.isFinite(n) || n <= 0))) return setError('수치는 0보다 큰 숫자로 입력하세요.')
+          const id = addRevision(version, versions, { ...version.params, ...next }, changed.join(', '))
+          location.hash = '/research?' + new URLSearchParams({ ...Object.fromEntries(params), version: id })
+        }}
+      >
+        <div className="run-fields">
+          {rules.flatMap((id) =>
+            ruleSpecs[id].fields.map(([label, , unit], i) => (
+              <label key={id + i}>
+                {ruleOf(id)!.name}: {label} ({unit})
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={draft[id][i]}
+                  onChange={(e) => {
+                    setDraft({ ...draft, [id]: draft[id].map((v, k) => (k === i ? e.target.value : v)) })
+                    setError('')
+                  }}
+                />
+              </label>
+            )),
+          )}
+        </div>
+        <p className="help" role="status">
+          {changed.length ? '바뀌는 수치: ' + changed.join(', ') : '지금 수치: ' + rules.map((id) => ruleText(id, version.params)).join(' / ')}
+        </p>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="work-actions">
+          <button>새 버전 만들기</button>
+        </div>
+      </form>
+    </section>
   )
 }
 // The bar every version must clear. It is set here, once, and shown again beside every result.
@@ -529,6 +590,7 @@ export function Research({ params }: { params: URLSearchParams }) {
         <RunForm version={version} params={params} />
       </section>
       <BarCard versions={versions} />
+      <RevisionCard key={version.id} version={version} versions={versions} strategy={strategy} params={params} />
       <section className="card" aria-labelledby="research-runs">
         <h2 id="research-runs">
           실제 회차 재생 <Badge tone="none">실계좌 기록</Badge>
@@ -759,6 +821,10 @@ function Analysis({ latest, history, strategy }: { latest: Execution; history: E
   const live = liveOf(latest.version, latest)
   const dialog = useRef<HTMLDialogElement>(null)
   const [shown, setShown] = useState<Trade | null>(null)
+  const others = history.filter((e) => e.id !== latest.id)
+  const [against, setAgainst] = useState(others.at(-1)?.id ?? '')
+  const other = others.find((e) => e.id === against)
+  const diagnosis = strategy?.entry ? diagnosisOf(strategy.entry) : undefined
   const all = [...curve.strategy, ...curve.baseline]
   const high = Math.max(...all, 0.5)
   const low = Math.min(...all, -0.5)
@@ -947,6 +1013,74 @@ function Analysis({ latest, history, strategy }: { latest: Execution; history: E
           <p className="help">매주 같은 기준으로 다시 검증합니다. 다음 검증에서 미달하면 이 버전의 배정은 자동으로 멈춥니다.</p>
         </section>
       </div>
+      {other && (
+        <section className="card" aria-labelledby="compare-title">
+          <div className="section-head">
+            <h2 id="compare-title">이전 실행과 비교</h2>
+            <label className="card-scope">
+              <span className="visually-hidden">비교할 실행</span>
+              <select value={against} onChange={(e) => setAgainst(e.target.value)}>
+                {[...others].reverse().map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.day.replaceAll('-', '.')} {e.purpose}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <DataTable
+            compact
+            grid
+            label="이전 실행과 비교"
+            columns={[{ label: '항목' }, { label: '이전 실행', numeric: true }, { label: '이번 실행', numeric: true }, { label: '차이', numeric: true }]}
+            rows={(
+              [
+                ['순수익률', other.net, latest.net, '%'],
+                ['최대 낙폭', other.drawdown, latest.drawdown, '%'],
+                ['승률', other.winRate, latest.winRate, '%'],
+                ['손익비', other.profitFactor, latest.profitFactor, ''],
+                ['거래 비용', other.settings.cost, latest.settings.cost, '%'],
+              ] as const
+            ).map(([label, before, now, unit]) => ({
+              key: label,
+              tone: before !== now ? ('diff' as const) : undefined,
+              cells: [label, before + unit, now + unit, before === now ? '같음' : (now > before ? '+' : '−') + Math.abs(Math.round((now - before) * 100) / 100) + (unit === '%' ? '%p' : '')],
+            }))}
+          />
+          <p className="help">
+            {other.settings.fill !== latest.settings.fill || other.settings.cost !== latest.settings.cost || other.settings.end !== latest.settings.end
+              ? '두 실행의 설정이 다릅니다. 기간 ' + other.settings.end.replaceAll('-', '.') + '까지와 ' + latest.settings.end.replaceAll('-', '.') + '까지, 체결 가정 ' + other.settings.fill + '와 ' + latest.settings.fill + '. 설정이 같은 실행끼리만 전략의 차이로 읽으세요.'
+              : '두 실행의 설정이 같습니다.'}
+          </p>
+        </section>
+      )}
+      {diagnosis && entry && (
+        <section className="card" aria-labelledby="diagnosis-title">
+          <h2 id="diagnosis-title">
+            진입 규칙 진단 <small>{entry.name}</small>
+          </h2>
+          <p>진입 규칙의 신호가 강한 종목일수록 이후 수익이 높은지 봅니다. 다섯 묶음의 수익이 오른쪽으로 갈수록 커져야 규칙이 종목을 가려낸다고 볼 수 있습니다.</p>
+          <div className="fifths" role="img" aria-label={'신호 세기 다섯 묶음의 이후 수익률: ' + diagnosis.fifths.map((v) => pct(v)).join(', ')}>
+            {diagnosis.fifths.map((v, i) => (
+              <div key={i}>
+                <span className={v >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, Math.abs(v) * 60) + 'px' }} />
+                <small>{pct(v)}</small>
+                <small>{i === 0 ? '가장 약함' : i === 4 ? '가장 강함' : i + 1 + '번째'}</small>
+              </div>
+            ))}
+          </div>
+          <dl className="work-facts">
+            <div>
+              <dt>순위 상관 (신호 순위와 이후 수익 순위)</dt>
+              <dd>{diagnosis.ic.toFixed(2)}</dd>
+            </div>
+            <div>
+              <dt>회전율 (하루에 바뀌는 상위 종목)</dt>
+              <dd>{diagnosis.turnover}%</dd>
+            </div>
+          </dl>
+        </section>
+      )}
     </>
   )
 }
