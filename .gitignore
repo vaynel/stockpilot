@@ -1,2 +1,6 @@
 /best_prectice/
 .claude/skills/
+backend/.venv/
+__pycache__/
+.pytest_cache/
+frontend/dist/

@@ -1,0 +1,112 @@
+import os
+
+# Tests never touch the real database: they run on TEST_DATABASE_URL and stop if it is missing.
+os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
+os.environ.setdefault("CREDENTIAL_KEY", "tNw8sVn0Qx2lH3dQe0k5aC0mY4r7b1uJ9pZ6fXcGk3E=")
+os.environ["SIGNUP_MODE"] = "first_user"
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app import brokers
+from app.auth import throttle
+from app.db import Base, engine
+from app.main import app
+
+
+class FakeBrokers:
+    """Answers broker calls from the examples in the broker documents. Tests change the fields to steer a case."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, str]] = []
+        self.good_keys = {"good-key": "good-secret"}
+        self.kiwoom_account = "1234567811"
+        self.kis_accounts = {"87654321"}
+        self.down = False
+        self.revoked: set[str] = set()
+        self.issued = 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.down:
+            raise httpx.ConnectError("down")
+        return self.kiwoom(request) if "kiwoom" in request.url.host else self.kis(request)
+
+    def _token_ok(self, request: httpx.Request) -> bool:
+        token = request.headers.get("authorization", "").removeprefix("Bearer ")
+        return token.startswith("token-") and token not in self.revoked
+
+    def kiwoom(self, request: httpx.Request) -> httpx.Response:
+        body = httpx.Request("POST", "http://x", content=request.content).read()
+        import json
+
+        data = json.loads(body or b"{}")
+        if request.url.path == "/oauth2/token":
+            self.calls.append(("kiwoom", "token"))
+            if self.good_keys.get(data.get("appkey")) != data.get("secretkey"):
+                return httpx.Response(200, json={"return_code": 3, "return_msg": "인증에 실패했습니다[8030:appkey 또는 secretkey가 유효하지 않습니다]"})
+            self.issued += 1
+            return httpx.Response(200, json={"expires_dt": "20991231235959", "token_type": "bearer", "token": f"token-{self.issued}", "return_code": 0, "return_msg": "정상적으로 처리되었습니다"})
+        api = request.headers.get("api-id")
+        self.calls.append(("kiwoom", api))
+        if not self._token_ok(request):
+            return httpx.Response(200, json={"return_code": 3, "return_msg": "인증에 실패했습니다[8005:Token이 유효하지 않습니다]"})
+        if api == "ka00001":
+            return httpx.Response(200, json={"acctNo": self.kiwoom_account, "return_code": 0, "return_msg": "정상적으로 처리되었습니다"})
+        if api == "kt00001":
+            return httpx.Response(200, json={"entr": "000000000017534", "d2_entra": "000000002400000", "ord_alow_amt": "000000002350000", "return_code": 0})
+        if api == "kt00018":
+            row = lambda code, name, qty, cost, price: {"stk_cd": code, "stk_nm": name, "evltv_prft": f"{(price - cost) * qty:+016d}".replace("+", "0"), "prft_rt": "1.00",
+                                                         "pur_pric": f"{cost:015d}", "rmnd_qty": f"{qty:015d}", "trde_able_qty": f"{qty:015d}", "cur_prc": f"{price:012d}", "evlt_amt": f"{price * qty:015d}"}
+            if request.headers.get("cont-yn") == "Y":
+                return httpx.Response(200, json={"acnt_evlt_remn_indv_tot": [row("A000660", "SK하이닉스", 8, 234000, 245000)], "return_code": 0})
+            rows = [row("A005930", "삼성전자", 20, 81500, 84500), row("A005930", "삼성전자", 4, 81500, 84500), row("A005380", "현대차", 5, 221000, 218000), row("A999999", "매도한종목", 0, 1000, 1000)]
+            return httpx.Response(200, headers={"cont-yn": "Y", "next-key": "page2"},
+                                  json={"tot_evlt_amt": "000000005078000", "prsm_dpst_aset_amt": "000000007478000", "acnt_evlt_remn_indv_tot": rows, "return_code": 0})
+        return httpx.Response(404, json={})
+
+    def kis(self, request: httpx.Request) -> httpx.Response:
+        import json
+
+        if request.url.path == "/oauth2/tokenP":
+            self.calls.append(("kis", "token"))
+            data = json.loads(request.content)
+            if self.good_keys.get(data.get("appkey")) != data.get("appsecret"):
+                return httpx.Response(403, json={"error_description": "유효하지 않은 AppKey입니다.", "error_code": "EGW00103"})
+            self.issued += 1
+            return httpx.Response(200, json={"access_token": f"token-{self.issued}", "access_token_token_expired": "2099-12-31 23:59:59", "token_type": "Bearer", "expires_in": 86400})
+        self.calls.append(("kis", request.headers.get("tr_id")))
+        if not self._token_ok(request):
+            return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."})
+        if request.url.params.get("CANO") not in self.kis_accounts:
+            return httpx.Response(200, json={"rt_cd": "1", "msg_cd": "OPSQ2000", "msg1": "ERROR : INPUT INVALID_CHECK_ACNO"})
+        return httpx.Response(200, headers={"tr_cont": ""}, json={
+            "rt_cd": "0", "msg_cd": "KIOK0510", "msg1": "조회가 완료되었습니다", "ctx_area_fk100": "", "ctx_area_nk100": "",
+            "output1": [{"pdno": "035420", "prdt_name": "NAVER", "hldg_qty": "5", "ord_psbl_qty": "5", "pchs_avg_pric": "202000.0000", "prpr": "202000", "evlu_amt": "1010000", "evlu_pfls_amt": "0"},
+                        {"pdno": "005930", "prdt_name": "삼성전자", "hldg_qty": "16", "ord_psbl_qty": "10", "pchs_avg_pric": "82750.0000", "prpr": "84500", "evlu_amt": "1352000", "evlu_pfls_amt": "28000"}],
+            "output2": [{"dnca_tot_amt": "1100000", "prvs_rcdl_excc_amt": "1026000", "tot_evlu_amt": "3388000", "scts_evlu_amt": "2362000"}]})
+
+
+@pytest.fixture
+def fake():
+    fake = FakeBrokers()
+    brokers.transport = httpx.MockTransport(fake)
+    yield fake
+    brokers.transport = None
+
+
+@pytest.fixture
+def client(fake):
+    assert "test" in str(engine().url.database), "tests must run on the test database"
+    Base.metadata.drop_all(engine())
+    Base.metadata.create_all(engine())
+    throttle.failures.clear()
+    with TestClient(app, base_url="http://testserver") as c:
+        yield c
+    Base.metadata.drop_all(engine())
+
+
+@pytest.fixture
+def signed_in(client):
+    assert client.post("/api/users", json={"username": "investor", "password": "long-enough-password"}).status_code == 201
+    return client

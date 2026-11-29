@@ -1,0 +1,112 @@
+// The example screens run without a server when VITE_DEMO is 1. Otherwise the login, the account connection and the portfolio use the API.
+export const demo = import.meta.env.VITE_DEMO === '1'
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    public field: string | null,
+    public retryable: boolean,
+    public detail?: string,
+  ) {
+    super(code)
+  }
+}
+
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch('/api' + path, {
+      method,
+      credentials: 'same-origin',
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, 'server_unreachable', null, true)
+  }
+  if (response.status === 204) return undefined as T
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    if (response.status === 401 && data?.code === 'session_expired') window.dispatchEvent(new Event('sessionexpired'))
+    throw new ApiError(response.status, data?.code ?? 'server_error', data?.field ?? null, data?.retryable ?? response.status >= 500, data?.detail)
+  }
+  return data as T
+}
+
+const messages: Record<string, string> = {
+  server_unreachable: '서버에 연결할 수 없습니다. 네트워크와 VPN 연결을 확인한 뒤 다시 시도하세요.',
+  server_error: '서버에서 오류가 났습니다. 잠시 뒤 다시 시도하세요.',
+  session_expired: '로그인이 만료됐습니다. 다시 로그인하세요.',
+  authentication_failed: '아이디 또는 비밀번호가 맞지 않습니다.',
+  too_many_attempts: '로그인에 여러 번 실패했습니다. 5분 뒤 다시 시도하세요.',
+  signup_closed: '이 서버는 계정을 더 만들 수 없습니다. 이미 만든 계정으로 로그인하세요.',
+  invalid_username: '아이디는 영문 소문자나 숫자로 시작하는 3자 이상 32자 이하로 입력하세요. 마침표, 밑줄, 하이픈을 쓸 수 있습니다.',
+  password_too_short: '비밀번호는 10자 이상으로 입력하세요.',
+  username_taken: '이미 있는 아이디입니다.',
+  invalid_input: '입력한 값을 다시 확인하세요.',
+  invalid_account_number: '계좌번호는 숫자 8자리 또는 10자리로 입력하세요. 예: 12345678-01',
+  broker_auth_failed: '증권사가 이 앱 키와 시크릿을 받아들이지 않았습니다. 키와 실전, 모의 구분을 확인하세요.',
+  account_mismatch: '이 키로는 입력한 계좌를 조회할 수 없습니다. 계좌번호와 키가 같은 계좌의 것인지 확인하세요.',
+  account_already_connected: '이미 연결한 계좌입니다.',
+  broker_unavailable: '증권사 서버가 응답하지 않습니다. 잠시 뒤 다시 시도하세요.',
+  broker_response_invalid: '증권사 응답을 읽지 못했습니다. 잠시 뒤 다시 시도하세요.',
+  account_disconnected: '연결을 해제한 계좌입니다. 키를 다시 등록하세요.',
+  account_still_connected: '연결을 먼저 해제해야 계좌를 삭제할 수 있습니다.',
+  account_not_found: '계좌를 찾을 수 없습니다.',
+  cross_site_request: '다른 주소에서 온 요청이라 처리하지 않았습니다. StockPilot 주소로 다시 접속하세요.',
+}
+// What to tell the user. A broker's own message follows when there is one, because it names the real cause.
+export function explain(error: unknown) {
+  if (!(error instanceof ApiError)) return messages.server_error
+  const text = messages[error.code] ?? messages.server_error
+  return error.detail && error.code.startsWith('broker_') ? text + ' 증권사 응답: ' + error.detail : text
+}
+
+export interface AccountSummary {
+  account_id: string
+  account_alias: string
+  broker: 'kiwoom' | 'kis'
+  environment: 'real' | 'paper'
+  account_number_masked: string
+  masked_key: string | null
+  connection_status: 'connected' | 'disconnected' | 'check_failed'
+  verified_at: string | null
+  sync_status: 'never' | 'succeeded' | 'failed'
+  sync_error: string | null
+  last_successful_sync_at: string | null
+}
+export interface Position {
+  symbol: string
+  name: string
+  position_qty: number
+  sellable_qty: number
+  avg_price_krw: string
+  price_krw: string
+  value_krw: string
+  valuation_pnl_krw: string
+}
+export interface AccountDetail extends AccountSummary {
+  as_of: string | null
+  cash_krw: string | null
+  equity_krw: string | null
+  buying_power_krw: string | null
+  positions: Position[]
+}
+export interface PortfolioData {
+  as_of: string | null
+  cash_krw: string | null
+  equity_krw: string | null
+  buying_power_krw: string | null
+  positions: Position[]
+  accounts: AccountDetail[]
+}
+
+export const brokerNames = { kiwoom: '키움증권', kis: '한국투자증권' } as const
+export const accountLabel = (a: AccountSummary) => a.account_alias + ' ' + a.account_number_masked
+// 2026-11-30T05:10:00Z becomes 2026.11.30 14:10 in Korean time.
+export function stamp(iso: string | null) {
+  if (!iso) return '없음'
+  const kst = new Date(Date.parse(iso) + 9 * 3_600_000).toISOString()
+  return kst.slice(0, 10).replaceAll('-', '.') + ' ' + kst.slice(11, 16)
+}

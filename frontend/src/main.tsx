@@ -19,6 +19,12 @@ import './styles.css'
 import './dashboard.css'
 import './journal.css'
 import './workspace/workspace.css'
+import './live/live.css'
+import { demo } from './live/api'
+import { signOut, useSession } from './live/session'
+import { Login as LiveLogin } from './live/Login'
+import { Accounts as LiveAccounts } from './live/Accounts'
+import { Portfolio as LivePortfolio } from './live/Portfolio'
 
 function subscribeToNavigation(update: () => void) {
   window.addEventListener('hashchange', update)
@@ -48,13 +54,16 @@ const strategyScreens = {
   reports: ReportList,
   weekly: WeeklyReport,
   market: MarketReport,
-  settings: AccountSettings,
+  // With a server, the account connection and the login are the real ones.
+  settings: demo ? AccountSettings : LiveAccounts,
   alerts: AlertSettings,
   model: ModelSettings,
   goal: GoalSettings,
-  login: Login,
+  login: demo ? Login : LiveLogin,
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
+// Screens that show real data when a server is connected. Every other screen says it is example data.
+const liveScreens = new Set(['portfolio', 'settings', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
@@ -68,6 +77,13 @@ function App() {
   const hash = useSyncExternalStore(subscribeToNavigation, () => location.hash)
   const [path, search] = hash.slice(2).split('?')
   const params = new URLSearchParams(search)
+  const user = useSession()
+  // Without a session every address leads to the login. The address is kept, so a reload after login returns to it.
+  const locked = !demo && !user && path !== 'login'
+  useEffect(() => {
+    if (!demo && user === null && path !== 'login') location.replace('#/login')
+    if (!demo && user && path === 'login') location.replace('#/portfolio')
+  }, [user, path])
   const Strategy = Object.hasOwn(strategyScreens, path) ? strategyScreens[path as keyof typeof strategyScreens] : null
   // An add form is a modal: the list it returns to stays on screen behind it.
   const under = Strategy && sheets.has(path) ? (backLink(path, params)?.[0] ?? '').slice(2).split('?') : null
@@ -147,7 +163,7 @@ function App() {
           >
             StockPilot
           </a>
-          {path !== 'login' && <nav aria-label="주 메뉴">
+          {path !== 'login' && !locked && <nav aria-label="주 메뉴">
             {primaryMenu.map((item) => (
               <a
                 key={item.path}
@@ -173,21 +189,41 @@ function App() {
               </a>
             ))}
           </nav>}
-          {path !== 'login' && (
+          {path !== 'login' && !locked && (
             <div className="header-tools">
               <a href="#/settings" aria-current={sectionOf(path) === settingsSection ? 'page' : undefined}>
                 설정
               </a>
-              <a href="#/login">로그아웃</a>
+              {user && <span className="header-user">{user.username}</span>}
+              {demo ? (
+                <a href="#/login">로그아웃</a>
+              ) : (
+                <a
+                  href="#/login"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    signOut()
+                  }}
+                >
+                  로그아웃
+                </a>
+              )}
             </div>
           )}
         </div>
       </header>
+      {locked ? null : (
+      <>
+      {!demo && !liveScreens.has(page === 'strategy' ? path : page) && (
+        <p className="container notice demo-note" role="note">
+          이 화면은 아직 예시 데이터입니다. 실제 계좌의 값은 포트폴리오와 설정의 계좌 연결에 나옵니다.
+        </p>
+      )}
       {page === 'dashboard' && (
         <Dashboard selected={selectedDay.current} restoreFocus={focusDay.current} onOpen={openDay} />
       )}
       <div hidden={page !== 'portfolio'}>
-        <Portfolio route={page === 'portfolio' ? hash : ''} />
+        {demo ? <Portfolio route={page === 'portfolio' ? hash : ''} /> : <LivePortfolio key={user?.user_id} route={page === 'portfolio' ? hash : ''} />}
       </div>
       <div hidden={page !== 'orders'}>
         <OrderHistory shown={page === 'orders'} />
@@ -212,6 +248,8 @@ function App() {
         </main>
       )}
       {date && <DailyJournal date={date} onReturn={returnToCalendar} />}
+      </>
+      )}
     </>
   )
 }
