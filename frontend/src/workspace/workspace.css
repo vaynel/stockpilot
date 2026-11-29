@@ -689,3 +689,4 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .head-scope .scope-filters select { width: 100%; }
   .page-head div.head-scope select { height: 40px !important; }
 }
+.crumb:has(.crumb-note) .crumb-path { flex: 0 0 auto; } .crumb-note { flex: 1 1 0; text-align: right; }

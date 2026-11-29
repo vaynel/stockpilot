@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Frame } from '../workspace/Frame'
 import { backLink, onward } from '../workspace/nav'
 import { recordAudit, saveValues, useWorkspaceValues } from '../workspace/state'
-import { sampleDate, won } from '../orders'
-import { Badge, DataTable, SideMark } from './Table'
+import { fills, sampleDate, won } from '../orders'
+import { Badge, DataTable, SideMark, none } from './Table'
 import {
   accounts,
   assignable,
@@ -91,12 +91,14 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   const list = assignments
     .filter((a) => a.account === account.name && a.date === date)
     .sort((a, b) => a.session.localeCompare(b.session))
-  const total = used(assignments, versions, account.name, date)
   const stopped = list.filter((a) => blocked(a, versions))
   const next = account.running ? '끄기' : '켜기'
+  // What happened to each assignment: the fill of its order, or why nothing ran yet.
+  const filled = list.flatMap((a) => fills.filter((f) => f.id === runOf(a.id)?.order))
+  const waiting = list.filter((a) => !runOf(a.id) && !blocked(a, versions)).length
   const assignHref = '#/assign?' + new URLSearchParams({ account: account.name, date: locked({ date }) ? nextDay : date })
   return (
-    <Frame screen="monitor" title="오늘의 운용" params={params} scope={<ScopeFilters screen="monitor" params={params} account={account.name} date={date} />}>
+    <Frame screen="monitor" title="오늘의 운용" params={params} caption="배정한 전략이 회차마다 판단하고 주문한 현황입니다" scope={<ScopeFilters screen="monitor" params={params} account={account.name} date={date} />}>
       <section className="card account-state" aria-labelledby="account-state-title">
         <div className="section-head">
           <h2 id="account-state-title">
@@ -107,12 +109,6 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           </button>
         </div>
         {!account.running && <p className="notice">자동매매가 꺼져 있어 새 주문을 보내지 않습니다. 이미 전송한 주문은 계속 추적합니다.</p>}
-        {total > account.budget && (
-          <p className="notice warn" role="alert">
-            배정 합계가 운용 한도를 {won(total - account.budget)} 넘었습니다.{' '}
-            {locked({ date }) ? '이 거래일의 배정은 바꿀 수 없으니 계좌 운용 한도를 확인하세요.' : '배정을 줄이거나 운용 한도를 올리세요.'}
-          </p>
-        )}
         {stopped.length > 0 && (
           <p className="notice warn">
             배정 {stopped.length}건은 버전의 채택이 풀려 주문을 보내지 않습니다. 배정 합계에서도 뺐습니다. 표의 수정 링크에서 버전을 다시 고르세요.
@@ -120,16 +116,20 @@ export function Monitor({ params }: { params: URLSearchParams }) {
         )}
         <dl className="state-grid">
           <div>
-            <dt>운용 한도</dt>
-            <dd>{won(account.budget)}</dd>
+            <dt>배정한 전략</dt>
+            <dd>{list.length}건</dd>
           </div>
           <div>
-            <dt>배정 합계</dt>
-            <dd>{won(total)}</dd>
+            <dt>주문 체결</dt>
+            <dd>{filled.length}건</dd>
           </div>
           <div>
-            <dt>남은 한도</dt>
-            <dd>{won(Math.max(0, account.budget - total))}</dd>
+            <dt>평가 전</dt>
+            <dd>{waiting}건</dd>
+          </div>
+          <div>
+            <dt>체결 금액</dt>
+            <dd>{won(filled.reduce((sum, f) => sum + f.amount, 0))}</dd>
           </div>
         </dl>
         <p className="work-status" role="status">
@@ -165,20 +165,28 @@ export function Monitor({ params }: { params: URLSearchParams }) {
       <section className="card" aria-labelledby="assignments-title">
         <div className="section-head">
           <h2 id="assignments-title">
-            {dayLabel(date)} 배정 <small>{list.length}건</small>
+            {dayLabel(date)} 운용 현황 <small>{list.length}건</small>
           </h2>
           {list.length > 0 && (
             <a className="text-link" href={assignHref}>
-              전략 배정
+              배정 변경
             </a>
           )}
         </div>
         {list.length ? (
           <DataTable
             grid
-            label="배정"
+            label="운용 현황"
             title={1}
-            columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전', detail: true }, { label: '주문 결과' }, { label: '배정액', numeric: true }, { label: '판단 기록', end: true, detail: true }]}
+            columns={[
+              { label: '시작 회차' },
+              { label: '종목' },
+              { label: '전략과 버전', detail: true },
+              { label: '진행 상태' },
+              { label: '배정액', numeric: true, detail: true },
+              { label: '체결 금액', numeric: true },
+              { label: '판단 기록', end: true, detail: true },
+            ]}
             rows={list.map((a) => {
               const run = runOf(a.id)
               const stop = blocked(a, versions)
@@ -202,6 +210,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                     '자동매매 중지'
                   ),
                   won(run?.allocated ?? a.amount),
+                  fills.find((f) => f.id === run?.order) ? won(fills.find((f) => f.id === run?.order)!.amount) : none,
                   href ? (
                     <a className="text-link" href={href}>
                       {run ? '판단 기록' : '수정'}
@@ -216,9 +225,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           />
         ) : (
           <div className="empty-state">
-            <p>이 계좌와 거래일에 배정한 전략이 없습니다.</p>
+            <p>이 계좌와 거래일에 배정한 전략이 없어 운용할 것이 없습니다.</p>
             <a className={'button-link' + (account.running ? ' primary' : '')} href={assignHref}>
-              전략 배정
+              전략 배정에서 배정하기
             </a>
           </div>
         )}
@@ -244,13 +253,46 @@ export function AssignList({ params }: { params: URLSearchParams }) {
   }))
   rules.sort((a, b) => b.total - a.total)
   const editable = !locked({ date })
+  const values = useWorkspaceValues()
+  // How much each account may use on this day, and how much of it is assigned.
+  const limits = accounts
+    .filter((acc) => !account || acc.name === account)
+    .map((acc) => ({ ...acc, budget: budgetOf(acc.name, values[acc.key + 'Budget']), total: used(assignments, versions, acc.name, date), running: values[acc.key + 'Automation'] === '운용 중' }))
   const add = editable && (
     <a className="button-link primary" href={onward('assign', 'assignment', params)}>
       배정 추가
     </a>
   )
   return (
-    <Frame screen="assign" title="전략 배정" params={params} scope={<ScopeFilters screen="assign" params={params} account={account} date={date} all />}>
+    <Frame
+      screen="assign"
+      title="전략 배정"
+      params={params}
+      caption="거래일마다 계좌와 종목에 전략과 금액을 정합니다"
+      scope={<ScopeFilters screen="assign" params={params} account={account} date={date} all />}
+    >
+      <section className="card" aria-labelledby="limit-title">
+        <h2 id="limit-title">
+          계좌별 한도와 배정 <small>{dayLabel(date)}</small>
+        </h2>
+        {limits
+          .filter((l) => l.total > l.budget)
+          .map((l) => (
+            <p className="notice warn" role="alert" key={l.name}>
+              {l.name}의 배정 합계가 운용 한도를 {won(l.total - l.budget)} 넘었습니다. {editable ? '배정을 줄이거나 운용 한도를 올리세요.' : '이 거래일의 배정은 바꿀 수 없으니 계좌 운용 한도를 확인하세요.'}
+            </p>
+          ))}
+        <DataTable
+          compact
+          grid
+          label="계좌별 한도와 배정"
+          columns={[{ label: '계좌' }, { label: '자동매매', detail: true }, { label: '운용 한도', numeric: true }, { label: '배정 합계', numeric: true }, { label: '남은 한도', numeric: true }]}
+          rows={limits.map((l) => ({
+            key: l.name,
+            cells: [l.label, <Badge tone={l.running ? 'ok' : 'bad'}>{l.running ? '운용 중' : '중지'}</Badge>, won(l.budget), won(l.total), <strong>{won(Math.max(0, l.budget - l.total))}</strong>],
+          }))}
+        />
+      </section>
       <section className="card" aria-labelledby="assignment-rows-title">
         {!editable && <p className="notice">이 거래일은 회차가 이미 시작돼 배정을 바꿀 수 없습니다. 다음 거래일을 선택해 배정하세요.</p>}
         <div className="section-head">

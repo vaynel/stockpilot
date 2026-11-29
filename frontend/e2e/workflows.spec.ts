@@ -252,7 +252,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await expect(row).toContainText('평가 전')
   await page.reload()
   await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /SK하이닉스.*평가 전/ })).toContainText('700,000원')
-  await expect(page.getByText('배정 합계').locator('..')).toContainText('700,000원')
+  await expect(page.getByText('배정한 전략', { exact: true }).locator('..')).toContainText('1건')
   await page.goto('/#/result?version=volume@1.3')
   await page.getByRole('radio', { name: '보류' }).check()
   await expect(page.getByLabel('결정 사유 (필수)')).toHaveValue('')
