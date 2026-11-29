@@ -22,7 +22,7 @@ export function FactorList({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="factors" title="팩터" params={params} caption="전략의 조건에 쓰는 값입니다">
       <section className="card" aria-labelledby="factor-list-title">
-        <div className="watch-head">
+        <div className="list-head">
           <h2 id="factor-list-title">
             팩터 목록 <small>{factors.length}개</small>
           </h2>
@@ -34,7 +34,7 @@ export function FactorList({ params }: { params: URLSearchParams }) {
               dialog.current?.showModal()
             }}
           >
-            <span aria-hidden="true">+ </span>팩터 추가
+            <span className="plus" aria-hidden="true">+</span>팩터 추가
           </button>
         </div>
         <DataTable
@@ -185,7 +185,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
     <Frame screen="factor" title={f.name} params={params} caption={f.key + ' / ' + f.version}>
       <div className="card-row work-panels">
         <section className="card" aria-labelledby="factor-def-title">
-          <div className="watch-head">
+          <div className="list-head">
             <h2 id="factor-def-title">정의</h2>
             <a className="button-link primary" href={onward('factor', 'builder', params, { factor: f.key })}>
               이 팩터로 전략 만들기
@@ -292,9 +292,14 @@ export function Builder({ params }: { params: URLSearchParams }) {
   const [closeAt, setCloseAt] = useState('14:50')
   const [error, setError] = useState('')
   const { strategies } = useStrategyData()
-  const rows = (list: Condition[], set: (next: Condition[]) => void, legend: string) => (
-    <fieldset className="cond-list">
-      <legend className="field-caption">{legend}</legend>
+  const rows = (list: Condition[], set: (next: Condition[]) => void, legend: string, id: string) => (
+    <div className="cond-list" role="group" aria-labelledby={id}>
+      <div className="list-head">
+        <h3 id={id}>{legend}</h3>
+        <button type="button" aria-label={legend + ' 추가'} onClick={() => set([...list, blank()])}>
+          <span className="plus" aria-hidden="true">+</span>조건 추가
+        </button>
+      </div>
       {list.map((c, i) => {
         const change = (patch: Partial<Condition>) => set(list.map((x, k) => (k === i ? { ...x, ...patch } : x)))
         const unit = c.kind === '순위' ? '종목' : (factorOf(c.factor)?.unit ?? '')
@@ -335,11 +340,7 @@ export function Builder({ params }: { params: URLSearchParams }) {
           </div>
         )
       })}
-      <button type="button" className="group-add" onClick={() => set([...list, blank()])}>
-        <span aria-hidden="true">+ </span>
-        {legend} 추가
-      </button>
-    </fieldset>
+    </div>
   )
   return (
     <Frame screen="builder" title="전략 만들기" params={params} caption="팩터의 조건을 묶어 전략을 만듭니다">
@@ -366,9 +367,9 @@ export function Builder({ params }: { params: URLSearchParams }) {
             전략 이름
             <input type="text" maxLength={20} value={name} onChange={(e) => (setName(e.target.value), setError(''))} />
           </label>
-          {rows(entry, setEntry, '진입 조건')}
+          {rows(entry, setEntry, '진입 조건', 'cond-entry')}
           <p className="help">진입 조건은 모두 충족해야 매수합니다. "그룹 안 순위"는 같은 시각에 대상 종목 그룹 전체를 견주어 정합니다.</p>
-          {rows(exit, setExit, '청산 조건')}
+          {rows(exit, setExit, '청산 조건', 'cond-exit')}
           <div className="run-fields">
             <label>
               익절 (%)
@@ -432,7 +433,7 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
     <Frame screen="strategy" title={strategy.name} params={params} caption={current.label + ' 기준'}>
       <div className="card-row work-panels">
         <section className="card" aria-labelledby="strategy-rules-title">
-          <div className="watch-head">
+          <div className="list-head">
             <h2 id="strategy-rules-title">조건</h2>
             {assignable(current) ? (
               <a className="button-link primary" href={onward('strategy', 'assignment', params, { version: current.id })}>
@@ -515,14 +516,14 @@ export function BacktestList({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="backtests" title="백테스트" params={params} caption="실행한 백테스트의 기록입니다">
       <section className="card" aria-labelledby="backtest-list-title">
-        <div className="watch-head">
+        <div className="list-head">
           <h2 id="backtest-list-title">
             실행 기록 <small>{rows.length}건</small>
           </h2>
           <a className="button-link primary" href={onward('backtests', 'research', params)}>
-            <span aria-hidden="true">+ </span>새 백테스트
+            <span className="plus" aria-hidden="true">+</span>새 백테스트
           </a>
-          <a className="button-link" href={onward('backtests', 'bar', params)}>
+          <a className="head-link" href={onward('backtests', 'bar', params)}>
             검증 기준
           </a>
         </div>

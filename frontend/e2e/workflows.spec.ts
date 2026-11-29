@@ -1069,3 +1069,19 @@ test('모델 점수는 팩터로 등록하고 학습 기준일을 남긴다', as
   await page.getByLabel('진입 조건 1 읽는 방식').selectOption('순위')
   await expect(page.getByRole('status').filter({ hasText: '매수' })).toContainText('다음 날 상승 점수 그룹 안 상위')
 })
+
+test('추가 버튼은 모든 목록에서 제목 바로 옆, 같은 줄에 있다', async ({ page }) => {
+  for (const route of ['factors', 'strategies', 'backtests', 'watch', 'assign', 'builder']) {
+    await page.goto('/#/' + route)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    const heads = page.locator('.list-head').filter({ has: page.locator('.plus') })
+    expect(await heads.count(), route).toBeGreaterThan(0)
+    for (const head of await heads.all()) {
+      const title = (await head.locator('h2, h3').boundingBox())!
+      const add = (await head.locator('button, a').first().boundingBox())!
+      // Beside the title: the gap is the row gap, and both share one centre line.
+      expect(add.x - (title.x + title.width), route).toBeLessThanOrEqual(16)
+      expect(Math.abs(add.y + add.height / 2 - (title.y + title.height / 2)), route).toBeLessThanOrEqual(2)
+    }
+  }
+})

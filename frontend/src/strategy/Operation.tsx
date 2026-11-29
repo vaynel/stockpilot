@@ -330,7 +330,7 @@ export function AssignList({ params }: { params: URLSearchParams }) {
   const stopped = list.filter((a) => blocked(a, versions))
   const add = (
     <a className="button-link primary" href={onward('assign', 'assignment', params, { account: account.name })}>
-      배정 추가
+      <span className="plus" aria-hidden="true">+</span>배정 추가
     </a>
   )
   return (
@@ -343,7 +343,7 @@ export function AssignList({ params }: { params: URLSearchParams }) {
       <AccountsTable selected={account.name} params={params} />
       <Limits key={account.key + 'l'} name={account.name} label={account.label} prefix={account.key} values={values} />
       <section className="card" aria-labelledby="assignment-rows-title">
-        <div className="section-head">
+        <div className="list-head">
           <h2 id="assignment-rows-title">
             승인한 전략 <small>{list.length}건</small>
           </h2>

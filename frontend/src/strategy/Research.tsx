@@ -123,9 +123,12 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
   const { versions, assignments, strategies } = useStrategyData()
   return (
     <Frame screen="strategies" title="전략 목록" params={params}>
-      <div className="watch-head list-head">
+      <div className="list-head">
+        <h2 id="strategy-list-title">
+          전략 <small>{strategies.length}개</small>
+        </h2>
         <a className="button-link primary" href={onward('strategies', 'builder', params)}>
-          <span aria-hidden="true">+ </span>전략 만들기
+          <span className="plus" aria-hidden="true">+</span>전략 만들기
         </a>
       </div>
       <div className="card-row strategy-cards">
@@ -1248,7 +1251,18 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
     <Frame screen="watch" title="관심종목" params={params} caption={'종가 기준일 ' + sampleDate.replaceAll('-', '.')}>
       <div className="watch-layout">
         <section className="card watch-groups" aria-labelledby="watch-groups">
-          <h2 id="watch-groups">관심 그룹</h2>
+          <div className="list-head">
+            <h2 id="watch-groups">관심 그룹</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setNaming({ name: '', error: '' })
+                namer.current?.showModal()
+              }}
+            >
+              <span className="plus" aria-hidden="true">+</span>그룹 추가
+            </button>
+          </div>
           {/* What is done to a group sits on the row of that group: open it, or delete it. */}
           <ul className="group-list">
             {groups.map((g) => {
@@ -1277,24 +1291,14 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
               )
             })}
           </ul>
-          <button
-            type="button"
-            className="group-add"
-            onClick={() => {
-              setNaming({ name: '', error: '' })
-              namer.current?.showModal()
-            }}
-          >
-            <span aria-hidden="true">+ </span>그룹 추가
-          </button>
         </section>
         <section className="card" aria-labelledby="watch-list">
           {/* The stocks belong to the open group, so adding a stock sits right beside the name of that group. */}
-          <div className="watch-head">
+          <div className="list-head">
             <h2 id="watch-list">
               {current.name}{' '}
               <small>
-                {codes.length}종목, 실시간 시세 한도 {feedLimit}종목
+                {codes.length}종목
               </small>
             </h2>
             <button
@@ -1307,7 +1311,7 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
                 adder.current?.showModal()
               }}
             >
-              <span aria-hidden="true">+ </span>종목 추가
+              <span className="plus" aria-hidden="true">+</span>종목 추가
             </button>
           </div>
           {codes.length > 0 && (
