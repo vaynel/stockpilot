@@ -485,7 +485,7 @@ test('달력은 날짜가 일지로 가는 길임을 알리고 방향키로 옮�
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1, name: '매매일지' })).toBeVisible()
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '대시보드' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '운용 대시보드' })).toBeFocused()
+  await expect(page.getByRole('heading', { level: 1, name: '대시보드' })).toBeFocused()
   if (page.viewportSize()!.width < 700) {
     const fills = page.getByRole('table', { name: '최근 체결 내역' })
     const overflow = await fills.evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth + 1)
@@ -606,7 +606,7 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await page.getByRole('link', { name: '회차 판단 기록' }).click()
   await page.getByRole('link', { name: '주문 상세로' }).click()
   await page.getByRole('link', { name: '대시보드로' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '운용 대시보드' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: '대시보드' })).toBeVisible()
   await page.goto('/#/journal/2026-11-27?fill=sp-1127-03')
   await page.getByRole('link', { name: '체결 상세' }).click()
   await expect(page.getByText('직접 낸 주문이라 회차 판단 기록이 없습니다.')).toBeVisible()

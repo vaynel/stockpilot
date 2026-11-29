@@ -99,7 +99,7 @@ function App() {
   }, [page, date])
   useEffect(() => {
     const names = {
-      dashboard: '운용 대시보드',
+      dashboard: '대시보드',
       portfolio: '',
       orders: '',
       journal: '매매일지',

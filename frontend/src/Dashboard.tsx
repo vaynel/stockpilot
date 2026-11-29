@@ -29,7 +29,7 @@ export function Dashboard({
       <Crumb screen="dashboard" />
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
-          운용 대시보드
+          대시보드
         </h1>
         <small>
           예시 계좌 전체 <span className="as-of">{sampleDate.replaceAll('-', '.')} 15:30 기준</span>
