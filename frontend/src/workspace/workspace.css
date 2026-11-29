@@ -690,3 +690,15 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .page-head div.head-scope select { height: 40px !important; }
 }
 .crumb:has(.crumb-note) .crumb-path { flex: 0 0 auto; } .crumb-note { flex: 1 1 0; text-align: right; }
+
+/* Strategy assignment: the account settings stay short so the approved strategies are near the top. */
+.work-form .field { display: grid; gap: 12px; align-content: start; }
+[data-screen="assign"] .work-panels { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+[data-screen="assign"] .form-card { max-width: none; }
+[data-screen="assign"] .card-row .work-form { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; }
+[data-screen="assign"] .card-row .work-form > fieldset, [data-screen="assign"] .card-row .work-form > .work-actions { grid-column: 1 / -1; }
+[data-screen="assign"] .card-row .work-form input[type=text] { width: 100%; }
+@media (max-width: 850px) {
+  [data-screen="assign"] .work-panels { grid-template-columns: minmax(0, 1fr); }
+  [data-screen="assign"] .card-row .work-form { grid-template-columns: minmax(0, 1fr); }
+}

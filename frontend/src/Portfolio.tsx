@@ -248,8 +248,8 @@ export function Portfolio({ route }: { route: string }) {
                   <button type="button" className="small" onClick={() => setSyncMessage(balance.account + ' 잔고 재동기화를 요청했습니다. 예시 데이터라 값은 바뀌지 않습니다.')}>
                     잔고 재동기화
                   </button>
-                  <a className="text-link" href={'#/settings?' + new URLSearchParams({ account: scope })}>
-                    계좌 운용 설정
+                  <a className="text-link" href={'#/assign?' + new URLSearchParams({ account: scope })}>
+                    전략 배정
                   </a>
                   <a className="text-link" href={'#/monitor?' + new URLSearchParams({ account: balance.account })}>
                     오늘의 운용

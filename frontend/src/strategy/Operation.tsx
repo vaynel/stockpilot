@@ -2,7 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Frame } from '../workspace/Frame'
 import { backLink, onward } from '../workspace/nav'
 import { recordAudit, saveValues, useWorkspaceValues } from '../workspace/state'
-import { fills, sampleDate, won } from '../orders'
+import { fills, realizedOf, sampleDate, won } from '../orders'
+import { signedWon } from '../portfolioData'
+import { Automation, Limits } from '../settings/Settings'
 import { Badge, DataTable, SideMark, none } from './Table'
 import {
   accounts,
@@ -13,6 +15,7 @@ import {
   cashOf,
   dayLabel,
   flash,
+  nextCheck,
   readFlash,
   clearFlash,
   knownDay,
@@ -24,7 +27,6 @@ import {
   sessions,
   stock,
   stocks,
-  tradingDays,
   useStrategyData,
   versionName,
 } from './model'
@@ -47,19 +49,19 @@ function useAccount(name: string) {
     cash: cashOf(account.name),
   }
 }
-// Blocked assignments send no orders, so they do not use the limit.
-const used = (list: Assignment[], versions: Version[], account: string, date: string, except = '') =>
+// Blocked and paused assignments send no orders, so they do not use the limit.
+const used = (list: Assignment[], versions: Version[], account: string, except = '') =>
   list
-    .filter((a) => a.account === account && a.date === date && a.id !== except && !blocked(a, versions))
+    .filter((a) => a.account === account && a.id !== except && !a.paused && !blocked(a, versions))
     .reduce((sum, a) => sum + a.amount, 0)
+const numberOf = (text: string) => Number(text.replace(/\D/g, ''))
 
-function ScopeFilters({ screen, params, account, date, all }: { screen: string; params: URLSearchParams; account: string; date: string; all?: boolean }) {
+function AccountScope({ screen, params, account }: { screen: string; params: URLSearchParams; account: string }) {
   return (
     <div className="scope-filters">
       <label>
         <span className="scope-name">계좌</span>
         <select value={account} onChange={(e) => swap(screen, params, 'account', e.target.value)}>
-          {all && <option value="">전체 계좌</option>}
           {accounts.map((a) => (
             <option key={a.name} value={a.name}>
               {a.label}
@@ -67,56 +69,63 @@ function ScopeFilters({ screen, params, account, date, all }: { screen: string; 
           ))}
         </select>
       </label>
-      <label>
-        <span className="scope-name">거래일</span>
-        <select value={date} onChange={(e) => swap(screen, params, 'date', e.target.value)}>
-          {tradingDays.map((d) => (
-            <option key={d.date} value={d.date}>
-              {d.label}
-            </option>
-          ))}
-        </select>
-      </label>
     </div>
   )
 }
+// Why an assignment is or is not sending orders. One wording for the status screen and the setting screen.
+function StateOf({ a, versions, running }: { a: Assignment; versions: Version[]; running: boolean }) {
+  const version = versions.find((v) => v.id === a.version)
+  if (version && blocked(a, versions))
+    return (
+      <>
+        <Badge tone="bad">자동 중지</Badge>
+        <small>{blockedReason(version)}</small>
+      </>
+    )
+  if (a.paused) return <Badge tone="none">일시 중지</Badge>
+  if (!running) return <Badge tone="none">자동매매 꺼짐</Badge>
+  if (!locked(a)) return <Badge tone="none">다음 거래일부터</Badge>
+  return <Badge tone="ok">운용</Badge>
+}
 
+// Status only: what the approved strategies decided and ordered today. Nothing is set on this screen.
 export function Monitor({ params }: { params: URLSearchParams }) {
   const { versions, assignments } = useStrategyData()
-  const date = knownDay(params.get('date'), sampleDate)
+  const values = useWorkspaceValues()
   const account = useAccount(params.get('account') ?? '')
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [notice, setNotice] = useState({ account: '', text: '' })
-  const message = notice.account === account.name ? notice.text : ''
-  const list = assignments
-    .filter((a) => a.account === account.name && a.date === date)
-    .sort((a, b) => a.session.localeCompare(b.session))
-  const stopped = list.filter((a) => blocked(a, versions))
-  const next = account.running ? '끄기' : '켜기'
-  // What happened to each assignment: the fill of its order, or why nothing ran yet.
-  const filled = list.flatMap((a) => fills.filter((f) => f.id === runOf(a.id)?.order))
-  const waiting = list.filter((a) => !runOf(a.id) && !blocked(a, versions)).length
-  const assignHref = '#/assign?' + new URLSearchParams({ account: account.name, date: locked({ date }) ? nextDay : date })
+  const list = assignments.filter((a) => a.account === account.name).sort((a, b) => a.session.localeCompare(b.session))
+  const fillOf = (a: Assignment) => fills.find((f) => f.id === runOf(a.id)?.order)
+  const filled = list.flatMap((a) => fillOf(a) ?? [])
+  const waiting = list.filter((a) => !runOf(a.id) && locked(a) && !a.paused && !blocked(a, versions) && account.running).length
+  const profit = realizedOf(filled)
+  const lossLimit = numberOf(values[account.key + 'LossLimit'])
+  const assignHref = '#/assign?' + new URLSearchParams({ account: account.name })
   return (
-    <Frame screen="monitor" title="오늘의 운용" params={params} caption="배정한 전략이 회차마다 판단하고 주문한 현황입니다" scope={<ScopeFilters screen="monitor" params={params} account={account.name} date={date} />}>
+    <Frame
+      screen="monitor"
+      title="오늘의 운용"
+      params={params}
+      caption="승인한 전략이 오늘 판단하고 주문한 현황입니다"
+      scope={<AccountScope screen="monitor" params={params} account={account.name} />}
+    >
       <section className="card account-state" aria-labelledby="account-state-title">
         <div className="section-head">
           <h2 id="account-state-title">
             {account.label} <Badge tone={account.running ? 'ok' : 'bad'}>{account.running ? '자동매매 운용 중' : '자동매매 중지'}</Badge>
           </h2>
-          <button type="button" className={account.running ? undefined : 'primary'} onClick={() => dialog.current?.showModal()}>
-            자동매매 {next}
-          </button>
+          <a className="text-link" href={assignHref}>
+            전략 배정에서 설정
+          </a>
         </div>
         {!account.running && <p className="notice">자동매매가 꺼져 있어 새 주문을 보내지 않습니다. 이미 전송한 주문은 계속 추적합니다.</p>}
-        {stopped.length > 0 && (
-          <p className="notice warn">
-            배정 {stopped.length}건은 버전의 채택이 풀려 주문을 보내지 않습니다. 배정 합계에서도 뺐습니다. 표의 수정 링크에서 버전을 다시 고르세요.
+        {profit <= -lossLimit && (
+          <p className="notice warn" role="alert">
+            오늘 실현손실이 계좌의 하루 손실 한도 {won(lossLimit)}에 닿아 새 자동주문을 멈췄습니다. 다음 거래일에 다시 시작합니다.
           </p>
         )}
         <dl className="state-grid">
           <div>
-            <dt>배정한 전략</dt>
+            <dt>승인한 전략</dt>
             <dd>{list.length}건</dd>
           </div>
           <div>
@@ -131,47 +140,18 @@ export function Monitor({ params }: { params: URLSearchParams }) {
             <dt>체결 금액</dt>
             <dd>{won(filled.reduce((sum, f) => sum + f.amount, 0))}</dd>
           </div>
+          <div>
+            <dt>오늘 실현손익</dt>
+            <dd className={profit > 0 ? 'buy' : profit < 0 ? 'sell' : undefined}>{signedWon(profit)}</dd>
+          </div>
         </dl>
-        <p className="work-status" role="status">
-          {message}
-        </p>
+        <p className="help">하루 손실 한도 {won(lossLimit)}. 실현손실이 이 금액에 닿으면 그날은 새 자동주문을 보내지 않습니다.</p>
       </section>
-      <dialog ref={dialog} aria-labelledby="automation-title">
-        <h2 id="automation-title">
-          {account.label} 자동매매 {next}
-        </h2>
-        <p>
-          {account.running
-            ? '새 자동주문을 보내지 않습니다. 이미 전송한 주문과 직접 낸 주문은 계속 추적합니다.'
-            : '다음 회차부터 배정한 전략으로 자동주문을 보냅니다.'}
-        </p>
-        <div className="work-actions">
-          <button type="button" autoFocus onClick={() => dialog.current?.close()}>
-            취소
-          </button>
-          <button
-            type="button"
-            className={account.running ? 'danger-fill' : 'primary'}
-            onClick={() => {
-              saveValues({ [account.key + 'Automation']: account.running ? '중지' : '운용 중' }, '자동매매 ' + next)
-              setNotice({ account: account.name, text: account.label + ' 자동매매를 ' + (account.running ? '껐습니다.' : '켰습니다.') })
-              dialog.current?.close()
-            }}
-          >
-            자동매매 {next}
-          </button>
-        </div>
-      </dialog>
       <section className="card" aria-labelledby="assignments-title">
         <div className="section-head">
           <h2 id="assignments-title">
-            {dayLabel(date)} 운용 현황 <small>{list.length}건</small>
+            {dayLabel(sampleDate)} 운용 현황 <small>{list.length}건</small>
           </h2>
-          {list.length > 0 && (
-            <a className="text-link" href={assignHref}>
-              배정 변경
-            </a>
-          )}
         </div>
         {list.length ? (
           <DataTable
@@ -179,18 +159,19 @@ export function Monitor({ params }: { params: URLSearchParams }) {
             label="운용 현황"
             title={1}
             columns={[
-              { label: '시작 회차' },
+              { label: '운용 회차' },
               { label: '종목' },
               { label: '전략과 버전', detail: true },
               { label: '진행 상태' },
-              { label: '배정액', numeric: true, detail: true },
               { label: '체결 금액', numeric: true },
+              { label: '실현손익', numeric: true, detail: true },
+              { label: '손실 한도', numeric: true, detail: true },
               { label: '판단 기록', end: true, detail: true },
             ]}
             rows={list.map((a) => {
               const run = runOf(a.id)
-              const stop = blocked(a, versions)
-              const href = run ? onward('monitor', 'decision', params, { run: run.id }) : stop ? onward('monitor', 'assignment', params, { id: a.id }) : undefined
+              const fill = fillOf(a)
+              const href = run ? onward('monitor', 'decision', params, { run: run.id }) : undefined
               return {
                 key: a.id,
                 href,
@@ -202,22 +183,20 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                     <>
                       <SideMark side={run.side} /> {run.quantity}주 {run.result}
                     </>
-                  ) : stop ? (
-                    <Badge tone="bad">배정 불가</Badge>
-                  ) : account.running ? (
+                  ) : locked(a) && !a.paused && !blocked(a, versions) && account.running ? (
                     '평가 전'
                   ) : (
-                    '자동매매 중지'
+                    <StateOf a={a} versions={versions} running={account.running} />
                   ),
-                  won(run?.allocated ?? a.amount),
-                  fills.find((f) => f.id === run?.order) ? won(fills.find((f) => f.id === run?.order)!.amount) : none,
+                  fill ? won(fill.amount) : none,
+                  fill?.realized !== undefined ? <span className={fill.realized > 0 ? 'buy' : fill.realized < 0 ? 'sell' : undefined}>{signedWon(fill.realized)}</span> : none,
+                  won(a.lossLimit),
                   href ? (
                     <a className="text-link" href={href}>
-                      {run ? '판단 기록' : '수정'}
-                      <span className="visually-hidden"> {stock(run?.code ?? a.code)?.name}</span>
+                      판단 기록<span className="visually-hidden"> {stock(run?.code ?? a.code)?.name}</span>
                     </a>
                   ) : (
-                    <span className="muted">아직 없음</span>
+                    none
                   ),
                 ],
               }
@@ -225,9 +204,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           />
         ) : (
           <div className="empty-state">
-            <p>이 계좌와 거래일에 배정한 전략이 없어 운용할 것이 없습니다.</p>
+            <p>이 계좌에 승인한 전략이 없어 운용할 것이 없습니다.</p>
             <a className={'button-link' + (account.running ? ' primary' : '')} href={assignHref}>
-              전략 배정에서 배정하기
+              전략 배정에서 승인하기
             </a>
           </div>
         )}
@@ -236,30 +215,20 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   )
 }
 
+// Settings of one account: how much it may use, whether it trades by itself, and which strategies it runs.
 export function AssignList({ params }: { params: URLSearchParams }) {
   const { versions, assignments } = useStrategyData()
-  const date = knownDay(params.get('date'), nextDay)
-  const account = accountNamed(params.get('account'))?.name ?? ''
+  const values = useWorkspaceValues()
+  const account = useAccount(params.get('account') ?? '')
   const [saved] = useState(() => readFlash().split('|'))
   useEffect(clearFlash, [])
   const list = assignments
-    .filter((a) => a.date === date && (!account || a.account === account))
-    .sort((a, b) => a.account.localeCompare(b.account) || a.session.localeCompare(b.session))
-  const active = list.filter((a) => !blocked(a, versions))
-  const rules = [...new Set(active.map((a) => a.version))].map((version) => ({
-    version,
-    total: active.filter((a) => a.version === version).reduce((sum, a) => sum + a.amount, 0),
-    byAccount: accounts.map((acc) => active.filter((a) => a.version === version && a.account === acc.name).reduce((sum, a) => sum + a.amount, 0)),
-  }))
-  rules.sort((a, b) => b.total - a.total)
-  const editable = !locked({ date })
-  const values = useWorkspaceValues()
-  // How much each account may use on this day, and how much of it is assigned.
-  const limits = accounts
-    .filter((acc) => !account || acc.name === account)
-    .map((acc) => ({ ...acc, budget: budgetOf(acc.name, values[acc.key + 'Budget']), total: used(assignments, versions, acc.name, date), running: values[acc.key + 'Automation'] === '운용 중' }))
-  const add = editable && (
-    <a className="button-link primary" href={onward('assign', 'assignment', params)}>
+    .filter((a) => a.account === account.name)
+    .sort((a, b) => versionName(versions, a.version).localeCompare(versionName(versions, b.version)) || a.session.localeCompare(b.session))
+  const total = used(assignments, versions, account.name)
+  const stopped = list.filter((a) => blocked(a, versions))
+  const add = (
+    <a className="button-link primary" href={onward('assign', 'assignment', params, { account: account.name })}>
       배정 추가
     </a>
   )
@@ -268,101 +237,98 @@ export function AssignList({ params }: { params: URLSearchParams }) {
       screen="assign"
       title="전략 배정"
       params={params}
-      caption="거래일마다 계좌와 종목에 전략과 금액을 정합니다"
-      scope={<ScopeFilters screen="assign" params={params} account={account} date={date} all />}
+      caption="계좌에 허용할 금액과 승인할 전략을 정합니다"
+      scope={<AccountScope screen="assign" params={params} account={account.name} />}
     >
-      <section className="card" aria-labelledby="limit-title">
-        <h2 id="limit-title">
-          계좌별 한도와 배정 <small>{dayLabel(date)}</small>
-        </h2>
-        {limits
-          .filter((l) => l.total > l.budget)
-          .map((l) => (
-            <p className="notice warn" role="alert" key={l.name}>
-              {l.name}의 배정 합계가 운용 한도를 {won(l.total - l.budget)} 넘었습니다. {editable ? '배정을 줄이거나 운용 한도를 올리세요.' : '이 거래일의 배정은 바꿀 수 없으니 계좌 운용 한도를 확인하세요.'}
-            </p>
-          ))}
-        <DataTable
-          compact
-          grid
-          label="계좌별 한도와 배정"
-          columns={[{ label: '계좌' }, { label: '자동매매', detail: true }, { label: '운용 한도', numeric: true }, { label: '배정 합계', numeric: true }, { label: '남은 한도', numeric: true }]}
-          rows={limits.map((l) => ({
-            key: l.name,
-            cells: [l.label, <Badge tone={l.running ? 'ok' : 'bad'}>{l.running ? '운용 중' : '중지'}</Badge>, won(l.budget), won(l.total), <strong>{won(Math.max(0, l.budget - l.total))}</strong>],
-          }))}
-        />
-      </section>
+      <div className="card-row work-panels">
+        <Automation key={account.key + 'a'} name={account.label} prefix={account.key} values={values} />
+        <Limits key={account.key + 'l'} name={account.name} label={account.label} prefix={account.key} values={values} />
+      </div>
       <section className="card" aria-labelledby="assignment-rows-title">
-        {!editable && <p className="notice">이 거래일은 회차가 이미 시작돼 배정을 바꿀 수 없습니다. 다음 거래일을 선택해 배정하세요.</p>}
         <div className="section-head">
           <h2 id="assignment-rows-title">
-            종목별 배정 내역 <small>{list.length}건</small>
+            승인한 전략 <small>{list.length}건</small>
           </h2>
           {list.length > 0 && add}
         </div>
         <p className="work-status" role="status">
           {saved[1]}
         </p>
+        {total > account.budget && (
+          <p className="notice warn" role="alert">
+            배정 합계가 계좌 운용 한도를 {won(total - account.budget)} 넘었습니다. 배정을 줄이거나 운용 한도를 올리세요.
+          </p>
+        )}
+        {stopped.length > 0 && (
+          <p className="notice warn">배정 {stopped.length}건은 버전이 검증에 미달했거나 채택이 풀려 자동으로 멈췄습니다. 다시 통과하면 정한 방식대로 재개합니다.</p>
+        )}
+        <dl className="state-grid">
+          <div>
+            <dt>계좌 운용 한도</dt>
+            <dd>{won(account.budget)}</dd>
+          </div>
+          <div>
+            <dt>배정 합계</dt>
+            <dd>{won(total)}</dd>
+          </div>
+          <div>
+            <dt>남은 한도</dt>
+            <dd>{won(Math.max(0, account.budget - total))}</dd>
+          </div>
+        </dl>
         {list.length ? (
           <DataTable
             grid
-            label="종목별 배정 내역"
-            title={2}
-            columns={[{ label: '계좌', detail: true }, { label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '배정액', numeric: true }, { label: '변경', end: true, detail: true }]}
+            label="승인한 전략"
+            columns={[
+              { label: '전략과 버전' },
+              { label: '종목' },
+              { label: '운용 회차', detail: true },
+              { label: '배정 금액', numeric: true },
+              { label: '하루 손실 한도', numeric: true, detail: true },
+              { label: '재검증', detail: true },
+              { label: '상태' },
+              { label: '변경', end: true, detail: true },
+            ]}
             rows={list.map((a) => {
-              const href = editable ? onward('assign', 'assignment', params, { id: a.id }) : undefined
+              const href = onward('assign', 'assignment', params, { id: a.id })
+              const version = versions.find((v) => v.id === a.version)
               return {
                 key: a.id,
                 href,
                 tone: a.id === saved[0] ? ('saved' as const) : undefined,
                 cells: [
-                  a.account,
-                  a.session,
+                  versionName(versions, a.version),
                   stock(a.code)?.name,
-                  <>
-                    {versionName(versions, a.version)} {blocked(a, versions) && <Badge tone="bad">배정 불가</Badge>}
-                  </>,
+                  a.session,
                   won(a.amount),
-                  href ? (
-                    <a className="text-link" href={href}>
-                      수정<span className="visually-hidden"> {stock(a.code)?.name}</span>
-                    </a>
-                  ) : (
-                    <span className="muted">변경 불가</span>
-                  ),
+                  won(a.lossLimit),
+                  <>
+                    {version && nextCheck(version) ? '매주, 다음 ' + nextCheck(version) : '검증 기록 없음'}
+                    <small>통과하면 {a.resume === '자동' ? '자동 재개' : '확인 후 재개'}</small>
+                  </>,
+                  <StateOf a={a} versions={versions} running={account.running} />,
+                  <a className="text-link" href={href}>
+                    수정<span className="visually-hidden"> {stock(a.code)?.name}</span>
+                  </a>,
                 ],
               }
             })}
           />
         ) : (
           <div className="empty-state">
-            <p>{dayLabel(date)}에 배정한 전략이 없습니다.</p>
+            <p>이 계좌에 승인한 전략이 없습니다. 검증을 통과하고 채택한 전략을 종목과 금액을 정해 승인하세요.</p>
             {add}
           </div>
         )}
+        <p className="help">바꾼 내용은 다음 회차부터 적용합니다. 이미 실행한 회차의 기록은 당시 값으로 남습니다.</p>
       </section>
-      {rules.length > 0 && (
-        <section className="card" aria-labelledby="rule-total-title">
-          <h2 id="rule-total-title">전략별 배정 금액</h2>
-          <DataTable
-            compact
-            grid
-            label="전략별 배정 금액"
-            columns={[{ label: '전략과 버전' }, { label: '배정 총액', numeric: true }, ...accounts.map((a) => ({ label: a.name, numeric: true }))]}
-            rows={rules.map((rule) => ({
-              key: rule.version,
-              cells: [versionName(versions, rule.version), <strong>{won(rule.total)}</strong>, ...rule.byAccount.map((amount) => won(amount))],
-            }))}
-          />
-        </section>
-      )}
     </Frame>
   )
 }
 
 export function AssignForm({ params }: { params: URLSearchParams }) {
-  const { versions, assignments } = useStrategyData()
+  const { assignments } = useStrategyData()
   const id = params.get('id')
   const existing = assignments.find((a) => a.id === id)
   if (id && !existing)
@@ -378,47 +344,13 @@ export function AssignForm({ params }: { params: URLSearchParams }) {
         </section>
       </Frame>
     )
-  if (existing && locked(existing))
-    return (
-      <Frame screen="assignment" title="배정 보기" params={params}>
-        <section className="card form-card">
-          <h2>{dayLabel(existing.date)} 배정</h2>
-          <p className="notice">회차가 이미 시작된 배정은 바꾸거나 삭제할 수 없습니다. 다음 거래일의 배정을 바꾸세요.</p>
-          <dl className="work-facts">
-            <div>
-              <dt>계좌</dt>
-              <dd>{accountNamed(existing.account)?.label}</dd>
-            </div>
-            <div>
-              <dt>시작 회차</dt>
-              <dd>{existing.session}</dd>
-            </div>
-            <div>
-              <dt>전략과 버전</dt>
-              <dd>{versionName(versions, existing.version)}</dd>
-            </div>
-            <div>
-              <dt>종목</dt>
-              <dd>{stock(existing.code)?.name}</dd>
-            </div>
-            <div>
-              <dt>배정액</dt>
-              <dd>{won(existing.amount)}</dd>
-            </div>
-          </dl>
-          <div className="work-actions">
-            <a href={'#/assign?' + new URLSearchParams({ date: existing.date })}>{dayLabel(existing.date)} 배정 목록</a>
-          </div>
-        </section>
-      </Frame>
-    )
   return <AssignFields key={(id ?? 'new') + (params.get('version') ?? '')} params={params} existing={existing} />
 }
 
 function AssignFields({ params, existing }: { params: URLSearchParams; existing?: Assignment }) {
   const { versions, assignments } = useStrategyData()
   const choices = versions.filter(assignable)
-  const blocked = versions.filter((v) => !assignable(v))
+  const blockedVersions = versions.filter((v) => !assignable(v))
   const wanted = existing?.version ?? params.get('version')
   const requested = versions.find((v) => v.id === wanted)
   const [form, setForm] = useState({
@@ -427,29 +359,34 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
     version: requested ? (assignable(requested) ? requested.id : '') : (choices[0]?.id ?? ''),
     code: existing?.code ?? stocks[0].code,
     amount: existing ? String(existing.amount) : '',
+    loss: existing ? String(existing.lossLimit) : '',
+    resume: existing?.resume ?? ('자동' as Assignment['resume']),
+    paused: existing?.paused ?? false,
   })
-  const [error, setError] = useState<{ field: 'version' | 'amount' | 'form'; text: string } | null>(null)
+  const [error, setError] = useState<{ field: 'version' | 'amount' | 'loss' | 'form'; text: string } | null>(null)
   const caret = useRef<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const versionField = useRef<HTMLSelectElement>(null)
   const amountField = useRef<HTMLInputElement>(null)
+  const lossField = useRef<HTMLInputElement>(null)
   const date = existing?.date ?? nextDay
   const account = useAccount(form.account)
-  const others = used(assignments, versions, form.account, date, existing?.id)
+  const others = used(assignments, versions, form.account, existing?.id)
   const available = Math.max(0, Math.min(account.budget - others, account.cash))
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => {
+  const set = (key: 'account' | 'session' | 'version' | 'code' | 'amount' | 'loss') => (e: { target: { value: string } }) => {
     setForm({ ...form, [key]: e.target.value })
     setError(null)
   }
-  function fail(field: 'version' | 'amount' | 'form', text: string) {
+  function fail(field: 'version' | 'amount' | 'loss' | 'form', text: string) {
     setError({ field, text })
-    ;(field === 'amount' ? amountField : versionField).current?.focus()
+    ;(field === 'amount' ? amountField : field === 'loss' ? lossField : versionField).current?.focus()
   }
   const back = backLink('assignment', params)!
-  // The list keeps its account filter, moved to the saved account so the saved row is visible.
-  const done = () => (location.hash = '/assign?' + new URLSearchParams({ date, ...(params.get('account') && { account: form.account }) }))
+  const done = () => (location.hash = '/assign?' + new URLSearchParams({ account: form.account }))
   const digits = form.amount.trim().replaceAll(',', '')
   const shown = /^\d+$/.test(digits) ? digits.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, ',') : form.amount
+  const lossDigits = form.loss.trim().replaceAll(',', '')
+  const lossShown = /^\d+$/.test(lossDigits) ? Number(lossDigits).toLocaleString('ko-KR') : form.loss
   // Reformatting moves the caret to the end, so put it back after the same number of digits.
   useLayoutEffect(() => {
     const field = amountField.current
@@ -462,7 +399,10 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
   return (
     <Frame screen="assignment" title={existing ? '배정 수정' : '배정 추가'} params={params}>
       <section className="card form-card">
-        <h2>{dayLabel(date)} 배정</h2>
+        <h2>{existing ? '승인한 전략 수정' : '전략 승인'}</h2>
+        <p className="help">
+          {existing && locked(existing) ? '저장하면 다음 회차부터 적용합니다.' : dayLabel(date) + '부터 적용합니다.'} 이미 실행한 회차의 기록은 당시 값으로 남습니다.
+        </p>
         {wanted && !requested && <p className="notice warn">요청한 전략 버전을 찾을 수 없습니다. 아래에서 버전을 고르세요.</p>}
         {requested && !assignable(requested) && (
           <p className="notice warn">
@@ -484,12 +424,18 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
             if (digits.replace(/^0+/, '').length > 12) return fail('amount', '배정 금액이 너무 큽니다. 배정 가능액은 ' + won(available) + '입니다.')
             const amount = Number(digits)
             if (amount <= 0) return fail('amount', '배정 금액을 1원 이상으로 입력하세요.')
-            if (assignments.some((a) => a.id !== existing?.id && a.account === form.account && a.date === date && a.session === form.session && a.version === form.version && a.code === form.code))
+            if (assignments.some((a) => a.id !== existing?.id && a.account === form.account && a.session === form.session && a.version === form.version && a.code === form.code))
               return fail('form', '같은 계좌, 회차, 버전, 종목의 배정이 이미 있습니다. 그 배정을 수정하세요.')
-            if (amount > available) return fail('amount', '배정 가능액 ' + won(available) + '을 넘습니다. 금액을 줄이거나 계좌 운용 한도를 바꾸세요.')
-            const saved = saveAssignment({ id: existing?.id, account: form.account, date, session: form.session, version: form.version, code: form.code, amount })
+            if (!form.paused && amount > available) return fail('amount', '배정 가능액 ' + won(available) + '을 넘습니다. 금액을 줄이거나 계좌 운용 한도를 바꾸세요.')
+            if (!/^\d+$/.test(lossDigits) || Number(lossDigits) <= 0) return fail('loss', '하루 손실 한도를 1원 이상의 숫자로 입력하세요. 예: 20,000')
+            const lossLimit = Number(lossDigits)
+            if (lossLimit > amount) return fail('loss', '하루 손실 한도는 배정 금액 ' + won(amount) + ' 이하여야 합니다.')
+            const saved = saveAssignment({ id: existing?.id, account: form.account, date, session: form.session, version: form.version, code: form.code, amount, lossLimit, resume: form.resume, paused: form.paused })
+            const name = form.account + ' ' + versionName(versions, form.version) + ' ' + stock(form.code)?.name
             recordAudit(existing ? '전략 배정 수정' : '전략 배정 추가', [
-              { field: form.account + ' ' + versionName(versions, form.version) + ' ' + stock(form.code)?.name, before: existing ? won(existing.amount) : '없음', after: won(amount) },
+              { field: name, before: existing ? won(existing.amount) : '없음', after: won(amount) },
+              { field: name + ' 하루 손실 한도', before: existing ? won(existing.lossLimit) : '없음', after: won(lossLimit) },
+              { field: name + ' 상태', before: existing ? (existing.paused ? '일시 중지' : '운용') : '없음', after: form.paused ? '일시 중지' : '운용' },
             ])
             flash(saved + '|배정을 저장했습니다. ' + versionName(versions, form.version) + ', ' + stock(form.code)?.name + ', ' + won(amount))
             done()
@@ -507,16 +453,8 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
           </label>
           {!account.running && <p className="notice">자동매매가 꺼진 계좌입니다. 켜기 전에는 이 배정으로 주문을 보내지 않습니다.</p>}
           <label>
-            시작 회차
-            <select value={form.session} onChange={set('session')}>
-              {sessions.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label>
             전략 버전
-            <select ref={versionField} value={form.version} onChange={set('version')} aria-describedby="version-help version-error" aria-invalid={error?.field === 'version'}>
+            <select ref={versionField} value={form.version} onChange={set('version')} aria-describedby={(error?.field === 'version' ? 'version-error ' : '') + 'version-help'} aria-invalid={error?.field === 'version'}>
               {!form.version && <option value="">버전을 선택하세요</option>}
               {choices.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -532,10 +470,10 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
           )}
           <p id="version-help" className="help">
             검증을 통과하고 채택한 버전만 고를 수 있습니다.
-            {blocked.length > 0 && (
+            {blockedVersions.length > 0 && (
               <>
                 {' '}
-                배정할 수 없는 버전 {blocked.length}개의 사유는{' '}
+                배정할 수 없는 버전 {blockedVersions.length}개의 사유는{' '}
                 <a className="text-link" href="#/strategies">
                   전략 목록
                 </a>
@@ -553,6 +491,15 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
               ))}
             </select>
           </label>
+          <p className="help">실시간 시세를 받는 종목 수에 한계가 있어 종목을 하나씩 지정합니다.</p>
+          <label>
+            운용 회차
+            <select value={form.session} onChange={set('session')}>
+              {sessions.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
           <label>
             배정 금액 (원)
             <input
@@ -566,7 +513,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
                 caret.current = e.target.value.slice(0, e.target.selectionStart ?? 0).replace(/\D/g, '').length
                 set('amount')(e)
               }}
-              aria-describedby="amount-error amount-help"
+              aria-describedby={(error?.field === 'amount' ? 'amount-error ' : '') + 'amount-help'}
               aria-invalid={error?.field === 'amount'}
             />
           </label>
@@ -576,8 +523,51 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
             </p>
           )}
           <p id="amount-help" className="help">
-            배정 가능액 {won(available)}. 운용 한도 {won(account.budget)}에서 이 거래일의 다른 배정 {won(others)}을 뺀 금액과 예수금 {won(account.cash)} 중 작은 값입니다.
+            배정 가능액 {won(available)}. 계좌 운용 한도 {won(account.budget)}에서 다른 배정 {won(others)}을 뺀 금액과 예수금 {won(account.cash)} 중 작은 값입니다.
           </p>
+          <label>
+            하루 손실 한도 (원)
+            <input
+              ref={lossField}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="예: 20,000"
+              value={lossShown}
+              onChange={set('loss')}
+              aria-describedby={(error?.field === 'loss' ? 'loss-error ' : '') + 'loss-help'}
+              aria-invalid={error?.field === 'loss'}
+            />
+          </label>
+          {error?.field === 'loss' && (
+            <p id="loss-error" className="field-error" role="alert">
+              {error.text}
+            </p>
+          )}
+          <p id="loss-help" className="help">
+            이 배정의 하루 실현손실이 이 금액에 닿으면 그날은 이 배정으로 주문을 보내지 않습니다.
+          </p>
+          <fieldset className="choice-row">
+            <legend className="field-caption">매주 재검증에 미달했다가 다시 통과하면</legend>
+            {(
+              [
+                ['자동', '자동 재개'],
+                ['확인', '확인 후 재개'],
+              ] as const
+            ).map(([value, text]) => (
+              <label key={value}>
+                <input type="radio" name="resume" checked={form.resume === value} onChange={() => setForm({ ...form, resume: value })} />
+                {text}
+              </label>
+            ))}
+          </fieldset>
+          <p className="help">버전은 매주 백테스트로 다시 검증합니다. 미달하면 이 배정은 자동으로 멈춥니다.</p>
+          {existing && (
+            <label className="check-row">
+              <input type="checkbox" checked={form.paused} onChange={(e) => setForm({ ...form, paused: e.target.checked })} />
+              일시 중지 (설정은 남기고 주문만 보내지 않음)
+            </label>
+          )}
           {error?.field === 'form' && (
             <p className="field-error" role="alert">
               {error.text}
@@ -598,7 +588,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
         <dialog ref={dialog} aria-labelledby="remove-title">
           <h2 id="remove-title">배정 삭제</h2>
           <p>
-            {versionName(versions, existing.version)}, {stock(existing.code)?.name}, {won(existing.amount)} 배정을 삭제합니다. 이 거래일에 이 배정으로는 주문을 보내지 않습니다.
+            {versionName(versions, existing.version)}, {stock(existing.code)?.name}, {won(existing.amount)} 배정을 삭제합니다. 다음 회차부터 이 배정으로는 주문을 보내지 않습니다.
           </p>
           <div className="work-actions">
             <button type="button" autoFocus onClick={() => dialog.current?.close()}>

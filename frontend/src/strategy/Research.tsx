@@ -10,7 +10,6 @@ import {
   accounts,
   assignable,
   blockedReason,
-  locked,
   recordBacktest,
   recordVerdict,
   runs,
@@ -78,7 +77,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                         <small>{v.status === '미검증' ? '백테스트 필요' : dot(v.validatedOn)}</small>
                       </>,
                       v.verdict || '미결정',
-                      assignable(v) ? (assignments.some((a) => a.version === v.id) ? '배정 중' : '배정 가능') : assignments.some((a) => a.version === v.id && locked(a)) ? '오늘만 운용' : '배정 불가',
+                      assignable(v) ? (assignments.some((a) => a.version === v.id) ? '배정 중' : '배정 가능') : assignments.some((a) => a.version === v.id) ? '자동 중지' : '배정 불가',
                     ],
                   }
                 })}
@@ -241,7 +240,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
       <NotFound screen="result" params={params} title="백테스트 결과" text={name + '은 아직 백테스트를 실행하지 않았습니다. 퀀트 연구에서 실행하면 결과가 여기에 나옵니다.'} to={'#/research?version=' + version.id} label="퀀트 연구" />
     )
   const passed = version.status === '통과'
-  const pending = assignments.filter((a) => a.version === version.id && !locked(a)).length
+  const pending = assignments.filter((a) => a.version === version.id).length
   const metrics: [string, string, string][] = [
     ['순수익률 (비용 차감)', test.netReturn, signClass(test.netReturn)],
     ['기준 전략 수익률', test.baseline, signClass(test.baseline)],
@@ -330,7 +329,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
               </p>
             )}
             {pending > 0 && verdict && verdict !== '채택' && (
-              <p className="notice warn">다음 거래일 배정 {pending}건이 이 버전을 씁니다. {verdict === '보류' ? '보류로' : '기각으로'} 저장하면 그 배정은 '배정 불가'로 표시되고 주문을 보내지 않습니다.</p>
+              <p className="notice warn">승인한 배정 {pending}건이 이 버전을 씁니다. {verdict === '보류' ? '보류로' : '기각으로'} 저장하면 그 배정은 자동으로 멈추고 주문을 보내지 않습니다.</p>
             )}
             <label>
               결정 사유 (필수)

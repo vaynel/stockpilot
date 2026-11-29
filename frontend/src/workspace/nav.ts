@@ -16,7 +16,7 @@ export const strategySection: Section = {
 }
 export const settingsSection: Section = {
   label: '설정',
-  groups: [{ links: [['settings', '계좌 운용'], ['alerts', '알림'], ['model', 'AI 모델'], ['goal', '주간 목표']] }],
+  groups: [{ links: [['settings', '계좌 연결'], ['alerts', '알림'], ['model', 'AI 모델'], ['goal', '주간 목표']] }],
 }
 const sections = [logSection, strategySection, settingsSection]
 

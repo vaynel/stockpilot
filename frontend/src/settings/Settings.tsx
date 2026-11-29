@@ -44,10 +44,15 @@ export function AccountSettings({ params }: { params: URLSearchParams }) {
   const values = useWorkspaceValues()
   const { account, pick } = useAccount('settings', params)
   return (
-    <Frame screen="settings" title="계좌 운용 설정" params={params} caption="선택한 계좌에만 적용됩니다" scope={<AccountPicker value={account.name} onPick={pick} />}>
+    <Frame screen="settings" title="계좌 연결 설정" params={params} caption="선택한 계좌에만 적용됩니다" scope={<AccountPicker value={account.name} onPick={pick} />}>
       <Connection key={account.key + 'c'} name={account.label} prefix={account.key} values={values} />
-      <Automation key={account.key + 'a'} name={account.label} prefix={account.key} values={values} />
-      <Limits key={account.key + 'l'} name={account.name} label={account.label} prefix={account.key} values={values} />
+      <section className="card form-card" aria-labelledby="moved-title">
+        <h2 id="moved-title">운용 한도와 자동매매</h2>
+        <p>계좌에 허용할 금액, 자동매매 켜기와 끄기, 손실 한도는 전략 배정에서 정합니다.</p>
+        <div className="work-actions">
+          <a href={'#/assign?' + new URLSearchParams({ account: account.name })}>전략 배정</a>
+        </div>
+      </section>
     </Frame>
   )
 }
@@ -143,7 +148,7 @@ function Connection({ name, prefix, values }: { name: string; prefix: string; va
   )
 }
 
-function Automation({ name, prefix, values }: { name: string; prefix: string; values: Record<string, string> }) {
+export function Automation({ name, prefix, values }: { name: string; prefix: string; values: Record<string, string> }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [message, setMessage] = useState('')
   const running = values[prefix + 'Automation'] === '운용 중'
@@ -187,25 +192,27 @@ function Automation({ name, prefix, values }: { name: string; prefix: string; va
   )
 }
 
-function Limits({ name, label, prefix, values }: { name: string; label: string; prefix: string; values: Record<string, string> }) {
+export function Limits({ name, label, prefix, values }: { name: string; label: string; prefix: string; values: Record<string, string> }) {
   const budget = values[prefix + 'Budget']
   const [mode, setMode] = useState(budget.startsWith('비율') ? '비율' : '정액')
   const [amount, setAmount] = useState(budget.replace(/[^0-9.]/g, ''))
   const [limit, setLimit] = useState(values[prefix + 'OrderLimit'].replace(/\D/g, ''))
-  const [error, setError] = useState<{ field: 'amount' | 'limit'; text: string } | null>(null)
+  const [loss, setLoss] = useState(values[prefix + 'LossLimit'].replace(/\D/g, ''))
+  const [error, setError] = useState<{ field: 'amount' | 'limit' | 'loss'; text: string } | null>(null)
   const [message, setMessage] = useState('')
   const amountField = useRef<HTMLInputElement>(null)
   const limitField = useRef<HTMLInputElement>(null)
+  const lossField = useRef<HTMLInputElement>(null)
   const total = portfolioFor(name).total
   // A fixed amount is whole won with optional separators. A ratio is a plain decimal, so 1,5 is not read as 15.
   const amountText = amount.trim()
   const number = (mode === '정액' ? /^\d[\d,]*$/ : /^\d+(\.\d+)?$/).test(amountText) ? Number(amountText.replaceAll(',', '')) : NaN
   const eligible = mode === '정액' ? number : Math.floor((total * number) / 100)
   const grouped = (text: string) => (/^\d+$/.test(text.replaceAll(',', '')) ? Number(text.replaceAll(',', '')).toLocaleString('ko-KR') : text)
-  function fail(field: 'amount' | 'limit', text: string) {
+  function fail(field: 'amount' | 'limit' | 'loss', text: string) {
     setError({ field, text })
     setMessage('')
-    ;(field === 'amount' ? amountField : limitField).current?.focus()
+    ;(field === 'amount' ? amountField : field === 'limit' ? limitField : lossField).current?.focus()
   }
   return (
     <section className="card form-card" aria-labelledby="limits-title">
@@ -222,7 +229,13 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
           if (eligible < 1) return fail('amount', '운용 한도가 1원보다 작습니다. 비율을 높이세요.')
           if (!Number.isInteger(order) || order <= 0) return fail('limit', '1회 주문 한도를 1원 이상의 숫자로 입력하세요.')
           if (order > eligible) return fail('limit', '1회 주문 한도는 운용 한도 ' + won(eligible) + ' 이하여야 합니다.')
-          saveValues({ [prefix + 'Budget']: mode + ' ' + (mode === '정액' ? won(number) : number + '%'), [prefix + 'OrderLimit']: won(order) }, '운용 한도 변경')
+          const lossLimit = /^\d[\d,]*$/.test(loss.trim()) ? Number(loss.replaceAll(',', '')) : NaN
+          if (!Number.isInteger(lossLimit) || lossLimit <= 0) return fail('loss', '하루 손실 한도를 1원 이상의 숫자로 입력하세요.')
+          if (lossLimit > eligible) return fail('loss', '하루 손실 한도는 운용 한도 ' + won(eligible) + ' 이하여야 합니다.')
+          saveValues(
+            { [prefix + 'Budget']: mode + ' ' + (mode === '정액' ? won(number) : number + '%'), [prefix + 'OrderLimit']: won(order), [prefix + 'LossLimit']: won(lossLimit) },
+            '운용 한도 변경',
+          )
           setError(null)
           setMessage(label + ' 운용 한도를 저장했습니다. 운용 한도 ' + won(eligible) + ', 1회 주문 한도 ' + won(order))
         }}
@@ -245,52 +258,81 @@ function Limits({ name, label, prefix, values }: { name: string; label: string; 
             </label>
           ))}
         </fieldset>
-        <label>
-          {mode === '정액' ? '운용 금액 (원)' : '운용 비율 (%)'}
-          <input
-            ref={amountField}
-            type="text"
-            inputMode="decimal"
-            value={mode === '정액' ? grouped(amount) : amount}
-            aria-invalid={error?.field === 'amount'}
-            aria-describedby={(error?.field === 'amount' ? 'amount-setting-error ' : '') + 'amount-setting-help'}
-            onChange={(e) => {
-              setAmount(e.target.value)
-              setError(null)
-            }}
-          />
-        </label>
-        {error?.field === 'amount' && (
-          <p id="amount-setting-error" className="field-error" role="alert">
-            {error.text}
+        <div className="field">
+          <label>
+            {mode === '정액' ? '운용 금액 (원)' : '운용 비율 (%)'}
+            <input
+              ref={amountField}
+              type="text"
+              inputMode="decimal"
+              value={mode === '정액' ? grouped(amount) : amount}
+              aria-invalid={error?.field === 'amount'}
+              aria-describedby={(error?.field === 'amount' ? 'amount-setting-error ' : '') + 'amount-setting-help'}
+              onChange={(e) => {
+                setAmount(e.target.value)
+                setError(null)
+              }}
+            />
+          </label>
+          {error?.field === 'amount' && (
+            <p id="amount-setting-error" className="field-error" role="alert">
+              {error.text}
+            </p>
+          )}
+          <p id="amount-setting-help" className="help">
+            {mode === '비율' ? '계좌 평가자산 ' + won(total) + '의 ' + (number || 0) + '%는 ' + won(eligible || 0) + '입니다.' : '이 계좌에서 자동매매가 쓸 수 있는 금액의 상한입니다.'}
           </p>
-        )}
-        <p id="amount-setting-help" className="help">
-          {mode === '비율' ? '계좌 평가자산 ' + won(total) + '의 ' + (number || 0) + '%는 ' + won(eligible || 0) + '입니다.' : '이 계좌에서 자동매매가 쓸 수 있는 금액의 상한입니다.'}
-        </p>
-        <label>
-          1회 주문 한도 (원)
-          <input
-            ref={limitField}
-            type="text"
-            inputMode="numeric"
-            value={grouped(limit)}
-            aria-invalid={error?.field === 'limit'}
-            aria-describedby={(error?.field === 'limit' ? 'limit-setting-error ' : '') + 'limit-setting-help'}
-            onChange={(e) => {
-              setLimit(e.target.value)
-              setError(null)
-            }}
-          />
-        </label>
-        {error?.field === 'limit' && (
-          <p id="limit-setting-error" className="field-error" role="alert">
-            {error.text}
+        </div>
+        <div className="field">
+          <label>
+            1회 주문 한도 (원)
+            <input
+              ref={limitField}
+              type="text"
+              inputMode="numeric"
+              value={grouped(limit)}
+              aria-invalid={error?.field === 'limit'}
+              aria-describedby={(error?.field === 'limit' ? 'limit-setting-error ' : '') + 'limit-setting-help'}
+              onChange={(e) => {
+                setLimit(e.target.value)
+                setError(null)
+              }}
+            />
+          </label>
+          {error?.field === 'limit' && (
+            <p id="limit-setting-error" className="field-error" role="alert">
+              {error.text}
+            </p>
+          )}
+          <p id="limit-setting-help" className="help">
+            주문 수량은 이 한도 안에서 AI가 정합니다.
           </p>
-        )}
-        <p id="limit-setting-help" className="help">
-          주문 수량은 이 한도 안에서 AI가 정합니다.
-        </p>
+        </div>
+        <div className="field">
+          <label>
+            하루 손실 한도 (원)
+            <input
+              ref={lossField}
+              type="text"
+              inputMode="numeric"
+              value={grouped(loss)}
+              aria-invalid={error?.field === 'loss'}
+              aria-describedby={(error?.field === 'loss' ? 'loss-setting-error ' : '') + 'loss-setting-help'}
+              onChange={(e) => {
+                setLoss(e.target.value)
+                setError(null)
+              }}
+            />
+          </label>
+          {error?.field === 'loss' && (
+            <p id="loss-setting-error" className="field-error" role="alert">
+              {error.text}
+            </p>
+          )}
+          <p id="loss-setting-help" className="help">
+            이 계좌의 하루 실현손실이 이 금액에 닿으면 그날은 새 자동주문을 보내지 않습니다. 다음 거래일에 다시 시작합니다.
+          </p>
+        </div>
         <div className="work-actions">
           <button className="primary">한도 저장</button>
         </div>

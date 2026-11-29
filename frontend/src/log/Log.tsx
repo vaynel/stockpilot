@@ -260,8 +260,10 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
           rows={entry.items.map((item) => ({ key: item.field, cells: [item.field, item.before, <strong>{item.after}</strong>] }))}
         />
         <div className="work-actions">
-          {account !== '공통' ? (
-            <a href={'#/settings?' + new URLSearchParams({ account })}>계좌 운용 설정</a>
+          {account !== '공통' && /연결|키 교체|알림/.test(entry.source) ? (
+            <a href={'#/settings?' + new URLSearchParams({ account })}>계좌 연결 설정</a>
+          ) : account !== '공통' ? (
+            <a href={'#/assign?' + new URLSearchParams({ account })}>전략 배정</a>
           ) : entry.items.some((item) => item.field === 'AI 모델') ? (
             <a href="#/model">AI 모델 설정</a>
           ) : entry.items.some((item) => item.field.startsWith('주간 목표')) ? (

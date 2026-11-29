@@ -40,14 +40,22 @@ export interface Strategy {
   summary: string
   side: Side
 }
+// An assignment is a standing approval: this account may run this version on this stock, up to this amount,
+// from `date` on, until it is changed. It is not entered again each trading day.
 export interface Assignment {
   id: string
   account: string
+  // First trading day it applies to.
   date: string
   session: string
   version: string
   code: string
   amount: number
+  // Realized loss in one day that stops this assignment for the rest of that day.
+  lossLimit: number
+  // What happens when the version passes its weekly check again after failing it.
+  resume: '자동' | '확인'
+  paused: boolean
 }
 // A run keeps what was true when it was decided. Editing an assignment later must not rewrite it.
 export interface Run {
@@ -122,9 +130,9 @@ const seedVersions: Version[] = [
   { id: 'target@1.1', strategy: 'target', label: 'v1.1', change: '목표가 평균 단가 +3%', status: '통과', validatedOn: '2026-11-25', verdict: '채택', reason: '기준 전략보다 순수익률이 높았다.', backtest: backtest('KT&G', 1.9, 1.2, 0.7, 10) },
 ]
 const seedAssignments: Assignment[] = [
-  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: '000660', amount: 1_000_000 },
-  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: '005380', amount: 500_000 },
-  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: '033780', amount: 300_000 },
+  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: '000660', amount: 1_000_000, lossLimit: 30_000, resume: '자동', paused: false },
+  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: '005380', amount: 500_000, lossLimit: 15_000, resume: '자동', paused: false },
+  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: '033780', amount: 300_000, lossLimit: 10_000, resume: '확인', paused: false },
 ]
 export const runs: Run[] = [
   {
@@ -149,13 +157,19 @@ interface Stored {
   versions: Record<string, Pick<Version, 'status' | 'validatedOn' | 'verdict' | 'reason'>>
   assignments: Assignment[]
 }
+// True once an assignment applies to today's sessions. A newer one starts on the next trading day.
 export const locked = (a: Pick<Assignment, 'date'>) => a.date <= sampleDate
 export const nextDay = '2026-11-30'
 export const knownDay = (date: string | null, fallback: string) => (tradingDays.some((d) => d.date === date) ? date! : fallback)
 function read(raw: string | null): Stored {
   try {
     const stored = raw ? JSON.parse(raw) : null
-    if (stored && Array.isArray(stored.assignments)) return { versions: stored.versions ?? {}, assignments: stored.assignments }
+    if (stored && Array.isArray(stored.assignments))
+      return {
+        versions: stored.versions ?? {},
+        // Records saved before the safeguards existed get the defaults.
+        assignments: stored.assignments.map((a: Assignment) => ({ ...a, lossLimit: a.lossLimit ?? Math.round(a.amount * 0.03), resume: a.resume ?? '자동', paused: a.paused ?? false })),
+      }
   } catch {
     // Fall through to the seed data.
   }
@@ -189,19 +203,24 @@ export function useStrategyData() {
   }, [raw])
 }
 
-// A backtest run records the verdict of the three criteria. A version that still passes keeps its
-// adoption decision. A version that fails loses it, because only a passing version can stay adopted.
+// A backtest run records the verdict of the three criteria. An adopted version keeps its adoption decision
+// whatever the result, so the weekly check can stop it and start it again without a new decision:
+// a failing version sends no orders, and it runs again once it passes. An assignment set to resume
+// only after a look is paused when its version fails, and stays paused until the investor resumes it.
 export function recordBacktest(version: Version) {
   const status: ValidationStatus = version.backtest.criteria.every((c) => c.pass) ? '통과' : '미달'
-  const keep = status === '통과' && version.status === '통과'
   write((s) => ({
     ...s,
-    versions: {
-      ...s.versions,
-      [version.id]: { status, validatedOn: sampleDate, verdict: keep ? version.verdict : '', reason: keep ? version.reason : '' },
-    },
+    versions: { ...s.versions, [version.id]: { status, validatedOn: sampleDate, verdict: version.verdict, reason: version.reason } },
+    assignments: s.assignments.map((a) => (status !== '통과' && a.version === version.id && a.resume === '확인' ? { ...a, paused: true } : a)),
   }))
   return status
+}
+// The check runs every week. This is the day of the next one.
+export function nextCheck(version: Version) {
+  if (!version.validatedOn) return ''
+  const day = new Date(Date.parse(version.validatedOn + 'T00:00:00Z') + 7 * 86_400_000)
+  return day.toISOString().slice(0, 10).replaceAll('-', '.')
 }
 export function recordVerdict(version: Version, verdict: Verdict, reason: string) {
   write((s) => ({
@@ -209,22 +228,21 @@ export function recordVerdict(version: Version, verdict: Verdict, reason: string
     versions: { ...s.versions, [version.id]: { status: version.status, validatedOn: version.validatedOn, verdict, reason } },
   }))
 }
-// Sessions that already started are history. Only assignments for a later trading day change.
+// A change applies from the next session. Sessions that already ran keep their own record in `runs`.
 export function saveAssignment(assignment: Omit<Assignment, 'id'> & { id?: string }) {
-  if (locked(assignment)) throw Error('Started assignments cannot change')
   const id = assignment.id ?? 'a-' + crypto.randomUUID().slice(0, 8)
   write((s) => ({ ...s, assignments: [...s.assignments.filter((a) => a.id !== id), { ...assignment, id }] }))
   return id
 }
 export function removeAssignment(id: string) {
-  write((s) => ({ ...s, assignments: s.assignments.filter((a) => a.id !== id || locked(a)) }))
+  write((s) => ({ ...s, assignments: s.assignments.filter((a) => a.id !== id) }))
 }
 
 export const assignable = (v: Version) => v.status === '통과' && v.verdict === '채택'
-// A started assignment is history and stays as it ran. A later one stops when its version loses adoption.
+// An assignment sends no orders while its version fails the check or is not adopted.
 export function blocked(a: Assignment, versions: Version[]) {
   const version = versions.find((v) => v.id === a.version)
-  return !locked(a) && !!version && !assignable(version)
+  return !!version && !assignable(version)
 }
 export function blockedReason(v: Version) {
   if (v.status === '미검증') return '백테스트를 실행하지 않았습니다.'

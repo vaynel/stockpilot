@@ -10,6 +10,8 @@ const defaults: Record<string, string> = {
   allocation: '현재 배정 1,000,000원',
   kiwoomConnection: '연결 확인 완료',
   kiwoomOrderLimit: '1,000,000원',
+  kiwoomLossLimit: '100,000원',
+  koreaLossLimit: '50,000원',
   kiwoomAlerts: '체결 알림 켜짐',
   analysisModel: '기본 분석 모델',
   koreaConnection: '연결 확인 완료',
@@ -70,12 +72,13 @@ const fields: Record<string, string> = {
   validation: '검증 상태',
 }
 function fieldLabel(key: string) {
-  const match = /^(kiwoom|korea)(Automation|Budget|OrderLimit|Connection|Alerts)$/.exec(key)
+  const match = /^(kiwoom|korea)(Automation|Budget|OrderLimit|LossLimit|Connection|Alerts)$/.exec(key)
   if (!match) return fields[key] ?? key
   const labels: Record<string, string> = {
     Automation: '자동매매',
     Budget: '운용 한도',
     OrderLimit: '주문 한도',
+    LossLimit: '하루 손실 한도',
     Connection: '연결 상태',
     Alerts: '체결 알림',
   }
