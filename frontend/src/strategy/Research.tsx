@@ -41,6 +41,51 @@ function NotFound({ screen, params, title, text, to, label }: { screen: string; 
   )
 }
 
+// One picture per strategy: the price, the line it is compared with, and where the order is sent.
+const art: Record<string, { text: string; price: string; line: number; lineLabel: string; mark: [number, number]; bars?: number[] }> = {
+  volume: {
+    text: '거래량 막대가 커지면서 가격이 직전 고점 선을 넘는 지점에서 매수한다.',
+    price: '8,78 40,72 72,76 104,66 136,70 168,58 200,44 232,30 264,24',
+    line: 52,
+    lineLabel: '직전 고점',
+    mark: [200, 44],
+    bars: [10, 12, 9, 14, 12, 18, 34, 40, 30],
+  },
+  rebound: {
+    text: '가격이 급락한 뒤 기준선을 다시 넘지 못하는 지점에서 매도한다.',
+    price: '8,26 40,30 72,24 104,58 136,74 168,62 200,56 232,66 264,80',
+    line: 46,
+    lineLabel: '기준선',
+    mark: [200, 56],
+  },
+  target: {
+    text: '보유한 종목의 가격이 올라 목표가 선에 닿는 지점에서 매도한다.',
+    price: '8,84 40,78 72,80 104,68 136,62 168,52 200,40 232,30 264,34',
+    line: 30,
+    lineLabel: '목표가',
+    mark: [232, 30],
+  },
+}
+function StrategyArt({ strategy }: { strategy: (typeof strategies)[number] }) {
+  const a = art[strategy.id]
+  const buy = strategy.side === '매수'
+  const [x, y] = a.mark
+  return (
+    <svg className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={a.text}>
+      {a.bars?.map((h, i) => <rect key={i} x={8 + i * 32 - 7} y={108 - h} width="14" height={h} rx="2" className={i >= 6 ? 'art-bar strong' : 'art-bar'} />)}
+      <line x1="0" x2="272" y1={a.line} y2={a.line} className="art-line" />
+      <text x="4" y={a.line - 6} className="art-label">
+        {a.lineLabel}
+      </text>
+      <polyline points={a.price} className="art-price" />
+      <circle cx={x} cy={y} r="5" className={buy ? 'art-mark buy' : 'art-mark sell'} />
+      <text x={x} y={buy ? y + 22 : y - 12} textAnchor="middle" className={'art-side ' + (buy ? 'buy' : 'sell')}>
+        {buy ? '▲ 매수' : '▼ 매도'}
+      </text>
+    </svg>
+  )
+}
+
 export function StrategyList({ params }: { params: URLSearchParams }) {
   const { versions, assignments } = useStrategyData()
   return (
@@ -48,47 +93,72 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
       <div className="card-row strategy-cards">
         {strategies.map((s) => {
           const own = versions.filter((v) => v.strategy === s.id)
-          const ready = own.find(assignable)
+          // The card shows the version in use: the adopted one, or the newest when none is adopted.
+          const current = own.find(assignable) ?? own.find((v) => v.verdict === '채택') ?? own[own.length - 1]
+          const drafts = own.filter((v) => v !== current && v.status === '미검증')
+          const inUse = assignments.filter((a) => a.version === current.id).length
+          const tested = current.status !== '미검증'
+          const test = current.backtest
+          const detail = onward('strategies', tested ? 'result' : 'research', params, { version: current.id })
           return (
             <section className="card strategy-card" key={s.id} aria-labelledby={'strategy-' + s.id}>
+              <StrategyArt strategy={s} />
               <div>
-                <h2 id={'strategy-' + s.id}>{s.name}</h2>
+                <div className="strategy-name">
+                  <h2 id={'strategy-' + s.id}>{s.name}</h2>
+                  <SideMark side={s.side} />
+                </div>
                 <p>{s.summary}</p>
               </div>
-              <DataTable
-                grid
-                label={s.name + ' 버전'}
-                columns={[{ label: '버전' }, { label: '검증' }, { label: '결정' }, { label: '배정', end: true }]}
-                rows={own.map((v) => {
-                  const href = onward('strategies', v.status === '미검증' ? 'research' : 'result', params, { version: v.id })
-                  return {
-                    key: v.id,
-                    href,
-                    cells: [
-                      <>
-                        <a className="text-link" href={href}>
-                          {v.label}
-                          <span className="visually-hidden"> {v.status === '미검증' ? '퀀트 연구' : '백테스트 결과'}</span>
-                        </a>
-                        <small>{v.change}</small>
-                      </>,
-                      <>
-                        <StatusBadge version={v} />
-                        <small>{v.status === '미검증' ? '백테스트 필요' : dot(v.validatedOn)}</small>
-                      </>,
-                      v.verdict || '미결정',
-                      assignable(v) ? (assignments.some((a) => a.version === v.id) ? '배정 중' : '배정 가능') : assignments.some((a) => a.version === v.id) ? '자동 중지' : '배정 불가',
-                    ],
-                  }
-                })}
-              />
-              <div className="work-actions">
-                {ready ? (
-                  <a href={onward('strategies', 'assignment', params, { version: ready.id })}>자동매매 운용에서 {ready.label} 배정</a>
+              <div className="strategy-check" role="group" aria-label={s.name + ' 백테스트 검증'}>
+                <div className="section-head">
+                  <h3>백테스트 검증</h3>
+                  <StatusBadge version={current} />
+                </div>
+                {tested ? (
+                  <dl className="state-grid plain">
+                    <div>
+                      <dt>순수익률</dt>
+                      <dd className={signClass(test.netReturn)}>{test.netReturn}</dd>
+                    </div>
+                    <div>
+                      <dt>최대 낙폭</dt>
+                      <dd>{test.drawdown}</dd>
+                    </div>
+                    <div>
+                      <dt>거래 수</dt>
+                      <dd>{test.trades}건</dd>
+                    </div>
+                  </dl>
                 ) : (
-                  <span className="muted">배정할 수 있는 버전이 없습니다. 버전을 검증하고 채택하세요.</span>
+                  <p>아직 백테스트로 검증하지 않았습니다.</p>
                 )}
+                <small>
+                  {tested ? dot(current.validatedOn) + ' 검증, ' + (assignable(current) ? '매주 다시 검증합니다' : blockedReason(current)) : '검증을 통과해야 계좌에 배정할 수 있습니다'}
+                </small>
               </div>
+              <div className="work-actions">
+                {assignable(current) ? (
+                  <a className="primary" href={onward('strategies', 'assignment', params, { version: current.id })}>
+                    계좌에 배정<span className="visually-hidden"> {s.name}</span>
+                  </a>
+                ) : (
+                  <a className="primary" href={onward('strategies', 'research', params, { version: current.id })}>
+                    백테스트로 검증<span className="visually-hidden"> {s.name}</span>
+                  </a>
+                )}
+                {tested && (
+                  <a href={detail}>
+                    검증 결과<span className="visually-hidden"> {s.name}</span>
+                  </a>
+                )}
+                <span className="muted">{inUse ? '배정 ' + inUse + '건 운용 중' : '배정 없음'}</span>
+              </div>
+              {drafts.length > 0 && (
+                <a className="text-link strategy-draft" href={onward('strategies', 'research', params, { version: drafts[0].id })}>
+                  검증 전 개선안 {drafts.length}개<span className="visually-hidden"> {s.name}</span>
+                </a>
+              )}
             </section>
           )
         })}

@@ -702,3 +702,29 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   [data-screen="assign"] .work-panels { grid-template-columns: minmax(0, 1fr); }
   [data-screen="assign"] .card-row .work-form { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Strategy cards: a picture that explains the rule, then the backtest check, then what to do next. */
+.strategy-card { gap: 16px; }
+.strategy-card > * + * { margin-top: 0 !important; }
+.strategy-art { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--canvas); }
+.art-price { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.art-line { stroke: var(--secondary); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.art-label { font-size: 10px; font-weight: 600; fill: var(--secondary); }
+.art-bar { fill: var(--border); }
+.art-bar.strong { fill: #94a3b8; }
+.art-mark { stroke: var(--card); stroke-width: 2; }
+.art-mark.buy, .art-side.buy { fill: var(--up); }
+.art-mark.sell, .art-side.sell { fill: var(--down); }
+.art-side { font-size: 11px; font-weight: 700; }
+.strategy-card h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.strategy-card h2 .buy, .strategy-card h2 .sell { font-size: 12px; font-weight: 700; }
+.strategy-check { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.strategy-check .section-head { margin-bottom: 8px; min-height: 0; }
+.strategy-check h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.strategy-check .state-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 0 8px; border: 0; }
+.strategy-check .state-grid dd { font-size: 16px; line-height: 24px; font-weight: 700; }
+.strategy-check small { display: block; }
+.strategy-card .work-actions { align-items: center; }
+.strategy-card .work-actions .muted { margin-left: auto; font-size: 12px; }
+.strategy-draft { align-self: flex-start; font-size: 12px; font-weight: 500; }
+.strategy-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .strategy-name .buy, .strategy-name .sell { font-size: 12px; font-weight: 700; white-space: nowrap; }

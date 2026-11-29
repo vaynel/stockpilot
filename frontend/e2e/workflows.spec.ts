@@ -178,7 +178,7 @@ test('상단 메뉴는 최상위 묶음 다섯 개이고 로그에서 세 이력
 
 const strategyTabs = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: '전략', exact: true })
 
-test('전략 목록에서 버전을 비교하고 퀀트 연구에서는 탭 하나만 현재로 표시한다', async ({ page }) => {
+test('전략 목록은 그림과 검증 상태로 전략을 보여주고 퀀트 연구에서는 탭 하나만 현재로 표시한다', async ({ page }) => {
   await page.goto('/#/dashboard')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '전략', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
@@ -186,13 +186,18 @@ test('전략 목록에서 버전을 비교하고 퀀트 연구에서는 탭 하�
   for (const name of ['거래량 돌파', '가격 회복', '목표가 매도']) {
     await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible()
   }
-  const versions = page.getByRole('table', { name: '거래량 돌파 버전' })
-  await expect(versions.getByRole('row', { name: /v1\.2/ })).toContainText('통과')
-  await expect(versions.getByRole('row', { name: /v1\.3/ })).toContainText('미검증')
-  await versions.getByRole('link', { name: /v1\.2/ }).click()
+  // A card explains the strategy with a picture and always shows whether a backtest verified it.
+  const card = page.getByRole('region', { name: '거래량 돌파', exact: true })
+  await expect(card.getByRole('img')).toHaveAccessibleName(/직전 고점 선을 넘는 지점에서 매수/)
+  const check = card.getByRole('group', { name: '거래량 돌파 백테스트 검증' })
+  await expect(check).toContainText('통과')
+  await expect(check).toContainText('+2.40%')
+  await expect(card.getByRole('table')).toHaveCount(0)
+  await expect(card).toContainText('배정 1건 운용 중')
+  await card.getByRole('link', { name: /검증 결과/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
   await page.getByRole('link', { name: '전략 목록으로' }).click()
-  await versions.getByRole('link', { name: /v1\.3/ }).click()
+  await card.getByRole('link', { name: /검증 전 개선안 1개/ }).click()
   await expect(page.getByRole('heading', { level: 1, name: '퀀트 연구' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('combobox', { name: /^버전/ })).toHaveValue('volume@1.3')
