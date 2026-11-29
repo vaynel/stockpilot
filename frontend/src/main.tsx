@@ -27,6 +27,8 @@ import { Accounts as LiveAccounts } from './live/Accounts'
 import { Portfolio as LivePortfolio } from './live/Portfolio'
 import { Dashboard as LiveDashboard } from './live/Dashboard'
 import { Orders as LiveOrders } from './live/Orders'
+import { Journal as LiveJournal } from './live/Journal'
+import { Watch as LiveWatch } from './live/Watch'
 
 function subscribeToNavigation(update: () => void) {
   window.addEventListener('hashchange', update)
@@ -48,7 +50,7 @@ const strategyScreens = {
   result: Result,
   replay: Replay,
   compare: Compare,
-  watch: Watch,
+  watch: demo ? Watch : LiveWatch,
   decision: Decision,
   log: SessionLog,
   audit: AuditLog,
@@ -65,7 +67,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'orders', 'portfolio', 'settings', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'settings', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
@@ -247,7 +249,7 @@ function App() {
           </section>
         </main>
       )}
-      {date && <DailyJournal date={date} onReturn={returnToCalendar} />}
+      {date && (demo ? <DailyJournal date={date} onReturn={returnToCalendar} /> : <LiveJournal key={date} date={date} />)}
       </>
       )}
     </>

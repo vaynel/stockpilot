@@ -3,7 +3,8 @@ import { SearchField } from '../SearchField'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { Badge, DataTable } from '../strategy/Table'
-import { Crumb, SectionTabs } from '../workspace/Frame'
+import { BackLink, Crumb, SectionTabs } from '../workspace/Frame'
+import { Holding } from './Holding'
 import { accountLabel, api, explain, stamp } from './api'
 import { Icon } from './icons'
 import type { AccountDetail, PortfolioData } from './api'
@@ -21,6 +22,7 @@ export function Portfolio({ route }: { route: string }) {
   const [syncErrors, setSyncErrors] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const title = useRef<HTMLHeadingElement>(null)
+  const code = params.get('stock')
   const started = useRef(false)
 
   const load = () => api<PortfolioData>('GET', '/portfolio').then((next) => (setData(next), setLoadError(''), next))
@@ -52,8 +54,13 @@ export function Portfolio({ route }: { route: string }) {
     )
   }, [route])
   useEffect(() => {
-    if (route) document.title = '포트폴리오 | StockPilot'
+    if (route) document.title = (code ? '보유 종목 상세' : '포트폴리오') + ' | StockPilot'
   })
+  useEffect(() => {
+    if (!route) return
+    window.scrollTo(0, 0)
+    title.current?.focus({ preventScroll: true })
+  }, [code])
 
   const accounts = data?.accounts ?? []
   const wanted = params.get('account') ?? ''
@@ -75,13 +82,15 @@ export function Portfolio({ route }: { route: string }) {
   const share = (value: number) => (total && Number(total) > 0 ? ((value / Number(total)) * 100).toFixed(1) + '%' : '')
   return (
     <main className="container work-page portfolio" data-live="true">
-      <Crumb screen="portfolio" />
+      <Crumb screen={code ? 'holding' : 'portfolio'} />
       <div className="page-head">
+        {code && <BackLink href={'#/portfolio' + (account ? '?' + new URLSearchParams({ account: account.account_id }) : '')} label="포트폴리오로" />}
         <h1 tabIndex={-1} ref={title}>
-          포트폴리오
+          {code ? '보유 종목 상세' : '포트폴리오'}
         </h1>
-        <SectionTabs screen="portfolio" />
+        {!code && <SectionTabs screen="portfolio" />}
       </div>
+      {data && code && <Holding symbol={code} position={positions.find((p) => p.symbol === code)} accounts={scope} scope={account?.account_id ?? ''} />}
       {loadError && (
         <section className="card">
           <div className="empty-state">
@@ -97,7 +106,7 @@ export function Portfolio({ route }: { route: string }) {
           <p className="muted">잔고를 불러오는 중입니다.</p>
         </section>
       )}
-      {data && !accounts.length && (
+      {data && !accounts.length && !code && (
         <section className="card">
           <div className="empty-state">
             <p>연결한 계좌가 없습니다. 계좌를 연결하면 증권사의 잔고와 보유 종목이 여기에 나옵니다.</p>
@@ -107,7 +116,7 @@ export function Portfolio({ route }: { route: string }) {
           </div>
         </section>
       )}
-      {data && accounts.length > 0 && (
+      {data && accounts.length > 0 && !code && (
         <>
           <section className="card portfolio-overview" aria-label="계좌 자산 요약">
             <div>
@@ -203,11 +212,16 @@ export function Portfolio({ route }: { route: string }) {
                   ...visible.map((p) => {
                     const profit = Number(p.valuation_pnl_krw)
                     const paid = Number(p.value_krw) - profit
+                    const href = '#/portfolio?' + new URLSearchParams({ ...(account ? { account: account.account_id } : {}), stock: p.symbol })
                     return {
                       key: p.symbol,
+                      href,
                       cells: [
                         <>
-                          <strong>{p.name}</strong> <small>{p.symbol}</small>
+                          <a className="text-link" href={href} aria-label={p.name + ' 보유 종목 상세'}>
+                            {p.name}
+                          </a>{' '}
+                          <small>{p.symbol}</small>
                         </>,
                         p.position_qty.toLocaleString('ko-KR') + '주',
                         won(Math.round(Number(p.avg_price_krw))),

@@ -1,0 +1,206 @@
+"""The investor's own records: the daily journal, watch groups, and the history of one holding."""
+import html
+import re
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from ..auth import current_user, now
+from ..brokers.base import KST
+from ..db import get_db
+from ..errors import ApiError
+from ..models import Account, Fill, JournalDay, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
+from .accounts import owned
+from .history import day_start, fill_row, realized_by_order, user_accounts
+
+router = APIRouter()
+WATCH_LIMIT = 100
+
+
+def plain(text: str) -> str:
+    """Imported memos are HTML from a rich-text editor. The journal here is plain text with line breaks."""
+    if "<" not in text:
+        return text
+    text = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>", "\n", text)
+    return re.sub(r"\n{3,}", "\n\n", html.unescape(re.sub(r"<[^>]+>", "", text))).strip()
+
+
+class JournalInput(BaseModel):
+    memo: str = Field(default="", max_length=20000)
+    next_action: str = Field(default="", max_length=500)
+    # Notes per stock traded that day, by symbol.
+    stock_notes: dict[str, str] = Field(default_factory=dict)
+    status: Literal["draft", "saved"]
+
+
+def journal_body(db: Session, user: User, day: date, journal: JournalDay | None) -> dict:
+    accounts = user_accounts(db, user, [])
+    alias = {a.account_id: a.account_alias for a in accounts}
+    ids = list(alias) or [0]
+    window = (day_start(day), day_start(day + timedelta(days=1)))
+    fills = db.scalars(select(Fill).where(Fill.account_id.in_(ids), Fill.executed_at >= window[0], Fill.executed_at < window[1]).order_by(Fill.executed_at.desc(), Fill.fill_id.desc())).all()
+    pnl, sells = db.execute(select(func.sum(RealizedMatch.net_pnl_krw), func.count()).where(RealizedMatch.account_id.in_(ids), RealizedMatch.exit_at >= window[0], RealizedMatch.exit_at < window[1])).one()
+    content = journal.content if journal else {}
+    legacy = content.get("per_stock") or {}
+    return {
+        "date": day, "status": journal.status if journal else "none", "updated_at": journal.updated_at if journal else None,
+        "memo": plain(str(content.get("memo") or "")), "next_action": str(content.get("next_action") or ""),
+        "stock_notes": {k: str(v) for k, v in (content.get("stock_notes") or {}).items()},
+        # Notes per trade from the imported journal, shown as they were and not edited here.
+        "legacy_notes": [{"symbol": key.split("#")[0], "text": ", ".join(f"{k}: {v}" for k, v in value.items() if v)} for key, value in legacy.items() if isinstance(value, dict)],
+        "fills": [fill_row(f, alias, realized_by_order(db, [f.order_id for f in fills if f.order_id and f.side == "sell"])) for f in fills],
+        "realized_pnl_krw": pnl, "sell_count": sells,
+    }
+
+
+@router.get("/journal/days/{day}")
+def read_journal(day: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    journal = db.scalar(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date == day))
+    return journal_body(db, user, day, journal)
+
+
+@router.put("/journal/days/{day}")
+def write_journal(day: date, body: JournalInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    if day > now().astimezone(KST).date():
+        raise ApiError(422, "future_date", "day")
+    notes = {symbol.strip(): text.strip() for symbol, text in body.stock_notes.items() if text.strip()}
+    if any(len(symbol) > 12 or len(text) > 5000 for symbol, text in notes.items()) or len(notes) > 200:
+        raise ApiError(422, "invalid_input", "stock_notes")
+    memo, action = body.memo.strip(), body.next_action.strip()
+    if body.status == "saved" and not (memo or action or notes):
+        raise ApiError(422, "journal_empty", "memo")
+    journal = db.scalar(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date == day))
+    if not journal:
+        journal = JournalDay(user_id=user.user_id, trade_date=day, content={}, status=body.status)
+        db.add(journal)
+    # Keys this screen does not edit, such as the imported notes per trade, stay as they are.
+    journal.content = {**journal.content, "memo": memo, "next_action": action, "stock_notes": notes, "format": "text"}
+    journal.status = body.status
+    journal.updated_at = now()
+    db.commit()
+    return journal_body(db, user, day, journal)
+
+
+@router.delete("/journal/days/{day}", status_code=204)
+def delete_journal(day: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    journal = db.scalar(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date == day))
+    if journal:
+        db.delete(journal)
+        db.commit()
+
+
+@router.get("/stocks")
+def search_stocks(q: str = Query(min_length=1, max_length=40), limit: int = Query(default=20, ge=1, le=50), _: User = Depends(current_user), db: Session = Depends(get_db)):
+    term = q.strip()
+    found = db.scalars(select(Stock).where(or_(Stock.name.ilike(f"%{term}%"), Stock.symbol.ilike(f"{term}%"))).order_by(Stock.name.ilike(f"{term}%").desc(), Stock.name).limit(limit)).all()
+    return {"stocks": [{"symbol": s.symbol, "name": s.name, "market": s.market} for s in found]}
+
+
+class GroupInput(BaseModel):
+    name: str = Field(min_length=1, max_length=20)
+
+
+class ItemsInput(BaseModel):
+    symbols: list[str] = Field(min_length=1, max_length=WATCH_LIMIT)
+
+
+def held_symbols(db: Session, user: User) -> dict[str, Decimal]:
+    """Symbols in the latest balance of any connected account, with their price."""
+    from .accounts import portfolio
+
+    accounts = [str(a.account_id) for a in user_accounts(db, user, []) if a.credential]
+    return {p["symbol"]: p["price_krw"] for p in portfolio(account_ids=accounts, user=user, db=db)["positions"]} if accounts else {}
+
+
+def group_body(group: WatchGroup, held: dict[str, Decimal]) -> dict:
+    return {"group_id": str(group.group_id), "name": group.name,
+            "items": [{"symbol": i.symbol, "name": i.name or i.symbol, "memo": i.memo, "registered_price_krw": i.registered_price_krw, "added_at": i.added_at,
+                       "held": i.symbol in held, "price_krw": held.get(i.symbol)} for i in sorted(group.items, key=lambda i: (i.sort_order, i.added_at))]}
+
+
+def own_group(db: Session, user: User, group_id: str) -> WatchGroup:
+    group = db.get(WatchGroup, int(group_id)) if group_id.isdigit() else None
+    if not group or group.user_id != user.user_id:
+        raise ApiError(404, "group_not_found", "group_id")
+    return group
+
+
+@router.get("/watch-groups")
+def list_groups(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    groups = db.scalars(select(WatchGroup).where(WatchGroup.user_id == user.user_id).order_by(WatchGroup.sort_order, WatchGroup.group_id)).all()
+    held = held_symbols(db, user)
+    return {"groups": [group_body(g, held) for g in groups], "limit": WATCH_LIMIT}
+
+
+@router.post("/watch-groups", status_code=201)
+def add_group(body: GroupInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    name = body.name.strip()
+    if not name:
+        raise ApiError(422, "invalid_input", "name")
+    last = db.scalar(select(func.max(WatchGroup.sort_order)).where(WatchGroup.user_id == user.user_id))
+    group = WatchGroup(user_id=user.user_id, name=name, sort_order=(last or 0) + 1)
+    db.add(group)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise ApiError(409, "group_name_taken", "name") from None
+    return group_body(group, {})
+
+
+@router.delete("/watch-groups/{group_id}", status_code=204)
+def remove_group(group_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    db.delete(own_group(db, user, group_id))
+    db.commit()
+
+
+@router.post("/watch-groups/{group_id}/items")
+def add_items(group_id: str, body: ItemsInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = own_group(db, user, group_id)
+    have = {i.symbol for i in group.items}
+    wanted = [s for s in dict.fromkeys(body.symbols) if s not in have]
+    if len(have) + len(wanted) > WATCH_LIMIT:
+        raise ApiError(422, "group_full", "symbols")
+    stocks = {s.symbol: s for s in db.scalars(select(Stock).where(Stock.symbol.in_(wanted or [""])))}
+    if len(stocks) != len(wanted):
+        raise ApiError(422, "unknown_symbol", "symbols")
+    held = held_symbols(db, user)
+    order = max((i.sort_order for i in group.items), default=0)
+    for n, symbol in enumerate(wanted, 1):
+        # The price on the day it was added, when a balance knows it, to see how the stock moved since.
+        group.items.append(WatchItem(symbol=symbol, name=stocks[symbol].name, sort_order=order + n, registered_price_krw=held.get(symbol)))
+    db.commit()
+    return group_body(group, held)
+
+
+@router.delete("/watch-groups/{group_id}/items/{symbol}")
+def remove_item(group_id: str, symbol: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    group = own_group(db, user, group_id)
+    group.items[:] = [i for i in group.items if i.symbol != symbol]
+    db.commit()
+    return group_body(group, held_symbols(db, user))
+
+
+@router.get("/positions/{symbol}/history")
+def position_history(symbol: str, account_ids: list[str] = Query(default=[]), start: date | None = None, end: date | None = None,
+                     user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """One stock at the end of each day, added up over the chosen accounts. With no account_ids, every account."""
+    accounts = [owned(db, user, a) for a in account_ids] if account_ids else user_accounts(db, user, [])
+    ids = [a.account_id for a in accounts] or [0]
+    where = [PositionDaily.account_id.in_(ids), PositionDaily.symbol == symbol]
+    if start:
+        where.append(PositionDaily.trade_date >= start)
+    if end:
+        where.append(PositionDaily.trade_date <= end)
+    rows = db.execute(select(PositionDaily.trade_date, func.sum(PositionDaily.position_qty), func.sum(PositionDaily.value_krw), func.sum(PositionDaily.valuation_pnl_krw),
+                             func.max(PositionDaily.close_price_krw), func.max(PositionDaily.name)).where(*where).group_by(PositionDaily.trade_date).order_by(PositionDaily.trade_date)).all()
+    first, last = db.execute(select(func.min(PositionDaily.trade_date), func.max(PositionDaily.trade_date)).where(PositionDaily.account_id.in_(ids), PositionDaily.symbol == symbol)).one()
+    stock = db.get(Stock, symbol)
+    return {"symbol": symbol, "name": (stock.name if stock else None) or (rows[-1][5] if rows else symbol), "market": stock.market if stock else None, "first_date": first, "last_date": last,
+            "days": [{"date": d, "position_qty": qty, "value_krw": value, "valuation_pnl_krw": pnl, "close_price_krw": price} for d, qty, value, pnl, price, _ in rows]}

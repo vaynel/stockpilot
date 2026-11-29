@@ -1,0 +1,89 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from app.db import session_factory
+from app.models import JournalDay, PositionDaily, Stock, WatchGroup
+from tests.test_history import KIWOOM, seed
+
+KST = timezone(timedelta(hours=9))
+
+
+def test_journal_of_a_day_with_its_trades(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    seed(account)
+    with session_factory()() as db:
+        # The journal seed() made is replaced by one in the imported shape: HTML memo and notes per trade.
+        journal = db.query(JournalDay).one()
+        journal.content = {"memo": "<p>룰 보강이 필요하다 </p><p>살 때는 사고,<br>떨어지면 &lt;이상 신호&gt;야</p>", "per_stock": {"005930#a#b": {"sell_point": "너무 일찍 팖"}}}
+        db.commit()
+    day = signed_in.get("/api/journal/days/2026-11-03").json()
+    assert day["status"] == "saved" and day["memo"] == "룰 보강이 필요하다 \n살 때는 사고,\n떨어지면 <이상 신호>야"
+    assert day["legacy_notes"] == [{"symbol": "005930", "text": "sell_point: 너무 일찍 팖"}]
+    assert [f["side"] for f in day["fills"]] == ["sell", "buy"] and Decimal(day["realized_pnl_krw"]) == 7200 and day["sell_count"] == 1
+    empty = signed_in.get("/api/journal/days/2026-11-05").json()
+    assert (empty["status"], empty["memo"], empty["fills"], empty["realized_pnl_krw"]) == ("none", "", [], None)
+
+
+def test_journal_draft_then_saved_keeps_imported_notes(signed_in):
+    path = "/api/journal/days/2026-11-03"
+    assert signed_in.put(path, json={"status": "saved"}).json() == {"code": "journal_empty", "field": "memo", "retryable": False}
+    draft = signed_in.put(path, json={"memo": " 첫 줄\n둘째 줄 ", "status": "draft"}).json()
+    assert draft["status"] == "draft" and draft["memo"] == "첫 줄\n둘째 줄"
+    with session_factory()() as db:
+        journal = db.query(JournalDay).one()
+        journal.content = {**journal.content, "per_stock": {"005930#a#b": {"sell_point": "x"}}}
+        db.commit()
+    saved = signed_in.put(path, json={"memo": "총평", "next_action": "손절 먼저", "stock_notes": {"005930": "추격 매수였다", "000660": "  "}, "status": "saved"}).json()
+    assert (saved["status"], saved["memo"], saved["next_action"], saved["stock_notes"]) == ("saved", "총평", "손절 먼저", {"005930": "추격 매수였다"})
+    assert saved["legacy_notes"] == [{"symbol": "005930", "text": "sell_point: x"}] and saved["updated_at"]
+    board = signed_in.get("/api/dashboard", params={"month": "2026-11"}).json()
+    assert [(d["date"], d["journal"]) for d in board["days"]] == [("2026-11-03", "saved")]
+    tomorrow = (datetime.now(KST) + timedelta(days=1)).date().isoformat()
+    assert signed_in.put(f"/api/journal/days/{tomorrow}", json={"memo": "x", "status": "draft"}).json()["code"] == "future_date"
+    assert signed_in.delete(path).status_code == 204 and signed_in.get(path).json()["status"] == "none"
+
+
+def test_watch_groups(signed_in):
+    with session_factory()() as db:
+        db.add_all([Stock(symbol="005930", name="삼성전자", market="KOSPI"), Stock(symbol="000660", name="SK하이닉스", market="KOSPI"), Stock(symbol="035420", name="NAVER", market="KOSPI")])
+        db.commit()
+    signed_in.post("/api/accounts", json=KIWOOM)
+    assert signed_in.get("/api/watch-groups").json() == {"groups": [], "limit": 100}
+    group = signed_in.post("/api/watch-groups", json={"name": "반도체"}).json()
+    assert signed_in.post("/api/watch-groups", json={"name": "반도체"}).json()["code"] == "group_name_taken"
+    assert signed_in.post("/api/watch-groups", json={"name": " "}).json() == {"code": "invalid_input", "field": "name", "retryable": False}
+    items = f"/api/watch-groups/{group['group_id']}/items"
+    assert signed_in.post(items, json={"symbols": ["999999"]}).json()["code"] == "unknown_symbol"
+    added = signed_in.post(items, json={"symbols": ["005930", "035420", "005930"]}).json()
+    by = {i["symbol"]: i for i in added["items"]}
+    # A held stock shows the price of the balance and keeps it as the price on the day it was added.
+    assert list(by) == ["005930", "035420"] and by["005930"]["held"] and Decimal(by["005930"]["price_krw"]) == 84500 and Decimal(by["005930"]["registered_price_krw"]) == 84500
+    assert by["035420"]["held"] is False and by["035420"]["price_krw"] is None
+    assert [i["symbol"] for i in signed_in.post(items, json={"symbols": ["005930", "000660"]}).json()["items"]] == ["005930", "035420", "000660"]
+    assert [i["symbol"] for i in signed_in.delete(items + "/035420").json()["items"]] == ["005930", "000660"]
+    assert [s["symbol"] for s in signed_in.get("/api/stocks", params={"q": "하이"}).json()["stocks"]] == ["000660"]
+    assert [s["symbol"] for s in signed_in.get("/api/stocks", params={"q": "0059"}).json()["stocks"]] == ["005930"]
+    with session_factory()() as db:
+        other = WatchGroup(user_id=1, name="x")
+        db.add(other)
+        db.commit()
+    assert signed_in.delete(f"/api/watch-groups/{group['group_id']}").status_code == 204
+    assert signed_in.delete("/api/watch-groups/99999").json()["code"] == "group_not_found"
+    assert [g["name"] for g in signed_in.get("/api/watch-groups").json()["groups"]] == ["x"]
+
+
+def test_history_of_one_holding(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    with session_factory()() as db:
+        db.query(PositionDaily).delete()
+        for day, qty, price in (("2026-11-02", 10, 80000), ("2026-11-03", 6, 82000), ("2026-11-04", 6, 81000)):
+            db.add(PositionDaily(account_id=account, trade_date=datetime.fromisoformat(day).date(), symbol="005930", name="삼성전자", position_qty=qty, avg_price_krw=80000,
+                                 close_price_krw=price, value_krw=qty * price, valuation_pnl_krw=qty * (price - 80000)))
+        db.commit()
+    whole = signed_in.get("/api/positions/005930/history").json()
+    assert (whole["name"], whole["first_date"], whole["last_date"]) == ("삼성전자", "2026-11-02", "2026-11-04")
+    assert [(d["date"], d["position_qty"], Decimal(d["valuation_pnl_krw"])) for d in whole["days"]] == [("2026-11-02", 10, 0), ("2026-11-03", 6, 12000), ("2026-11-04", 6, 6000)]
+    part = signed_in.get("/api/positions/005930/history", params={"start": "2026-11-03", "end": "2026-11-03", "account_ids": [str(account)]}).json()
+    assert [d["date"] for d in part["days"]] == ["2026-11-03"] and part["first_date"] == "2026-11-02"
+    assert signed_in.get("/api/positions/000000/history").json()["days"] == []
+    assert signed_in.get("/api/positions/005930/history", params={"account_ids": ["999"]}).status_code == 404

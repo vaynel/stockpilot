@@ -108,8 +108,9 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         select(exit_day, func.sum(RealizedMatch.net_pnl_krw), func.count()).where(RealizedMatch.account_id.in_(ids), RealizedMatch.exit_at >= day_start(first), RealizedMatch.exit_at < day_start(after)).group_by(exit_day))}
     fill_day = func.date(local(Fill.executed_at))
     traded = dict(db.execute(select(fill_day, func.count()).where(Fill.account_id.in_(ids), Fill.executed_at >= day_start(first), Fill.executed_at < day_start(after)).group_by(fill_day)).all())
-    journals = set(db.scalars(select(JournalDay.trade_date).where(JournalDay.user_id == user.user_id, JournalDay.trade_date >= first, JournalDay.trade_date < after)))
-    days = [{"date": d, "realized_pnl_krw": profit[d][0] if d in profit else None, "sell_count": profit[d][1] if d in profit else 0, "fill_count": traded.get(d, 0), "journal": d in journals}
+    journals = dict(db.execute(select(JournalDay.trade_date, JournalDay.status).where(JournalDay.user_id == user.user_id, JournalDay.trade_date >= first, JournalDay.trade_date < after)).all())
+    # journal is "saved", "draft" or null.
+    days = [{"date": d, "realized_pnl_krw": profit[d][0] if d in profit else None, "sell_count": profit[d][1] if d in profit else 0, "fill_count": traded.get(d, 0), "journal": journals.get(d)}
             for d in (first + timedelta(days=n) for n in range((after - first).days)) if d in profit or d in traded or d in journals]
 
     # This week: Monday to today, against the last recorded day before Monday. Deposits and withdrawals are not separated yet.

@@ -69,7 +69,7 @@ def test_dashboard_month_and_week(signed_in):
     assert board["has_connected"] and Decimal(board["equity_krw"]) == 7_478_000 and Decimal(board["cash_krw"]) == 2_400_000 and len(board["positions"]) == 3
     days = {d["date"]: d for d in board["days"]}
     assert set(days) == {"2026-11-03", "2026-11-04"}
-    assert Decimal(days["2026-11-03"]["realized_pnl_krw"]) == 7200 and days["2026-11-03"]["fill_count"] == 2 and days["2026-11-03"]["journal"] is True
+    assert Decimal(days["2026-11-03"]["realized_pnl_krw"]) == 7200 and days["2026-11-03"]["fill_count"] == 2 and days["2026-11-03"]["journal"] == "saved"
     # A day with trades and no sale has no profit figure, which is not the same as a profit of zero.
     assert days["2026-11-04"]["realized_pnl_krw"] is None and days["2026-11-04"]["fill_count"] == 1
     assert board["first_month"] == "2026-11" and [f["symbol"] for f in board["recent_fills"]] == ["000660", "005930", "005930"]

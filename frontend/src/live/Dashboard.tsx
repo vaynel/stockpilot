@@ -12,7 +12,7 @@ interface Day {
   realized_pnl_krw: string | null
   sell_count: number
   fill_count: number
-  journal: boolean
+  journal: 'saved' | 'draft' | null
 }
 interface Board {
   today: string
@@ -141,7 +141,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                     )}
                     {day?.journal && (
                       <span className="journal-marks" aria-hidden="true">
-                        <span className="journal-mark saved" />
+                        <span className={'journal-mark ' + day.journal} />
                       </span>
                     )}
                   </>
@@ -149,7 +149,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                 const label = [
                   Number(date.slice(5, 7)) + '월 ' + Number(date.slice(8)) + '일' + (date === today ? ' 오늘' : ''),
                   profit !== undefined ? '실현손익 ' + signedWon(profit) : day?.fill_count ? '체결 ' + day.fill_count + '건, 매도 없음' : '체결 없음',
-                  ...(day?.journal ? ['일지 있음'] : []),
+                  day?.journal === 'saved' ? '일지 있음' : day?.journal === 'draft' ? '일지 작성 중' : '일지 없음',
                 ].join(', ')
                 return (
                   <td key={i}>
@@ -161,7 +161,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                     ) : (
                       <a
                         className={'calendar-day' + (date === today ? ' today' : '')}
-                        href={'#/orders?' + new URLSearchParams({ start: date, end: date })}
+                        href={'#/journal/' + date}
                         tabIndex={date === stop ? 0 : -1}
                         aria-current={date === today ? 'date' : undefined}
                         aria-label={label}
@@ -188,6 +188,11 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
             <span>
               <span className="journal-mark saved" aria-hidden="true" /> 일지 있음
             </span>
+            {[...byDate.values()].some((d) => d.journal === 'draft') && (
+              <span>
+                <span className="journal-mark draft" aria-hidden="true" /> 작성 중
+              </span>
+            )}
           </span>
         )}
       </div>
@@ -315,7 +320,11 @@ export function Dashboard() {
                           const paid = Number(p.value_krw) - profit
                           return (
                             <tr key={p.symbol}>
-                              <td>{p.name}</td>
+                              <td>
+                                <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ stock: p.symbol })} aria-label={p.name + ' 보유 종목 상세'}>
+                                  {p.name}
+                                </a>
+                              </td>
                               <td>{p.position_qty.toLocaleString('ko-KR')}주</td>
                               <td>{won(Number(p.price_krw))}</td>
                               <td>{won(Number(p.value_krw))}</td>
