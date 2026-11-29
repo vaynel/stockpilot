@@ -1256,59 +1256,74 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
   const [picked, setPicked] = useState<string[]>([])
   const [find, setFind] = useState('')
   const [naming, setNaming] = useState({ name: '', error: '' })
+  const [removing, setRemoving] = useState<StockGroup | null>(null)
   const offered = candidates.filter((c) => (c.name + c.code).toLowerCase().includes(find.trim().toLowerCase()))
   const room = feedLimit - codes.length
   return (
     <Frame screen="watch" title="관심종목" params={params} caption={'종가 기준일 ' + sampleDate.replaceAll('-', '.')}>
       <div className="watch-layout">
         <section className="card watch-groups" aria-labelledby="watch-groups">
-          <div className="section-head">
-            <h2 id="watch-groups">관심 그룹</h2>
-            <button
-              type="button"
-              onClick={() => {
-                setNaming({ name: '', error: '' })
-                namer.current?.showModal()
-              }}
-            >
-              그룹 추가
-            </button>
-          </div>
-          <nav className="group-tabs" aria-label="관심 그룹">
-            {groups.map((g) => (
-              <a key={g.id} href={open(g.id)} aria-current={g.id === current.id ? 'true' : undefined}>
-                <span>{g.name}</span> <small>{g.codes.length}</small>
-              </a>
-            ))}
-          </nav>
+          <h2 id="watch-groups">관심 그룹</h2>
+          {/* What is done to a group sits on the row of that group: open it, or delete it. */}
+          <ul className="group-list">
+            {groups.map((g) => {
+              const inUse = assignments.filter((a) => a.code === g.id).length
+              return (
+                <li key={g.id} className={g.id === current.id ? 'current' : undefined}>
+                  <a href={open(g.id)} aria-current={g.id === current.id ? 'true' : undefined}>
+                    <span>{g.name}</span> <small>{g.codes.length}</small>
+                  </a>
+                  {groups.length > 1 && (
+                    <button
+                      type="button"
+                      className="quiet"
+                      aria-label={g.name + ' 그룹 삭제'}
+                      title="그룹 삭제"
+                      onClick={() => {
+                        if (inUse) return announce('전략 배정 ' + inUse + '건이 ' + g.name + ' 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', [])
+                        setRemoving(g)
+                        dialog.current?.showModal()
+                      }}
+                    >
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+          <button
+            type="button"
+            className="group-add"
+            onClick={() => {
+              setNaming({ name: '', error: '' })
+              namer.current?.showModal()
+            }}
+          >
+            <span aria-hidden="true">+ </span>그룹 추가
+          </button>
         </section>
         <section className="card" aria-labelledby="watch-list">
-          <div className="section-head watch-head">
+          {/* The stocks belong to the open group, so adding a stock sits right beside the name of that group. */}
+          <div className="watch-head">
             <h2 id="watch-list">
               {current.name}{' '}
               <small>
                 {codes.length}종목, 실시간 시세 한도 {feedLimit}종목
               </small>
             </h2>
-            <div className="watch-add">
-              {groups.length > 1 && (
-                <button type="button" className="danger" onClick={() => (users ? announce('전략 배정 ' + users + '건이 이 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', []) : dialog.current?.showModal())}>
-                  그룹 삭제
-                </button>
-              )}
-              <button
-                type="button"
-                className="primary"
-                disabled={!candidates.length}
-                onClick={() => {
-                  setPicked([])
-                  setFind('')
-                  adder.current?.showModal()
-                }}
-              >
-                종목 추가
-              </button>
-            </div>
+            <button
+              type="button"
+              className="primary"
+              disabled={!candidates.length}
+              onClick={() => {
+                setPicked([])
+                setFind('')
+                adder.current?.showModal()
+              }}
+            >
+              <span aria-hidden="true">+ </span>종목 추가
+            </button>
           </div>
           {codes.length > 0 && (
             <div className="work-search">
@@ -1484,8 +1499,8 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
         </form>
       </dialog>
       <dialog ref={dialog} aria-labelledby="group-remove-title">
-        <h2 id="group-remove-title">{current.name} 그룹 삭제</h2>
-        <p>그룹과 그 안의 종목 {codes.length}개 목록을 삭제합니다. 종목 자체나 보유 내역은 바뀌지 않습니다.</p>
+        <h2 id="group-remove-title">{removing?.name} 그룹 삭제</h2>
+        <p>그룹과 그 안의 종목 {removing?.codes.length}개 목록을 삭제합니다. 종목 자체나 보유 내역은 바뀌지 않습니다.</p>
         <div className="work-actions">
           <button type="button" autoFocus onClick={() => dialog.current?.close()}>
             취소
@@ -1494,8 +1509,10 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
             type="button"
             className="danger-fill"
             onClick={() => {
-              saveGroups(groups.filter((g) => g.id !== current.id))
-              location.hash = '/watch'
+              saveGroups(groups.filter((g) => g.id !== removing?.id))
+              dialog.current?.close()
+              if (removing?.id === current.id) location.hash = '/watch'
+              else announce(removing?.name + ' 그룹을 삭제했습니다.', [])
             }}
           >
             그룹 삭제

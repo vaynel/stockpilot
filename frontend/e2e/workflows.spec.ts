@@ -875,10 +875,10 @@ test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합�
 
 test('관심 그룹은 직접 만들고 지우며 전략 배정의 대상이 된다', async ({ page }) => {
   await page.goto('/#/watch')
-  const tabs = page.getByRole('navigation', { name: '관심 그룹' })
+  const tabs = page.getByRole('region', { name: '관심 그룹' })
   await expect(tabs.getByRole('link')).toHaveText(['관심종목 2'])
   // A group that an assignment trades cannot be the only thing removed from under it.
-  await expect(page.getByRole('button', { name: '그룹 삭제' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /그룹 삭제/ })).toHaveCount(0)
   await expect(page.getByText('전략 배정 1건이 이 그룹의 종목으로 운용합니다')).toBeVisible()
   // A group is made in a dialog, and its name is checked there.
   await page.getByRole('button', { name: '그룹 추가' }).click()
@@ -910,11 +910,15 @@ test('관심 그룹은 직접 만들고 지우며 전략 배정의 대상이 된
   await page.goto('/#/assignment')
   await expect(page.getByLabel('대상 종목 그룹').getByRole('option')).toHaveText(['관심종목 (관심 그룹, 2종목)', '반도체 (관심 그룹, 2종목)', '보유 종목 (이 계좌가 보유한 종목)', '코스피 Top 30 (시가총액 상위 30종목)', '코스피 Top 100 (시가총액 상위 100종목)'])
   await page.goto('/#/watch')
-  await page.getByRole('button', { name: '그룹 삭제' }).click()
-  await expect(page.getByRole('status')).toContainText('전략 배정 1건이 이 그룹을 쓰고 있어 삭제할 수 없습니다')
-  await tabs.getByRole('link', { name: /반도체/ }).click()
-  await page.getByRole('button', { name: '그룹 삭제' }).click()
+  // Delete sits on the row of each group, and adding a stock sits beside the name of the open group.
+  await tabs.getByRole('button', { name: '관심종목 그룹 삭제' }).click()
+  await expect(page.getByRole('status')).toContainText('전략 배정 1건이 관심종목 그룹을 쓰고 있어 삭제할 수 없습니다')
+  const title = (await page.getByRole('heading', { level: 2, name: /^관심종목/ }).boundingBox())!
+  const add = (await page.getByRole('button', { name: '종목 추가', exact: true }).boundingBox())!
+  expect(add.x - (title.x + title.width)).toBeLessThanOrEqual(24)
+  await tabs.getByRole('button', { name: '반도체 그룹 삭제' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '그룹 삭제' }).click()
+  await expect(page.getByRole('status')).toHaveText('반도체 그룹을 삭제했습니다.')
   await expect(tabs.getByRole('link')).toHaveText(['관심종목 2'])
 })
 
