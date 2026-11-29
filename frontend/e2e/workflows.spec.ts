@@ -604,9 +604,10 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await expect(page.getByText('변경 기록을 찾을 수 없습니다')).toBeVisible()
 })
 
-test('위치 표시 줄과 복귀 링크는 모든 화면에서 같은 자리에 있다', async ({ page }) => {
+test('위치 표시 줄, 복귀 링크, 화면 제목은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
   const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
-  const others = ['dashboard', 'portfolio', 'reports', 'orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal', 'login', 'nope']
+  const plain = ['dashboard', 'portfolio', 'reports', 'login', 'nope']
+  const tabbed = ['orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
   const visible = (selector: string) => page.locator(selector).filter({ visible: true }).first()
   const spot = async (selector: string) => {
     const box = (await visible(selector).boundingBox())!
@@ -614,24 +615,22 @@ test('위치 표시 줄과 복귀 링크는 모든 화면에서 같은 자리에
   }
   const lines: string[] = []
   const links: string[] = []
-  for (const route of details) {
+  const titles: string[] = []
+  for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
     lines.push(await spot('.crumb'))
-    links.push(await spot('.work-parent'))
-    await expect(visible('.crumb-path')).not.toHaveText('')
-  }
-  for (const route of others) {
-    await page.goto('/#/' + route)
-    lines.push(await spot('.crumb'))
-    await expect(visible('.work-parent')).toHaveCount(0)
-    await expect(visible('.crumb-path')).not.toHaveText('')
+    titles.push((await spot('h1')).split(',')[1])
+    if (details.includes(route)) links.push(await spot('.work-parent'))
+    else await expect(visible('.work-parent')).toHaveCount(0)
+    // The line always says where the screen is: a path, or the sub-menu with its current item.
+    if (tabbed.includes(route)) await expect(visible('.crumb .section-tabs [aria-current=page]')).toBeVisible()
+    else await expect(visible('.crumb-path')).not.toHaveText('')
   }
   expect(new Set(lines).size, lines.join(' ')).toBe(1)
   expect(new Set(links).size, links.join(' ')).toBe(1)
+  expect(new Set(titles).size, titles.join(' ')).toBe(1)
   await page.goto('/#/decision?run=r-1')
   await expect(visible('.crumb-path')).toContainText('로그')
-  await page.goto('/#/research')
-  await expect(visible('.crumb-path')).toHaveText('전략전략 연구퀀트 연구')
 })
 
 test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 짧다', async ({ page }) => {

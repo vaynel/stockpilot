@@ -26,8 +26,27 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
 }
 
 // The first line under the header, at the same place on every screen. A detail screen shows its return link there
-// and its place in the menu at the right end. Any other screen shows its place in the menu.
-export function Crumb({ screen, label, href, onClick }: { screen: string; label?: string; href?: string; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
+// and its place in the menu at the right end. A screen with a sub-menu shows the sub-menu. Any other screen shows its place in the menu.
+export function Crumb({
+  screen,
+  label,
+  href,
+  onClick,
+  params,
+}: {
+  screen: string
+  label?: string
+  href?: string
+  onClick?: (event: MouseEvent<HTMLElement>) => void
+  params?: URLSearchParams
+}) {
+  // A menu screen with a sub-menu shows the sub-menu on this line, so no screen needs a second line.
+  if (!label && sectionOf(screen))
+    return (
+      <div className="crumb">
+        <SectionTabs screen={screen} params={params} />
+      </div>
+    )
   const path = pathOf(screen)
   const place = (
     <ol className="crumb-path" aria-label="현재 위치">
@@ -85,8 +104,7 @@ export function Frame({
   const back = backLink(screen, params)
   return (
     <main className="container work-page" data-screen={screen}>
-      <Crumb screen={screen} href={back?.[0]} label={back?.[1]} />
-      {!back && <SectionTabs screen={screen} params={params} />}
+      <Crumb screen={screen} href={back?.[0]} label={back?.[1]} params={params} />
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
           {title}

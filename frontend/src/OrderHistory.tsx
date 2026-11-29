@@ -4,7 +4,7 @@ import { FillTable, TradeSide } from './FillTable'
 import { QueryBar } from './QueryBar'
 import { accounts, defaults, fills, filterFills, sampleDate, won } from './orders'
 import type { Fill } from './orders'
-import { Crumb, SectionTabs } from './workspace/Frame'
+import { Crumb } from './workspace/Frame'
 import { backLink, journalLink, onward } from './workspace/nav'
 import { DataTable } from './strategy/Table'
 import { runs } from './strategy/model'
@@ -174,7 +174,6 @@ export function OrderHistory({ shown }: { shown: boolean }) {
   return (
     <main className="container work-page orders">
       <Crumb screen={back ? 'order' : 'orders'} href={back?.[0]} label={back?.[1]} onClick={goBack} />
-      {!back && <SectionTabs screen="orders" />}
       <div className="page-head">
         <h1 tabIndex={-1} ref={heading}>
           {order ? '주문 상세' : '주문 이력'}
