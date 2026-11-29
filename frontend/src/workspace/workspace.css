@@ -647,3 +647,31 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .page-head .section-tabs { column-gap: 32px; }
   .page-head .tab-group + .tab-group { padding-left: 32px; }
 }
+
+/* Portfolio: the account picker sits on the title row and the state of the account is one line in the asset card. */
+.page-head .head-scope { margin: 0 0 0 auto; }
+.page-head .head-scope select { height: 40px; min-width: 180px; }
+.page-head .head-scope + small { order: -1; display: none; }
+.portfolio .account-meta { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0; padding-top: 16px; border-top: 1px solid var(--divider); font-size: 12px; color: var(--secondary); }
+.portfolio .account-meta b { margin-left: 4px; font-weight: 600; color: var(--text); }
+.portfolio .account-meta .badge { margin-left: 4px; }
+.portfolio .account-meta .account-actions { margin-left: auto; gap: 16px; font-size: 14px; }
+.portfolio .account-meta .work-status { flex: 1 1 100%; margin: 0; }
+.portfolio .crumb-note { display: block; margin-left: auto; }
+@media (max-width: 620px) {
+  .page-head:has(.head-scope) h1 { flex: 1 1 0; }
+  .page-head .head-scope { margin-block: -6px; }
+  .page-head .head-scope select { height: 40px; min-height: 40px; min-width: 0; width: 176px; }
+  .page-head .head-scope + small { display: flex; order: 0; }
+  .portfolio .crumb-note { display: none; }
+  .portfolio .account-meta { gap: 6px 16px; padding-top: 12px; }
+  .portfolio .account-meta .account-actions { margin-left: 0; flex: 1 1 100%; }
+  .portfolio .account-meta .account-actions button { width: auto; }
+}
+.page-head .head-scope { display: flex; align-items: center; line-height: 0; }
+.page-head .head-scope select { height: 40px !important; min-height: 0 !important; }
+@media (max-width: 620px) {
+  .page-head .head-scope { margin-block: -4px; }
+  .page-head .head-scope select { height: 36px !important; }
+}
+.page-head .head-scope select { margin: 0 !important; }

@@ -165,72 +165,30 @@ export function Portfolio({ route }: { route: string }) {
   })
   return (
     <main className="container work-page portfolio">
-      <Crumb screen={code ? 'holding' : 'portfolio'} />
+      <Crumb screen={code ? 'holding' : 'portfolio'} note={'예시 데이터 기준일 ' + sampleDate.replaceAll('-', '.') + ' 장 마감'} />
       <div className="page-head">
         {code && <BackLink href={listUrl} label="포트폴리오로" />}
         <h1 tabIndex={-1} ref={detailTitle}>
           {code ? '보유 종목 상세' : '포트폴리오'}
         </h1>
+        <label className="head-scope">
+          <span className="visually-hidden">계좌</span>
+          <select value={scope} onChange={(event) => switchScope(event.target.value)}>
+            <option value="">전체 계좌</option>
+            {balances.map((b) => (
+              <option key={b.account} value={b.account}>
+                {b.account} •• {b.suffix}
+              </option>
+            ))}
+          </select>
+        </label>
         <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')} 장 마감</small>
       </div>
-      <section className="card" aria-label="조회 범위">
-        <div className="scope-filters">
-          <label>
-            계좌
-            <select value={scope} onChange={(event) => switchScope(event.target.value)}>
-              <option value="">전체 계좌</option>
-              {balances.map((b) => (
-                <option key={b.account} value={b.account}>
-                  {b.account} •• {b.suffix}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        {corrected && (
-          <p className="notice warn" role="status">
-            요청한 계좌를 찾을 수 없어 전체 계좌를 보여줍니다.
-          </p>
-        )}
-        {balance && !code && (
-          <>
-            <dl className="state-grid plain account-strip">
-              <div>
-                <dt>증권사 연결</dt>
-                <dd>{values[key + 'Connection']}</dd>
-              </div>
-              <div>
-                <dt>마지막 잔고 확인</dt>
-                <dd>{sampleDate.replaceAll('-', '.')} 15:30</dd>
-              </div>
-              <div>
-                <dt>매수 가능액</dt>
-                <dd>{won(balance.cash)}</dd>
-              </div>
-              <div>
-                <dt>자동매매</dt>
-                <dd>
-                  <Badge tone={values[key + 'Automation'] === '운용 중' ? 'ok' : 'bad'}>{values[key + 'Automation']}</Badge>
-                </dd>
-              </div>
-            </dl>
-            <div className="account-actions">
-              <button type="button" onClick={() => setSyncMessage(balance.account + ' 잔고 재동기화를 요청했습니다. 예시 데이터라 값은 바뀌지 않습니다.')}>
-                잔고 재동기화
-              </button>
-              <a className="text-link" href={'#/settings?' + new URLSearchParams({ account: scope })}>
-                계좌 운용 설정
-              </a>
-              <a className="text-link" href={'#/monitor?' + new URLSearchParams({ account: balance.account })}>
-                전략 메뉴의 오늘의 운용
-              </a>
-            </div>
-            <p className="work-status" role="status">
-              {syncMessage}
-            </p>
-          </>
-        )}
-      </section>
+      {corrected && (
+        <p className="notice warn" role="status">
+          요청한 계좌를 찾을 수 없어 전체 계좌를 보여줍니다.
+        </p>
+      )}
       {code ? (
         <section className="card portfolio-card">
           {stock ? (
@@ -272,6 +230,36 @@ export function Portfolio({ route }: { route: string }) {
                 </div>
               ))}
             </dl>
+            {balance && (
+              <div className="account-meta">
+                <span>
+                  자동매매 <Badge tone={values[key + 'Automation'] === '운용 중' ? 'ok' : 'bad'}>{values[key + 'Automation']}</Badge>
+                </span>
+                <span>
+                  매수 가능액 <b>{won(balance.cash)}</b>
+                </span>
+                <span>
+                  증권사 연결 <b>{values[key + 'Connection']}</b>
+                </span>
+                <span>
+                  마지막 잔고 확인 <b>{sampleDate.replaceAll('-', '.')} 15:30</b>
+                </span>
+                <span className="account-actions">
+                  <button type="button" className="small" onClick={() => setSyncMessage(balance.account + ' 잔고 재동기화를 요청했습니다. 예시 데이터라 값은 바뀌지 않습니다.')}>
+                    잔고 재동기화
+                  </button>
+                  <a className="text-link" href={'#/settings?' + new URLSearchParams({ account: scope })}>
+                    계좌 운용 설정
+                  </a>
+                  <a className="text-link" href={'#/monitor?' + new URLSearchParams({ account: balance.account })}>
+                    오늘의 운용
+                  </a>
+                </span>
+                <p className="work-status" role="status">
+                  {syncMessage}
+                </p>
+              </div>
+            )}
           </section>
           <section className="card portfolio-card" aria-labelledby="holdings-title">
             <div className="section-head holdings-tools">
