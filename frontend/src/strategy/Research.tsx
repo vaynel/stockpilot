@@ -754,14 +754,10 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
   const codes = current.codes
   const [query, setQuery] = useState('')
   const candidates = stocks.filter((s) => !codes.includes(s.code))
-  const [choice, setChoice] = useState('')
   const [message, setMessage] = useState('')
   const [undo, setUndo] = useState<string[][]>([])
-  const [fresh, setFresh] = useState('')
-  const [renaming, setRenaming] = useState<string | null>(null)
   const status = useRef<HTMLParagraphElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const selected = candidates.find((s) => s.code === choice) ?? candidates[0]
   const text = query.trim().toLowerCase()
   const rows = codes.flatMap((code) => {
     const s = stock(code)
@@ -779,123 +775,82 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
   const held = new Set(portfolioFor('').holdings.map((h) => h.code))
   const taken = (name: string, except = '') => groups.some((g) => g.id !== except && g.name === name)
   const open = (id: string) => '#/watch?' + new URLSearchParams({ group: id })
+  const adder = useRef<HTMLDialogElement>(null)
+  const namer = useRef<HTMLDialogElement>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const [find, setFind] = useState('')
+  const [naming, setNaming] = useState<{ mode: 'new' | 'rename'; name: string; error: string }>({ mode: 'new', name: '', error: '' })
+  const offered = candidates.filter((c) => (c.name + c.code).toLowerCase().includes(find.trim().toLowerCase()))
+  const room = feedLimit - codes.length
   return (
     <Frame screen="watch" title="관심종목" params={params} caption={'종가 기준일 ' + sampleDate.replaceAll('-', '.')}>
-      <section className="card" aria-labelledby="watch-groups">
-        <h2 id="watch-groups" className="visually-hidden">
-          관심 그룹
-        </h2>
-        <div className="group-bar">
+      <div className="watch-layout">
+        <section className="card watch-groups" aria-labelledby="watch-groups">
+          <div className="section-head">
+            <h2 id="watch-groups">관심 그룹</h2>
+            <button
+              type="button"
+              className="small"
+              onClick={() => {
+                setNaming({ mode: 'new', name: '', error: '' })
+                namer.current?.showModal()
+              }}
+            >
+              그룹 추가
+            </button>
+          </div>
           <nav className="group-tabs" aria-label="관심 그룹">
             {groups.map((g) => (
               <a key={g.id} href={open(g.id)} aria-current={g.id === current.id ? 'true' : undefined}>
-                {g.name} <small>{g.codes.length}</small>
+                <span>{g.name}</span> <small>{g.codes.length}</small>
               </a>
             ))}
           </nav>
-          <form
-            className="group-new"
-            onSubmit={(e) => {
-              e.preventDefault()
-              const name = fresh.trim()
-              if (!name) return announce('새 그룹의 이름을 입력하세요.', [])
-              if (taken(name)) return announce('같은 이름의 그룹이 이미 있습니다. ' + name, [])
-              const id = 'g-' + crypto.randomUUID().slice(0, 8)
-              saveGroups([...groups, { id, name, codes: [] }])
-              location.hash = open(id).slice(1)
-            }}
-          >
-            <label>
-              <span className="visually-hidden">새 그룹 이름</span>
-              <input type="text" value={fresh} maxLength={20} placeholder="새 그룹 이름" onChange={(e) => setFresh(e.target.value)} />
-            </label>
-            <button>그룹 만들기</button>
-          </form>
-        </div>
-      </section>
-      <section className="card" aria-labelledby="watch-list">
-        <div className="section-head watch-head">
-          {renaming === null ? (
+        </section>
+        <section className="card" aria-labelledby="watch-list">
+          <div className="section-head watch-head">
             <h2 id="watch-list">
               {current.name}{' '}
               <small>
                 {codes.length}종목, 실시간 시세 한도 {feedLimit}종목
               </small>
             </h2>
-          ) : (
-            <form
-              className="watch-add"
-              style={{ marginLeft: 0 }}
-              onSubmit={(e) => {
-                e.preventDefault()
-                const name = renaming.trim()
-                if (!name) return announce('그룹의 이름을 입력하세요.', [])
-                if (taken(name, current.id)) return announce('같은 이름의 그룹이 이미 있습니다. ' + name, [])
-                saveGroups(groups.map((g) => (g.id === current.id ? { ...g, name } : g)))
-                setRenaming(null)
-                announce('그룹 이름을 바꿨습니다. ' + name, [])
-              }}
-            >
-              <h2 id="watch-list" className="visually-hidden">
-                {current.name}
-              </h2>
-              <label>
-                <span className="visually-hidden">그룹 이름</span>
-                <input type="text" autoFocus value={renaming} maxLength={20} onChange={(e) => setRenaming(e.target.value)} />
-              </label>
-              <button className="primary">이름 저장</button>
-              <button type="button" onClick={() => setRenaming(null)}>
-                취소
-              </button>
-            </form>
-          )}
-          <div className="watch-add">
-            {renaming === null && (
-              <button type="button" className="small" onClick={() => setRenaming(current.name)}>
+            <div className="watch-add">
+              <button
+                type="button"
+                className="small"
+                onClick={() => {
+                  setNaming({ mode: 'rename', name: current.name, error: '' })
+                  namer.current?.showModal()
+                }}
+              >
                 이름 바꾸기
               </button>
-            )}
-            {renaming === null && groups.length > 1 && (
-              <button type="button" className="small danger" onClick={() => (users ? announce('전략 배정 ' + users + '건이 이 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', []) : dialog.current?.showModal())}>
-                그룹 삭제
+              {groups.length > 1 && (
+                <button type="button" className="small danger" onClick={() => (users ? announce('전략 배정 ' + users + '건이 이 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', []) : dialog.current?.showModal())}>
+                  그룹 삭제
+                </button>
+              )}
+              <button
+                type="button"
+                className="primary"
+                disabled={!candidates.length}
+                onClick={() => {
+                  setPicked([])
+                  setFind('')
+                  adder.current?.showModal()
+                }}
+              >
+                종목 추가
               </button>
-            )}
+            </div>
           </div>
-        </div>
-        <div className="scope-filters watch-tools">
           {codes.length > 0 && (
             <div className="work-search">
               <SearchField value={query} onSearch={setQuery} />
             </div>
           )}
-          {candidates.length ? (
-            <form
-              className="watch-add"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (codes.length >= feedLimit) return announce('실시간 시세 한도 ' + feedLimit + '종목을 넘을 수 없습니다.', [])
-                save([...codes, selected.code])
-                setQuery('')
-                announce(current.name + '에 추가했습니다. ' + selected.name, [])
-              }}
-            >
-              <label>
-                추가할 종목
-                <select value={selected.code} onChange={(e) => setChoice(e.target.value)}>
-                  {candidates.map((s) => (
-                    <option key={s.code} value={s.code}>
-                      {s.name} ({s.code})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button className="primary">종목 추가</button>
-            </form>
-          ) : (
-            <span className="muted">추가할 수 있는 종목을 모두 넣었습니다.</span>
-          )}
-        </div>
-        <div className="status-row">
+          <div className="status-row">
           <p className="work-status" role="status" tabIndex={-1} ref={status}>
             {message}
           </p>
@@ -985,6 +940,88 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
           </p>
         )}
       </section>
+      </div>
+      <dialog ref={adder} aria-labelledby="stock-add-title" className="stock-add">
+        <h2 id="stock-add-title">{current.name}에 종목 추가</h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!picked.length) return
+            save([...codes, ...picked])
+            setQuery('')
+            adder.current?.close()
+            announce(current.name + '에 추가했습니다. ' + picked.map((c) => stock(c)?.name).join(', '), [])
+          }}
+        >
+          <label>
+            추가할 종목 검색
+            <input type="search" value={find} placeholder="종목명 또는 코드" onChange={(e) => setFind(e.target.value)} />
+          </label>
+          <fieldset className="stock-options">
+            <legend className="visually-hidden">추가할 종목</legend>
+            {offered.map((c) => (
+              <label key={c.code}>
+                <input
+                  type="checkbox"
+                  checked={picked.includes(c.code)}
+                  disabled={!picked.includes(c.code) && picked.length >= room}
+                  onChange={(e) => setPicked(e.target.checked ? [...picked, c.code] : picked.filter((x) => x !== c.code))}
+                />
+                <span>{c.name}</span>
+                <small>{c.code}</small>
+                <small className="numeric">{won(c.price)}</small>
+              </label>
+            ))}
+            {!offered.length && <p className="muted">검색어에 맞는 종목이 없습니다.</p>}
+          </fieldset>
+          <p className="help">이미 이 그룹에 있는 종목은 나오지 않습니다. 앞으로 {room}종목을 더 넣을 수 있습니다.</p>
+          <div className="work-actions">
+            <button type="button" onClick={() => adder.current?.close()}>
+              취소
+            </button>
+            <button className="primary" disabled={!picked.length}>
+              {picked.length ? picked.length + '종목 추가' : '종목을 고르세요'}
+            </button>
+          </div>
+        </form>
+      </dialog>
+      <dialog ref={namer} aria-labelledby="group-name-title">
+        <h2 id="group-name-title">{naming.mode === 'new' ? '관심 그룹 추가' : current.name + ' 이름 바꾸기'}</h2>
+        <form
+          className="work-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault()
+            const name = naming.name.trim()
+            if (!name) return setNaming({ ...naming, error: '그룹의 이름을 입력하세요.' })
+            if (taken(name, naming.mode === 'rename' ? current.id : '')) return setNaming({ ...naming, error: '같은 이름의 그룹이 이미 있습니다.' })
+            namer.current?.close()
+            if (naming.mode === 'rename') {
+              saveGroups(groups.map((g) => (g.id === current.id ? { ...g, name } : g)))
+              return announce('그룹 이름을 바꿨습니다. ' + name, [])
+            }
+            const id = 'g-' + crypto.randomUUID().slice(0, 8)
+            saveGroups([...groups, { id, name, codes: [] }])
+            location.hash = open(id).slice(1)
+          }}
+        >
+          <label>
+            그룹 이름
+            <input type="text" autoFocus value={naming.name} maxLength={20} aria-invalid={!!naming.error} aria-describedby={naming.error ? 'group-name-error' : undefined} onChange={(e) => setNaming({ ...naming, name: e.target.value, error: '' })} />
+          </label>
+          {naming.error && (
+            <p id="group-name-error" className="field-error" role="alert">
+              {naming.error}
+            </p>
+          )}
+          <div className="work-actions">
+            <button type="button" onClick={() => namer.current?.close()}>
+              취소
+            </button>
+            <button className="primary">{naming.mode === 'new' ? '그룹 만들기' : '이름 저장'}</button>
+          </div>
+        </form>
+      </dialog>
       <dialog ref={dialog} aria-labelledby="group-remove-title">
         <h2 id="group-remove-title">{current.name} 그룹 삭제</h2>
         <p>그룹과 그 안의 종목 {codes.length}개 목록을 삭제합니다. 종목 자체나 보유 내역은 바뀌지 않습니다.</p>

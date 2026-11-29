@@ -817,3 +817,33 @@ button.switch:hover { background: none !important; }
   .group-tabs a { min-height: 40px; }
   .watch-tools .watch-add { align-items: end; }
 }
+
+/* Watch groups, second pass: the groups are a list at the left and the open group fills the rest. */
+.watch-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; align-items: start; }
+.watch-layout > .card { margin-top: 0 !important; }
+.watch-groups .section-head { margin-bottom: 8px; }
+.watch-groups .group-tabs { display: grid; gap: 2px; }
+.watch-groups .group-tabs a { justify-content: space-between; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: none; color: var(--text); font-weight: 500; }
+.watch-groups .group-tabs a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.watch-groups .group-tabs a:hover { background: var(--divider); }
+.watch-groups .group-tabs a[aria-current] { background: var(--divider); color: var(--text); font-weight: 700; box-shadow: inset 3px 0 0 var(--text); }
+.watch-groups .group-tabs a[aria-current] small { color: var(--secondary); opacity: 1; }
+.watch-head .watch-add { margin-left: auto; }
+dialog.stock-add { width: min(440px, calc(100vw - 32px)); }
+dialog.stock-add form { display: grid; gap: 12px; }
+dialog.stock-add input[type=search] { width: 100%; }
+.stock-options { display: grid; gap: 0; max-height: 280px; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; overflow-y: auto; }
+.stock-options label { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--divider); font-size: 14px; color: var(--text); cursor: pointer; }
+.stock-options label:last-of-type { border-bottom: 0; }
+.stock-options label:hover { background: var(--divider); }
+.stock-options label:has(:checked) { background: var(--divider); font-weight: 600; }
+.stock-options input { width: 16px; height: 16px; min-height: 0 !important; margin: 0; padding: 0; accent-color: var(--text); }
+.stock-options small.numeric { margin-left: auto; font-variant-numeric: tabular-nums; }
+.stock-options p { margin: 0; padding: 12px; }
+@media (max-width: 850px) {
+  .watch-layout { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .watch-groups .group-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .watch-groups .group-tabs a { gap: 6px; border: 1px solid var(--border); border-radius: 999px; box-shadow: none; }
+  .watch-groups .group-tabs a[aria-current] { border-color: var(--text); background: var(--text); color: var(--card); box-shadow: none; }
+  .watch-groups .group-tabs a[aria-current] small { color: inherit; opacity: .8; }
+}
