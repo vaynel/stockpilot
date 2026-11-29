@@ -80,7 +80,7 @@ export function DataTable({ label, columns, rows, title = 0, compact, grid }: { 
   const wrap = useRef<HTMLDivElement>(null)
   const stacked = useStacked(wrap) && !grid
   const cellClass = (i: number) =>
-    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', columns[i].wide ? 'wide' : '', columns[i].detail ? 'detail' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
+    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', columns[i].wide ? 'wide' : '', columns[i].detail ? 'col-detail' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
   return (
     <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (grid ? ' grid' : '') + (stacked ? ' stacked' : '')}>
       <table className="data-table" role="table" aria-label={label}>

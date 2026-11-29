@@ -735,3 +735,22 @@ async function openRow(link: import('@playwright/test').Locator) {
   if (link.page().viewportSize()!.width > 700) return link.click()
   await link.locator('xpath=ancestor::tr').locator('td').first().click()
 }
+
+test('표의 머리 칸은 모든 화면에서 한 줄에 놓인다', async ({ page }) => {
+  for (const route of ['dashboard', 'journal/2026-11-27', 'portfolio', 'portfolio?stock=005930', 'orders', 'log', 'audit', 'monitor', 'assign?date=2026-11-27', 'strategies', 'research', 'compare?run=r-1', 'watch', 'reports']) {
+    await page.goto('/#/' + route)
+    await expect(page.locator('h1').filter({ visible: true }).first()).toBeVisible()
+    // A cell that is not a table cell drops out of its row, so the column no longer lines up.
+    const broken = await page.evaluate(() =>
+      [...document.querySelectorAll('table.data-table')]
+        .filter((table) => table.getClientRects().length && !table.closest('[hidden], .stacked'))
+        .flatMap((table) => {
+          const heads = [...table.querySelectorAll('th')].filter((th) => th.getClientRects().length && getComputedStyle(th).position !== 'absolute')
+          const tops = new Set(heads.map((th) => Math.round(th.getBoundingClientRect().top)))
+          const cells = [...table.querySelectorAll('th, td')].filter((cell) => getComputedStyle(cell).position !== 'absolute' && !['table-cell', 'none'].includes(getComputedStyle(cell).display))
+          return tops.size > 1 || cells.length ? [table.getAttribute('aria-label')] : []
+        }),
+    )
+    expect(broken, route).toEqual([])
+  }
+})
