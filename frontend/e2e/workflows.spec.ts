@@ -871,7 +871,7 @@ test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합�
   await expect(page.getByRole('alert')).toContainText('청산 전용 전략이라 보유 종목 그룹에만 배정할 수 있습니다')
 })
 
-test('관심 그룹은 직접 만들고 이름을 바꾸고 지우며 전략 배정의 대상이 된다', async ({ page }) => {
+test('관심 그룹은 직접 만들고 지우며 전략 배정의 대상이 된다', async ({ page }) => {
   await page.goto('/#/watch')
   const tabs = page.getByRole('navigation', { name: '관심 그룹' })
   await expect(tabs.getByRole('link')).toHaveText(['관심종목 2'])
@@ -902,19 +902,15 @@ test('관심 그룹은 직접 만들고 이름을 바꾸고 지우며 전략 배
   await adding.getByRole('button', { name: '2종목 추가' }).click()
   await expect(page.getByRole('status')).toHaveText('반도체에 추가했습니다. SK하이닉스, NAVER')
   await expect(page.getByRole('table', { name: '반도체 종목' }).getByRole('row', { name: /SK하이닉스/ })).toContainText('+1.24%')
-  await page.getByRole('button', { name: '이름 바꾸기' }).click()
-  await page.getByRole('dialog').getByLabel('그룹 이름').fill('반도체 대형주')
-  await page.getByRole('dialog').getByRole('button', { name: '이름 저장' }).click()
-  await expect(tabs.getByRole('link')).toHaveText(['관심종목 2', '반도체 대형주 2'])
   await page.reload()
-  await expect(page.getByRole('heading', { level: 2, name: /반도체 대형주/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: /반도체/ })).toBeVisible()
   // The new group is a target of an assignment, and a group in use cannot be deleted.
   await page.goto('/#/assignment')
-  await expect(page.getByLabel('대상 종목 그룹').getByRole('option')).toHaveText(['관심종목 (관심 그룹, 2종목)', '반도체 대형주 (관심 그룹, 2종목)', '보유 종목 (이 계좌가 보유한 종목)', '코스피 Top 30 (시가총액 상위 30종목)', '코스피 Top 100 (시가총액 상위 100종목)'])
+  await expect(page.getByLabel('대상 종목 그룹').getByRole('option')).toHaveText(['관심종목 (관심 그룹, 2종목)', '반도체 (관심 그룹, 2종목)', '보유 종목 (이 계좌가 보유한 종목)', '코스피 Top 30 (시가총액 상위 30종목)', '코스피 Top 100 (시가총액 상위 100종목)'])
   await page.goto('/#/watch')
   await page.getByRole('button', { name: '그룹 삭제' }).click()
   await expect(page.getByRole('status')).toContainText('전략 배정 1건이 이 그룹을 쓰고 있어 삭제할 수 없습니다')
-  await tabs.getByRole('link', { name: /반도체 대형주/ }).click()
+  await tabs.getByRole('link', { name: /반도체/ }).click()
   await page.getByRole('button', { name: '그룹 삭제' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '그룹 삭제' }).click()
   await expect(tabs.getByRole('link')).toHaveText(['관심종목 2'])

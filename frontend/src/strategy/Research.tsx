@@ -773,13 +773,13 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
   const { assignments } = useStrategyData()
   const users = assignments.filter((a) => a.code === current.id).length
   const held = new Set(portfolioFor('').holdings.map((h) => h.code))
-  const taken = (name: string, except = '') => groups.some((g) => g.id !== except && g.name === name)
+  const taken = (name: string) => groups.some((g) => g.name === name)
   const open = (id: string) => '#/watch?' + new URLSearchParams({ group: id })
   const adder = useRef<HTMLDialogElement>(null)
   const namer = useRef<HTMLDialogElement>(null)
   const [picked, setPicked] = useState<string[]>([])
   const [find, setFind] = useState('')
-  const [naming, setNaming] = useState<{ mode: 'new' | 'rename'; name: string; error: string }>({ mode: 'new', name: '', error: '' })
+  const [naming, setNaming] = useState({ name: '', error: '' })
   const offered = candidates.filter((c) => (c.name + c.code).toLowerCase().includes(find.trim().toLowerCase()))
   const room = feedLimit - codes.length
   return (
@@ -790,9 +790,8 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
             <h2 id="watch-groups">관심 그룹</h2>
             <button
               type="button"
-              className="small"
               onClick={() => {
-                setNaming({ mode: 'new', name: '', error: '' })
+                setNaming({ name: '', error: '' })
                 namer.current?.showModal()
               }}
             >
@@ -816,18 +815,8 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
               </small>
             </h2>
             <div className="watch-add">
-              <button
-                type="button"
-                className="small"
-                onClick={() => {
-                  setNaming({ mode: 'rename', name: current.name, error: '' })
-                  namer.current?.showModal()
-                }}
-              >
-                이름 바꾸기
-              </button>
               {groups.length > 1 && (
-                <button type="button" className="small danger" onClick={() => (users ? announce('전략 배정 ' + users + '건이 이 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', []) : dialog.current?.showModal())}>
+                <button type="button" className="danger" onClick={() => (users ? announce('전략 배정 ' + users + '건이 이 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', []) : dialog.current?.showModal())}>
                   그룹 삭제
                 </button>
               )}
@@ -986,7 +975,7 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
         </form>
       </dialog>
       <dialog ref={namer} aria-labelledby="group-name-title">
-        <h2 id="group-name-title">{naming.mode === 'new' ? '관심 그룹 추가' : current.name + ' 이름 바꾸기'}</h2>
+        <h2 id="group-name-title">관심 그룹 추가</h2>
         <form
           className="work-form"
           noValidate
@@ -994,12 +983,8 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
             e.preventDefault()
             const name = naming.name.trim()
             if (!name) return setNaming({ ...naming, error: '그룹의 이름을 입력하세요.' })
-            if (taken(name, naming.mode === 'rename' ? current.id : '')) return setNaming({ ...naming, error: '같은 이름의 그룹이 이미 있습니다.' })
+            if (taken(name)) return setNaming({ ...naming, error: '같은 이름의 그룹이 이미 있습니다.' })
             namer.current?.close()
-            if (naming.mode === 'rename') {
-              saveGroups(groups.map((g) => (g.id === current.id ? { ...g, name } : g)))
-              return announce('그룹 이름을 바꿨습니다. ' + name, [])
-            }
             const id = 'g-' + crypto.randomUUID().slice(0, 8)
             saveGroups([...groups, { id, name, codes: [] }])
             location.hash = open(id).slice(1)
@@ -1018,7 +1003,7 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
             <button type="button" onClick={() => namer.current?.close()}>
               취소
             </button>
-            <button className="primary">{naming.mode === 'new' ? '그룹 만들기' : '이름 저장'}</button>
+            <button className="primary">그룹 만들기</button>
           </div>
         </form>
       </dialog>

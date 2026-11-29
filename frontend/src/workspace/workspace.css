@@ -847,3 +847,7 @@ dialog.stock-add input[type=search] { width: 100%; }
   .watch-groups .group-tabs a[aria-current] { border-color: var(--text); background: var(--text); color: var(--card); box-shadow: none; }
   .watch-groups .group-tabs a[aria-current] small { color: inherit; opacity: .8; }
 }
+/* Watch groups: every button in the headers is the standard 40px control, and the note keeps clear of the table. */
+.watch-groups .section-head button, .watch-head .watch-add button { height: 40px; min-height: 40px; padding-inline: 16px; font-size: 14px; }
+.watch-head .watch-add button.danger { margin-left: 0; }
+.watch-layout .data-table-wrap + .help { margin-top: 16px !important; }
