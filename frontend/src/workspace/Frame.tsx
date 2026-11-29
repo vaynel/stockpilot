@@ -26,7 +26,7 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
 }
 
 // The first line under the header: where the screen is in the menu. It starts at the left on every screen.
-export function Crumb({ screen, note }: { screen: string; note?: string }) {
+export function Crumb({ screen, note, always }: { screen: string; note?: string; always?: boolean }) {
   const path = pathOf(screen)
   return (
     <div className="crumb">
@@ -38,7 +38,7 @@ export function Crumb({ screen, note }: { screen: string; note?: string }) {
         ))}
       </ol>
       {note && (
-        <small className="crumb-note" aria-hidden="true">
+        <small className={'crumb-note' + (always ? ' always' : '')} aria-hidden={always ? undefined : true}>
           {note}
         </small>
       )}
@@ -64,8 +64,11 @@ export function Frame({
   title,
   params,
   caption = '예시 데이터 / 2026.11.27',
+  scope,
   children,
 }: {
+  // What the whole screen is about, such as the account. It sits at the right end of the title row.
+  scope?: ReactNode
   screen: string
   title: string
   params: URLSearchParams
@@ -85,13 +88,13 @@ export function Frame({
   const tabs = !back && !!sectionOf(screen)
   return (
     <main className="container work-page" data-screen={screen}>
-      <Crumb screen={screen} note={tabs ? caption : undefined} />
+      <Crumb screen={screen} note={tabs || scope ? caption : undefined} always={!!scope} />
       <div className="page-head">
         {back && <BackLink href={back[0]} label={back[1]} />}
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
-        <small>{caption}</small>
+        {scope ? <div className="head-scope">{scope}</div> : <small>{caption}</small>}
         {tabs && <SectionTabs screen={screen} params={params} />}
       </div>
       {children}

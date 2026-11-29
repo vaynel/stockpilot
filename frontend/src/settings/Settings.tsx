@@ -18,20 +18,18 @@ function useAccount(screen: string, params: URLSearchParams) {
 }
 function AccountPicker({ value, onPick }: { value: string; onPick: (name: string) => void }) {
   return (
-    <section className="card" aria-label="설정할 계좌">
-      <div className="scope-filters">
-        <label>
-          설정할 계좌
-          <select value={value} onChange={(e) => onPick(e.target.value)}>
-            {accounts.map((a) => (
-              <option key={a.name} value={a.name}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-    </section>
+    <div className="scope-filters">
+      <label>
+        <span className="scope-name">설정할 계좌</span>
+        <select value={value} onChange={(e) => onPick(e.target.value)}>
+          {accounts.map((a) => (
+            <option key={a.name} value={a.name}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
   )
 }
 function Saved({ children }: { children: ReactNode }) {
@@ -46,8 +44,7 @@ export function AccountSettings({ params }: { params: URLSearchParams }) {
   const values = useWorkspaceValues()
   const { account, pick } = useAccount('settings', params)
   return (
-    <Frame screen="settings" title="계좌 운용 설정" params={params} caption="선택한 계좌에만 적용됩니다">
-      <AccountPicker value={account.name} onPick={pick} />
+    <Frame screen="settings" title="계좌 운용 설정" params={params} caption="선택한 계좌에만 적용됩니다" scope={<AccountPicker value={account.name} onPick={pick} />}>
       <Connection key={account.key + 'c'} name={account.label} prefix={account.key} values={values} />
       <Automation key={account.key + 'a'} name={account.label} prefix={account.key} values={values} />
       <Limits key={account.key + 'l'} name={account.name} label={account.label} prefix={account.key} values={values} />
@@ -309,14 +306,21 @@ export function AlertSettings({ params }: { params: URLSearchParams }) {
   const on = values[account.key + 'Alerts'] === '체결 알림 켜짐'
   const [message, setMessage] = useState({ account: '', text: '' })
   return (
-    <Frame screen="alerts" title="알림 설정" params={params} caption="선택한 계좌에만 적용됩니다">
-      <AccountPicker
-        value={account.name}
-        onPick={(name) => {
-          setMessage({ account: '', text: '' })
-          pick(name)
-        }}
-      />
+    <Frame
+      screen="alerts"
+      title="알림 설정"
+      params={params}
+      caption="선택한 계좌에만 적용됩니다"
+      scope={
+        <AccountPicker
+          value={account.name}
+          onPick={(name) => {
+            setMessage({ account: '', text: '' })
+            pick(name)
+          }}
+        />
+      }
+    >
       <section className="card form-card" aria-labelledby="alerts-title">
         <h2 id="alerts-title">주문과 체결 알림</h2>
         <p>주문 전송, 접수, 거절, 체결, 취소 결과를 알립니다. 알림을 다시 보내도 주문을 다시 보내지는 않습니다.</p>

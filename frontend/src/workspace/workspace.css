@@ -675,3 +675,17 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .page-head .head-scope select { height: 36px !important; }
 }
 .page-head .head-scope select { margin: 0 !important; }
+
+/* Scope of a screen (account, trading day) on the title row. It replaces the card that held only these pickers. */
+.scope-name { display: block; }
+.head-scope .scope-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.page-head div.head-scope { margin: 0 0 0 auto; }
+.head-scope .scope-filters { flex-wrap: nowrap; gap: 8px; }
+.head-scope .scope-filters label { min-width: 0; margin: 0; line-height: 0; }
+.crumb-note.always { display: block; margin-left: auto; }
+@media (max-width: 620px) {
+  .page-head div.head-scope { order: 3; flex: 1 1 100%; margin: 4px 0 0; }
+  .head-scope .scope-filters label { flex: 1 1 0; }
+  .head-scope .scope-filters select { width: 100%; }
+  .page-head div.head-scope select { height: 40px !important; }
+}

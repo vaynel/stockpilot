@@ -57,7 +57,7 @@ function ScopeFilters({ screen, params, account, date, all }: { screen: string; 
   return (
     <div className="scope-filters">
       <label>
-        계좌
+        <span className="scope-name">계좌</span>
         <select value={account} onChange={(e) => swap(screen, params, 'account', e.target.value)}>
           {all && <option value="">전체 계좌</option>}
           {accounts.map((a) => (
@@ -68,7 +68,7 @@ function ScopeFilters({ screen, params, account, date, all }: { screen: string; 
         </select>
       </label>
       <label>
-        거래일
+        <span className="scope-name">거래일</span>
         <select value={date} onChange={(e) => swap(screen, params, 'date', e.target.value)}>
           {tradingDays.map((d) => (
             <option key={d.date} value={d.date}>
@@ -96,10 +96,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   const next = account.running ? '끄기' : '켜기'
   const assignHref = '#/assign?' + new URLSearchParams({ account: account.name, date: locked({ date }) ? nextDay : date })
   return (
-    <Frame screen="monitor" title="오늘의 운용" params={params}>
-      <section className="card" aria-label="조회 범위">
-        <ScopeFilters screen="monitor" params={params} account={account.name} date={date} />
-      </section>
+    <Frame screen="monitor" title="오늘의 운용" params={params} scope={<ScopeFilters screen="monitor" params={params} account={account.name} date={date} />}>
       <section className="card account-state" aria-labelledby="account-state-title">
         <div className="section-head">
           <h2 id="account-state-title">
@@ -253,12 +250,9 @@ export function AssignList({ params }: { params: URLSearchParams }) {
     </a>
   )
   return (
-    <Frame screen="assign" title="전략 배정" params={params}>
-      <section className="card" aria-label="조회 범위">
-        <ScopeFilters screen="assign" params={params} account={account} date={date} all />
-        {!editable && <p className="notice">이 거래일은 회차가 이미 시작돼 배정을 바꿀 수 없습니다. 다음 거래일을 선택해 배정하세요.</p>}
-      </section>
+    <Frame screen="assign" title="전략 배정" params={params} scope={<ScopeFilters screen="assign" params={params} account={account} date={date} all />}>
       <section className="card" aria-labelledby="assignment-rows-title">
+        {!editable && <p className="notice">이 거래일은 회차가 이미 시작돼 배정을 바꿀 수 없습니다. 다음 거래일을 선택해 배정하세요.</p>}
         <div className="section-head">
           <h2 id="assignment-rows-title">
             종목별 배정 내역 <small>{list.length}건</small>

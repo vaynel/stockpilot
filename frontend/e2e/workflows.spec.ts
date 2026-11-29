@@ -625,7 +625,11 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
     titles.push((await spot('h1')).split(',')[1])
     // The content starts at one height on screens without a sub-menu, and at one height on screens with one.
     const head = (await visible('.page-head').boundingBox())!
-    ;(tabbed.includes(route) ? underTabs : contents).push(Math.round(head.y + head.height))
+    if (tabbed.includes(route)) {
+      // Pickers of the screen, such as the account, may follow the sub-menu on a phone, so the sub-menu is measured.
+      const menu = (await visible('.page-head .section-tabs').boundingBox())!
+      underTabs.push(Math.round(menu.y + menu.height))
+    } else contents.push(Math.round(head.y + head.height))
     if (details.includes(route)) links.push(await spot('.work-parent'))
     else await expect(visible('.work-parent')).toHaveCount(0)
     await expect(visible('.crumb-path')).not.toHaveText('')
