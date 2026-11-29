@@ -2,7 +2,7 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from . import brokers
 from .auth import now
 from .brokers import Balance, BrokerError, Position
 from .brokers.base import KST, digits
-from .models import Account, AccountDaily, AccountSnapshot, BrokerToken, Fill, Order, PositionDaily, PositionSnapshot, RealizedMatch
+from .models import Account, AccountDaily, AccountSnapshot, BrokerToken, Fill, Order, PositionDaily, PositionSnapshot, RealizedMatch, Stock
 from .security import decrypt_json, encrypt_json
 
 
@@ -132,7 +132,37 @@ def sync_account(db: Session, account: Account) -> AccountSnapshot | None:
     except BrokerError:
         # The balance is already stored. Orders are read again at the next sync.
         db.rollback()
+    try:
+        sync_stocks(db, api, _token(db, account, secret, api))
+        db.commit()
+    except BrokerError:
+        db.rollback()
     return snapshot
+
+
+STOCKS_EVERY = timedelta(hours=6)
+# A market list shorter than this is taken as a broken answer, so that it cannot mark every stock as delisted.
+STOCK_LIST_MIN = 1000
+
+
+def sync_stocks(db: Session, api, token: str) -> dict[str, int]:
+    """Reads the trading state of every listed stock. A stock seen in an earlier list and missing now is marked delisted."""
+    if not hasattr(api, "stock_list"):
+        return {}
+    started = now()
+    last = db.scalar(select(func.max(Stock.status_checked_at)))
+    if last and last > started - STOCKS_EVERY:
+        return {}
+    listed = api.stock_list(token)
+    if any(sum(s.market == market for s in listed) < STOCK_LIST_MIN for market in ("KOSPI", "KOSDAQ")):
+        raise BrokerError("broker_response_invalid", "ka10099 returned a short list")
+    rows = {s.symbol: {"symbol": s.symbol, "name": s.name, "market": s.market, "trading_status": "halted" if s.halted else "normal", "is_trading": not s.halted,
+                       "is_managed": s.managed, "caution": s.caution, "status_checked_at": started, "updated_at": started} for s in listed}
+    statement = insert(Stock).values(list(rows.values()))
+    db.execute(statement.on_conflict_do_update(index_elements=["symbol"], set_={c: statement.excluded[c] for c in next(iter(rows.values())) if c != "symbol"}))
+    gone = db.execute(update(Stock).where(Stock.status_checked_at < started, Stock.trading_status != "delisted")
+                      .values(trading_status="delisted", is_trading=False, updated_at=started)).rowcount
+    return {"listed": len(rows), "halted": sum(r["trading_status"] == "halted" for r in rows.values()), "delisted": gone}
 
 
 HISTORY_DAYS = 14
@@ -206,3 +236,10 @@ def store_order(db: Session, account: Account, o, today: date) -> None:
 
 def latest_snapshot(db: Session, account_id: int) -> AccountSnapshot | None:
     return db.scalar(select(AccountSnapshot).where(AccountSnapshot.account_id == account_id).order_by(AccountSnapshot.as_of.desc()).limit(1))
+
+
+def stock_states(db: Session, symbols: list[str]) -> dict[str, dict]:
+    """Trading state per symbol for the screens. A stock never seen in the broker's list reads as normal."""
+    found = {s.symbol: s for s in db.scalars(select(Stock).where(Stock.symbol.in_(symbols or [""])))}
+    return {symbol: {"trading_status": found[symbol].trading_status if symbol in found else "normal", "is_managed": bool(symbol in found and found[symbol].is_managed),
+                     "caution": found[symbol].caution if symbol in found else None} for symbol in symbols}

@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
+from .. import sync
 from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
@@ -103,7 +104,7 @@ def delete_journal(day: date, user: User = Depends(current_user), db: Session = 
 def search_stocks(q: str = Query(min_length=1, max_length=40), limit: int = Query(default=20, ge=1, le=50), _: User = Depends(current_user), db: Session = Depends(get_db)):
     term = q.strip()
     found = db.scalars(select(Stock).where(or_(Stock.name.ilike(f"%{term}%"), Stock.symbol.ilike(f"{term}%"))).order_by(Stock.name.ilike(f"{term}%").desc(), Stock.name).limit(limit)).all()
-    return {"stocks": [{"symbol": s.symbol, "name": s.name, "market": s.market} for s in found]}
+    return {"stocks": [{"symbol": s.symbol, "name": s.name, "market": s.market, "trading_status": s.trading_status} for s in found]}
 
 
 class GroupInput(BaseModel):
@@ -123,9 +124,10 @@ def held_symbols(db: Session, user: User) -> dict[str, Decimal]:
 
 
 def group_body(group: WatchGroup, held: dict[str, Decimal]) -> dict:
+    states = sync.stock_states(object_session(group), [i.symbol for i in group.items])
     return {"group_id": str(group.group_id), "name": group.name,
             "items": [{"symbol": i.symbol, "name": i.name or i.symbol, "memo": i.memo, "registered_price_krw": i.registered_price_krw, "added_at": i.added_at,
-                       "held": i.symbol in held, "price_krw": held.get(i.symbol)} for i in sorted(group.items, key=lambda i: (i.sort_order, i.added_at))]}
+                       "held": i.symbol in held, "price_krw": held.get(i.symbol), **states[i.symbol]} for i in sorted(group.items, key=lambda i: (i.sort_order, i.added_at))]}
 
 
 def own_group(db: Session, user: User, group_id: str) -> WatchGroup:
@@ -206,5 +208,5 @@ def position_history(symbol: str, account_ids: list[str] = Query(default=[]), st
                              func.max(PositionDaily.close_price_krw), func.max(PositionDaily.name)).where(*where).group_by(PositionDaily.trade_date).order_by(PositionDaily.trade_date)).all()
     first, last = db.execute(select(func.min(PositionDaily.trade_date), func.max(PositionDaily.trade_date)).where(PositionDaily.account_id.in_(ids), PositionDaily.symbol == symbol)).one()
     stock = db.get(Stock, symbol)
-    return {"symbol": symbol, "name": (stock.name if stock else None) or (rows[-1][5] if rows else symbol), "market": stock.market if stock else None, "first_date": first, "last_date": last,
+    return {"symbol": symbol, "name": (stock.name if stock else None) or (rows[-1][5] if rows else symbol), "market": stock.market if stock else None, **sync.stock_states(db, [symbol])[symbol], "first_date": first, "last_date": last,
             "days": [{"date": d, "position_qty": qty, "value_krw": value, "valuation_pnl_krw": pnl, "close_price_krw": price} for d, qty, value, pnl, price, _ in rows]}

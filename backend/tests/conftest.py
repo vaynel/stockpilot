@@ -9,7 +9,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import brokers
+from app import brokers, sync
 from app.auth import throttle
 from app.db import Base, engine
 from app.main import app
@@ -29,6 +29,14 @@ class FakeBrokers:
         # Kiwoom order rows by day (YYYYMMDD) and realized-profit rows, in the broker's own field names.
         self.orders: dict[str, list[dict]] = {}
         self.realized: list[dict] = []
+        # Kiwoom stock list rows (ka10099) by market code: "0" KOSPI, "10" KOSDAQ.
+        self.stocks: dict[str, list[dict]] = {
+            "0": [{"code": "005930", "name": "삼성전자", "auditInfo": "정상", "state": "증거금20%|담보대출|신용가능", "orderWarning": "0"},
+                  {"code": "005380", "name": "현대차", "auditInfo": "정상", "state": "증거금20%", "orderWarning": "0"},
+                  {"code": "000660", "name": "SK하이닉스", "auditInfo": "투자주의", "state": "증거금30%", "orderWarning": "0"}],
+            "10": [{"code": "023440", "name": "제이스코홀딩스", "auditInfo": "거래정지", "state": "관리종목", "orderWarning": "0"},
+                   {"code": "036630", "name": "세종텔레콤", "auditInfo": "정상", "state": "증거금100%", "orderWarning": "2"}],
+        }
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.down:
@@ -71,6 +79,8 @@ class FakeBrokers:
             return httpx.Response(200, json={"acnt_ord_cntr_prps_dtl": rows, "return_code": 0})
         if api == "ka10073":
             return httpx.Response(200, json={"dt_stk_rlzt_pl": [r for r in self.realized if data["strt_dt"] <= r["dt"] <= data["end_dt"]], "return_code": 0})
+        if api == "ka10099":
+            return httpx.Response(200, json={"list": self.stocks.get(data.get("mrkt_tp"), []), "return_code": 0}) if request.url.path == "/api/dostk/stkinfo" else httpx.Response(404, json={})
         return httpx.Response(404, json={})
 
     def kis(self, request: httpx.Request) -> httpx.Response:
@@ -100,6 +110,7 @@ def fake():
     fake = FakeBrokers()
     brokers.transport = httpx.MockTransport(fake)
     brokers.Kiwoom.PAUSE = 0
+    sync.STOCK_LIST_MIN = 1
     yield fake
     brokers.transport = None
 

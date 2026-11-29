@@ -6,11 +6,15 @@ import { ProfitTrend } from '../ProfitTrend'
 import { DataTable } from '../strategy/Table'
 import { api, explain, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
+import { StockState } from './StockState'
 
 interface History {
   symbol: string
   name: string
   market: string | null
+  trading_status?: 'normal' | 'halted' | 'delisted'
+  is_managed?: boolean
+  caution?: string | null
   first_date: string | null
   last_date: string | null
   days: { date: string; position_qty: number; value_krw: number; valuation_pnl_krw: number; close_price_krw: number }[]
@@ -60,6 +64,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
           {symbol}
           {history?.market ? ' / ' + history.market : ''}
         </small>
+        {history && <StockState stock={history} all />}
       </div>
       {position ? (
         <dl className="metrics">

@@ -96,3 +96,15 @@ class BrokerRealized:
     return_pct: Decimal | None
     fee_krw: Decimal
     tax_krw: Decimal
+
+
+@dataclass
+class StockInfo:
+    """One listed stock and whether it can be traded now."""
+
+    symbol: str
+    name: str
+    market: str  # KOSPI | KOSDAQ
+    halted: bool
+    managed: bool
+    caution: str | None

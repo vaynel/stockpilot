@@ -126,6 +126,13 @@ class Stock(Base):
     name: Mapped[str] = mapped_column(Text)
     market: Mapped[str | None] = mapped_column(Text)
     is_trading: Mapped[bool] = mapped_column(server_default="true")
+    # Trading state from the broker's stock list. is_trading is true only while trading_status is normal.
+    trading_status: Mapped[str] = mapped_column(Text, server_default="normal")  # normal | halted | delisted
+    is_managed: Mapped[bool] = mapped_column(server_default="false")  # 관리종목
+    # The exchange's warning in its own words, such as 투자경고 or 정리매매. None when there is none.
+    caution: Mapped[str | None] = mapped_column(Text)
+    # When the stock was last seen in the broker's list. None: never checked, so the state is not known.
+    status_checked_at: Mapped[datetime | None] = mapped_column(Time)
     updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 

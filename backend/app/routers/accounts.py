@@ -236,8 +236,10 @@ def portfolio(account_ids: list[str] = Query(default=[]), user: User = Depends(c
             row["valuation_pnl_krw"] += p.valuation_pnl_krw
             row["lots"].append({"account_id": str(account.account_id), **position(p)})
     positions = sorted(merged.values(), key=lambda r: r["value_krw"], reverse=True)
+    states = sync.stock_states(db, [row["symbol"] for row in positions])
     for row in positions:
         row["avg_price_krw"] = row["cost_krw"] / row["position_qty"]
+        row.update(states[row["symbol"]])
     powers = [s.buying_power_krw for _, s in known]
     return {
         # The oldest snapshot among the accounts: the total is only as fresh as its stalest part.

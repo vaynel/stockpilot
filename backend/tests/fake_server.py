@@ -11,7 +11,7 @@ os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 import httpx
 import uvicorn
 
-from app import brokers
+from app import brokers, sync
 from app.db import Base, engine
 from app.main import app
 from tests.conftest import FakeBrokers
@@ -36,5 +36,6 @@ if __name__ == "__main__":
                                   "tdy_sel_pl": str(7200 * (-1 if n % 3 == 0 else 1) * n), "pl_rt": "2.25", "tdy_trde_cmsn": "100", "tdy_trde_tax": "700"})
         day -= timedelta(days=1)
     brokers.Kiwoom.PAUSE = 0
+    sync.STOCK_LIST_MIN = 1
     brokers.transport = httpx.MockTransport(fake)
     uvicorn.run(app, host="127.0.0.1", port=8001, log_level="warning")

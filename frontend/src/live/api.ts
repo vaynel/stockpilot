@@ -85,6 +85,9 @@ export interface Position {
   price_krw: string
   value_krw: string
   valuation_pnl_krw: string
+  trading_status?: 'normal' | 'halted' | 'delisted'
+  is_managed?: boolean
+  caution?: string | null
 }
 export interface AccountDetail extends AccountSummary {
   as_of: string | null

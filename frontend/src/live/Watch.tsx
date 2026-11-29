@@ -5,6 +5,7 @@ import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { ApiError, api, explain, noComposingEnter } from './api'
 import { Icon } from './icons'
+import { StockState } from './StockState'
 
 interface Item {
   symbol: string
@@ -13,6 +14,9 @@ interface Item {
   registered_price_krw: number | null
   held: boolean
   price_krw: number | null
+  trading_status?: 'normal' | 'halted' | 'delisted'
+  is_managed?: boolean
+  caution?: string | null
 }
 interface Group {
   group_id: string
@@ -23,6 +27,7 @@ interface Found {
   symbol: string
   name: string
   market: string | null
+  trading_status?: 'normal' | 'halted' | 'delisted'
 }
 
 // Watch groups the investor makes and fills. The groups and their stocks are stored on the server.
@@ -227,7 +232,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                           ) : (
                             <strong>{item.name}</strong>
                           )}
-                          <small>{item.symbol}</small>
+                          <small>{item.symbol}</small> <StockState stock={item} />
                         </>,
                         item.price_krw ? won(Math.round(item.price_krw)) : none,
                         item.registered_price_krw ? won(Math.round(item.registered_price_krw)) : none,
@@ -286,7 +291,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   <input type="checkbox" checked={checked} disabled={inGroup || (!checked && picked.length >= room)} onChange={(e) => setPicked(e.target.checked ? [...picked, stock] : picked.filter((p) => p.symbol !== stock.symbol))} />
                   <span>{stock.name}</span>
                   <small>{stock.symbol}</small>
-                  <small className="numeric">{inGroup ? '이미 있음' : stock.market}</small>
+                  <small className="numeric">{inGroup ? '이미 있음' : stock.trading_status === 'delisted' ? '상장폐지' : stock.trading_status === 'halted' ? '거래정지' : stock.market}</small>
                 </label>
               )
             })}

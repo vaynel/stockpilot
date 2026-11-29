@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 import httpx
 
-from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, Token, digits, number
+from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, StockInfo, Token, digits, number
 
 HOSTS = {"real": "https://api.kiwoom.com", "paper": "https://mockapi.kiwoom.com"}
 MAX_PAGES = 20
@@ -61,12 +61,12 @@ class Kiwoom:
         expires = datetime.strptime(data["expires_dt"], "%Y%m%d%H%M%S").replace(tzinfo=KST)
         return Token(data["token"], expires)
 
-    def _call(self, token: str, api_id: str, body: dict) -> list[dict]:
+    def _call(self, token: str, api_id: str, body: dict, path: str = "/api/dostk/acnt") -> list[dict]:
         """One TR, following cont-yn until the last page."""
         pages: list[dict] = []
         headers = {"authorization": "Bearer " + token, "api-id": api_id}
         for _ in range(MAX_PAGES):
-            response = self._post("/api/dostk/acnt", body, headers)
+            response = self._post(path, body, headers)
             pages.append(response.json())
             if response.headers.get("cont-yn") != "Y":
                 break
@@ -115,6 +115,25 @@ class Kiwoom:
                     buy_price_krw=abs(number(row.get("buy_uv"), "buy_uv")), sell_price_krw=abs(number(row.get("cntr_pric"), "cntr_pric")),
                     net_pnl_krw=number(row.get("tdy_sel_pl"), "tdy_sel_pl"), return_pct=number(rate, "pl_rt") if rate else None,
                     fee_krw=abs(number(row.get("tdy_trde_cmsn") or 0, "tdy_trde_cmsn")), tax_krw=abs(number(row.get("tdy_trde_tax") or 0, "tdy_trde_tax"))))
+        return found
+
+    # orderWarning of ka10099. The document spells 5 as "투자경과".
+    WARNINGS = {"2": "정리매매", "3": "단기과열", "4": "투자위험", "5": "투자경고"}
+    CAUTIONS = ("투자위험", "투자경고", "투자주의환기종목", "투자주의", "단기과열")
+
+    def stock_list(self, token: str) -> list[StockInfo]:
+        """Every stock on KOSPI and KOSDAQ with its trading state (ka10099). A delisted stock is not in the list."""
+        found = []
+        for market, code in (("KOSPI", "0"), ("KOSDAQ", "10")):
+            for page in self._call(token, "ka10099", {"mrkt_tp": code}, "/api/dostk/stkinfo"):
+                for row in page.get("list") or []:
+                    audit = str(row.get("auditInfo", "")).strip()
+                    states = {audit, *str(row.get("state", "")).split("|")}
+                    caution = self.WARNINGS.get(str(row.get("orderWarning", "")).strip()) or next((c for c in self.CAUTIONS if c in states), None)
+                    symbol = self._symbol(row.get("code"))
+                    if symbol:
+                        found.append(StockInfo(symbol=symbol, name=str(row.get("name", "")).strip() or symbol, market=market,
+                                               halted="거래정지" in states, managed="관리종목" in states, caution=caution))
         return found
 
     def account_numbers(self, token: str) -> list[str]:
