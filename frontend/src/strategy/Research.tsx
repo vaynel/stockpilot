@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Frame } from '../workspace/Frame'
+import { Frame, Sheet } from '../workspace/Frame'
 import { backLink, onward, orderLink } from '../workspace/nav'
 import { groupsOf, saveGroups, useWorkspaceValues } from '../workspace/state'
 import type { StockGroup } from '../workspace/state'
@@ -547,7 +547,7 @@ export function Research({ params }: { params: URLSearchParams }) {
     location.replace('#/research?' + next)
   }
   return (
-    <Frame screen="research" title="새 백테스트" params={params} caption="전략 버전을 골라 설정을 정하고 실행합니다">
+    <Sheet screen="research" title="새 백테스트" params={params} caption="전략 버전을 골라 설정을 정하고 실행합니다">
       <section className="card" aria-labelledby="research-version">
         <h2 id="research-version">백테스트할 전략</h2>
         <div className="scope-filters">
@@ -610,7 +610,7 @@ export function Research({ params }: { params: URLSearchParams }) {
         </dl>
         <RunForm version={version} params={params} />
       </section>
-    </Frame>
+    </Sheet>
   )
 }
 

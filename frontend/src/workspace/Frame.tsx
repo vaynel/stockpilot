@@ -101,3 +101,47 @@ export function Frame({
     </main>
   )
 }
+
+// A sheet is an add or edit form shown as a modal over the list it adds to. The address stays its own, so a link or a reload opens the same form.
+export function Sheet({ screen, title, params, caption, children }: { screen: string; title: string; params: URLSearchParams; caption?: string; children: ReactNode }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const back = backLink(screen, params)
+  useLayoutEffect(() => {
+    const d = dialog.current!
+    const before = document.title
+    if (!d.open) d.showModal()
+    // Start in the form, not on the close button.
+    d.querySelector<HTMLElement>('.sheet-body input, .sheet-body select, .sheet-body textarea')?.focus()
+    document.title = title + ' | StockPilot'
+    return () => {
+      document.title = before
+      d.close()
+    }
+  }, [title])
+  const leave = () => {
+    location.hash = (back?.[0] ?? '#/dashboard').slice(1)
+  }
+  return (
+    <dialog
+      ref={dialog}
+      className="sheet work-page"
+      data-screen={screen}
+      aria-labelledby="sheet-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        leave()
+      }}
+    >
+      <div className="sheet-head">
+        <h2 id="sheet-title">{title}</h2>
+        <button type="button" className="quiet" aria-label="닫기" title="닫기" onClick={leave}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      <div className="sheet-body">
+        {caption && <p className="help">{caption}</p>}
+        {children}
+      </div>
+    </dialog>
+  )
+}

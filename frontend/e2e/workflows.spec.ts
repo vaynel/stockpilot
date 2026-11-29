@@ -178,7 +178,7 @@ test('상단 메뉴는 최상위 묶음 다섯 개이고 로그에서 세 이력
 
 const strategyTabs = (page: import('@playwright/test').Page) => page.getByRole('navigation', { name: '전략', exact: true })
 
-test('전략 목록은 그림과 검증 상태로 전략을 보여주고 새 백테스트는 백테스트 아래에 있다', async ({ page }) => {
+test('전략 목록은 그림과 검증 상태로 전략을 보여주고 새 백테스트는 목록 위에 모달로 열린다', async ({ page }) => {
   await page.goto('/#/dashboard')
   await page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '전략', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
@@ -198,10 +198,12 @@ test('전략 목록은 그림과 검증 상태로 전략을 보여주고 새 백
   await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
   await page.getByRole('link', { name: '전략 목록으로' }).click()
   await card.getByRole('link', { name: /검증 전 개선안 1개/ }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '새 백테스트' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '새 백테스트' })).toBeVisible()
   await page.reload()
   await expect(page.getByRole('combobox', { name: /^버전/ })).toHaveValue('volume@1.3')
-  await expect(page.locator('.crumb-path').filter({ visible: true }).locator('li')).toHaveText(['전략', '전략 연구', '백테스트', '새 백테스트'])
+  // The add form is a modal over the list it was opened from, and a reload opens it again.
+  await expect(page.getByRole('dialog', { name: '새 백테스트' })).toBeVisible()
+  await expect(page.locator('main h1').filter({ visible: true })).toHaveText('전략 목록')
   await page.getByRole('combobox', { name: /^전략/ }).focus()
   await page.getByRole('combobox', { name: /^전략/ }).selectOption('rebound')
   await expect(page.getByRole('combobox', { name: /^전략/ })).toBeFocused()
@@ -227,7 +229,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await page.getByRole('button', { name: '결정 저장' }).click()
   await expect(page.getByRole('status')).toContainText('결정을 저장했습니다. 거래량 돌파 v1.3, 채택')
   await page.getByRole('link', { name: '자동매매 운용에서 종목 배정' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '배정 추가' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '배정 추가' })).toBeVisible()
   await expect(page.locator('.crumb-path').filter({ visible: true })).toContainText('전략')
   await expect(page.getByLabel('전략 버전')).toHaveValue('volume@1.3')
   const amount = page.getByLabel('배정 금액 (원)')
@@ -244,11 +246,11 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await amount.fill('700000')
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('alert')).toContainText('하루 손실 한도를 1원 이상의 숫자로 입력하세요')
-  await expect(page.getByLabel('하루 손실 한도 (원)')).toBeFocused()
-  await page.getByLabel('하루 손실 한도 (원)').fill('900000')
+  await expect(page.getByRole('dialog').getByLabel('하루 손실 한도 (원)')).toBeFocused()
+  await page.getByRole('dialog').getByLabel('하루 손실 한도 (원)').fill('900000')
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('alert')).toContainText('하루 손실 한도는 배정 금액 700,000원 이하여야 합니다')
-  await page.getByLabel('하루 손실 한도 (원)').fill('20000')
+  await page.getByRole('dialog').getByLabel('하루 손실 한도 (원)').fill('20000')
   await page.getByRole('radio', { name: '확인 후 재개' }).check()
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '전략 배정' })).toBeVisible()
@@ -280,9 +282,9 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
 
 test('승인한 배정은 멈췄다 다시 켤 수 있고 과거 판단 기록은 그대로다', async ({ page }) => {
   await page.goto('/#/assignment?id=a-1')
-  await expect(page.getByRole('heading', { level: 1, name: '배정 수정' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '배정 수정' })).toBeVisible()
   await expect(page.getByText('저장하면 다음 회차부터 적용합니다')).toBeVisible()
-  await expect(page.getByLabel('하루 손실 한도 (원)')).toHaveValue('30,000')
+  await expect(page.getByRole('dialog').getByLabel('하루 손실 한도 (원)')).toHaveValue('30,000')
   await page.getByRole('checkbox', { name: /일시 중지/ }).check()
   await page.getByRole('button', { name: '배정 저장' }).click()
   const row = page.getByRole('table', { name: '승인한 전략' }).getByRole('row', { name: /거래량 돌파 v1\.2/ })
@@ -631,7 +633,7 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
 })
 
 test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
-  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market', 'research', 'factor?factor=ta.rsi', 'strategy?strategy=volume', 'builder', 'bar']
+  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market', 'factor?factor=ta.rsi', 'strategy?strategy=volume', 'bar']
   const plain = ['dashboard', 'reports', 'login', 'nope']
   const tabbed = ['portfolio', 'orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'factors', 'backtests', 'watch', 'settings', 'alerts', 'model', 'goal']
   const visible = (selector: string) => page.locator(selector).filter({ visible: true }).first()
@@ -867,7 +869,7 @@ test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합�
   await page.goto('/#/assignment?version=target@1.1')
   await page.getByLabel('대상 종목 그룹').selectOption('watch')
   await page.getByLabel('배정 금액 (원)').fill('100000')
-  await page.getByLabel('하루 손실 한도 (원)').fill('5000')
+  await page.getByRole('dialog').getByLabel('하루 손실 한도 (원)').fill('5000')
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('alert')).toContainText('청산 전용 전략이라 보유 종목 그룹에만 배정할 수 있습니다')
 })
@@ -996,7 +998,7 @@ test('수치를 바꾸면 새 버전이 생기고 모의 배정은 한도를 쓰
   await expect(page.getByRole('radio', { name: '모의' })).toBeChecked()
   await page.getByLabel('대상 종목 그룹').selectOption('watch')
   await page.getByLabel('배정 금액 (원)').fill('2000000')
-  await page.getByLabel('하루 손실 한도 (원)').fill('30000')
+  await page.getByRole('dialog').getByLabel('하루 손실 한도 (원)').fill('30000')
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '전략 배정' })).toBeVisible()
   await expect(page.locator('.state-grid').getByText('배정 합계', { exact: true }).locator('..')).toContainText('1,800,000원')
@@ -1021,7 +1023,7 @@ test('팩터를 진단하고 그 팩터의 조건으로 전략을 만들어 백�
   await expect(page.getByRole('img', { name: /다섯 묶음의 이후 수익률/ })).toBeVisible()
   await expect(page.getByRole('region', { name: /이 팩터를 쓰는 전략/ })).toContainText('거래량 돌파')
   await page.getByRole('link', { name: '이 팩터로 전략 만들기' }).click()
-  await expect(page.getByRole('heading', { level: 1, name: '전략 만들기' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '전략 만들기' })).toBeVisible()
   // The factor the investor came from is already on the first condition.
   await expect(page.getByLabel('진입 조건 1 팩터')).toHaveValue('qlib.vma_ratio')
   await page.getByRole('button', { name: '전략 저장' }).click()
@@ -1084,4 +1086,36 @@ test('추가 버튼은 모든 목록에서 제목 바로 옆, 같은 줄에 있�
       expect(Math.abs(add.y + add.height / 2 - (title.y + title.height / 2)), route).toBeLessThanOrEqual(2)
     }
   }
+})
+
+test('추가는 모두 목록 위의 모달로 열리고 닫으면 그 목록으로 돌아온다', async ({ page }) => {
+  const cases: [string, RegExp, string, string][] = [
+    ['strategies', /전략 만들기/, '전략 만들기', '전략 목록'],
+    ['backtests', /새 백테스트/, '새 백테스트', '백테스트'],
+    ['assign', /배정 추가/, '배정 추가', '전략 배정'],
+  ]
+  for (const [route, link, name, list] of cases) {
+    await page.goto('/#/' + route)
+    await page.locator('.list-head').getByRole('link', { name: link }).click()
+    const dialog = page.getByRole('dialog', { name })
+    await expect(dialog).toBeVisible()
+    // The list stays behind the form, and the form starts on its first field.
+    await expect(page.locator('main h1').filter({ visible: true })).toHaveText(list)
+    expect(await dialog.evaluate((el) => el.querySelector('.sheet-body')!.contains(document.activeElement)), name).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByRole('heading', { level: 1, name: list })).toBeVisible()
+    // The address of the form opens the same modal.
+    await page.goBack()
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: '닫기' }).click()
+    await expect(dialog).toHaveCount(0)
+  }
+  // The other adds were modals already.
+  await page.goto('/#/factors')
+  await page.getByRole('button', { name: '팩터 추가' }).click()
+  await expect(page.getByRole('dialog', { name: '팩터 추가' })).toBeVisible()
+  await page.goto('/#/watch')
+  await page.getByRole('button', { name: '그룹 추가' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
 })

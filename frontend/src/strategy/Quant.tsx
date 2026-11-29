@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Frame } from '../workspace/Frame'
+import { Frame, Sheet } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { sampleDate } from '../orders'
 import { Badge, DataTable, none, signClass } from './Table'
@@ -343,7 +343,7 @@ export function Builder({ params }: { params: URLSearchParams }) {
     </div>
   )
   return (
-    <Frame screen="builder" title="전략 만들기" params={params} caption="팩터의 조건을 묶어 전략을 만듭니다">
+    <Sheet screen="builder" title="전략 만들기" params={params} caption="팩터의 조건을 묶어 전략을 만듭니다">
       <section className="card" aria-labelledby="builder-title">
         <h2 id="builder-title">조건으로 만들기</h2>
         <form
@@ -405,7 +405,7 @@ export function Builder({ params }: { params: URLSearchParams }) {
         </form>
       </section>
       <TrialLab params={params} strategies={strategies} />
-    </Frame>
+    </Sheet>
   )
 }
 

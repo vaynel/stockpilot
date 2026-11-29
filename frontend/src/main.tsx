@@ -7,7 +7,7 @@ import { DailyJournal } from './DailyJournal'
 import { journalDate } from './journalData'
 import { sampleDate } from './orders'
 import { Crumb } from './workspace/Frame'
-import { logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
+import { backLink, logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
@@ -54,6 +54,7 @@ const strategyScreens = {
   goal: GoalSettings,
   login: Login,
 }
+const sheets = new Set(['builder', 'research', 'assignment'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
@@ -68,6 +69,9 @@ function App() {
   const [path, search] = hash.slice(2).split('?')
   const params = new URLSearchParams(search)
   const Strategy = Object.hasOwn(strategyScreens, path) ? strategyScreens[path as keyof typeof strategyScreens] : null
+  // An add form is a modal: the list it returns to stays on screen behind it.
+  const under = Strategy && sheets.has(path) ? (backLink(path, params)?.[0] ?? '').slice(2).split('?') : null
+  const Under = under && Object.hasOwn(strategyScreens, under[0]) ? strategyScreens[under[0] as keyof typeof strategyScreens] : null
   const date = journalDate(hash)
   const page = date
     ? 'journal'
@@ -188,7 +192,8 @@ function App() {
       <div hidden={page !== 'orders'}>
         <OrderHistory shown={page === 'orders'} />
       </div>
-      {Strategy && <Strategy key={path} params={params} />}
+      {Under && under ? <Under key={under[0]} params={new URLSearchParams(under[1])} /> : Strategy && <Strategy key={path} params={params} />}
+      {Under && Strategy && <Strategy key={path} params={params} />}
       {page === 'missing' && (
         <main className="container work-page">
           <Crumb screen="dashboard" />

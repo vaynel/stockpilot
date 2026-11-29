@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Frame } from '../workspace/Frame'
+import { Frame, Sheet } from '../workspace/Frame'
 import { backLink, onward } from '../workspace/nav'
 import { recordAudit, saveValues, useWorkspaceValues } from '../workspace/state'
 import { fills, realizedOf, sampleDate, won } from '../orders'
@@ -430,7 +430,7 @@ export function AssignForm({ params }: { params: URLSearchParams }) {
   const existing = assignments.find((a) => a.id === id)
   if (id && !existing)
     return (
-      <Frame screen="assignment" title="배정 수정" params={params}>
+      <Sheet screen="assignment" title="배정 수정" params={params}>
         <section className="card">
           <div className="empty-state">
             <p>배정을 찾을 수 없습니다. 삭제했거나 주소가 바뀌었습니다.</p>
@@ -439,7 +439,7 @@ export function AssignForm({ params }: { params: URLSearchParams }) {
             </a>
           </div>
         </section>
-      </Frame>
+      </Sheet>
     )
   return <AssignFields key={(id ?? 'new') + (params.get('version') ?? '')} params={params} existing={existing} />
 }
@@ -495,7 +495,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
     caret.current = null
   })
   return (
-    <Frame screen="assignment" title={existing ? '배정 수정' : '배정 추가'} params={params}>
+    <Sheet screen="assignment" title={existing ? '배정 수정' : '배정 추가'} params={params}>
       <section className="card form-card">
         <h2>{existing ? '승인한 전략 수정' : '전략 승인'}</h2>
         <p className="help">
@@ -723,6 +723,6 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
           </div>
         </dialog>
       )}
-    </Frame>
+    </Sheet>
   )
 }
