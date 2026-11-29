@@ -26,7 +26,7 @@ import {
   saveAssignment,
   sessions,
   feedLimit,
-  groups,
+  stockGroups,
   stock,
   targetName,
   useStrategyData,
@@ -449,7 +449,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
     account: existing?.account ?? accountNamed(params.get('account'))?.name ?? accounts[0].name,
     session: existing?.session ?? sessions[0],
     version: requested ? (assignable(requested) ? requested.id : '') : (choices[0]?.id ?? ''),
-    code: existing?.code ?? groups[0].id,
+    code: existing?.code ?? stockGroups()[0].id,
     amount: existing ? String(existing.amount) : '',
     loss: existing ? String(existing.lossLimit) : '',
     resume: existing?.resume ?? ('자동' as Assignment['resume']),
@@ -579,7 +579,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
           <label>
             대상 종목 그룹
             <select value={form.code} onChange={set('code')} aria-describedby="group-help">
-              {groups.map((g) => (
+              {stockGroups().map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.name} ({g.note})
                 </option>
@@ -587,7 +587,7 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
             </select>
           </label>
           <p id="group-help" className="help">
-            전략은 이 그룹 안에서 종목을 고릅니다. 실시간 시세는 최대 {feedLimit}종목까지 받으므로 그룹으로 범위를 정합니다. 관심종목은 포트폴리오의 관심종목에서 바꿉니다.
+            전략은 이 그룹 안에서 종목을 고릅니다. 실시간 시세는 최대 {feedLimit}종목까지 받으므로 그룹으로 범위를 정합니다. 관심 그룹은 포트폴리오의 관심종목에서 만들고 바꿉니다.
           </p>
           <label>
             운용 회차

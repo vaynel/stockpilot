@@ -69,6 +69,7 @@ const fields: Record<string, string> = {
   analysisModel: 'AI 모델',
   allocation: '배정액',
   watchCodes: '관심종목',
+  watchGroups: '관심 그룹',
   validation: '검증 상태',
 }
 function fieldLabel(key: string) {
@@ -116,3 +117,27 @@ export function recordAudit(source: string, items: AuditEntry['items']) {
   localStorage.setItem(key, JSON.stringify({ values: existing.values, events: [event, ...existing.events] }))
   window.dispatchEvent(new Event('workspacechange'))
 }
+
+// Watch groups: lists of stocks the investor makes and names. An assignment trades one group.
+export interface StockGroup {
+  id: string
+  name: string
+  codes: string[]
+}
+export function groupsOf(values: Record<string, string>): StockGroup[] {
+  try {
+    const stored = JSON.parse(values.watchGroups ?? '')
+    if (Array.isArray(stored) && stored.length) return stored
+  } catch {
+    // Fall through to the first group, made from the old single watchlist.
+  }
+  return [{ id: 'watch', name: '관심종목', codes: (values.watchCodes ?? '').split(',').filter(Boolean) }]
+}
+export function readGroups() {
+  try {
+    return groupsOf(decode(localStorage.getItem(key)).values)
+  } catch {
+    return groupsOf(defaults)
+  }
+}
+export const saveGroups = (groups: StockGroup[]) => saveValues({ watchGroups: JSON.stringify(groups) }, '관심 그룹', false)

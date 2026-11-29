@@ -795,3 +795,25 @@ button.switch:hover { background: none !important; }
   .watch-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .watch-summary > :nth-child(n + 4) { grid-column: span 3; display: flex; align-items: baseline; justify-content: space-between; }
 }
+
+/* Watch groups: one chip per group, the current one filled, and a short form to make a new group. */
+.group-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.group-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.group-tabs a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-weight: 500; text-decoration: none; }
+.group-tabs a small { font-size: 12px; color: var(--secondary); }
+.group-tabs a:hover { background: var(--divider); }
+.group-tabs a[aria-current] { border-color: var(--text); background: var(--text); color: var(--card); font-weight: 700; }
+.group-tabs a[aria-current] small { color: inherit; opacity: .8; }
+.group-new { display: flex; gap: 8px; margin-left: auto; }
+.group-new label { margin: 0; line-height: 0; }
+.group-new input { width: 160px; margin: 0; }
+.watch-tools { align-items: end; }
+.watch-tools .watch-add label { line-height: inherit; }
+.watch-add input { margin: 0; }
+@media (max-width: 620px) {
+  .group-new { width: 100%; margin-left: 0; }
+  .group-new label { flex: 1; }
+  .group-new input { width: 100%; }
+  .group-tabs a { min-height: 40px; }
+  .watch-tools .watch-add { align-items: end; }
+}

@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { balances, portfolioFor } from '../portfolioData'
 import { sampleDate } from '../orders'
+import { readGroups } from '../workspace/state'
 
 // Research objects carry no account. An assignment is the first record that does.
 export type ValidationStatus = '통과' | '미달' | '미검증' | '만료'
@@ -110,14 +111,15 @@ export const stock = (code: string) => stocks.find((s) => s.code === code)
 // An assignment names a group of stocks, not one stock: nobody can enter every stock by hand.
 // The feed carries a limited number of stocks in real time, so a group is a bounded list.
 export const feedLimit = 100
-export const groups = [
-  { id: 'watch', name: '관심종목', note: '포트폴리오의 관심종목에서 고른 종목' },
+const presetGroups = [
   { id: 'holdings', name: '보유 종목', note: '이 계좌가 보유한 종목' },
   { id: 'kospi30', name: '코스피 Top 30', note: '시가총액 상위 30종목', count: 30 },
   { id: 'kospi100', name: '코스피 Top 100', note: '시가총액 상위 100종목', count: 100 },
 ]
 // The name of what an assignment trades. Records saved before groups existed hold one stock code.
-export const targetName = (id: string) => groups.find((g) => g.id === id)?.name ?? stock(id)?.name ?? id
+// Groups an assignment can trade: the investor's own watch groups first, then the ready-made ones.
+export const stockGroups = () => [...readGroups().map((g) => ({ id: g.id, name: g.name, note: '관심 그룹, ' + g.codes.length + '종목' })), ...presetGroups]
+export const targetName = (id: string) => stockGroups().find((g) => g.id === id)?.name ?? stock(id)?.name ?? id
 
 // Rules are the parts. Research tries every pair of them and a pair that holds up becomes a strategy.
 export const entryRules: Rule[] = [

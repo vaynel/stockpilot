@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Frame } from '../workspace/Frame'
 import { backLink, onward, orderLink } from '../workspace/nav'
-import { saveValues, useWorkspaceValues } from '../workspace/state'
+import { groupsOf, saveGroups, useWorkspaceValues } from '../workspace/state'
+import type { StockGroup } from '../workspace/state'
 import { SearchField } from '../SearchField'
 import { sampleDate, won } from '../orders'
 import { portfolioFor } from '../portfolioData'
@@ -743,85 +744,143 @@ export function Compare({ params }: { params: URLSearchParams }) {
   )
 }
 
+// Watch groups: the investor makes groups, names them and fills them. An assignment trades one group.
 export function Watch({ params }: { params: URLSearchParams }) {
-  const values = useWorkspaceValues()
-  const codes = (values.watchCodes ?? '').split(',').filter(Boolean)
+  const groups = groupsOf(useWorkspaceValues())
+  const current = groups.find((g) => g.id === params.get('group')) ?? groups[0]
+  return <WatchGroup key={current.id} params={params} groups={groups} current={current} />
+}
+function WatchGroup({ params, groups, current }: { params: URLSearchParams; groups: StockGroup[]; current: StockGroup }) {
+  const codes = current.codes
   const [query, setQuery] = useState('')
   const candidates = stocks.filter((s) => !codes.includes(s.code))
   const [choice, setChoice] = useState('')
   const [message, setMessage] = useState('')
   const [undo, setUndo] = useState<string[][]>([])
+  const [fresh, setFresh] = useState('')
+  const [renaming, setRenaming] = useState<string | null>(null)
   const status = useRef<HTMLParagraphElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   const selected = candidates.find((s) => s.code === choice) ?? candidates[0]
   const text = query.trim().toLowerCase()
   const rows = codes.flatMap((code) => {
     const s = stock(code)
     return s && (s.name.toLowerCase().includes(text) || s.code.includes(text)) ? [s] : []
   })
-  const save = (next: string[]) => saveValues({ watchCodes: next.join(',') }, '관심종목', false)
+  const save = (next: string[]) => saveGroups(groups.map((g) => (g.id === current.id ? { ...g, codes: next } : g)))
   function announce(text: string, history: string[][]) {
     setMessage(text)
     setUndo(history)
     // Move focus to the message so the keyboard user lands next to the undo button.
     requestAnimationFrame(() => status.current?.focus())
   }
-  const { versions, assignments } = useStrategyData()
-  const watched = codes.flatMap((code) => stock(code) ?? [])
-  const up = watched.filter((s) => s.change > 0).length
-  const down = watched.filter((s) => s.change < 0).length
-  // The watchlist is also the stock group that assignments trade, so its size and its users are shown.
-  const users = assignments.filter((a) => a.code === 'watch' && !a.paused && !versions.some((v) => v.id === a.version && !assignable(v))).length
+  const { assignments } = useStrategyData()
+  const users = assignments.filter((a) => a.code === current.id).length
   const held = new Set(portfolioFor('').holdings.map((h) => h.code))
+  const taken = (name: string, except = '') => groups.some((g) => g.id !== except && g.name === name)
+  const open = (id: string) => '#/watch?' + new URLSearchParams({ group: id })
   return (
     <Frame screen="watch" title="관심종목" params={params} caption={'종가 기준일 ' + sampleDate.replaceAll('-', '.')}>
-      <section className="card" aria-label="관심종목 요약">
-        <dl className="state-grid watch-summary">
-          <div>
-            <dt>관심종목</dt>
-            <dd>{codes.length}종목</dd>
-          </div>
-          <div>
-            <dt>오늘 오른 종목</dt>
-            <dd className={up ? 'buy' : undefined}>{up}종목</dd>
-          </div>
-          <div>
-            <dt>오늘 내린 종목</dt>
-            <dd className={down ? 'sell' : undefined}>{down}종목</dd>
-          </div>
-          <div>
-            <dt>실시간 시세 사용</dt>
-            <dd>
-              {codes.length} <small>/ {feedLimit}종목</small>
-            </dd>
-          </div>
-          <div>
-            <dt>이 목록으로 운용하는 배정</dt>
-            <dd>
-              {users}건{' '}
-              <a className="text-link" href="#/assign">
-                전략 배정
+      <section className="card" aria-labelledby="watch-groups">
+        <h2 id="watch-groups" className="visually-hidden">
+          관심 그룹
+        </h2>
+        <div className="group-bar">
+          <nav className="group-tabs" aria-label="관심 그룹">
+            {groups.map((g) => (
+              <a key={g.id} href={open(g.id)} aria-current={g.id === current.id ? 'true' : undefined}>
+                {g.name} <small>{g.codes.length}</small>
               </a>
-            </dd>
-          </div>
-        </dl>
+            ))}
+          </nav>
+          <form
+            className="group-new"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const name = fresh.trim()
+              if (!name) return announce('새 그룹의 이름을 입력하세요.', [])
+              if (taken(name)) return announce('같은 이름의 그룹이 이미 있습니다. ' + name, [])
+              const id = 'g-' + crypto.randomUUID().slice(0, 8)
+              saveGroups([...groups, { id, name, codes: [] }])
+              location.hash = open(id).slice(1)
+            }}
+          >
+            <label>
+              <span className="visually-hidden">새 그룹 이름</span>
+              <input type="text" value={fresh} maxLength={20} placeholder="새 그룹 이름" onChange={(e) => setFresh(e.target.value)} />
+            </label>
+            <button>그룹 만들기</button>
+          </form>
+        </div>
       </section>
       <section className="card" aria-labelledby="watch-list">
         <div className="section-head watch-head">
-          <h2 id="watch-list">
-            내 관심종목 <small>{codes.length}종목</small>
-          </h2>
+          {renaming === null ? (
+            <h2 id="watch-list">
+              {current.name}{' '}
+              <small>
+                {codes.length}종목, 실시간 시세 한도 {feedLimit}종목
+              </small>
+            </h2>
+          ) : (
+            <form
+              className="watch-add"
+              style={{ marginLeft: 0 }}
+              onSubmit={(e) => {
+                e.preventDefault()
+                const name = renaming.trim()
+                if (!name) return announce('그룹의 이름을 입력하세요.', [])
+                if (taken(name, current.id)) return announce('같은 이름의 그룹이 이미 있습니다. ' + name, [])
+                saveGroups(groups.map((g) => (g.id === current.id ? { ...g, name } : g)))
+                setRenaming(null)
+                announce('그룹 이름을 바꿨습니다. ' + name, [])
+              }}
+            >
+              <h2 id="watch-list" className="visually-hidden">
+                {current.name}
+              </h2>
+              <label>
+                <span className="visually-hidden">그룹 이름</span>
+                <input type="text" autoFocus value={renaming} maxLength={20} onChange={(e) => setRenaming(e.target.value)} />
+              </label>
+              <button className="primary">이름 저장</button>
+              <button type="button" onClick={() => setRenaming(null)}>
+                취소
+              </button>
+            </form>
+          )}
+          <div className="watch-add">
+            {renaming === null && (
+              <button type="button" className="small" onClick={() => setRenaming(current.name)}>
+                이름 바꾸기
+              </button>
+            )}
+            {renaming === null && groups.length > 1 && (
+              <button type="button" className="small danger" onClick={() => (users ? announce('전략 배정 ' + users + '건이 이 그룹을 쓰고 있어 삭제할 수 없습니다. 배정의 대상 그룹을 먼저 바꾸세요.', []) : dialog.current?.showModal())}>
+                그룹 삭제
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="scope-filters watch-tools">
+          {codes.length > 0 && (
+            <div className="work-search">
+              <SearchField value={query} onSearch={setQuery} />
+            </div>
+          )}
           {candidates.length ? (
             <form
               className="watch-add"
               onSubmit={(e) => {
                 e.preventDefault()
+                if (codes.length >= feedLimit) return announce('실시간 시세 한도 ' + feedLimit + '종목을 넘을 수 없습니다.', [])
                 save([...codes, selected.code])
                 setQuery('')
-                announce('관심종목에 추가했습니다. ' + selected.name, [])
+                announce(current.name + '에 추가했습니다. ' + selected.name, [])
               }}
             >
               <label>
-                <span className="visually-hidden">추가할 종목</span>
+                추가할 종목
                 <select value={selected.code} onChange={(e) => setChoice(e.target.value)}>
                   {candidates.map((s) => (
                     <option key={s.code} value={s.code}>
@@ -830,17 +889,12 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   ))}
                 </select>
               </label>
-              <button className="primary">관심종목에 추가</button>
+              <button className="primary">종목 추가</button>
             </form>
           ) : (
-            <span className="muted">추가할 수 있는 종목을 모두 등록했습니다.</span>
+            <span className="muted">추가할 수 있는 종목을 모두 넣었습니다.</span>
           )}
         </div>
-        {codes.length > 0 && (
-          <div className="work-search">
-            <SearchField value={query} onSearch={setQuery} />
-          </div>
-        )}
         <div className="status-row">
           <p className="work-status" role="status" tabIndex={-1} ref={status}>
             {message}
@@ -859,11 +913,11 @@ export function Watch({ params }: { params: URLSearchParams }) {
         </div>
         {!codes.length ? (
           <div className="empty-state">
-            <p>등록한 관심종목이 없습니다. 위에서 종목을 골라 추가하세요.</p>
+            <p>이 그룹에 종목이 없습니다. 위에서 종목을 골라 추가하세요.</p>
           </div>
         ) : !rows.length ? (
           <div className="empty-state">
-            <p>검색어에 맞는 관심종목이 없습니다.</p>
+            <p>검색어에 맞는 종목이 없습니다.</p>
             <button
               type="button"
               onClick={() => {
@@ -877,7 +931,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
         ) : (
           <DataTable
             grid
-            label="관심종목"
+            label={current.name + ' 종목'}
             columns={[
               { label: '종목' },
               { label: '5일 추이', detail: true },
@@ -912,7 +966,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                     className="small"
                     onClick={() => {
                       save(codes.filter((c) => c !== s.code))
-                      announce('관심종목에서 삭제했습니다. ' + s.name, [...undo, codes])
+                      announce(current.name + '에서 삭제했습니다. ' + s.name, [...undo, codes])
                     }}
                   >
                     삭제<span className="visually-hidden"> {s.name}</span>
@@ -922,7 +976,34 @@ export function Watch({ params }: { params: URLSearchParams }) {
             })}
           />
         )}
+        {users > 0 && (
+          <p className="help">
+            전략 배정 {users}건이 이 그룹의 종목으로 운용합니다.{' '}
+            <a className="text-link" href="#/assign">
+              전략 배정
+            </a>
+          </p>
+        )}
       </section>
+      <dialog ref={dialog} aria-labelledby="group-remove-title">
+        <h2 id="group-remove-title">{current.name} 그룹 삭제</h2>
+        <p>그룹과 그 안의 종목 {codes.length}개 목록을 삭제합니다. 종목 자체나 보유 내역은 바뀌지 않습니다.</p>
+        <div className="work-actions">
+          <button type="button" autoFocus onClick={() => dialog.current?.close()}>
+            취소
+          </button>
+          <button
+            type="button"
+            className="danger-fill"
+            onClick={() => {
+              saveGroups(groups.filter((g) => g.id !== current.id))
+              location.hash = '/watch'
+            }}
+          >
+            그룹 삭제
+          </button>
+        </div>
+      </dialog>
     </Frame>
   )
 }
