@@ -7,6 +7,8 @@ const live = /live\.spec\.ts/
 
 export default defineConfig({
   testDir: './e2e',
+  // On GitHub a failed test is written as an annotation of the run, where it can be read without the log.
+  reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL: demoURL, locale: 'ko-KR', trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', testIgnore: live, use: { viewport: { width: 1440, height: 960 } } },
