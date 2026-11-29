@@ -287,8 +287,8 @@ export function useStrategyData() {
 // whatever the result, so the weekly check can stop it and start it again without a new decision:
 // a failing version sends no orders, and it runs again once it passes. An assignment set to resume
 // only after a look is paused when its version fails, and stays paused until the investor resumes it.
-export function recordBacktest(version: Version) {
-  const status: ValidationStatus = version.backtest.criteria.every((c) => c.pass) ? '통과' : '미달'
+export function recordBacktest(version: Version, passed = version.backtest.criteria.every((c) => c.pass)) {
+  const status: ValidationStatus = passed ? '통과' : '미달'
   write((s) => ({
     ...s,
     versions: { ...s.versions, [version.id]: { status, validatedOn: sampleDate, verdict: version.verdict, reason: version.reason } },

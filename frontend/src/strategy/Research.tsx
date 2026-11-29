@@ -29,6 +29,9 @@ import {
   versionName,
 } from './model'
 import type { Strategy, Verdict, Version } from './model'
+import { curveOf, defaultSettings, diagnosisOf, execute, judge, liveOf, saveBar, tradesOf, useLab } from './lab'
+import type { Execution, RunSettings, Trade } from './lab'
+import { stockGroups } from './model'
 
 const dot = (date: string) => (date ? date.replaceAll('-', '.') : '기록 없음')
 function StatusBadge({ version }: { version: Version }) {
@@ -211,6 +214,148 @@ const missingVersion = (screen: string, params: URLSearchParams, title: string) 
   <NotFound screen={screen} params={params} title={title} text="전략 버전을 찾을 수 없습니다. 전략 목록에서 버전을 선택하세요." to="#/strategies" label="전략 목록" />
 )
 
+// Settings of one backtest run. A run with other settings is another record, so results can be compared later.
+function RunForm({ version, params }: { version: Version; params: URLSearchParams }) {
+  const [settings, setSettings] = useState<RunSettings>(defaultSettings)
+  const [error, setError] = useState('')
+  const set = <K extends keyof RunSettings>(key: K, value: RunSettings[K]) => {
+    setSettings({ ...settings, [key]: value })
+    setError('')
+  }
+  return (
+    <form
+      className="run-form"
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (settings.start >= settings.end) return setError('검증 기간의 시작일은 종료일보다 앞서야 합니다.')
+        if (!(settings.capital >= 1_000_000)) return setError('시작 자금을 1,000,000원 이상으로 입력하세요.')
+        if (!(settings.cost >= 0 && settings.cost <= 2)) return setError('거래 비용을 0% 이상 2% 이하로 입력하세요.')
+        const done = execute(version, settings, version.status === '미검증' ? '최초 검증' : '수동 실행')
+        recordBacktest(version, done.passed)
+        location.hash = onward('research', 'result', params, { version: version.id }).slice(1)
+      }}
+    >
+      <h3>실행 설정</h3>
+      <div className="run-fields">
+        <label>
+          대상 종목 그룹
+          <select value={settings.group} onChange={(e) => set('group', e.target.value)}>
+            {stockGroups().map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          검증 시작일
+          <input type="date" value={settings.start} max={settings.end} onChange={(e) => set('start', e.target.value)} />
+        </label>
+        <label>
+          검증 종료일
+          <input type="date" value={settings.end} max={sampleDate} onChange={(e) => set('end', e.target.value)} />
+        </label>
+        <label>
+          봉 주기
+          <select value={settings.bar} onChange={(e) => set('bar', e.target.value as RunSettings['bar'])}>
+            {(['1분', '5분', '일'] as const).map((b) => (
+              <option key={b}>{b}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          시작 자금 (원)
+          <input type="text" inputMode="numeric" value={settings.capital.toLocaleString('ko-KR')} onChange={(e) => set('capital', Number(e.target.value.replace(/\D/g, '')))} />
+        </label>
+        <label>
+          거래 비용 (%)
+          <input type="text" inputMode="decimal" value={String(settings.cost)} onChange={(e) => set('cost', Number(e.target.value) || 0)} />
+        </label>
+        <label>
+          체결 가정
+          <select value={settings.fill} onChange={(e) => set('fill', e.target.value as RunSettings['fill'])}>
+            {(['다음 봉 시가', '신호 가격'] as const).map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="help">수익은 모두 거래 비용을 뺀 값입니다. 체결 가정이 "신호 가격"이면 실제보다 좋게 나올 수 있습니다.</p>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="work-actions">
+        <button className="primary">{version.status === '미검증' ? '백테스트 실행' : '백테스트 다시 실행'}</button>
+        {version.status !== '미검증' && <a href={onward('research', 'result', params, { version: version.id })}>최근 백테스트 결과</a>}
+      </div>
+    </form>
+  )
+}
+// The bar every version must clear. It is set here, once, and shown again beside every result.
+function BarCard({ versions }: { versions: Version[] }) {
+  const { bar } = useLab(versions)
+  const [draft, setDraft] = useState({ maxDrawdown: String(bar.maxDrawdown), minTrades: String(bar.minTrades), minExcess: String(bar.minExcess), minWinRate: String(bar.minWinRate) })
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const fields: [keyof typeof draft, string, string][] = [
+    ['minExcess', '기준 전략 대비 초과 수익 (%p)', '0이면 기준 전략보다 높기만 하면 됩니다.'],
+    ['maxDrawdown', '최대 낙폭 한도 (%)', '검증 기간 중 고점에서 가장 많이 빠진 폭입니다.'],
+    ['minTrades', '최소 거래 수 (건)', '거래가 적으면 운으로 나온 결과일 수 있습니다.'],
+    ['minWinRate', '최소 승률 (%)', '이익으로 끝난 거래의 비율입니다.'],
+  ]
+  return (
+    <section className="card" aria-labelledby="bar-title">
+      <h2 id="bar-title">검증 기준</h2>
+      <p>아래 네 가지를 모두 넘어야 "통과"입니다. 통과한 버전만 채택하고 계좌에 배정할 수 있고, 매주 같은 기준으로 다시 검증합니다.</p>
+      <form
+        className="run-form"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault()
+          const next = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, Number(v)])) as { maxDrawdown: number; minTrades: number; minExcess: number; minWinRate: number }
+          if (Object.values(draft).some((v) => v.trim() === '' || !Number.isFinite(Number(v)) || Number(v) < 0)) return setError('네 기준을 모두 0 이상의 숫자로 입력하세요.')
+          if (next.minWinRate > 100) return setError('최소 승률은 100% 이하로 입력하세요.')
+          saveBar(next)
+          setError('')
+          setMessage('검증 기준을 저장했습니다. 다음 백테스트와 주간 재검증부터 적용합니다.')
+        }}
+      >
+        <div className="run-fields">
+          {fields.map(([key, label, help]) => (
+            <label key={key} title={help}>
+              {label}
+              <input
+                type="text"
+                inputMode="decimal"
+                value={draft[key]}
+                onChange={(e) => {
+                  setDraft({ ...draft, [key]: e.target.value })
+                  setError('')
+                  setMessage('')
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="work-actions">
+          <button>기준 저장</button>
+        </div>
+      </form>
+      <p className="work-status" role="status">
+        {message}
+      </p>
+    </section>
+  )
+}
+
 // Every pair of the picked rules is tried at once. A pair that holds up on a period it never saw can become a strategy.
 function TrialLab({ params, strategies }: { params: URLSearchParams; strategies: Strategy[] }) {
   const [entries, setEntries] = useState(entryRules.map((r) => r.id))
@@ -381,20 +526,9 @@ export function Research({ params }: { params: URLSearchParams }) {
             </dd>
           </div>
         </dl>
-        <div className="work-actions">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              recordBacktest(version)
-              location.hash = onward('research', 'result', params, { version: version.id }).slice(1)
-            }}
-          >
-            {version.status === '미검증' ? '백테스트 실행' : '백테스트 다시 실행'}
-          </button>
-          {version.status !== '미검증' && <a href={onward('research', 'result', params, { version: version.id })}>최근 백테스트 결과</a>}
-        </div>
+        <RunForm version={version} params={params} />
       </section>
+      <BarCard versions={versions} />
       <section className="card" aria-labelledby="research-runs">
         <h2 id="research-runs">
           실제 회차 재생 <Badge tone="none">실계좌 기록</Badge>
@@ -436,9 +570,13 @@ export function Result({ params }: { params: URLSearchParams }) {
   return <ResultBody key={version.id + version.validatedOn + version.status} params={params} version={version} />
 }
 function ResultBody({ params, version }: { params: URLSearchParams; version: Version }) {
-  const { versions, assignments } = useStrategyData()
+  const { versions, assignments, strategies } = useStrategyData()
   const test = version.backtest
   const name = versionName(versions, version.id)
+  const { bar, executions } = useLab(versions)
+  const history = executions.filter((e) => e.version === version.id)
+  const latest = history.at(-1)
+  const strategy = strategies.find((st) => st.id === version.strategy)
   const [verdict, setVerdict] = useState<Verdict | ''>(version.verdict)
   const [reason, setReason] = useState(version.reason)
   // A reason the investor typed stays when the choice changes. Only the stored reason of another choice is dropped.
@@ -482,7 +620,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
             grid
             label="검증 기준"
             columns={[{ label: '검증 기준' }, { label: '통과 조건', wide: true }, { label: '측정값', numeric: true }, { label: '판정' }]}
-            rows={test.criteria.map((c) => ({
+            rows={(latest ? judge(latest, bar).rows : test.criteria).map((c) => ({
               key: c.label,
               cells: [c.label, c.threshold, <span className={signClass(c.value)}>{c.value}</span>, <Badge tone={c.pass ? 'ok' : 'bad'}>{c.pass ? '통과' : '미달'}</Badge>],
             }))}
@@ -583,6 +721,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
           </div>
         </section>
       </div>
+      {latest && <Analysis latest={latest} history={history} strategy={strategy} />}
     </Frame>
   )
 }
@@ -606,6 +745,209 @@ function Facts({ items }: { items: [string, ReactNode][] }) {
         </div>
       ))}
     </dl>
+  )
+}
+
+const pct = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(2) + '%'
+// Everything behind the verdict of a run: how it earned, each trade, the real account beside it, and earlier runs.
+function Analysis({ latest, history, strategy }: { latest: Execution; history: Execution[]; strategy?: Strategy }) {
+  const entry = strategy?.entry ? ruleOf(strategy.entry) : undefined
+  const exit = strategy ? ruleOf(strategy.exit) : undefined
+  const reasons = strategy?.exit === 'target' ? ['목표가 익절', '손절선 이탈'] : strategy?.exit === 'maexit' ? ['이동평균 이탈', '이동평균 이탈'] : ['14:50 시간 청산', '14:50 시간 청산']
+  const trades = tradesOf(latest, reasons, entry ? [entry.name + ' 조건', '거래 가능 시간', '계좌 한도 안'] : ['보유 수량 있음'])
+  const curve = curveOf(latest)
+  const live = liveOf(latest.version, latest)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [shown, setShown] = useState<Trade | null>(null)
+  const all = [...curve.strategy, ...curve.baseline]
+  const high = Math.max(...all, 0.5)
+  const low = Math.min(...all, -0.5)
+  const x = (i: number) => 8 + (i * 584) / (curve.strategy.length - 1)
+  const y = (v: number) => 22 + ((high - v) / (high - low)) * 106
+  const deep = Math.min(...curve.drawdown)
+  const line = (values: number[]) => values.map((v, i) => x(i) + ',' + y(v)).join(' ')
+  return (
+    <>
+      <section className="card" aria-labelledby="metrics-title">
+        <h2 id="metrics-title">
+          성과 지표 <small>{latest.settings.start.replaceAll('-', '.')} ~ {latest.settings.end.replaceAll('-', '.')}, {latest.settings.bar}봉, 거래 비용 {latest.settings.cost}%, {latest.settings.fill} 체결</small>
+        </h2>
+        <dl className="state-grid">
+          {(
+            [
+              ['승률', latest.winRate + '%', ''],
+              ['거래당 평균 수익', pct(latest.average), signClass(pct(latest.average))],
+              ['손익비', latest.profitFactor.toFixed(2), ''],
+              ['거래 수', latest.trades + '건', ''],
+              ['거래한 종목', latest.symbols + '종목', ''],
+            ] as const
+          ).map(([label, value, tone]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={tone}>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+      <section className="card" aria-labelledby="curve-title">
+        <h2 id="curve-title">자산 곡선과 낙폭</h2>
+        <svg className="curve" viewBox="0 0 600 190" role="img" aria-label={'검증 기간의 자산 곡선. 전략 ' + pct(latest.net) + ', 기준 전략 ' + pct(latest.base) + ', 최대 낙폭 ' + pct(deep)}>
+          <line x1="8" x2="592" y1={y(0)} y2={y(0)} className="curve-zero" />
+          <polyline points={line(curve.baseline)} className="curve-base" />
+          <polyline points={line(curve.strategy)} className="curve-main" />
+          {curve.drawdown.map((d, i) => (d < 0 ? <rect key={i} x={x(i) - 10} y="140" width="20" height={Math.min(40, (-d / Math.max(-deep, 0.01)) * 40)} className="curve-dd" /> : null))}
+          <text x="8" y="10" className="curve-label main">
+            전략 {pct(latest.net)}
+          </text>
+          <text x="110" y="10" className="curve-label">
+            기준 전략 {pct(latest.base)} (점선)
+          </text>
+          <text x="8" y="186" className="curve-label">
+            낙폭, 가장 깊은 곳 {pct(deep)}
+          </text>
+        </svg>
+      </section>
+      <section className="card" aria-labelledby="trades-title">
+        <h2 id="trades-title">
+          거래 목록 <small>{trades.length}건</small>
+        </h2>
+        <DataTable
+          grid
+          label="백테스트 거래 목록"
+          columns={[
+            { label: '종목' },
+            { label: '매수 시각', detail: true },
+            { label: '매수가', numeric: true, detail: true },
+            { label: '매도 시각', detail: true },
+            { label: '매도가', numeric: true, detail: true },
+            { label: '매도 사유' },
+            { label: '손익', numeric: true },
+            { label: '근거', end: true },
+          ]}
+          rows={trades.map((t) => ({
+            key: t.id,
+            cells: [
+              t.name,
+              t.inAt,
+              won(t.inPrice),
+              t.outAt,
+              won(t.outPrice),
+              t.reason,
+              <span className={t.profit > 0 ? 'buy' : t.profit < 0 ? 'sell' : undefined}>{(t.profit > 0 ? '+' : '') + won(t.profit)}</span>,
+              <button
+                type="button"
+                className="small"
+                onClick={() => {
+                  setShown(t)
+                  dialog.current?.showModal()
+                }}
+              >
+                근거<span className="visually-hidden"> {t.name} {t.inAt}</span>
+              </button>,
+            ],
+          }))}
+        />
+      </section>
+      <dialog ref={dialog} aria-labelledby="trade-title">
+        {shown && (
+          <>
+            <h2 id="trade-title">
+              {shown.name} {shown.inAt} 매수의 근거
+            </h2>
+            <dl className="work-facts">
+              {shown.checks.map(([label, value, ok]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>
+                    {value} <Badge tone={ok ? 'ok' : 'bad'}>{ok ? '충족' : '미충족'}</Badge>
+                  </dd>
+                </div>
+              ))}
+              <div>
+                <dt>매수</dt>
+                <dd>
+                  {won(shown.inPrice)}, {shown.quantity}주
+                </dd>
+              </div>
+              <div>
+                <dt>매도</dt>
+                <dd>
+                  {shown.outAt}, {won(shown.outPrice)}, {shown.reason}
+                </dd>
+              </div>
+              {exit && (
+                <div>
+                  <dt>청산 규칙</dt>
+                  <dd>{exit.text}</dd>
+                </div>
+              )}
+            </dl>
+            <div className="work-actions">
+              <button type="button" autoFocus onClick={() => dialog.current?.close()}>
+                닫기
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+      <div className="card-row work-panels">
+        <section className="card" aria-labelledby="live-title">
+          <h2 id="live-title">실계좌 성과와 비교</h2>
+          {live.count ? (
+            <>
+              <dl className="work-facts">
+                <div>
+                  <dt>실계좌 체결</dt>
+                  <dd>{live.count}건</dd>
+                </div>
+                <div>
+                  <dt>판단 가격 대비 체결가 차이</dt>
+                  <dd className={live.slip > 0 ? 'sell' : undefined}>{pct(live.slip)} (불리한 쪽이 +)</dd>
+                </div>
+                <div>
+                  <dt>실현손익</dt>
+                  <dd className={live.realized > 0 ? 'buy' : live.realized < 0 ? 'sell' : undefined}>{(live.realized > 0 ? '+' : '') + won(live.realized)}</dd>
+                </div>
+                <div>
+                  <dt>백테스트의 거래당 평균 수익</dt>
+                  <dd>{pct(live.expected)}</dd>
+                </div>
+              </dl>
+              <p className="help">실계좌 체결이 {live.count}건이라 아직 백테스트와 견주기에는 적습니다. 체결가 차이가 계속 불리하면 거래 비용 가정을 올려 다시 검증하세요.</p>
+            </>
+          ) : (
+            <p className="muted">이 버전으로 실계좌에서 체결한 기록이 아직 없습니다.</p>
+          )}
+        </section>
+        <section className="card" aria-labelledby="history-title">
+          <h2 id="history-title">
+            검증 이력 <small>{history.length}회</small>
+          </h2>
+          <DataTable
+            compact
+            grid
+            label="검증 이력"
+            columns={[{ label: '실행일' }, { label: '목적', detail: true }, { label: '순수익률', numeric: true }, { label: '직전 대비', numeric: true, detail: true }, { label: '최대 낙폭', numeric: true, detail: true }, { label: '판정' }]}
+            rows={[...history].reverse().map((e, i, list) => {
+              const before = list[i + 1]
+              return {
+                key: e.id,
+                tone: i === 0 ? ('saved' as const) : undefined,
+                cells: [
+                  e.day.replaceAll('-', '.'),
+                  e.purpose,
+                  <span className={signClass(pct(e.net))}>{pct(e.net)}</span>,
+                  before ? pct(Math.round((e.net - before.net) * 100) / 100) + 'p' : none,
+                  pct(-e.drawdown),
+                  <Badge tone={e.passed ? 'ok' : 'bad'}>{e.passed ? '통과' : '미달'}</Badge>,
+                ],
+              }
+            })}
+          />
+          <p className="help">매주 같은 기준으로 다시 검증합니다. 다음 검증에서 미달하면 이 버전의 배정은 자동으로 멈춥니다.</p>
+        </section>
+      </div>
+    </>
   )
 }
 

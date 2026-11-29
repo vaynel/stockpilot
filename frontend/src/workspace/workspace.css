@@ -851,3 +851,17 @@ dialog.stock-add input[type=search] { width: 100%; }
 .watch-groups .section-head button, .watch-head .watch-add button { height: 40px; min-height: 40px; padding-inline: 16px; font-size: 14px; }
 .watch-head .watch-add button.danger { margin-left: 0; }
 .watch-layout .data-table-wrap + .help { margin-top: 16px !important; }
+
+/* Research lab: run settings in one row of fields, the equity curve, and the analysis under a result. */
+.run-form { display: grid; gap: 12px; }
+.run-form h3 { margin: 0; font-size: 14px; }
+.run-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px 16px; }
+.run-fields label { margin: 0; }
+.run-fields input, .run-fields select { width: 100%; }
+.curve { display: block; width: 100%; height: auto; }
+.curve-main { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linejoin: round; }
+.curve-base { fill: none; stroke: var(--secondary); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.curve-zero { stroke: var(--border); stroke-width: 1; }
+.curve-dd { fill: var(--down); opacity: .35; }
+.curve-label { font-size: 11px; fill: var(--secondary); }
+.curve-label.main { font-weight: 700; fill: var(--text); }
