@@ -241,6 +241,8 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await page.reload()
   await expect(page.getByRole('status')).toHaveText('')
   await strategyTabs(page).getByRole('link', { name: '오늘의 운용' }).click()
+  // The sub-menu keeps the account and the trading day, so the screen is checked before its rows are read.
+  await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
   await page.getByRole('combobox', { name: /^거래일/ }).selectOption('2026-11-30')
   const row = page.getByRole('row', { name: /거래량 돌파 v1\.3/ })
   await expect(row).toContainText('SK하이닉스')
