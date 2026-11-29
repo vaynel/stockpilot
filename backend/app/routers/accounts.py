@@ -101,8 +101,17 @@ def add_account(body: NewAccount, user: User = Depends(current_user), db: Sessio
         audit.record(db, action="account.connect", outcome="failed", user_id=user.user_id, target_type="account", reason_code=error.code)
         db.commit()
         raise broker_error(error) from None
-    account = Account(user_id=user.user_id, broker=body.broker, environment=body.environment, broker_account_key=account_key(body.broker, body.environment, number[:8]),
-                      account_number_masked=mask_tail(number[:8]), account_alias=body.account_alias.strip(), connection_status="connected")
+    key = account_key(body.broker, body.environment, number[:8])
+    # A disconnected account with the same number, such as one that arrived with imported history, is connected again
+    # and keeps its history. A connected one is a duplicate.
+    account = db.scalar(select(Account).where(Account.user_id == user.user_id, Account.broker == body.broker, Account.broker_account_key == key))
+    if account and account.credential:
+        raise ApiError(409, "account_already_connected", "account_number")
+    if account:
+        account.account_alias = body.account_alias.strip()
+    else:
+        account = Account(user_id=user.user_id, broker=body.broker, environment=body.environment, broker_account_key=key,
+                          account_number_masked=mask_tail(number[:8]), account_alias=body.account_alias.strip(), connection_status="connected")
     account.credential = AccountCredential(
         secret_ciphertext=encrypt_json({"app_key": body.app_key.strip(), "app_secret": body.app_secret.strip(), "account_number": number}),
         key_ref=KEY_REF, masked_key=mask_tail(body.app_key.strip()), verified_at=now())

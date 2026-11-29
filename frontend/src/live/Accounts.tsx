@@ -40,7 +40,8 @@ export function Accounts({ params }: { params: URLSearchParams }) {
     load()
   }, [])
   function open(account: AccountSummary | null) {
-    setReplacing(account)
+    // A disconnected account has no key to replace. It is connected again like a new one, and keeps its history.
+    setReplacing(account && account.connection_status !== 'disconnected' ? account : null)
     setForm(account ? { ...blank, broker: account.broker, environment: account.environment, account_alias: account.account_alias } : blank)
     setError(null)
     adder.current?.showModal()
@@ -321,8 +322,8 @@ export function Accounts({ params }: { params: URLSearchParams }) {
             </h2>
             <p>
               {removing.connection_status === 'disconnected'
-                ? '이 계좌와 저장한 잔고 기록을 삭제합니다. 증권사 계좌에는 아무 일도 일어나지 않습니다.'
-                : '서버에 저장한 키를 지웁니다. 마지막으로 확인한 잔고는 남고, 키를 다시 등록하기 전에는 새로 조회하지 않습니다.'}
+                ? '이 계좌와 저장한 잔고, 주문, 체결 기록을 모두 삭제합니다. 되돌릴 수 없습니다. 증권사 계좌에는 아무 일도 일어나지 않습니다.'
+                : '서버에 저장한 키를 지웁니다. 잔고와 주문 기록은 남고, 키를 다시 등록하기 전에는 새로 조회하지 않습니다.'}
             </p>
             <div className="work-actions">
               <button type="button" autoFocus onClick={() => remover.current?.close()}>

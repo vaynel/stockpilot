@@ -173,3 +173,11 @@ def test_another_user_cannot_reach_the_account(signed_in, monkeypatch):
                      signed_in.get("/api/portfolio", params={"account_ids": [account["account_id"]]})):
         assert response.status_code == 404 and response.json()["code"] == "account_not_found"
     assert signed_in.get("/api/portfolio").json()["positions"] == []
+
+
+def test_each_sync_keeps_one_closing_row_per_day(signed_in):
+    account = signed_in.post("/api/accounts", json=KIWOOM).json()
+    signed_in.post(f"/api/accounts/{account['account_id']}/sync-runs")
+    with engine().connect() as raw:
+        assert raw.execute(text("select count(*), sum(equity_krw) from account_daily")).one() == (1, Decimal(7_478_000))
+        assert raw.execute(text("select count(*), sum(position_qty) from position_daily")).one() == (3, 37)

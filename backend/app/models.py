@@ -2,10 +2,10 @@
 
 Column names follow 테이블 정의서.md. Columns that document does not have yet are marked "added".
 """
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, LargeBinary, Numeric, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Identity, LargeBinary, Numeric, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -116,3 +116,162 @@ class AuditEvent(Base):
     outcome: Mapped[str] = mapped_column(Text)
     reason_code: Mapped[str | None] = mapped_column(Text)
     changes: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class Stock(Base):
+    """Listed securities, for names and search."""
+
+    __tablename__ = "stocks"
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    market: Mapped[str | None] = mapped_column(Text)
+    is_trading: Mapped[bool] = mapped_column(server_default="true")
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class Order(Base):
+    """One order at the broker, whoever placed it."""
+
+    __tablename__ = "orders"
+    __table_args__ = (UniqueConstraint("account_id", "broker_order_date", "broker_order_no"),)
+    order_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    side: Mapped[str] = mapped_column(Text)  # buy | sell
+    # Who placed it: auto (a program), personal (the investor, in the broker's app), unknown.
+    source: Mapped[str] = mapped_column(Text)
+    # Which system recorded it first: myfin (imported history), broker (found in broker history), stockpilot.
+    origin: Mapped[str] = mapped_column(Text)
+    # The broker's own words for how the order came in or what kind it was, such as 영웅문S# or 지정가.
+    channel: Mapped[str | None] = mapped_column(Text)
+    # sent | acceptance_pending | accepted | rejected | partially_filled | filled | cancel_pending | cancelled
+    # | expired (unfilled at the close) | send_failed (never reached the broker)
+    status: Mapped[str] = mapped_column(Text)
+    ordered_at: Mapped[datetime] = mapped_column(Time, index=True)
+    order_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    order_qty: Mapped[int] = mapped_column(BigInteger)
+    filled_qty: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    avg_fill_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    filled_at: Mapped[datetime | None] = mapped_column(Time)
+    broker_order_no: Mapped[str | None] = mapped_column(Text)
+    broker_order_date: Mapped[date | None] = mapped_column(Date)
+    broker_raw: Mapped[dict | None] = mapped_column(JSONB)
+    # Where an imported row came from, such as "myfin:orders:123". A second import updates the same row.
+    import_key: Mapped[str | None] = mapped_column(Text, unique=True)
+
+
+class Fill(Base):
+    """A fill as the broker reported it. granularity says whether it is one fill or the total of an order."""
+
+    __tablename__ = "fills"
+    __table_args__ = (UniqueConstraint("account_id", "fill_key"),)
+    fill_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.order_id", ondelete="SET NULL"), index=True)
+    # The broker's identity of the fill. The same fill seen twice is one row.
+    fill_key: Mapped[str] = mapped_column(Text)
+    executed_at: Mapped[datetime] = mapped_column(Time, index=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    side: Mapped[str] = mapped_column(Text)
+    qty: Mapped[int] = mapped_column(BigInteger)
+    price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    amount_krw: Mapped[Decimal] = mapped_column(Numeric)
+    source: Mapped[str] = mapped_column(Text)
+    granularity: Mapped[str] = mapped_column(Text)  # single | order_total
+    broker_raw: Mapped[dict | None] = mapped_column(JSONB)
+    import_key: Mapped[str | None] = mapped_column(Text, unique=True)
+
+
+class RealizedMatch(Base):
+    """A sold quantity paired with the buy it closes, and the profit of that pair."""
+
+    __tablename__ = "realized_matches"
+    match_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    entry_order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.order_id", ondelete="SET NULL"))
+    exit_order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.order_id", ondelete="SET NULL"))
+    entry_source: Mapped[str] = mapped_column(Text)
+    exit_source: Mapped[str] = mapped_column(Text)
+    # 매매 방식: auto, personal, mixed or unknown.
+    method: Mapped[str] = mapped_column(Text)
+    entry_at: Mapped[datetime | None] = mapped_column(Time)
+    exit_at: Mapped[datetime] = mapped_column(Time, index=True)
+    entry_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    exit_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    qty: Mapped[int] = mapped_column(BigInteger)
+    gross_pnl_krw: Mapped[Decimal] = mapped_column(Numeric)
+    net_pnl_krw: Mapped[Decimal] = mapped_column(Numeric)
+    return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    fee_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
+    tax_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
+    import_key: Mapped[str | None] = mapped_column(Text, unique=True)
+
+
+class AccountDaily(Base):
+    """The account at the end of each day, for the asset trend. One row per account and day."""
+
+    __tablename__ = "account_daily"
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    equity_krw: Mapped[Decimal] = mapped_column(Numeric)
+    cash_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    as_of: Mapped[datetime] = mapped_column(Time)
+
+
+class PositionDaily(Base):
+    """A holding at the end of each day, for the profit trend of one stock."""
+
+    __tablename__ = "position_daily"
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str | None] = mapped_column(Text)
+    position_qty: Mapped[int] = mapped_column(BigInteger)
+    avg_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    close_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    value_krw: Mapped[Decimal] = mapped_column(Numeric)
+    valuation_pnl_krw: Mapped[Decimal] = mapped_column(Numeric)
+
+
+class JournalDay(Base):
+    """The investor's journal of one day. content keeps the memo and the notes per stock as the screen wrote them."""
+
+    __tablename__ = "journal_days"
+    __table_args__ = (UniqueConstraint("user_id", "trade_date"),)
+    journal_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    content: Mapped[dict] = mapped_column(JSONB)
+    # The trades of that day as they were when the journal was written.
+    trades_snapshot: Mapped[dict | None] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(Text)  # draft | saved
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    import_key: Mapped[str | None] = mapped_column(Text, unique=True)
+
+
+class WatchGroup(Base):
+    __tablename__ = "watch_groups"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+    group_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    name: Mapped[str] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(server_default="0")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+    items: Mapped[list["WatchItem"]] = relationship(cascade="all, delete-orphan", order_by="WatchItem.sort_order")
+
+
+class WatchItem(Base):
+    __tablename__ = "watch_items"
+    group_id: Mapped[int] = mapped_column(ForeignKey("watch_groups.group_id", ondelete="CASCADE"), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str | None] = mapped_column(Text)
+    memo: Mapped[str | None] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(server_default="0")
+    # The price when the stock was added, to see how it moved since.
+    registered_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    added_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())

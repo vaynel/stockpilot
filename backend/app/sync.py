@@ -2,14 +2,15 @@
 from datetime import timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from . import brokers
 from .auth import now
 from .brokers import Balance, BrokerError, Position
-from .brokers.base import digits
-from .models import Account, AccountSnapshot, BrokerToken, PositionSnapshot
+from .brokers.base import KST, digits
+from .models import Account, AccountDaily, AccountSnapshot, BrokerToken, PositionDaily, PositionSnapshot
 from .security import decrypt_json, encrypt_json
 
 
@@ -61,11 +62,24 @@ def store_snapshot(db: Session, account: Account, balance: Balance) -> AccountSn
         ],
     )
     db.add(snapshot)
+    db.flush()
+    record_day(db, account, snapshot)
     account.connection_status = "connected"
     account.sync_status = "succeeded"
     account.sync_error = None
     account.last_sync_attempt_at = snapshot.as_of
     return snapshot
+
+
+def record_day(db: Session, account: Account, snapshot: AccountSnapshot) -> None:
+    """Keeps the newest balance of each Korean calendar day, so the last sync of a day is that day's closing state."""
+    day = snapshot.as_of.astimezone(KST).date()
+    statement = insert(AccountDaily).values(account_id=account.account_id, trade_date=day, equity_krw=snapshot.equity_krw, cash_krw=snapshot.cash_krw, as_of=snapshot.as_of)
+    db.execute(statement.on_conflict_do_update(index_elements=["account_id", "trade_date"], set_={c: statement.excluded[c] for c in ("equity_krw", "cash_krw", "as_of")}))
+    db.execute(delete(PositionDaily).where(PositionDaily.account_id == account.account_id, PositionDaily.trade_date == day))
+    for p in snapshot.positions:
+        db.add(PositionDaily(account_id=account.account_id, trade_date=day, symbol=p.symbol, name=p.name, position_qty=p.position_qty, avg_price_krw=p.avg_price_krw,
+                             close_price_krw=p.price_krw, value_krw=p.value_krw, valuation_pnl_krw=p.valuation_pnl_krw))
 
 
 def store_token(db: Session, account: Account, token: brokers.Token) -> None:
