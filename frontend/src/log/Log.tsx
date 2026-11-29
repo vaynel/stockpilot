@@ -35,7 +35,8 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
     (e) => (!account || e.account === account) && (!kind || e.event === kind) && (e.strategy + e.name + e.code + e.order).replace(/\s/g, '').toLowerCase().includes(term),
   )
   function filter(key: string, value: string) {
-    const next = new URLSearchParams(params)
+    // Read from the address, not from this render: two conditions changed in a row must both stay.
+    const next = new URLSearchParams(location.hash.split('?')[1])
     if (value) next.set(key, value)
     else next.delete(key)
     location.replace('#/log' + (next.size ? '?' + next : ''))
