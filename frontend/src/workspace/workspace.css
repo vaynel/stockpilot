@@ -612,3 +612,18 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .page-head .section-tabs { height: 32px; }
 }
 .orders > .card[hidden] + .card { margin-top: 0 !important; }
+
+/* Sub-menu under the title, at the left: the usual place for the tabs of a page. */
+.page-head .section-tabs { flex: 1 1 100%; order: 2; box-shadow: inset 0 -1px var(--border); }
+.page-head:has(.section-tabs) { row-gap: 8px; }
+.page-head .tab-group:last-child .work-tabs a:last-child { margin-right: 0; }
+.page-head .tab-group:first-child:not(:has(.tab-group-label)) .work-tabs a:first-child { margin-left: -12px; }
+.crumb-note { display: none; }
+@media (max-width: 620px) {
+  /* The line under the title is the sub-menu, so the note of the screen moves up to the location line. */
+  .crumb-note { display: block; }
+  .page-head:has(.section-tabs) > small { display: none; }
+  .page-head:has(.section-tabs) { row-gap: 4px; }
+  .page-head .tab-group:first-child .work-tabs a:first-child, .page-head .tab-group:first-child:not(:has(.tab-group-label)) .work-tabs a:first-child { margin-left: -6px; }
+}
+@media (min-width: 621px) { .page-head h1 { line-height: 40px; } }

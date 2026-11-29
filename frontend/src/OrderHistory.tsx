@@ -178,7 +178,8 @@ export function OrderHistory({ shown }: { shown: boolean }) {
         <h1 tabIndex={-1} ref={heading}>
           {order ? '주문 상세' : '주문 이력'}
         </h1>
-        {back ? <small>증권사에서 확인한 주문과 체결입니다</small> : <SectionTabs screen="orders" />}
+        <small>증권사에서 확인한 주문과 체결입니다</small>
+        {!back && <SectionTabs screen="orders" />}
       </div>
       <section className="card" hidden={!!order} aria-label="체결 조회">
         <QueryBar title="체결 조회" accounts={accounts} initial={defaults} maxDate={sampleDate} query={query} onSearch={setQuery} active={active} onApply={setActive} orderSource />

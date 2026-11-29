@@ -54,7 +54,11 @@ export function Crumb({
     return (
       <div className="crumb">
         {place}
-        {note && <small className="crumb-note">{note}</small>}
+        {note && (
+          <small className="crumb-note" aria-hidden="true">
+            {note}
+          </small>
+        )}
       </div>
     )
   const content = (
@@ -110,7 +114,8 @@ export function Frame({
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
-        {tabs ? <SectionTabs screen={screen} params={params} /> : <small>{caption}</small>}
+        <small>{caption}</small>
+        {tabs && <SectionTabs screen={screen} params={params} />}
       </div>
       {children}
     </main>

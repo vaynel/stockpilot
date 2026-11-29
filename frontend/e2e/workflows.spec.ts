@@ -617,13 +617,14 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   const links: string[] = []
   const titles: string[] = []
   const contents: number[] = []
+  const underTabs: number[] = []
   for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
     lines.push(await spot('.crumb'))
     titles.push((await spot('h1')).split(',')[1])
-    // The content starts right under the title row, whether or not the screen has a sub-menu.
+    // The content starts at one height on screens without a sub-menu, and at one height on screens with one.
     const head = (await visible('.page-head').boundingBox())!
-    contents.push(Math.round(head.y + head.height))
+    ;(tabbed.includes(route) ? underTabs : contents).push(Math.round(head.y + head.height))
     if (details.includes(route)) links.push(await spot('.work-parent'))
     else await expect(visible('.work-parent')).toHaveCount(0)
     await expect(visible('.crumb-path')).not.toHaveText('')
@@ -631,8 +632,8 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
     if (tabbed.includes(route)) {
       const tabs = (await visible('.page-head .section-tabs').boundingBox())!
       const title = (await visible('h1').boundingBox())!
-      expect(tabs.y + tabs.height, route).toBeGreaterThanOrEqual(title.y + title.height - 8)
-      expect(tabs.x > title.x + title.width || tabs.y >= title.y + title.height, route).toBe(true)
+      expect(tabs.y, route).toBeGreaterThanOrEqual(title.y + title.height - 8)
+      expect(Math.abs(tabs.x - title.x), route).toBeLessThanOrEqual(12)
       await expect(visible('.page-head .section-tabs [aria-current=page]')).toBeVisible()
     }
   }
@@ -640,6 +641,9 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   expect(new Set(links).size, links.join(' ')).toBe(1)
   expect(new Set(titles).size, titles.join(' ')).toBe(1)
   expect(new Set(contents).size, contents.join(' ')).toBe(1)
+  expect(new Set(underTabs).size, underTabs.join(' ')).toBe(1)
+  // A phone gives every screen one line under the title, so all content starts at the same height.
+  if (page.viewportSize()!.width <= 620) expect(underTabs[0]).toBe(contents[0])
   await page.goto('/#/decision?run=r-1')
   await expect(visible('.crumb-path')).toContainText('로그')
 })
