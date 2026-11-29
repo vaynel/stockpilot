@@ -227,7 +227,9 @@ function AccountsTable({ selected, params }: { selected: string; params: URLSear
   const on = running(asking.key)
   return (
     <section className="card" aria-labelledby="accounts-title">
-      <h2 id="accounts-title">계좌별 자동매매와 한도</h2>
+      <h2 id="accounts-title">
+        계좌별 자동매매와 한도 <small>계좌를 누르면 아래에 그 계좌의 한도와 승인한 전략이 나옵니다</small>
+      </h2>
       <DataTable
         grid
         label="계좌별 자동매매와 한도"
@@ -239,13 +241,16 @@ function AccountsTable({ selected, params }: { selected: string; params: URLSear
           { label: '하루 손실 한도', numeric: true, detail: true },
           { label: '배정 합계', numeric: true, detail: true },
           { label: '남은 한도', numeric: true },
-          { label: '한도', end: true, detail: true },
+          { label: '선택', end: true, detail: true },
         ]}
         rows={accounts.map((acc) => {
           const budget = budgetOf(acc.name, values[acc.key + 'Budget'])
           const total = used(assignments, versions, acc.name)
+          // The table is the account picker of this screen: a row opens that account below.
+          const href = acc.name === selected ? undefined : '#/assign?' + new URLSearchParams([...[...params].filter(([k]) => k !== 'account'), ['account', acc.name]])
           return {
             key: acc.name,
+            href,
             tone: acc.name === selected ? ('saved' as const) : undefined,
             cells: [
               acc.label,
@@ -268,12 +273,12 @@ function AccountsTable({ selected, params }: { selected: string; params: URLSear
               values[acc.key + 'LossLimit'],
               won(total),
               <strong>{won(Math.max(0, budget - total))}</strong>,
-              acc.name === selected ? (
-                <span className="muted">아래에서 수정</span>
-              ) : (
-                <a className="text-link" href={'#/assign?' + new URLSearchParams([...params].filter(([k]) => k !== 'account').concat([['account', acc.name]]))}>
+              href ? (
+                <a className="text-link" href={href}>
                   선택<span className="visually-hidden"> {acc.name}</span>
                 </a>
+              ) : (
+                <span aria-current="true">선택됨</span>
               ),
             ],
           }
@@ -331,7 +336,6 @@ export function AssignList({ params }: { params: URLSearchParams }) {
       title="전략 배정"
       params={params}
       caption="계좌에 허용할 금액과 승인할 전략을 정합니다"
-      scope={<AccountScope screen="assign" params={params} account={account.name} />}
     >
       <AccountsTable selected={account.name} params={params} />
       <Limits key={account.key + 'l'} name={account.name} label={account.label} prefix={account.key} values={values} />
