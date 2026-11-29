@@ -620,7 +620,8 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   const underTabs: number[] = []
   for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
-    lines.push(await spot('.crumb'))
+    // The path starts at the left end of its line on every screen, a detail screen included.
+    lines.push((await spot('.crumb')) + ' ' + (await spot('.crumb-path')).split(',')[0])
     titles.push((await spot('h1')).split(',')[1])
     // The content starts at one height on screens without a sub-menu, and at one height on screens with one.
     const head = (await visible('.page-head').boundingBox())!
@@ -644,8 +645,14 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   expect(new Set(underTabs).size, underTabs.join(' ')).toBe(1)
   // A phone gives every screen one line under the title, so all content starts at the same height.
   if (page.viewportSize()!.width <= 620) expect(underTabs[0]).toBe(contents[0])
-  await page.goto('/#/decision?run=r-1')
-  await expect(visible('.crumb-path')).toContainText('로그')
+  await page.goto('/#/compare?run=r-1')
+  await expect(visible('.crumb-path').locator('li')).toHaveText(['전략', '전략 연구', '퀀트 연구', '회차 재생', '실전과 재생 비교'])
+  // The return button sits just before the title and says where it leads.
+  const back = (await visible('.back-button').boundingBox())!
+  const title = (await visible('h1').boundingBox())!
+  expect(back.x + back.width).toBeLessThanOrEqual(title.x)
+  expect(Math.abs(back.y + back.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(2)
+  await expect(visible('.back-button')).toHaveAccessibleName('회차 재생으로')
 })
 
 test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 짧다', async ({ page }) => {

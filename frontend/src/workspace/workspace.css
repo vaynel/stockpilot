@@ -627,3 +627,16 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .page-head .tab-group:first-child .work-tabs a:first-child, .page-head .tab-group:first-child:not(:has(.tab-group-label)) .work-tabs a:first-child { margin-left: -6px; }
 }
 @media (min-width: 621px) { .page-head h1 { line-height: 40px; } }
+
+/* Return button of a detail screen, just before the title. The path above stays at the left on every screen. */
+.page-head:has(> .back-button) { justify-content: flex-start; }
+.page-head:has(> .back-button) h1 { margin-right: auto; }
+.page-head .back-button, main .page-head button.back-button { position: relative; flex: 0 0 auto; justify-content: center; width: 32px; height: 32px; min-height: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font-size: 16px; text-decoration: none; }
+.page-head .back-button:hover { background: var(--divider); }
+.page-head .back-button::after { content: ""; position: absolute; inset: -6px; }
+@media (max-width: 620px) {
+  .page-head .back-button, main .page-head button.back-button { width: 28px; height: 28px; min-height: 0; }
+  .page-head .back-button::after { inset: -8px; }
+  .page-head:has(> .back-button) h1 { flex: 1 1 calc(100% - 44px); }
+}
+.crumb-path { overflow: hidden; } .crumb-path li { overflow: hidden; text-overflow: ellipsis; } .crumb-path li[aria-current] { flex-shrink: 0; }

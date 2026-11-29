@@ -25,61 +25,37 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
   )
 }
 
-// The first line under the header, at the same place on every screen. A detail screen shows its return link there
-// and its place in the menu at the right end. Any other screen shows its place in the menu, and a note at the right end.
-export function Crumb({
-  screen,
-  label,
-  href,
-  onClick,
-  note,
-}: {
-  screen: string
-  label?: string
-  href?: string
-  onClick?: (event: MouseEvent<HTMLElement>) => void
-  note?: string
-}) {
+// The first line under the header: where the screen is in the menu. It starts at the left on every screen.
+export function Crumb({ screen, note }: { screen: string; note?: string }) {
   const path = pathOf(screen)
-  const place = (
-    <ol className="crumb-path" aria-label="현재 위치">
-      {path.map((step, i) => (
-        <li key={step} aria-current={i === path.length - 1 ? 'page' : undefined}>
-          {step}
-        </li>
-      ))}
-    </ol>
-  )
-  if (!label)
-    return (
-      <div className="crumb">
-        {place}
-        {note && (
-          <small className="crumb-note" aria-hidden="true">
-            {note}
-          </small>
-        )}
-      </div>
-    )
-  const content = (
-    <>
-      <span aria-hidden="true">← </span>
-      {label}
-    </>
-  )
   return (
     <div className="crumb">
-      {href ? (
-        <a className="work-parent" href={href} onClick={onClick}>
-          {content}
-        </a>
-      ) : (
-        <button type="button" className="work-parent" onClick={onClick}>
-          {content}
-        </button>
+      <ol className="crumb-path" aria-label="현재 위치">
+        {path.map((step, i) => (
+          <li key={step} aria-current={i === path.length - 1 ? 'page' : undefined}>
+            {step}
+          </li>
+        ))}
+      </ol>
+      {note && (
+        <small className="crumb-note" aria-hidden="true">
+          {note}
+        </small>
       )}
-      {place}
     </div>
+  )
+}
+// The return of a detail screen: an arrow button just before the title. Its name says where it leads.
+export function BackLink({ label, href, onClick }: { label: string; href?: string; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
+  const arrow = <span aria-hidden="true">←</span>
+  return href ? (
+    <a className="work-parent back-button" href={href} aria-label={label} title={label} onClick={onClick}>
+      {arrow}
+    </a>
+  ) : (
+    <button type="button" className="work-parent back-button" aria-label={label} title={label} onClick={onClick}>
+      {arrow}
+    </button>
   )
 }
 
@@ -109,8 +85,9 @@ export function Frame({
   const tabs = !back && !!sectionOf(screen)
   return (
     <main className="container work-page" data-screen={screen}>
-      <Crumb screen={screen} href={back?.[0]} label={back?.[1]} note={tabs ? caption : undefined} />
+      <Crumb screen={screen} note={tabs ? caption : undefined} />
       <div className="page-head">
+        {back && <BackLink href={back[0]} label={back[1]} />}
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>

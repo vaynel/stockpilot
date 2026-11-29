@@ -146,6 +146,10 @@ export function pathOf(screen: string) {
   const section = sectionOf(screen)
   const group = section?.groups.find((g) => g.links.some(([id]) => id === tab))
   const steps = section ? [section.label, group?.label ?? '', titleOf(tab)] : [topAreas[tab] ?? '']
-  if (screen !== tab || (!section && detailTitles[screen] && detailTitles[screen] !== topAreas[tab])) steps.push(titleOf(screen))
+  // Every screen between the menu item and this screen, such as the replay above a comparison.
+  const chain: string[] = []
+  for (let id = screen; id !== tab; id = parents[id]) chain.unshift(titleOf(id))
+  if (!section && screen === tab && detailTitles[screen] && detailTitles[screen] !== topAreas[tab]) chain.push(titleOf(screen))
+  steps.push(...chain)
   return steps.filter((step, i, all) => step && step !== all[i - 1])
 }

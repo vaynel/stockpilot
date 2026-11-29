@@ -8,7 +8,7 @@ import type { Holding } from './portfolioData'
 import { ProfitTrend } from './ProfitTrend'
 import { Badge, DataTable } from './strategy/Table'
 import { useWorkspaceValues } from './workspace/state'
-import { Crumb } from './workspace/Frame'
+import { BackLink, Crumb } from './workspace/Frame'
 
 function HoldingDetail({
   stock,
@@ -165,8 +165,9 @@ export function Portfolio({ route }: { route: string }) {
   })
   return (
     <main className="container work-page portfolio">
-      <Crumb screen={code ? 'holding' : 'portfolio'} href={code ? listUrl : undefined} label={code ? '포트폴리오로' : undefined} />
+      <Crumb screen={code ? 'holding' : 'portfolio'} />
       <div className="page-head">
+        {code && <BackLink href={listUrl} label="포트폴리오로" />}
         <h1 tabIndex={-1} ref={detailTitle}>
           {code ? '보유 종목 상세' : '포트폴리오'}
         </h1>
