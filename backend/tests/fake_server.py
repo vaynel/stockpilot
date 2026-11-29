@@ -20,5 +20,21 @@ if __name__ == "__main__":
     assert "test" in str(engine().url.database)
     Base.metadata.drop_all(engine())
     Base.metadata.create_all(engine())
-    brokers.transport = httpx.MockTransport(FakeBrokers())
+    fake = FakeBrokers()
+    # Orders and realized profit of the last weekdays, so the order history and the dashboard have something to show.
+    from datetime import datetime, timedelta, timezone
+
+    from tests.test_accounts import kiwoom_order
+
+    day = datetime.now(timezone(timedelta(hours=9))).date()
+    for n in range(1, 8):
+        if day.weekday() < 5:
+            key = day.strftime("%Y%m%d")
+            fake.orders[key] = [kiwoom_order(f"00000{n}1", "삼성전자", "현금매수", 10, 80000 + n * 100, 10), kiwoom_order(f"00000{n}2", "삼성전자", "현금매도", 4, 82000, 4),
+                                kiwoom_order(f"00000{n}3", "삼성전자", "현금매수", 5, 70000, 0, "취소확인")]
+            fake.realized.append({"dt": key, "stk_cd": "005930", "stk_nm": "삼성전자", "cntr_qty": "4", "buy_uv": "80000", "cntr_pric": "82000",
+                                  "tdy_sel_pl": str(7200 * (-1 if n % 3 == 0 else 1) * n), "pl_rt": "2.25", "tdy_trde_cmsn": "100", "tdy_trde_tax": "700"})
+        day -= timedelta(days=1)
+    brokers.Kiwoom.PAUSE = 0
+    brokers.transport = httpx.MockTransport(fake)
     uvicorn.run(app, host="127.0.0.1", port=8001, log_level="warning")

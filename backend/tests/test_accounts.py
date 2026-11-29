@@ -181,3 +181,34 @@ def test_each_sync_keeps_one_closing_row_per_day(signed_in):
     with engine().connect() as raw:
         assert raw.execute(text("select count(*), sum(equity_krw) from account_daily")).one() == (1, Decimal(7_478_000))
         assert raw.execute(text("select count(*), sum(position_qty) from position_daily")).one() == (3, 37)
+
+
+def kiwoom_order(no, name, kind, qty, price, filled, cancel=""):
+    return {"ord_no": no, "ord_tm": "10:33:33", "ord_uv": f"{price:010d}", "stk_cd": "A005930", "stk_nm": name, "cntr_uv": f"{price if filled else 0:010d}", "ord_qty": f"{qty:010d}",
+            "trde_tp": "지정가", "cntr_qty": f"{filled:010d}", "io_tp_nm": kind, "mdfy_cncl": cancel, "ord_remnq": f"{0 if cancel else qty - filled:010d}", "comm_ord_tp": "영웅문S#", "dmst_stex_tp": "SOR"}
+
+
+def test_sync_collects_orders_and_realized_profit_without_duplicates(signed_in, fake):
+    from datetime import datetime, timedelta, timezone
+
+    kst = timezone(timedelta(hours=9))
+    today = datetime.now(kst).date()
+    # The last weekday, so the test also runs on a weekend.
+    day = today - timedelta(days=max(0, today.weekday() - 4))
+    key = day.strftime("%Y%m%d")
+    account = signed_in.post("/api/accounts", json=KIWOOM).json()
+    fake.orders[key] = [kiwoom_order("0000001", "삼성전자", "현금매수", 10, 80000, 10), kiwoom_order("0000002", "삼성전자", "현금매도 K", 10, 82000, 4),
+                        kiwoom_order("0000003", "삼성전자", "현금매수", 5, 70000, 0, "취소확인"), kiwoom_order("0000004", "삼성전자", "현금매수", 5, 70000, 0)]
+    fake.realized = [{"dt": key, "stk_cd": "005930", "stk_nm": "삼성전자", "cntr_qty": "4", "buy_uv": "80000", "cntr_pric": "82000", "tdy_sel_pl": "7200", "pl_rt": "2.25", "tdy_trde_cmsn": "100", "tdy_trde_tax": "700"}]
+    path = f"/api/accounts/{account['account_id']}/sync-runs"
+    assert signed_in.post(path).status_code == 200
+    # The fourth order fills between two syncs. The same order and its fill are updated, not added again.
+    fake.orders[key][3] = kiwoom_order("0000004", "삼성전자", "현금매수", 5, 70000, 5)
+    assert signed_in.post(path).status_code == 200
+    with engine().connect() as raw:
+        orders = raw.execute(text("select broker_order_no, side, status, source, origin, filled_qty from orders order by 1")).all()
+        open_status = "accepted" if day == today else "expired"
+        assert orders == [("0000001", "buy", "filled", "personal", "broker", 10), ("0000002", "sell", "partially_filled", "personal", "broker", 4),
+                          ("0000003", "buy", "cancelled", "personal", "broker", 0), ("0000004", "buy", "filled", "personal", "broker", 5)], open_status
+        assert raw.execute(text("select count(*), sum(qty), sum(amount_krw) from fills")).one() == (3, 19, Decimal(10 * 80000 + 4 * 82000 + 5 * 70000))
+        assert raw.execute(text("select count(*), sum(net_pnl_krw), sum(gross_pnl_krw), min(method) from realized_matches")).one() == (1, Decimal(7200), Decimal(8000), "unknown")

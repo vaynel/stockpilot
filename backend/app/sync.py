@@ -1,8 +1,8 @@
 """Talks to the broker for one account: verify a key, reuse or issue a token, and store a balance snapshot."""
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -10,7 +10,7 @@ from . import brokers
 from .auth import now
 from .brokers import Balance, BrokerError, Position
 from .brokers.base import KST, digits
-from .models import Account, AccountDaily, AccountSnapshot, BrokerToken, PositionDaily, PositionSnapshot
+from .models import Account, AccountDaily, AccountSnapshot, BrokerToken, Fill, Order, PositionDaily, PositionSnapshot, RealizedMatch
 from .security import decrypt_json, encrypt_json
 
 
@@ -126,7 +126,82 @@ def sync_account(db: Session, account: Account) -> AccountSnapshot | None:
         raise
     snapshot = store_snapshot(db, account, balance)
     db.commit()
+    try:
+        sync_history(db, account, api, _token(db, account, secret, api))
+        db.commit()
+    except BrokerError:
+        # The balance is already stored. Orders are read again at the next sync.
+        db.rollback()
     return snapshot
+
+
+HISTORY_DAYS = 14
+
+
+def sync_history(db: Session, account: Account, api, token: str) -> dict[str, int]:
+    """Reads recent orders and realized profit from the broker. Orders already known, such as imported ones, are updated in place."""
+    if not hasattr(api, "orders"):
+        return {}
+    today = now().astimezone(KST).date()
+    known = db.scalar(select(func.max(Order.broker_order_date)).where(Order.account_id == account.account_id))
+    first = max(known or today - timedelta(days=HISTORY_DAYS), today - timedelta(days=HISTORY_DAYS))
+    count = {"orders": 0, "fills": 0, "realized": 0}
+    day = first
+    while day <= today:
+        if day.weekday() < 5:
+            for o in api.orders(token, day):
+                store_order(db, account, o, today)
+                count["orders"] += 1
+                count["fills"] += o.filled_qty > 0
+        day += timedelta(days=1)
+    # Profit already imported from MyFin stays as it is. The broker's figures start on the day after the last imported sale.
+    imported = db.scalar(select(func.max(RealizedMatch.exit_at)).where(RealizedMatch.account_id == account.account_id, RealizedMatch.import_key.like("myfin:%")))
+    start = max(imported.astimezone(KST).date() + timedelta(days=1) if imported else date.min, today - timedelta(days=HISTORY_DAYS))
+    prefix = f"{account.broker}:realized:{account.account_id}:"
+    rows = api.realized(token, start, today)
+    db.execute(delete(RealizedMatch).where(RealizedMatch.account_id == account.account_id, RealizedMatch.import_key.like(prefix + "%"),
+                                           RealizedMatch.exit_at >= datetime.combine(start, time(), KST)))
+    seen: dict[date, int] = {}
+    for r in rows:
+        seen[r.day] = seen.get(r.day, 0) + 1
+        fee_tax = r.fee_krw + r.tax_krw
+        db.add(RealizedMatch(account_id=account.account_id, symbol=r.symbol, entry_source="unknown", exit_source="unknown", method="unknown",
+                             # The broker gives the day of the sale, not its time. The close of that day stands for it.
+                             exit_at=datetime.combine(r.day, time(15, 30), KST), entry_price_krw=r.buy_price_krw, exit_price_krw=r.sell_price_krw, qty=r.qty,
+                             gross_pnl_krw=r.net_pnl_krw + fee_tax, net_pnl_krw=r.net_pnl_krw, return_pct=r.return_pct, fee_krw=r.fee_krw, tax_krw=r.tax_krw,
+                             import_key=f"{prefix}{r.day.isoformat()}:{seen[r.day]}"))
+        count["realized"] += 1
+    return count
+
+
+def store_order(db: Session, account: Account, o, today: date) -> None:
+    if o.cancelled and o.filled_qty == 0:
+        status = "cancelled"
+    elif o.filled_qty >= o.order_qty > 0:
+        status = "filled"
+    elif o.filled_qty > 0:
+        status = "partially_filled"
+    else:
+        status = "accepted" if o.order_date == today else "expired"
+    order = db.scalar(select(Order).where(Order.account_id == account.account_id, Order.broker_order_date == o.order_date, Order.broker_order_no == o.order_no))
+    if not order:
+        # A program reaches the broker through its REST API. Everything else is the investor in the broker's own apps.
+        order = Order(account_id=account.account_id, broker_order_date=o.order_date, broker_order_no=o.order_no, origin="broker", source="auto" if o.channel == "REST API" else "personal")
+        db.add(order)
+    order.symbol, order.name, order.side, order.channel, order.status = o.symbol, o.name, o.side, o.channel, status
+    order.ordered_at, order.order_price_krw, order.order_qty, order.filled_qty = o.ordered_at, o.order_price_krw, o.order_qty, o.filled_qty
+    order.avg_fill_price_krw = o.fill_price_krw if o.filled_qty else None
+    order.filled_at = order.filled_at or (o.ordered_at if o.filled_qty else None)
+    order.broker_raw = o.raw
+    db.flush()
+    fill = db.scalar(select(Fill).where(Fill.order_id == order.order_id, Fill.granularity == "order_total"))
+    if not o.filled_qty:
+        return
+    if not fill:
+        fill = Fill(account_id=account.account_id, order_id=order.order_id, fill_key=f"{account.broker}:{o.order_date:%Y%m%d}:{o.order_no}:total", granularity="order_total", executed_at=o.ordered_at)
+        db.add(fill)
+    fill.symbol, fill.name, fill.side, fill.source = o.symbol, o.name, o.side, order.source
+    fill.qty, fill.price_krw, fill.amount_krw = o.filled_qty, o.fill_price_krw, o.fill_price_krw * o.filled_qty
 
 
 def latest_snapshot(db: Session, account_id: int) -> AccountSnapshot | None:

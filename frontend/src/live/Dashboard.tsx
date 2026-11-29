@@ -1,0 +1,356 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import { Crumb } from '../workspace/Frame'
+import { FillTable } from '../FillTable'
+import { won } from '../orders'
+import { profitClass, signedWon } from '../portfolioData'
+import { api, explain, stamp, tableFill } from './api'
+import type { FillRow, Position } from './api'
+
+interface Day {
+  date: string
+  realized_pnl_krw: string | null
+  sell_count: number
+  fill_count: number
+  journal: boolean
+}
+interface Board {
+  today: string
+  has_accounts: boolean
+  has_connected: boolean
+  as_of: string | null
+  equity_krw: string | null
+  cash_krw: string | null
+  stock_value_krw: string | null
+  positions: Position[]
+  today_realized_pnl_krw: string
+  today_sell_count: number
+  week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null }[] }
+  month: string
+  days: Day[]
+  first_month: string
+  recent_fills: FillRow[]
+}
+const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
+const short = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
+const money = (value: string | null) => (value === null ? '미확인' : won(Math.round(Number(value))))
+
+// The change of the total since the last day before this week, one point per day.
+function WeekLine({ days }: { days: Board['week']['days'] }) {
+  const values = [0, ...days.map((d) => d.return_pct ?? 0)]
+  const high = Math.max(...values, 0.5)
+  const low = Math.min(...values, -0.5)
+  const x = (i: number) => 12 + (i * 376) / Math.max(1, values.length - 1)
+  const y = (v: number) => 12 + ((high - v) / (high - low)) * 56
+  const last = values.at(-1)!
+  return (
+    <svg className="weekly-return" viewBox="0 0 400 80" role="img" aria-label={'이번 주 평가자산 변화율: ' + days.map((d) => short(d.date) + ' ' + (d.return_pct ?? 0).toFixed(2) + '%').join(', ')}>
+      <line x1="12" x2="388" y1={y(0)} y2={y(0)} stroke="var(--border)" strokeDasharray="4 4" />
+      <polyline points={values.map((v, i) => x(i) + ',' + y(v)).join(' ')} fill="none" stroke={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} strokeWidth="2" />
+      {values.map((v, i) => (
+        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 4 : 2.5} fill={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} />
+      ))}
+    </svg>
+  )
+}
+
+// A month of realized profit. A day opens the fills of that day.
+function Calendar({ board, month, onMonth }: { board: Board; month: string; onMonth: (month: string) => void }) {
+  const today = board.today
+  const grid = useRef<HTMLTableElement>(null)
+  const moved = useRef(false)
+  const [active, setActive] = useState(today)
+  const first = new Date(month + '-01T00:00:00Z')
+  const year = first.getUTCFullYear()
+  const index = first.getUTCMonth()
+  const count = new Date(Date.UTC(year, index + 1, 0)).getUTCDate()
+  const dates = Array.from({ length: count }, (_, i) => month + '-' + String(i + 1).padStart(2, '0'))
+  const open = dates.filter((date) => date <= today)
+  const stop = open.includes(active) ? active : open.at(-1)
+  const byDate = new Map(board.month === month ? board.days.map((d) => [d.date, d]) : [])
+  const shift = (delta: number) => {
+    const next = new Date(Date.UTC(year, index + delta, 1)).toISOString().slice(0, 7)
+    if (next >= board.first_month && next <= today.slice(0, 7)) onMonth(next)
+  }
+  useLayoutEffect(() => {
+    if (!moved.current) return
+    moved.current = false
+    grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus()
+  }, [active])
+  function move(event: KeyboardEvent, date: string) {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key]
+    const at = open.indexOf(date)
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? open.length - 1 : step ? at + step : -1
+    if (next < 0 || next >= open.length) return
+    event.preventDefault()
+    moved.current = true
+    setActive(open[next])
+  }
+  const cells: (string | null)[] = [...Array(first.getUTCDay()).fill(null), ...dates]
+  while (cells.length % 7) cells.push(null)
+  const total = [...byDate.values()].reduce((sum, d) => sum + Number(d.realized_pnl_krw ?? 0), 0)
+  return (
+    <section className="card calendar-card" aria-labelledby="calendar-title">
+      <div className="section-head">
+        <h2 id="calendar-title">월별 실현손익 캘린더</h2>
+        <div className="month-nav">
+          <button type="button" className="quiet" aria-label="이전 달" disabled={month <= board.first_month} onClick={() => shift(-1)}>
+            ‹
+          </button>
+          <span aria-live="polite">
+            {year}년 {index + 1}월
+          </span>
+          <button type="button" className="quiet" aria-label="다음 달" disabled={month >= today.slice(0, 7)} onClick={() => shift(1)}>
+            ›
+          </button>
+        </div>
+      </div>
+      <div className="calendar-entry">
+        <p id="calendar-help" role="status">
+          {index + 1}월 실현손익 <strong className={profitClass(total)}>{signedWon(Math.round(total))}</strong>. 날짜를 누르면 그날의 체결이 열립니다.
+        </p>
+      </div>
+      <table className="calendar-grid" ref={grid} aria-labelledby="calendar-title" aria-describedby="calendar-help">
+        <thead>
+          <tr>
+            {weekdays.map((day) => (
+              <th scope="col" key={day} abbr={day}>
+                {day[0]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: cells.length / 7 }, (_, week) => (
+            <tr key={week}>
+              {cells.slice(week * 7, week * 7 + 7).map((date, i) => {
+                if (!date) return <td key={i} />
+                const day = byDate.get(date)
+                const profit = day?.realized_pnl_krw == null ? undefined : Math.round(Number(day.realized_pnl_krw))
+                const compact = profit === undefined ? '' : Math.abs(profit) < 10000 ? signedWon(profit) : (profit > 0 ? '+' : '-') + Math.round(Math.abs(profit) / 10000).toLocaleString('ko-KR') + '만'
+                const content = (
+                  <>
+                    <span className="day-number">{Number(date.slice(8))}</span>
+                    {profit !== undefined ? (
+                      <small className={profitClass(profit)}>
+                        <span className="calendar-exact">{signedWon(profit)}</span>
+                        <span className="calendar-compact">{compact}</span>
+                      </small>
+                    ) : (
+                      day && day.fill_count > 0 && <small>체결 {day.fill_count}건</small>
+                    )}
+                    {day?.journal && (
+                      <span className="journal-marks" aria-hidden="true">
+                        <span className="journal-mark saved" />
+                      </span>
+                    )}
+                  </>
+                )
+                const label = [
+                  Number(date.slice(5, 7)) + '월 ' + Number(date.slice(8)) + '일' + (date === today ? ' 오늘' : ''),
+                  profit !== undefined ? '실현손익 ' + signedWon(profit) : day?.fill_count ? '체결 ' + day.fill_count + '건, 매도 없음' : '체결 없음',
+                  ...(day?.journal ? ['일지 있음'] : []),
+                ].join(', ')
+                return (
+                  <td key={i}>
+                    {date > today ? (
+                      <span className="calendar-day future">
+                        {content}
+                        <span className="visually-hidden"> 미래 날짜</span>
+                      </span>
+                    ) : (
+                      <a
+                        className={'calendar-day' + (date === today ? ' today' : '')}
+                        href={'#/orders?' + new URLSearchParams({ start: date, end: date })}
+                        tabIndex={date === stop ? 0 : -1}
+                        aria-current={date === today ? 'date' : undefined}
+                        aria-label={label}
+                        onKeyDown={(event) => move(event, date)}
+                        onFocus={() => setActive(date)}
+                      >
+                        {content}
+                      </a>
+                    )}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="calendar-legend">
+        <span>
+          <span className="calendar-exact">매도로 확정한 손익이고 수수료와 세금을 뺀 값입니다. 평가 변동은 넣지 않습니다.</span>
+          <span className="calendar-compact">매도로 확정한 손익입니다. 1만원 이상은 만원 단위로 반올림했습니다.</span>
+        </span>
+        <span className="legend-marks">
+          <span>
+            <span className="journal-mark saved" aria-hidden="true" /> 일지 있음
+          </span>
+        </span>
+      </div>
+    </section>
+  )
+}
+
+// Assets of the connected accounts, and trades and profit of every account, as the server has them.
+export function Dashboard() {
+  const [board, setBoard] = useState<Board | null>(null)
+  const [month, setMonth] = useState('')
+  const [error, setError] = useState('')
+  const heading = useRef<HTMLHeadingElement>(null)
+  const load = (wanted: string) =>
+    api<Board>('GET', '/dashboard' + (wanted ? '?month=' + wanted : '')).then(
+      (next) => (setBoard(next), setError('')),
+      (reason) => setError(explain(reason)),
+    )
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    document.title = '대시보드 | StockPilot'
+  }, [])
+  useEffect(() => {
+    load(month)
+  }, [month])
+  const week = board?.week.days ?? []
+  const change = week.at(-1)?.return_pct ?? null
+  const realized = board ? Math.round(Number(board.today_realized_pnl_krw)) : 0
+  return (
+    <main className="container dashboard" data-live="true">
+      <Crumb screen="dashboard" />
+      <div className="page-head">
+        <h1 ref={heading} tabIndex={-1}>
+          대시보드
+        </h1>
+        <small>{board?.as_of ? <span className="as-of">잔고 확인 {stamp(board.as_of)}</span> : '연결한 계좌 기준'}</small>
+      </div>
+      {error && (
+        <section className="card">
+          <div className="empty-state">
+            <p role="alert">{error}</p>
+            <button type="button" onClick={() => load(month)}>
+              다시 시도
+            </button>
+          </div>
+        </section>
+      )}
+      {!error && !board && (
+        <section className="card">
+          <p className="muted">대시보드를 불러오는 중입니다.</p>
+        </section>
+      )}
+      {board && !board.has_accounts && (
+        <section className="card">
+          <div className="empty-state">
+            <p>연결한 계좌가 없습니다. 계좌를 연결하면 자산과 체결, 실현손익이 여기에 나옵니다.</p>
+            <a className="button-link primary" href="#/settings">
+              계좌 연결
+            </a>
+          </div>
+        </section>
+      )}
+      {board && board.has_accounts && (
+        <>
+          <div className="kpi-row">
+            <section className="card account-kpis" aria-label="자산 및 실현손익">
+              <div className="kpi">
+                <h2>총 평가자산</h2>
+                <strong className="amount">{board.equity_krw === null ? '미확인' : '₩' + Math.round(Number(board.equity_krw)).toLocaleString('ko-KR')}</strong>
+                <small>
+                  {board.has_connected ? (
+                    <>
+                      <span>보유 종목 {money(board.stock_value_krw)}</span> <span>현금 {money(board.cash_krw)}</span>
+                    </>
+                  ) : (
+                    <span>연결한 계좌가 없어 잔고를 읽지 못합니다</span>
+                  )}
+                </small>
+              </div>
+              <div className="kpi">
+                <h2>오늘 실현손익</h2>
+                <strong className={'amount ' + profitClass(realized)}>{signedWon(realized)}</strong>
+                <small>
+                  {short(board.today).replace('.', '월 ')}일 매도 {board.today_sell_count}건의 실현손익
+                </small>
+              </div>
+            </section>
+            <section className="card kpi">
+              <div className="section-head">
+                <h2>이번 주 평가자산 변화</h2>
+                {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
+              </div>
+              {week.length && board.week.base_equity_krw ? <WeekLine days={week} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
+              <div className="kpi-foot">
+                <small>
+                  {short(board.week.start)} ~ {short(board.today)}
+                </small>
+                <small>지난주 마지막 잔고 대비, 입출금 포함</small>
+              </div>
+            </section>
+          </div>
+          <div className="dashboard-middle">
+            <section className="card positions">
+              <div className="section-head">
+                <h2>
+                  보유 종목 리스트 <small>{board.positions.length}종목</small>
+                </h2>
+                <a className="text-link" href="#/portfolio">
+                  포트폴리오
+                </a>
+              </div>
+              {board.positions.length ? (
+                <>
+                  <div className="scroll">
+                    <table aria-label="보유 종목 리스트">
+                      <thead>
+                        <tr>
+                          {['종목', '보유 수량', '현재가', '평가금액', '수익률'].map((name) => (
+                            <th scope="col" key={name}>
+                              {name}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {board.positions.map((p) => {
+                          const profit = Number(p.valuation_pnl_krw)
+                          const paid = Number(p.value_krw) - profit
+                          return (
+                            <tr key={p.symbol}>
+                              <td>{p.name}</td>
+                              <td>{p.position_qty.toLocaleString('ko-KR')}주</td>
+                              <td>{won(Number(p.price_krw))}</td>
+                              <td>{won(Number(p.value_krw))}</td>
+                              <td className={profitClass(profit)}>{paid > 0 ? (profit > 0 ? '+' : '') + ((profit / paid) * 100).toFixed(2) + '%' : ''}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="equity-total">
+                    <span>평가액 합계</span>
+                    <strong>{money(board.stock_value_krw)}</strong>
+                  </div>
+                </>
+              ) : (
+                <p className="muted">{board.has_connected ? '보유 종목이 없습니다.' : '계좌를 연결하면 보유 종목이 나옵니다.'}</p>
+              )}
+            </section>
+            <Calendar board={board} month={month || board.month} onMonth={setMonth} />
+          </div>
+          <section className="card recent">
+            <div className="section-head">
+              <h2>최근 체결 내역</h2>
+              <div className="trade-actions">
+                <a className="text-link" href="#/orders">
+                  주문 이력
+                </a>
+              </div>
+            </div>
+            {board.recent_fills.length ? <FillTable rows={board.recent_fills.map(tableFill)} label="최근 체결 내역" /> : <p className="muted">체결 기록이 없습니다.</p>}
+          </section>
+        </>
+      )}
+    </main>
+  )
+}

@@ -3,11 +3,12 @@
 Fields follow the Kiwoom REST API document (au10001, ka00001, kt00001, kt00018).
 A Kiwoom app key belongs to one account, so the key itself tells which account it is.
 """
-from datetime import datetime
+import time
+from datetime import date, datetime
 
 import httpx
 
-from .base import KST, TIMEOUT, Balance, BrokerError, Position, Token, digits, number
+from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, Token, digits, number
 
 HOSTS = {"real": "https://api.kiwoom.com", "paper": "https://mockapi.kiwoom.com"}
 MAX_PAGES = 20
@@ -18,12 +19,26 @@ class Kiwoom:
 
     def __init__(self, environment: str, transport: httpx.BaseTransport | None = None):
         self.http = httpx.Client(base_url=HOSTS[environment], timeout=TIMEOUT, transport=transport)
+        self.last_call = 0.0
+
+    # Kiwoom allows five queries a second per token. Calls are spaced out, and a refused call waits and tries again.
+    PAUSE = 0.25
+    RETRIES = 3
 
     def _post(self, path: str, body: dict, headers: dict | None = None) -> httpx.Response:
-        try:
-            response = self.http.post(path, json=body, headers={"content-type": "application/json;charset=UTF-8", **(headers or {})})
-        except httpx.HTTPError as error:
-            raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
+        for attempt in range(self.RETRIES):
+            wait = self.PAUSE - (time.monotonic() - self.last_call)
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                response = self.http.post(path, json=body, headers={"content-type": "application/json;charset=UTF-8", **(headers or {})})
+            except httpx.HTTPError as error:
+                raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
+            finally:
+                self.last_call = time.monotonic()
+            if response.status_code != 429 or attempt == self.RETRIES - 1:
+                break
+            time.sleep(self.PAUSE * 4 * (attempt + 1))
         if response.status_code in (401, 403):
             raise BrokerError("broker_auth_failed", f"HTTP {response.status_code}")
         if response.status_code >= 500 or response.status_code == 429:
@@ -57,6 +72,50 @@ class Kiwoom:
                 break
             headers = {**headers, "cont-yn": "Y", "next-key": response.headers.get("next-key", "")}
         return pages
+
+    @staticmethod
+    def _symbol(code: object) -> str:
+        # "A005930": one letter for the kind of security, then the six-character code.
+        text = str(code or "").strip()
+        return text[1:] if len(text) == 7 and text[0].isalpha() else text
+
+    def orders(self, token: str, day: date) -> list[BrokerOrder]:
+        """Every order of one day (kt00007), filled or not."""
+        body = {"ord_dt": day.strftime("%Y%m%d"), "qry_tp": "1", "stk_bond_tp": "1", "sell_tp": "0", "stk_cd": "", "fr_ord_no": "", "dmst_stex_tp": "%"}
+        found = []
+        for page in self._call(token, "kt00007", body):
+            for row in page.get("acnt_ord_cntr_prps_dtl") or []:
+                kind = str(row.get("io_tp_nm", ""))
+                if not str(row.get("ord_no", "")).strip() or not ("매수" in kind or "매도" in kind):
+                    continue
+                clock = str(row.get("ord_tm", "")).strip() or "00:00:00"
+                try:
+                    ordered = datetime.strptime(day.isoformat() + " " + clock, "%Y-%m-%d %H:%M:%S").replace(tzinfo=KST)
+                except ValueError:
+                    raise BrokerError("broker_response_invalid", "kt00007 ord_tm is not a time") from None
+                found.append(BrokerOrder(
+                    order_no=str(row["ord_no"]).strip(), order_date=day, ordered_at=ordered, symbol=self._symbol(row.get("stk_cd")), name=str(row.get("stk_nm", "")).strip(),
+                    side="buy" if "매수" in kind else "sell", channel=str(row.get("comm_ord_tp", "")).strip(),
+                    order_qty=int(number(row.get("ord_qty"), "ord_qty")), order_price_krw=abs(number(row.get("ord_uv"), "ord_uv")),
+                    filled_qty=int(number(row.get("cntr_qty"), "cntr_qty")), fill_price_krw=abs(number(row.get("cntr_uv"), "cntr_uv")),
+                    open_qty=int(number(row.get("ord_remnq") or 0, "ord_remnq")), cancelled="취소" in str(row.get("mdfy_cncl", "")), raw=row))
+        return found
+
+    def realized(self, token: str, start: date, end: date) -> list[BrokerRealized]:
+        """Realized profit per day and stock over a period (ka10073)."""
+        found = []
+        for page in self._call(token, "ka10073", {"stk_cd": "", "strt_dt": start.strftime("%Y%m%d"), "end_dt": end.strftime("%Y%m%d")}):
+            for row in page.get("dt_stk_rlzt_pl") or []:
+                quantity = int(number(row.get("cntr_qty") or 0, "cntr_qty"))
+                if quantity <= 0 or not str(row.get("dt", "")).strip():
+                    continue
+                rate = str(row.get("pl_rt", "")).strip()
+                found.append(BrokerRealized(
+                    day=datetime.strptime(str(row["dt"]).strip(), "%Y%m%d").date(), symbol=self._symbol(row.get("stk_cd")), name=str(row.get("stk_nm", "")).strip(), qty=quantity,
+                    buy_price_krw=abs(number(row.get("buy_uv"), "buy_uv")), sell_price_krw=abs(number(row.get("cntr_pric"), "cntr_pric")),
+                    net_pnl_krw=number(row.get("tdy_sel_pl"), "tdy_sel_pl"), return_pct=number(rate, "pl_rt") if rate else None,
+                    fee_krw=abs(number(row.get("tdy_trde_cmsn") or 0, "tdy_trde_cmsn")), tax_krw=abs(number(row.get("tdy_trde_tax") or 0, "tdy_trde_tax"))))
+        return found
 
     def account_numbers(self, token: str) -> list[str]:
         raw = self._call(token, "ka00001", {})[0].get("acctNo")

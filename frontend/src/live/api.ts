@@ -110,3 +110,39 @@ export function stamp(iso: string | null) {
   const kst = new Date(Date.parse(iso) + 9 * 3_600_000).toISOString()
   return kst.slice(0, 10).replaceAll('-', '.') + ' ' + kst.slice(11, 16)
 }
+
+export interface FillRow {
+  fill_id: string
+  order_id: string | null
+  account_id: string
+  account_alias: string
+  executed_at: string
+  symbol: string
+  name: string
+  side: 'buy' | 'sell'
+  source: 'auto' | 'personal' | 'unknown'
+  qty: number
+  price_krw: string
+  amount_krw: string
+  realized_pnl_krw: string | null
+}
+export const sourceNames = { auto: '자동', personal: '직접', unknown: '미확인' } as const
+// Korean calendar date and clock time of an instant, for the tables that show them apart.
+export function kst(iso: string) {
+  const text = new Date(Date.parse(iso) + 9 * 3_600_000).toISOString()
+  return { date: text.slice(0, 10), time: text.slice(11, 19) }
+}
+export const todayKst = () => kst(new Date().toISOString()).date
+// The fill table of the example screens, fed with real fills. A row opens its order.
+export const tableFill = (f: FillRow) => ({
+  id: f.order_id ?? 'fill-' + f.fill_id,
+  ...kst(f.executed_at),
+  name: f.name,
+  code: f.symbol,
+  account: f.account_alias,
+  source: sourceNames[f.source] as '자동' | '직접',
+  side: (f.side === 'buy' ? '매수' : '매도') as '매수' | '매도',
+  quantity: f.qty,
+  amount: Math.round(Number(f.amount_krw)),
+  realized: f.realized_pnl_krw === null ? undefined : Number(f.realized_pnl_krw),
+})

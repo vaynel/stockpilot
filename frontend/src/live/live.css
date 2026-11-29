@@ -16,3 +16,15 @@
 .demo-note { margin: 16px 0 0; }
 .header-user { color: var(--secondary); font-size: 14px; white-space: nowrap; }
 @media (max-width: 620px) { .header-user { display: none; } }
+/* An action shown as an icon. Its name is in aria-label and in the tooltip. */
+.icon-button, main .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; }
+.icon-button:hover { background: var(--divider); }
+.icon-button:disabled { color: var(--secondary); cursor: default; }
+.icon-button.spinning svg { animation: icon-spin 1s linear infinite; }
+@keyframes icon-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .icon-button.spinning svg { animation: none; } }
+@media (max-width: 620px) { .icon-button, main .icon-button { width: 40px; height: 40px; } }
+/* Beside the account picker, an icon button has the picker's height: 36px, and 40px on a phone. */
+.work-page .scope-title .icon-button { align-self: center; height: 36px; min-height: 0 !important; }
+@media (max-width: 620px) { .work-page .scope-title .icon-button { height: 40px; } }
+.icon-button svg, main .icon-button svg { width: 18px; height: 18px; flex: none; }

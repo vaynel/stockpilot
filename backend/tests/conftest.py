@@ -26,6 +26,9 @@ class FakeBrokers:
         self.down = False
         self.revoked: set[str] = set()
         self.issued = 0
+        # Kiwoom order rows by day (YYYYMMDD) and realized-profit rows, in the broker's own field names.
+        self.orders: dict[str, list[dict]] = {}
+        self.realized: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         if self.down:
@@ -63,6 +66,11 @@ class FakeBrokers:
             rows = [row("A005930", "삼성전자", 20, 81500, 84500), row("A005930", "삼성전자", 4, 81500, 84500), row("A005380", "현대차", 5, 221000, 218000), row("A999999", "매도한종목", 0, 1000, 1000)]
             return httpx.Response(200, headers={"cont-yn": "Y", "next-key": "page2"},
                                   json={"tot_evlt_amt": "000000005078000", "prsm_dpst_aset_amt": "000000007478000", "acnt_evlt_remn_indv_tot": rows, "return_code": 0})
+        if api == "kt00007":
+            rows = self.orders.get(data.get("ord_dt"), [])
+            return httpx.Response(200, json={"acnt_ord_cntr_prps_dtl": rows, "return_code": 0})
+        if api == "ka10073":
+            return httpx.Response(200, json={"dt_stk_rlzt_pl": [r for r in self.realized if data["strt_dt"] <= r["dt"] <= data["end_dt"]], "return_code": 0})
         return httpx.Response(404, json={})
 
     def kis(self, request: httpx.Request) -> httpx.Response:
@@ -91,6 +99,7 @@ class FakeBrokers:
 def fake():
     fake = FakeBrokers()
     brokers.transport = httpx.MockTransport(fake)
+    brokers.Kiwoom.PAUSE = 0
     yield fake
     brokers.transport = None
 

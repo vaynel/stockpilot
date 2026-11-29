@@ -1,0 +1,95 @@
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from app.db import session_factory
+from app.models import AccountDaily, Fill, JournalDay, Order, RealizedMatch
+
+KST = timezone(timedelta(hours=9))
+KIWOOM = {"broker": "kiwoom", "account_alias": "키움 주계좌", "app_key": "good-key", "app_secret": "good-secret"}
+
+
+def seed(account_id: int, user_id: int = 1):
+    """Two fills on 3 November and one late on 4 November (Korean time), a matched sale, and a week of closing balances."""
+    at = lambda text: datetime.fromisoformat(text).replace(tzinfo=KST)  # noqa: E731
+    with session_factory()() as db:
+        buy = Order(account_id=account_id, symbol="005930", name="삼성전자", side="buy", source="personal", origin="myfin", status="filled", ordered_at=at("2026-11-03T09:10:00"), order_price_krw=80000, order_qty=10, filled_qty=10, avg_fill_price_krw=80000, broker_order_no="1", broker_order_date=at("2026-11-03T00:00").date())
+        sell = Order(account_id=account_id, symbol="005930", name="삼성전자", side="sell", source="auto", origin="myfin", status="filled", ordered_at=at("2026-11-03T14:00:00"), order_price_krw=82000, order_qty=4, filled_qty=4, avg_fill_price_krw=82000, broker_order_no="2", broker_order_date=at("2026-11-03T00:00").date())
+        late = Order(account_id=account_id, symbol="000660", name="SK하이닉스", side="buy", source="personal", origin="myfin", status="filled", ordered_at=at("2026-11-04T00:30:00"), order_price_krw=240000, order_qty=1, filled_qty=1, avg_fill_price_krw=240000, broker_order_no="3", broker_order_date=at("2026-11-04T00:00").date())
+        db.add_all([buy, sell, late])
+        db.flush()
+        for order, key in ((buy, "a"), (sell, "b"), (late, "c")):
+            db.add(Fill(account_id=account_id, order_id=order.order_id, fill_key=key, executed_at=order.ordered_at, symbol=order.symbol, name=order.name, side=order.side, qty=order.filled_qty,
+                        price_krw=order.avg_fill_price_krw, amount_krw=order.avg_fill_price_krw * order.filled_qty, source=order.source, granularity="order_total"))
+        db.add(RealizedMatch(account_id=account_id, symbol="005930", entry_order_id=buy.order_id, exit_order_id=sell.order_id, entry_source="personal", exit_source="auto", method="mixed",
+                             entry_at=buy.ordered_at, exit_at=sell.ordered_at, entry_price_krw=80000, exit_price_krw=82000, qty=4, gross_pnl_krw=8000, net_pnl_krw=7200, fee_krw=100, tax_krw=700))
+        db.add(JournalDay(user_id=user_id, trade_date=at("2026-11-03T00:00").date(), content={"memo": "복기"}, status="saved"))
+        db.commit()
+        return buy.order_id, sell.order_id
+
+
+def test_fills_of_a_period_with_filters(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    _, sell = seed(account)
+    day = signed_in.get("/api/fills", params={"start": "2026-11-03", "end": "2026-11-03"}).json()
+    # 00:30 on 4 November in Korea is not part of 3 November, though it is still 3 November in UTC.
+    assert day["total"] == 2 and [f["side"] for f in day["fills"]] == ["sell", "buy"]
+    assert Decimal(day["buy_amount_krw"]) == 800000 and Decimal(day["sell_amount_krw"]) == 328000
+    first = day["fills"][0]
+    assert first["account_alias"] == "키움 주계좌" and first["order_id"] == str(sell) and Decimal(first["realized_pnl_krw"]) == 7200 and day["fills"][1]["realized_pnl_krw"] is None
+    both = {"start": "2026-11-03", "end": "2026-11-04"}
+    assert signed_in.get("/api/fills", params=both).json()["total"] == 3
+    assert [f["source"] for f in signed_in.get("/api/fills", params={**both, "source": "auto"}).json()["fills"]] == ["auto"]
+    assert [f["symbol"] for f in signed_in.get("/api/fills", params={**both, "q": "하이닉"}).json()["fills"]] == ["000660"]
+    assert [f["symbol"] for f in signed_in.get("/api/fills", params={**both, "q": "0059"}).json()["fills"]] == ["005930", "005930"]
+    assert signed_in.get("/api/fills", params={"start": "2026-11-04", "end": "2026-11-03"}).json()["code"] == "invalid_period"
+    assert signed_in.get("/api/fills", params={**both, "account_ids": ["999"]}).status_code == 404
+
+
+def test_order_detail_shows_fills_and_matched_profit(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    buy, sell = seed(account)
+    detail = signed_in.get(f"/api/orders/{sell}").json()
+    assert (detail["name"], detail["side"], detail["status"], detail["source"], detail["open_qty"]) == ("삼성전자", "sell", "filled", "auto", 0)
+    assert len(detail["fills"]) == 1 and Decimal(detail["fills"][0]["amount_krw"]) == 328000
+    assert Decimal(detail["realized_pnl_krw"]) == 7200 and detail["realized"][0]["method"] == "mixed"
+    assert signed_in.get(f"/api/orders/{buy}").json()["realized_pnl_krw"] is None
+    assert signed_in.get("/api/orders/999999").json()["code"] == "order_not_found"
+
+
+def test_dashboard_month_and_week(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    seed(account)
+    today = datetime.now(KST).date()
+    monday = today - timedelta(days=today.weekday())
+    with session_factory()() as db:
+        db.merge(AccountDaily(account_id=account, trade_date=monday - timedelta(days=3), equity_krw=7_000_000, cash_krw=1, as_of=datetime.now(KST)))
+        db.merge(AccountDaily(account_id=account, trade_date=today, equity_krw=7_478_000, cash_krw=1, as_of=datetime.now(KST)))
+        db.commit()
+    board = signed_in.get("/api/dashboard", params={"month": "2026-11"}).json()
+    assert board["has_connected"] and Decimal(board["equity_krw"]) == 7_478_000 and Decimal(board["cash_krw"]) == 2_400_000 and len(board["positions"]) == 3
+    days = {d["date"]: d for d in board["days"]}
+    assert set(days) == {"2026-11-03", "2026-11-04"}
+    assert Decimal(days["2026-11-03"]["realized_pnl_krw"]) == 7200 and days["2026-11-03"]["fill_count"] == 2 and days["2026-11-03"]["journal"] is True
+    # A day with trades and no sale has no profit figure, which is not the same as a profit of zero.
+    assert days["2026-11-04"]["realized_pnl_krw"] is None and days["2026-11-04"]["fill_count"] == 1
+    assert board["first_month"] == "2026-11" and [f["symbol"] for f in board["recent_fills"]] == ["000660", "005930", "005930"]
+    assert Decimal(board["week"]["base_equity_krw"]) == 7_000_000 and board["week"]["days"][-1]["date"] == today.isoformat() and board["week"]["days"][-1]["return_pct"] == 6.83
+    assert Decimal(board["today_realized_pnl_krw"]) == 0 and board["today_sell_count"] == 0
+
+
+def test_dashboard_without_accounts(signed_in):
+    board = signed_in.get("/api/dashboard").json()
+    assert board["has_accounts"] is False and board["equity_krw"] is None and board["days"] == [] and board["recent_fills"] == [] and board["week"]["days"] == []
+
+
+def test_sale_without_its_own_match_shows_the_brokers_day_figure(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    _, sell = seed(account)
+    at = datetime.fromisoformat("2026-11-03T15:30:00").replace(tzinfo=KST)
+    with session_factory()() as db:
+        db.query(RealizedMatch).delete()
+        db.add(RealizedMatch(account_id=account, symbol="005930", entry_source="unknown", exit_source="unknown", method="unknown", exit_at=at, entry_price_krw=80000, exit_price_krw=82000,
+                             qty=4, gross_pnl_krw=8000, net_pnl_krw=7200, fee_krw=100, tax_krw=700, import_key="kiwoom:realized:1:2026-11-03:1"))
+        db.commit()
+    detail = signed_in.get(f"/api/orders/{sell}").json()
+    assert detail["realized_by_day"] is True and Decimal(detail["realized_pnl_krw"]) == 7200

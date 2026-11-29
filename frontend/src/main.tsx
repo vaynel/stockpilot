@@ -25,6 +25,8 @@ import { signOut, useSession } from './live/session'
 import { Login as LiveLogin } from './live/Login'
 import { Accounts as LiveAccounts } from './live/Accounts'
 import { Portfolio as LivePortfolio } from './live/Portfolio'
+import { Dashboard as LiveDashboard } from './live/Dashboard'
+import { Orders as LiveOrders } from './live/Orders'
 
 function subscribeToNavigation(update: () => void) {
   window.addEventListener('hashchange', update)
@@ -63,7 +65,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['portfolio', 'settings', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'orders', 'portfolio', 'settings', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
@@ -219,14 +221,12 @@ function App() {
           이 화면은 아직 예시 데이터입니다. 실제 계좌의 값은 포트폴리오와 설정의 계좌 연결에 나옵니다.
         </p>
       )}
-      {page === 'dashboard' && (
-        <Dashboard selected={selectedDay.current} restoreFocus={focusDay.current} onOpen={openDay} />
-      )}
+      {page === 'dashboard' && (demo ? <Dashboard selected={selectedDay.current} restoreFocus={focusDay.current} onOpen={openDay} /> : <LiveDashboard key={user?.user_id} />)}
       <div hidden={page !== 'portfolio'}>
         {demo ? <Portfolio route={page === 'portfolio' ? hash : ''} /> : <LivePortfolio key={user?.user_id} route={page === 'portfolio' ? hash : ''} />}
       </div>
       <div hidden={page !== 'orders'}>
-        <OrderHistory shown={page === 'orders'} />
+        {demo ? <OrderHistory shown={page === 'orders'} /> : <LiveOrders key={user?.user_id} shown={page === 'orders'} />}
       </div>
       {Under && under ? <Under key={under[0]} params={new URLSearchParams(under[1])} /> : Strategy && <Strategy key={path} params={params} />}
       {Under && Strategy && <Strategy key={path} params={params} />}

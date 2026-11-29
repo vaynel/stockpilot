@@ -4,7 +4,7 @@ import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { Badge, DataTable } from '../strategy/Table'
 import { Crumb, SectionTabs } from '../workspace/Frame'
-import { accountLabel, api, brokerNames, explain, stamp } from './api'
+import { accountLabel, api, explain, stamp } from './api'
 import type { AccountDetail, PortfolioData } from './api'
 
 // A balance older than this is read again from the broker when the screen opens.
@@ -111,7 +111,9 @@ export function Portfolio({ route }: { route: string }) {
         <>
           <section className="card portfolio-overview" aria-label="계좌 자산 요약">
             <div>
+              {/* The refresh and the link to the connection act on the chosen account, so they sit beside its picker. */}
               <h2 className="scope-title">
+                <span className="visually-hidden">평가자산</span>
                 <label className="card-scope">
                   <span className="visually-hidden">계좌</span>
                   <select value={account ? account.account_id : ''} onChange={(event) => switchScope(event.target.value)}>
@@ -123,9 +125,32 @@ export function Portfolio({ route }: { route: string }) {
                     ))}
                   </select>
                 </label>
-                평가자산
+                <button
+                  type="button"
+                  className={'icon-button' + (syncing ? ' spinning' : '')}
+                  disabled={syncing}
+                  aria-label="잔고 새로 확인"
+                  title={'잔고 새로 확인. 마지막 확인 ' + stamp(oldest)}
+                  onClick={() => sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
+                >
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+                    <path d="M20 4v7h-7" />
+                  </svg>
+                </button>
+                <a className="icon-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
+                    <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
+                  </svg>
+                </a>
+                {account && account.connection_status !== 'connected' && <Badge tone={account.connection_status === 'check_failed' ? 'bad' : 'none'}>{account.connection_status === 'check_failed' ? '확인 실패' : '연결 해제됨'}</Badge>}
+                {account?.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
               </h2>
               <strong className="asset-total">{amount(total)}</strong>
+              <p className="visually-hidden" role="status">
+                {syncing ? '증권사에서 잔고를 읽고 있습니다.' : ''}
+              </p>
             </div>
             <dl>
               <div>
@@ -136,6 +161,12 @@ export function Portfolio({ route }: { route: string }) {
                 <dt>현금 (D+2 예수금)</dt>
                 <dd>{amount(cash)}</dd>
               </div>
+              {account && (
+                <div>
+                  <dt>매수 가능액</dt>
+                  <dd>{amount(account.buying_power_krw)}</dd>
+                </div>
+              )}
               <div>
                 <dt>평가손익</dt>
                 <dd className={profitClass(pnl)}>
@@ -144,33 +175,6 @@ export function Portfolio({ route }: { route: string }) {
                 </dd>
               </div>
             </dl>
-            <div className="account-meta">
-              {account && (
-                <>
-                  <span>
-                    {brokerNames[account.broker]} <Badge tone={account.connection_status === 'connected' ? 'ok' : account.connection_status === 'check_failed' ? 'bad' : 'none'}>{account.connection_status === 'connected' ? '연결됨' : account.connection_status === 'check_failed' ? '확인 실패' : '연결 해제됨'}</Badge>
-                    {account.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
-                  </span>
-                  <span>
-                    매수 가능액 <b>{amount(account.buying_power_krw)}</b>
-                  </span>
-                </>
-              )}
-              <span>
-                마지막 잔고 확인 <b>{stamp(oldest)}</b>
-              </span>
-              <span className="account-actions">
-                <button type="button" className="small" disabled={syncing} onClick={() => sync(scope.filter((a) => a.connection_status !== 'disconnected'))}>
-                  {syncing ? '증권사에서 읽는 중' : '잔고 새로 확인'}
-                </button>
-                <a className="text-link" href="#/settings">
-                  계좌 연결
-                </a>
-              </span>
-              <p className="work-status" role="status">
-                {syncing ? '증권사에서 잔고를 읽고 있습니다.' : ''}
-              </p>
-            </div>
             {!syncing && (syncErrors.length > 0 || failed.length > 0) && (
               <p className="notice warn" role="alert">
                 {syncErrors.length ? syncErrors.join(' ') : failed.map((a) => a.account_alias).join(', ') + ' 계좌의 잔고를 새로 읽지 못했습니다.'} 아래 값은 마지막으로 확인한 잔고입니다.

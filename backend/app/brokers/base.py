@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 
 KST = timezone(timedelta(hours=9))
@@ -60,3 +60,39 @@ def number(raw: object, what: str) -> Decimal:
 
 def digits(text: str) -> str:
     return "".join(ch for ch in text if ch.isdigit())
+
+
+@dataclass
+class BrokerOrder:
+    """One order of one day as the broker lists it, with what was filled so far."""
+
+    order_no: str
+    order_date: date
+    ordered_at: datetime
+    symbol: str
+    name: str
+    side: str  # buy | sell
+    channel: str
+    order_qty: int
+    order_price_krw: Decimal
+    filled_qty: int
+    fill_price_krw: Decimal
+    open_qty: int
+    cancelled: bool
+    raw: dict
+
+
+@dataclass
+class BrokerRealized:
+    """Profit the broker reports for the shares of one stock sold on one day."""
+
+    day: date
+    symbol: str
+    name: str
+    qty: int
+    buy_price_krw: Decimal
+    sell_price_krw: Decimal
+    net_pnl_krw: Decimal
+    return_pct: Decimal | None
+    fee_krw: Decimal
+    tax_krw: Decimal
