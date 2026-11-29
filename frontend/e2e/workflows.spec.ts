@@ -366,7 +366,7 @@ test('금액 중간을 고쳐도 커서가 제자리에 있고 직접 쓴 사유
 
 test('복귀 링크는 보던 버전과 주문을 기억하고 주소로 넣은 잘못된 경로는 따르지 않는다', async ({ page }) => {
   await page.goto('/#/research?version=rebound@2.0')
-  await page.getByRole('link', { name: '회차 재생 KT&G' }).click()
+  await openRow(page.getByRole('link', { name: '회차 재생 KT&G' }))
   await page.getByRole('link', { name: '회차 판단 기록', exact: true }).click()
   await page.getByRole('link', { name: '회차 재생으로' }).click()
   await page.getByRole('link', { name: '퀀트 연구로' }).click()
@@ -596,7 +596,7 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   const audit = page.getByRole('table', { name: '감사 로그' })
   await expect(audit.getByRole('row', { name: /자동매매 끄기/ })).toContainText('운용 중 → 중지')
   await expect(audit.getByRole('row', { name: /자동매매 끄기/ })).toContainText('2026.11.27')
-  await audit.getByRole('link', { name: /^변경 상세/ }).first().click()
+  await openRow(audit.getByRole('link', { name: /^변경 상세/ }).first())
   await expect(page.getByRole('heading', { level: 1, name: '설정 변경 상세' })).toBeVisible()
   await expect(page.getByRole('table', { name: '변경 전후 값' })).toContainText('키움증권 자동매매')
   await page.getByRole('link', { name: '감사 로그로' }).click()
@@ -651,7 +651,7 @@ test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 �
 
 test('리포트는 목록에서 본문으로 갔다 돌아오고 주간 목표를 바꾸면 리포트와 감사 로그에 나타난다', async ({ page }) => {
   await page.goto('/#/reports')
-  await page.getByRole('link', { name: '리포트 읽기 11월 4주차 운용 성과' }).click()
+  await openRow(page.getByRole('link', { name: '리포트 읽기 11월 4주차 운용 성과' }))
   await expect(page.getByRole('heading', { level: 1, name: '11월 4주차 운용 성과' })).toBeVisible()
   await expect(page.getByText('목표에 120,000원 모자랍니다.')).toBeVisible()
   await page.getByRole('link', { name: '주간 목표 설정' }).click()
@@ -689,7 +689,7 @@ test('계좌 운용 설정은 계좌를 주소에 남기고 한도 오류를 입
   await page.getByRole('button', { name: '한도 저장' }).click()
   await expect(page.getByText('운용 한도를 저장했습니다.', { exact: false })).toBeVisible()
   await page.goto('/#/audit')
-  await page.getByRole('link', { name: /변경 상세/ }).first().click()
+  await openRow(page.getByRole('link', { name: /변경 상세/ }).first())
   await expect(page.getByRole('table', { name: '변경 전후 값' })).toContainText('800,000원')
   await page.getByRole('link', { name: '계좌 운용 설정' }).click()
   await expect(page.getByRole('combobox', { name: /^설정할 계좌/ })).toHaveValue('키움증권')
@@ -729,3 +729,9 @@ test('운용 비율의 쉼표는 오류로 알리고 좁은 화면에서 삭제 
   const price = (await row.getByRole('cell').nth(2).boundingBox())!
   expect(remove.y + remove.height <= price.y + 1 || price.y + price.height <= remove.y + 1 || remove.x >= price.x + price.width).toBe(true)
 })
+
+// On a phone a grid row keeps its link for a screen reader only, and the row itself opens the record.
+async function openRow(link: import('@playwright/test').Locator) {
+  if (link.page().viewportSize()!.width > 700) return link.click()
+  await link.locator('xpath=ancestor::tr').locator('td').first().click()
+}

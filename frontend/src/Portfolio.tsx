@@ -62,8 +62,9 @@ function HoldingDetail({
       <h3>계좌별 보유 내역</h3>
       <DataTable
         compact
+        grid
         label="계좌별 보유 내역"
-        columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
+        columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true, detail: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
         rows={stock.lots.map((lot) => {
           const profit = (stock.price - lot.averageCost) * lot.quantity
           return {

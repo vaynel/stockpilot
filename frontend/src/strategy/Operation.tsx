@@ -270,9 +270,10 @@ export function AssignList({ params }: { params: URLSearchParams }) {
         </p>
         {list.length ? (
           <DataTable
+            grid
             label="종목별 배정 내역"
             title={2}
-            columns={[{ label: '계좌' }, { label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전', wide: true }, { label: '배정액', numeric: true }, { label: '변경', end: true }]}
+            columns={[{ label: '계좌', detail: true }, { label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '배정액', numeric: true }, { label: '변경', end: true, detail: true }]}
             rows={list.map((a) => {
               const href = editable ? onward('assign', 'assignment', params, { id: a.id }) : undefined
               return {
@@ -310,6 +311,7 @@ export function AssignList({ params }: { params: URLSearchParams }) {
           <h2 id="rule-total-title">전략별 배정 금액</h2>
           <DataTable
             compact
+            grid
             label="전략별 배정 금액"
             columns={[{ label: '전략과 버전' }, { label: '배정 총액', numeric: true }, ...accounts.map((a) => ({ label: a.name, numeric: true }))]}
             rows={rules.map((rule) => ({

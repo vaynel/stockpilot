@@ -176,9 +176,10 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
         </div>
         {rows.length ? (
           <DataTable
+            grid
             label="감사 로그"
             title={1}
-            columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '결과' }, { label: '행위자' }, { label: '계좌' }, { label: '내용', wide: true }, { label: '상세', end: true }]}
+            columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '결과', detail: true }, { label: '행위자', detail: true }, { label: '계좌' }, { label: '내용', detail: true }, { label: '상세', end: true, detail: true }]}
             rows={rows.map((e) => {
               const href = onward('audit', 'auditDetails', params, { event: e.id })
               const first = e.items[0]
@@ -186,7 +187,7 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
                 key: e.id,
                 href,
                 cells: [
-                  when(e.time),
+                  <Stamp date={when(e.time).slice(0, 10).replaceAll('.', '-')} time={when(e.time).slice(11)} />,
                   e.source,
                   <Badge tone="ok">저장</Badge>,
                   '투자자',
@@ -253,6 +254,7 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
         </dl>
         <DataTable
           compact
+          grid
           label="변경 전후 값"
           columns={[{ label: '항목' }, { label: '변경 전' }, { label: '변경 후' }]}
           rows={entry.items.map((item) => ({ key: item.field, cells: [item.field, item.before, <strong>{item.after}</strong>] }))}

@@ -57,6 +57,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                 <p>{s.summary}</p>
               </div>
               <DataTable
+                grid
                 label={s.name + ' 버전'}
                 columns={[{ label: '버전' }, { label: '검증' }, { label: '결정' }, { label: '배정', end: true }]}
                 rows={own.map((v) => {
@@ -189,9 +190,10 @@ export function Research({ params }: { params: URLSearchParams }) {
         </h2>
         <p>실계좌에서 판단한 회차를 당시 자료로 다시 계산해 체결과 비교합니다. 새 주문은 보내지 않습니다.</p>
         <DataTable
+          grid
           label="실제 회차"
           title={1}
-          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전', wide: true }, { label: '방향' }, { label: '계좌' }, { label: '재생', end: true }]}
+          columns={[{ label: '시작 회차' }, { label: '종목' }, { label: '전략과 버전' }, { label: '방향' }, { label: '계좌', detail: true }, { label: '재생', end: true, detail: true }]}
           rows={runs.map((run) => {
             const href = onward('research', 'replay', params, { run: run.id })
             return {
@@ -266,6 +268,7 @@ function ResultBody({ params, version }: { params: URLSearchParams; version: Ver
           </dl>
           <DataTable
             compact
+            grid
             label="검증 기준"
             columns={[{ label: '검증 기준' }, { label: '통과 조건', wide: true }, { label: '측정값', numeric: true }, { label: '판정' }]}
             rows={test.criteria.map((c) => ({
@@ -513,6 +516,7 @@ export function Compare({ params }: { params: URLSearchParams }) {
         <p>{first < 0 ? '재생 결과가 실전 기록과 같습니다.' : run.replay.rows[first][0] + '부터 달라졌습니다. 그 앞의 항목은 실전과 같습니다.'}</p>
         <DataTable
           compact
+          grid
           label="실전과 재생 비교"
           columns={[{ label: '비교 항목' }, { label: '실전 기록', numeric: true }, { label: '재생 결과', numeric: true }, { label: '판정' }]}
           rows={run.replay.rows.map(([label, actual, replayed], i) => ({
@@ -597,14 +601,20 @@ export function Watch({ params }: { params: URLSearchParams }) {
           </div>
         ) : (
           <DataTable
+            grid
             label="관심종목"
-            columns={[{ label: '종목' }, { label: '코드' }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트', wide: true }, { label: '관리', end: true }]}
+            columns={[{ label: '종목' }, { label: '코드', detail: true }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트', wide: true }, { label: '관리', end: true }]}
             rows={rows.map((s) => {
               const change = (s.change > 0 ? '+' : s.change < 0 ? '−' : '') + Math.abs(s.change).toFixed(2) + '%'
               return {
                 key: s.code,
                 cells: [
-                  s.name,
+                  <>
+                    {s.name}
+                    <small className="grid-only" aria-hidden="true">
+                      {s.code}
+                    </small>
+                  </>,
                   s.code,
                   won(s.price),
                   <span className={signClass(change)}>{change}</span>,

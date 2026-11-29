@@ -2,7 +2,7 @@ import { Frame } from '../workspace/Frame'
 import { journalLink, onward, orderLink } from '../workspace/nav'
 import { useWorkspaceValues } from '../workspace/state'
 import { won } from '../orders'
-import { Badge, DataTable } from '../strategy/Table'
+import { Badge, DataTable, Stamp } from '../strategy/Table'
 
 const reports = [
   { id: 'weekly', time: '2026.11.27 15:40', type: '주간 운용', title: '11월 4주차 운용 성과', state: '작성 완료' },
@@ -38,16 +38,17 @@ export function ReportList({ params }: { params: URLSearchParams }) {
           </label>
         </div>
         <DataTable
+          grid
           label="리포트 목록"
           title={2}
-          columns={[{ label: '작성 일시' }, { label: '유형' }, { label: '제목' }, { label: '작성 상태' }, { label: '본문', end: true }]}
+          columns={[{ label: '작성 일시' }, { label: '유형' }, { label: '제목' }, { label: '작성 상태', detail: true }, { label: '본문', end: true, detail: true }]}
           rows={rows.map((r) => {
             const href = onward('reports', r.id, params)
             return {
               key: r.id,
               href,
               cells: [
-                r.time,
+                <Stamp date={r.time.slice(0, 10).replaceAll('.', '-')} time={r.time.slice(11)} />,
                 r.type,
                 r.title,
                 <Badge tone="ok">{r.state}</Badge>,

@@ -553,5 +553,15 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .data-table-wrap.grid .cell small { display: block; margin: 0; font-size: 11px; line-height: 14px; }
   .data-table-wrap.grid td a { padding-block: 0; }
   .data-table-wrap.grid .data-table { table-layout: auto; white-space: normal; word-break: keep-all; overflow-wrap: normal; }
-  .data-table-wrap.grid .numeric, .data-table-wrap.grid .title, .data-table-wrap.grid th, .data-table-wrap.grid .buy, .data-table-wrap.grid .sell { white-space: nowrap; }
+  .data-table-wrap.grid .numeric, .data-table-wrap.grid th, .data-table-wrap.grid .buy, .data-table-wrap.grid .sell, .data-table-wrap.grid .stock-choice { white-space: nowrap; }
+}
+.grid-only { display: none; }
+@container (max-width: 520px) {
+  .data-table-wrap.grid .grid-only { display: block; color: var(--secondary); font-weight: 400; }
+  .data-table-wrap.grid td button.small { min-height: 36px; height: 36px; padding-inline: 8px !important; }
+}
+@container (max-width: 310px) {
+  .data-table-wrap.grid .data-table th, .data-table-wrap.grid .data-table td { padding-inline: 3px; font-size: 12px; }
+  .review-fills .data-table-wrap.grid .data-table tr > :first-child { padding-left: 8px; }
+  .review-fills .data-table-wrap.grid .data-table tr > :nth-last-child(1 of :not(.detail)) { padding-right: 8px; }
 }
