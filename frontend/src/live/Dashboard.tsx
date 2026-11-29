@@ -6,6 +6,7 @@ import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { api, explain, tableFill } from './api'
 import type { FillRow, Position } from './api'
+import { Icon } from './icons'
 
 interface Day {
   date: string
@@ -94,14 +95,14 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
       <div className="section-head">
         <h2 id="calendar-title">월별 실현손익 캘린더</h2>
         <div className="month-nav">
-          <button type="button" className="quiet" aria-label="이전 달" disabled={month <= board.first_month} onClick={() => shift(-1)}>
-            ‹
+          <button type="button" className="icon-button" aria-label="이전 달" title="이전 달" disabled={month <= board.first_month} onClick={() => shift(-1)}>
+            <Icon name="prev" />
           </button>
           <span aria-live="polite">
             {year}년 {index + 1}월
           </span>
-          <button type="button" className="quiet" aria-label="다음 달" disabled={month >= today.slice(0, 7)} onClick={() => shift(1)}>
-            ›
+          <button type="button" className="icon-button" aria-label="다음 달" title="다음 달" disabled={month >= today.slice(0, 7)} onClick={() => shift(1)}>
+            <Icon name="next" />
           </button>
         </div>
       </div>
@@ -127,7 +128,8 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                 if (!date) return <td key={i} />
                 const day = byDate.get(date)
                 const profit = day?.realized_pnl_krw == null ? undefined : Math.round(Number(day.realized_pnl_krw))
-                const compact = profit === undefined ? '' : Math.abs(profit) < 10000 ? signedWon(profit) : (profit > 0 ? '+' : '-') + Math.round(Math.abs(profit) / 10000).toLocaleString('ko-KR') + '만'
+                const size = Math.abs(profit ?? 0)
+                const compact = profit === undefined ? '' : (profit > 0 ? '+' : profit < 0 ? '-' : '') + (size >= 10000 ? Math.round(size / 10000).toLocaleString('ko-KR') + '만' : size >= 1000 ? Math.round(size / 1000) + '천' : String(size))
                 const content = (
                   <>
                     <span className="day-number">{Number(date.slice(8))}</span>
@@ -181,7 +183,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
       <div className="calendar-legend">
         <span>
           <span className="calendar-exact">수수료와 세금을 뺀 실현손익</span>
-          <span className="calendar-compact">실현손익, 1만원 이상은 만원 단위</span>
+          <span className="calendar-compact">실현손익, 천원과 만원 단위</span>
         </span>
         {[...byDate.values()].some((d) => d.journal) && (
           <span className="legend-marks">
@@ -284,9 +286,7 @@ export function Dashboard() {
               </div>
               {week.length && board.week.base_equity_krw ? <WeekLine days={week} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
               <div className="kpi-foot">
-                <small>
-                  {short(board.week.start)} ~ {short(board.today)}
-                </small>
+                <small>{board.week.start === board.today ? short(board.today) : short(board.week.start) + ' ~ ' + short(board.today)}</small>
                 <small>지난주 말 대비, 입출금 포함</small>
               </div>
             </section>

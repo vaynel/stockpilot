@@ -43,8 +43,8 @@ export function Login({ params }: { params: URLSearchParams }) {
     setError(null)
     try {
       const user = await api<SessionUser>('POST', signup ? '/users' : '/sessions', { username, password })
-      // A new account has nothing connected yet, so it starts at the account connection.
-      location.hash = signup ? '/settings' : '/portfolio'
+      // A new account has nothing connected yet, so it starts at the account connection. A login returns to where the visitor was going.
+      if (signup) location.hash = '/settings'
       signedIn(user)
     } catch (reason) {
       const field = reason instanceof ApiError && (reason.field === 'username' || reason.field === 'password') ? reason.field : null
@@ -67,7 +67,9 @@ export function Login({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="login" title="StockPilot 로그인" params={params} caption="">
       <section className="card form-card" aria-labelledby="login-title">
-        <h2 id="login-title">{signup ? '계정 만들기' : '로그인'}</h2>
+        <h2 id="login-title" className={signup ? undefined : 'visually-hidden'}>
+          {signup ? '계정 만들기' : '로그인'}
+        </h2>
         {signup && <p>이 서버에는 아직 계정이 없습니다. 처음 만드는 계정이 이 서버의 사용자가 됩니다.</p>}
         <form className="work-form" noValidate onSubmit={submit}>
           <div className="field">

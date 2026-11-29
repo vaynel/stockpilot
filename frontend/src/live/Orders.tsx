@@ -3,7 +3,7 @@ import { FillTable, TradeSide } from '../FillTable'
 import { QueryBar } from '../QueryBar'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
-import { DataTable } from '../strategy/Table'
+import { DataTable, Stamp } from '../strategy/Table'
 import { BackLink, Crumb, SectionTabs } from '../workspace/Frame'
 import { api, explain, kst, sourceNames, tableFill, todayKst } from './api'
 import type { FillRow } from './api'
@@ -144,26 +144,26 @@ function Detail({ id }: { id: string }) {
       <h3>처리 경과</h3>
       <DataTable
         compact
+        grid
         label="처리 경과"
-        columns={[{ label: '사건' }, { label: '일시' }, { label: '체결가', numeric: true }, { label: '수량', numeric: true }, { label: '누적 체결', numeric: true }, { label: '미체결 잔량', numeric: true }]}
+        columns={[{ label: '사건' }, { label: '일시' }, { label: '체결가', numeric: true }, { label: '수량', numeric: true }, { label: '누적 체결', numeric: true, detail: true }, { label: '미체결 잔량', numeric: true, detail: true }]}
         rows={[
-          { key: 'order', cells: ['주문', moment(order.ordered_at), order.order_price_krw && Number(order.order_price_krw) > 0 ? won(Number(order.order_price_krw)) : '', order.order_qty + '주', '0주', order.order_qty + '주'] },
+          { key: 'order', cells: ['주문', <Stamp {...kst(order.ordered_at)} />, order.order_price_krw && Number(order.order_price_krw) > 0 ? won(Number(order.order_price_krw)) : '', order.order_qty + '주', '0주', order.order_qty + '주'] },
           ...order.fills.map((f) => {
             filled += f.qty
-            return { key: f.fill_id, cells: [f.granularity === 'order_total' ? '체결 (주문 합계)' : '체결', moment(f.executed_at), won(Math.round(Number(f.price_krw))), f.qty + '주', filled + '주', Math.max(0, order.order_qty - filled) + '주'] }
+            return { key: f.fill_id, cells: [f.granularity === 'order_total' ? '체결 합계' : '체결', <Stamp {...kst(f.executed_at)} />, won(Math.round(Number(f.price_krw))), f.qty + '주', filled + '주', Math.max(0, order.order_qty - filled) + '주'] }
           }),
           ...(order.fills.length || order.status === 'accepted' ? [] : [{ key: 'end', cells: [statusNames[order.status] ?? order.status, '', '', '', '0주', '0주'] }]),
         ]}
       />
-      {order.fills.some((f) => f.granularity === 'order_total') && <p className="help">이 주문의 체결은 증권사가 준 주문 합계 한 줄입니다. 나눠 체결된 시각과 가격은 기록에 없습니다.</p>}
       {order.realized.length > 0 && (
         <>
           <h3>실현손익 내역</h3>
-          {order.realized_by_day && <p className="help">증권사는 실현손익을 날짜와 종목 단위로 알려 줍니다. 아래는 그날 이 종목을 판 전체의 값이고 이 주문만의 값이 아닙니다.</p>}
           <DataTable
             compact
+            grid
             label="실현손익 내역"
-            columns={[{ label: '수량', numeric: true }, { label: '매입가', numeric: true }, { label: '매도가', numeric: true }, { label: '수수료와 세금', numeric: true }, { label: '실현손익', numeric: true }]}
+            columns={[{ label: '수량', numeric: true }, { label: '매입가', numeric: true }, { label: '매도가', numeric: true }, { label: '수수료와 세금', numeric: true, detail: true }, { label: '실현손익', numeric: true }]}
             rows={order.realized.map((m, i) => {
               const net = Math.round(Number(m.net_pnl_krw))
               return { key: String(i), cells: [m.qty + '주', won(Math.round(Number(m.entry_price_krw))), won(Math.round(Number(m.exit_price_krw))), won(Math.round(Number(m.fee_krw) + Number(m.tax_krw))), <span className={profitClass(net)}>{signedWon(net)}</span>] }
@@ -191,8 +191,9 @@ export function Orders({ shown }: { shown: boolean }) {
   const { order, query, active } = state
   const accountId = data?.accounts.find((a) => a.account_alias === active.account)?.account_id
   useEffect(() => {
-    if (!shown || order) return
-    listAddress.current = location.hash || '#/orders'
+    // The address can already be a detail while this state still says list, so the address itself is asked.
+    if (!shown || order || read(location.hash).order) return
+    listAddress.current = /^#\/orders(\?|$)/.test(location.hash) ? location.hash : '#/orders'
     const params = new URLSearchParams({ start: active.start, end: active.end })
     if (query.trim()) params.set('q', query.trim())
     if (sourceCodes[active.source]) params.set('source', sourceCodes[active.source])
@@ -213,12 +214,22 @@ export function Orders({ shown }: { shown: boolean }) {
     heading.current?.focus({ preventScroll: true })
   }, [shown, order])
   // Conditions live in the address, so a reload, a shared link and the return from a detail show the same list.
-  function apply(nextQuery: string, next: typeof active) {
+  // Reset changes the conditions and the search in one go, as two calls. The second must see what the first asked for.
+  const asked = useRef({ query, active })
+  asked.current = { query, active }
+  function apply(nextQuery: string, next: typeof active, typing = false) {
+    asked.current = { query: nextQuery, active: next }
     const params = new URLSearchParams({ start: next.start, end: next.end })
     if (nextQuery.trim()) params.set('q', nextQuery.trim())
     if (next.account) params.set('account', next.account)
     if (next.source) params.set('source', next.source)
-    location.hash = '/orders?' + params
+    // The state changes at once, so the search field never lags behind the keys. The address follows without a navigation:
+    // typing rewrites it in place, and an applied condition is one step of the back button.
+    const address = '#/orders?' + params
+    setState({ order: '', query: nextQuery, active: next })
+    listAddress.current = address
+    if (typing) history.replaceState(history.state, '', address)
+    else if (location.hash !== address) history.pushState(history.state, '', address)
   }
   const defaults = { account: '', start: daysAgo(29), end: todayKst(), source: '' }
   const rows = data?.fills ?? []
@@ -234,15 +245,14 @@ export function Orders({ shown }: { shown: boolean }) {
       </div>
       <section className="card" hidden={!!order} aria-label="체결 조회">
         <QueryBar
-          key={[active.start, active.end, active.account, active.source, query].join('|')}
           title="체결 조회"
           accounts={data?.accounts.map((a) => a.account_alias) ?? []}
           initial={defaults}
           maxDate={todayKst()}
           query={query}
-          onSearch={(next) => apply(next, active)}
+          onSearch={(next) => apply(next, asked.current.active, true)}
           active={active}
-          onApply={(next) => apply(query, next)}
+          onApply={(next) => apply(asked.current.query, next)}
           orderSource
         />
         {error ? (
@@ -267,7 +277,13 @@ export function Orders({ shown }: { shown: boolean }) {
             {data && !rows.length && (
               <div className="empty-state">
                 <p>조회 조건에 맞는 체결이 없습니다.</p>
-                <button type="button" onClick={() => apply('', defaults)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    apply('', defaults)
+                    heading.current?.focus()
+                  }}
+                >
                   조건 초기화
                 </button>
               </div>
@@ -276,7 +292,7 @@ export function Orders({ shown }: { shown: boolean }) {
           </>
         )}
       </section>
-      {order && <Detail id={order} />}
+      {order && <Detail key={order} id={order} />}
     </main>
   )
 }

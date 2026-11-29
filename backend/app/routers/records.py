@@ -21,6 +21,8 @@ from .history import day_start, fill_row, realized_by_order, user_accounts
 
 router = APIRouter()
 WATCH_LIMIT = 100
+# Field names of the imported notes per trade, in the investor's words.
+LEGACY_LABELS = {"buy_point": "매수 시점", "sell_point": "매도 시점", "buy_reason": "매수 이유", "sell_reason": "매도 이유", "memo": "메모", "lesson": "배운 점"}
 
 
 def plain(text: str) -> str:
@@ -48,12 +50,14 @@ def journal_body(db: Session, user: User, day: date, journal: JournalDay | None)
     pnl, sells = db.execute(select(func.sum(RealizedMatch.net_pnl_krw), func.count()).where(RealizedMatch.account_id.in_(ids), RealizedMatch.exit_at >= window[0], RealizedMatch.exit_at < window[1])).one()
     content = journal.content if journal else {}
     legacy = content.get("per_stock") or {}
+    names = dict(db.execute(select(Stock.symbol, Stock.name).where(Stock.symbol.in_([key.split("#")[0] for key in legacy] or [""]))).all())
     return {
         "date": day, "status": journal.status if journal else "none", "updated_at": journal.updated_at if journal else None,
         "memo": plain(str(content.get("memo") or "")), "next_action": str(content.get("next_action") or ""),
         "stock_notes": {k: str(v) for k, v in (content.get("stock_notes") or {}).items()},
         # Notes per trade from the imported journal, shown as they were and not edited here.
-        "legacy_notes": [{"symbol": key.split("#")[0], "text": ", ".join(f"{k}: {v}" for k, v in value.items() if v)} for key, value in legacy.items() if isinstance(value, dict)],
+        "legacy_notes": [{"symbol": key.split("#")[0], "name": names.get(key.split("#")[0], key.split("#")[0]), "text": ", ".join(f"{LEGACY_LABELS.get(k, k)}: {v}" for k, v in value.items() if v)}
+                         for key, value in legacy.items() if isinstance(value, dict)],
         "fills": [fill_row(f, alias, realized_by_order(db, [f.order_id for f in fills if f.order_id and f.side == "sell"])) for f in fills],
         "realized_pnl_krw": pnl, "sell_count": sells,
     }

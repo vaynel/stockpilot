@@ -18,7 +18,7 @@ def test_journal_of_a_day_with_its_trades(signed_in):
         db.commit()
     day = signed_in.get("/api/journal/days/2026-11-03").json()
     assert day["status"] == "saved" and day["memo"] == "룰 보강이 필요하다 \n살 때는 사고,\n떨어지면 <이상 신호>야"
-    assert day["legacy_notes"] == [{"symbol": "005930", "text": "sell_point: 너무 일찍 팖"}]
+    assert day["legacy_notes"] == [{"symbol": "005930", "name": "005930", "text": "매도 시점: 너무 일찍 팖"}]
     assert [f["side"] for f in day["fills"]] == ["sell", "buy"] and Decimal(day["realized_pnl_krw"]) == 7200 and day["sell_count"] == 1
     empty = signed_in.get("/api/journal/days/2026-11-05").json()
     assert (empty["status"], empty["memo"], empty["fills"], empty["realized_pnl_krw"]) == ("none", "", [], None)
@@ -35,7 +35,7 @@ def test_journal_draft_then_saved_keeps_imported_notes(signed_in):
         db.commit()
     saved = signed_in.put(path, json={"memo": "총평", "next_action": "손절 먼저", "stock_notes": {"005930": "추격 매수였다", "000660": "  "}, "status": "saved"}).json()
     assert (saved["status"], saved["memo"], saved["next_action"], saved["stock_notes"]) == ("saved", "총평", "손절 먼저", {"005930": "추격 매수였다"})
-    assert saved["legacy_notes"] == [{"symbol": "005930", "text": "sell_point: x"}] and saved["updated_at"]
+    assert saved["legacy_notes"] == [{"symbol": "005930", "name": "005930", "text": "매도 시점: x"}] and saved["updated_at"]
     board = signed_in.get("/api/dashboard", params={"month": "2026-11"}).json()
     assert [(d["date"], d["journal"]) for d in board["days"]] == [("2026-11-03", "saved")]
     tomorrow = (datetime.now(KST) + timedelta(days=1)).date().isoformat()

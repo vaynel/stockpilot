@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
-import { ApiError, api, explain } from './api'
+import { ApiError, api, explain, noComposingEnter } from './api'
 import { Icon } from './icons'
 
 interface Item {
@@ -35,6 +35,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
   const namer = useRef<HTMLDialogElement>(null)
   const adder = useRef<HTMLDialogElement>(null)
   const remover = useRef<HTMLDialogElement>(null)
+  const undoButton = useRef<HTMLButtonElement>(null)
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState('')
   const [find, setFind] = useState('')
@@ -51,6 +52,12 @@ export function Watch({ params }: { params: URLSearchParams }) {
     load()
   }, [])
   const current = groups?.find((g) => g.group_id === params.get('group')) ?? groups?.[0]
+  // A message about one group does not stay under another.
+  const shownGroup = current?.group_id
+  useEffect(() => {
+    setMessage('')
+    setUndo(null)
+  }, [shownGroup])
   const open = (id: string) => '#/watch?' + new URLSearchParams({ group: id })
   const replace = (next: Group) => setGroups((list) => list?.map((g) => (g.group_id === next.group_id ? next : g)) ?? null)
   // Search runs a moment after typing stops, so each key does not ask the server.
@@ -89,6 +96,8 @@ export function Watch({ params }: { params: URLSearchParams }) {
       replace(await api<Group>('DELETE', '/watch-groups/' + group.group_id + '/items/' + item.symbol))
       setUndo({ group: group.group_id, symbol: item.symbol })
       setMessage(group.name + '에서 삭제했습니다. ' + item.name)
+      // The removed row took the focus with it. The undo is the next thing a keyboard user wants.
+      requestAnimationFrame(() => undoButton.current?.focus())
     } catch (reason) {
       setUndo(null)
       setMessage(explain(reason))
@@ -129,7 +138,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   namer.current?.showModal()
                 }}
               >
-                <span aria-hidden="true">+</span>
+                <Icon name="plus" />
               </button>
             </div>
             {groups.length ? (
@@ -141,7 +150,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                     </a>
                     <button
                       type="button"
-                      className="quiet"
+                      className="icon-button danger"
                       aria-label={g.name + ' 그룹 삭제'}
                       title="그룹 삭제"
                       onClick={() => {
@@ -149,7 +158,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                         remover.current?.showModal()
                       }}
                     >
-                      <span aria-hidden="true">×</span>
+                      <Icon name="trash" />
                     </button>
                   </li>
                 ))}
@@ -185,6 +194,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 {undo && undo.group === current.group_id && (
                   <button
                     type="button"
+                    ref={undoButton}
                     onClick={async () => {
                       try {
                         replace(await api<Group>('POST', '/watch-groups/' + undo.group + '/items', { symbols: [undo.symbol] }))
@@ -210,15 +220,21 @@ export function Watch({ params }: { params: URLSearchParams }) {
                       key: item.symbol,
                       cells: [
                         <>
-                          <strong>{item.name}</strong>
+                          {item.held ? (
+                            <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ stock: item.symbol })} aria-label={item.name + ' 보유 종목 상세'}>
+                              {item.name}
+                            </a>
+                          ) : (
+                            <strong>{item.name}</strong>
+                          )}
                           <small>{item.symbol}</small>
                         </>,
                         item.price_krw ? won(Math.round(item.price_krw)) : none,
                         item.registered_price_krw ? won(Math.round(item.registered_price_krw)) : none,
                         move === null ? none : <span className={move > 0 ? 'buy' : move < 0 ? 'sell' : undefined}>{(move > 0 ? '+' : '') + move.toFixed(2) + '%'}</span>,
                         item.held ? <Badge tone="none">보유 중</Badge> : none,
-                        <button type="button" className="small" onClick={() => removeItem(current, item)}>
-                          삭제<span className="visually-hidden"> {item.name}</span>
+                        <button type="button" className="icon-button danger" aria-label={'삭제 ' + item.name} title="관심종목에서 삭제" onClick={() => removeItem(current, item)}>
+                          <Icon name="trash" />
                         </button>,
                       ],
                     }
@@ -229,7 +245,6 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   <p>이 그룹에 종목이 없습니다.</p>
                 </div>
               )}
-              {current.items.some((i) => !i.price_krw) && <p className="help">현재가는 보유한 종목만 잔고에서 가져옵니다. 보유하지 않은 종목의 시세는 아직 받지 않습니다.</p>}
             </section>
           )}
         </div>
@@ -239,7 +254,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
         <form className="work-form" noValidate onSubmit={addGroup}>
           <label>
             그룹 이름
-            <input type="text" autoFocus maxLength={20} value={name} aria-invalid={!!nameError} aria-describedby={nameError ? 'group-name-error' : undefined} onChange={(e) => (setName(e.target.value), setNameError(''))} />
+            <input type="text" autoFocus maxLength={20} value={name} aria-invalid={!!nameError} aria-describedby={nameError ? 'group-name-error' : undefined} onKeyDown={noComposingEnter} onChange={(e) => (setName(e.target.value), setNameError(''))} />
           </label>
           {nameError && (
             <p id="group-name-error" className="field-error" role="alert">
@@ -259,7 +274,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
         <form onSubmit={addItems}>
           <label>
             추가할 종목 검색
-            <input type="search" autoFocus value={find} placeholder="종목명 또는 코드" onChange={(e) => (setFind(e.target.value), setAddError(''))} />
+            <input type="search" autoFocus value={find} placeholder="종목명 또는 코드" onKeyDown={noComposingEnter} onChange={(e) => (setFind(e.target.value), setAddError(''))} />
           </label>
           <fieldset className="stock-options">
             <legend className="visually-hidden">추가할 종목</legend>
@@ -275,7 +290,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 </label>
               )
             })}
-            {!picked.length && !found.length && <p className="muted">{find.trim() ? '검색어에 맞는 종목이 없습니다.' : '종목명이나 코드를 입력하세요.'}</p>}
+            {!found.length && <p className="muted">{find.trim() ? '검색어에 맞는 종목이 없습니다.' : picked.length ? '' : '종목명이나 코드를 입력하세요.'}</p>}
           </fieldset>
           {addError && (
             <p className="field-error" role="alert">

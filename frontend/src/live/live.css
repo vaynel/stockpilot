@@ -30,12 +30,12 @@
 .icon-button svg, main .icon-button svg { width: 18px; height: 18px; flex: none; }
 /* An account row: name and state on the left, its actions as icons at the right end of the same line. */
 .account-name .text-link { font-weight: 700; }
-.account-tools { display: inline-flex; gap: 8px; margin-left: auto; }
+.account-tools { display: inline-flex; gap: 8px; margin-left: 8px; }
 .account-line { margin: 0; color: var(--secondary); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .account-list > li { gap: 8px; }
 .icon-button.danger { color: #b91c1c; }
 /* Journal: the day, its arrows and its figures share one title row. */
-.live-journal .list-head h2 { min-width: 9em; text-align: center; }
+#journal-day { min-width: 9em; text-align: center; }
 .live-journal .list-head .icon-button { font-size: 20px; text-decoration: none; }
 .icon-button.disabled { color: var(--border); cursor: default; }
 .journal-stats { margin-left: auto; color: var(--secondary); font-size: 14px; }
@@ -46,4 +46,26 @@
 .period-choice { margin-top: 24px; }
 .period-choice button[aria-pressed=true] { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); font-weight: 700; }
 .watch-groups .icon-button { font-size: 20px; }
-@media (max-width: 620px) { .journal-stats { margin-left: 0; flex-basis: 100%; } .live-journal .list-head h2 { min-width: 0; } .live-journal .card-scope input[type=date] { height: 40px; } }
+@media (max-width: 620px) { .journal-stats { margin-left: 0; flex-basis: 100%; } #journal-day { min-width: 0; } .live-journal .card-scope input[type=date] { height: 40px; } }
+/* Review fixes. Icon buttons are one square everywhere: 36px, and 40px on a phone. No general button rule may stretch them. */
+.icon-button, main .icon-button, .work-page .icon-button, dialog .icon-button { width: 36px; height: 36px; min-width: 0; min-height: 0 !important; flex: none; margin-left: 0 !important; text-decoration: none; }
+.work-page .scope-title .icon-button { height: 36px; }
+@media (max-width: 620px) { .icon-button, main .icon-button, .work-page .icon-button, dialog .icon-button, .work-page .scope-title .icon-button { width: 40px; height: 40px; } }
+.icon-button.danger:hover { background: #fef2f2; border-color: #fecaca; }
+.account-tools .icon-button.danger { margin-left: 8px !important; }
+/* The date field sits in a row whose line height is zero for the picker beside it. */
+.live-journal .card-scope input[type=date] { line-height: 20px; }
+.live-journal .card-scope { align-self: center; }
+/* A long group name is cut with an ellipsis and never pushes its row out of the card. */
+.group-list { grid-template-columns: minmax(0, 1fr); }
+.group-list li { min-width: 0; gap: 4px; padding-right: 4px; }
+.group-list .icon-button, main .group-list .icon-button { width: 32px; height: 32px; border-color: transparent; background: transparent; }
+@media (max-width: 620px) { .group-list .icon-button, main .group-list .icon-button { width: 40px; height: 40px; } }
+/* The holding detail is a card of its own and keeps the card padding on every side. */
+.portfolio-card.holding-detail, .portfolio .portfolio-card.holding-detail { padding: 24px; }
+@media (max-width: 620px) { .portfolio-card.holding-detail, .portfolio .portfolio-card.holding-detail { padding: 16px; } }
+.legacy-notes small { color: var(--secondary); }
+.month-nav .icon-button { border-color: transparent; }
+.month-nav .icon-button:disabled { visibility: hidden; }
+.group-list .icon-button, main .group-list .icon-button { padding: 0; box-sizing: border-box; flex: 0 0 32px; }
+@media (max-width: 620px) { .group-list .icon-button, main .group-list .icon-button { flex-basis: 40px; } }

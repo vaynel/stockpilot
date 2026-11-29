@@ -23,10 +23,39 @@ export function useSession() {
 }
 export const signedIn = (next: SessionUser) => set(next)
 export async function signOut() {
+  leaving = true
+  try {
+    sessionStorage.removeItem(wanted)
+  } catch {
+    /* Nothing to forget. */
+  }
   await api('DELETE', '/sessions/current').catch(() => undefined)
   set(null)
 }
 if (!demo) {
   api<SessionUser>('GET', '/sessions/current').then(set, () => set(null))
   window.addEventListener('sessionexpired', () => set(null))
+}
+
+// Where the visitor was going when the login got in the way. It is used once, right after the login.
+const wanted = 'stockpilot:wanted-address'
+// Logging out is not "going somewhere": the address left behind is not a place to return to.
+let leaving = false
+export function rememberAddress(hash: string) {
+  if (leaving) return void (leaving = false)
+  try {
+    if (/^#\/[a-z]/.test(hash) && !hash.startsWith('#/login')) sessionStorage.setItem(wanted, hash)
+  } catch {
+    /* The login then lands on the dashboard. */
+  }
+}
+export function takeAddress() {
+  try {
+    const hash = sessionStorage.getItem(wanted)
+    sessionStorage.removeItem(wanted)
+    if (hash) return hash
+  } catch {
+    /* Fall through. */
+  }
+  return '#/dashboard'
 }

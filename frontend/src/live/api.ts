@@ -146,3 +146,7 @@ export const tableFill = (f: FillRow) => ({
   amount: Math.round(Number(f.amount_krw)),
   realized: f.realized_pnl_krw === null ? undefined : Number(f.realized_pnl_krw),
 })
+// Enter that ends a Korean composition must not submit the form it is in.
+export function noComposingEnter(event: { key: string; nativeEvent: { isComposing: boolean; keyCode: number }; preventDefault: () => void }) {
+  if (event.key === 'Enter' && (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229)) event.preventDefault()
+}

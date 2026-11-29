@@ -4,7 +4,7 @@ import { FillTable } from '../FillTable'
 import { profitClass, signedWon } from '../portfolioData'
 import { Badge } from '../strategy/Table'
 import { BackLink, Crumb } from '../workspace/Frame'
-import { ApiError, api, explain, tableFill, todayKst } from './api'
+import { ApiError, api, explain, noComposingEnter, tableFill, todayKst } from './api'
 import type { FillRow } from './api'
 import { Icon } from './icons'
 
@@ -17,7 +17,7 @@ interface Day extends Entry {
   date: string
   status: 'none' | 'draft' | 'saved'
   updated_at: string | null
-  legacy_notes: { symbol: string; text: string }[]
+  legacy_notes: { symbol: string; name: string; text: string }[]
   fills: FillRow[]
   realized_pnl_krw: number | null
   sell_count: number
@@ -46,6 +46,14 @@ function keep(date: string, entry: Entry | null) {
   }
 }
 
+// The journal address of the real screens: a real calendar day, today at the latest.
+export function liveJournalDate(hash: string) {
+  const date = /^#\/journal\/(\d{4}-\d{2}-\d{2})(?:\?.*)?$/.exec(hash)?.[1]
+  if (!date || date > todayKst()) return null
+  const time = Date.parse(date + 'T00:00:00Z')
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date ? date : null
+}
+
 // One day: its trades, the investor's notes on them, and what to do differently next time.
 export function Journal({ date }: { date: string }) {
   const [day, setDay] = useState<Day | null>(null)
@@ -57,22 +65,22 @@ export function Journal({ date }: { date: string }) {
   const heading = useRef<HTMLHeadingElement>(null)
   const memo = useRef<HTMLTextAreaElement>(null)
   const remover = useRef<HTMLDialogElement>(null)
+  const statusLine = useRef<HTMLParagraphElement>(null)
   const today = todayKst()
-  function load() {
-    setDay(null)
+  function load(done = '') {
     setLoadError('')
     api<Day>('GET', '/journal/days/' + date).then(
       (next) => {
         const local = unsaved(date)
         setDay(next)
         setEntry(local ?? entryOf(next))
-        setMessage(local && !same(local, entryOf(next)) ? '저장하지 않은 입력을 복구했습니다.' : '')
+        setMessage(local && !same(local, entryOf(next)) ? '저장하지 않은 입력을 복구했습니다.' : done)
         setError('')
       },
       (reason) => setLoadError(explain(reason)),
     )
   }
-  useEffect(load, [date])
+  useEffect(() => load(), [date])
   useLayoutEffect(() => {
     document.title = title(date) + ' 매매일지 | StockPilot'
     window.scrollTo(0, 0)
@@ -86,9 +94,9 @@ export function Journal({ date }: { date: string }) {
     keep(date, day && same(next, entryOf(day)) ? null : next)
   }
   async function save(status: 'draft' | 'saved') {
-    if (busy) return
+    if (busy || (status === 'saved' && !dirty && day?.status === 'saved')) return
     if (status === 'saved' && !entry.memo.trim() && !entry.next_action.trim() && !Object.values(entry.stock_notes).some((v) => v.trim())) {
-      setError('저장할 내용이 없습니다. 총평이나 종목 메모를 입력하세요.')
+      setError('저장할 내용이 없습니다. 총평, 종목 메모, 다음 거래일에 지킬 한 가지 중 하나를 입력하세요.')
       return memo.current?.focus()
     }
     setBusy(status)
@@ -99,6 +107,8 @@ export function Journal({ date }: { date: string }) {
       setDay(next)
       setEntry(entryOf(next))
       setMessage(status === 'saved' ? '일지를 저장했습니다.' : '임시 저장했습니다. 달력에는 작성 중으로 표시됩니다.')
+      // The result is where the keyboard and a screen reader continue from.
+      requestAnimationFrame(() => statusLine.current?.focus())
     } catch (reason) {
       // The input stays on screen and in this browser, so the same button tries again.
       setError((reason instanceof ApiError && reason.code === 'journal_empty' ? '저장할 내용이 없습니다.' : explain(reason)) + ' 입력한 내용은 그대로 있습니다. 다시 눌러 저장하세요.')
@@ -120,33 +130,34 @@ export function Journal({ date }: { date: string }) {
       <section className="card" aria-labelledby="journal-day">
         <div className="list-head">
           <a className="icon-button" href={'#/journal/' + shift(date, -1)} aria-label="이전 날" title="이전 날">
-            <span aria-hidden="true">‹</span>
+            <Icon name="prev" />
           </a>
           <h2 id="journal-day">{title(date)}</h2>
           {date < today ? (
             <a className="icon-button" href={'#/journal/' + shift(date, 1)} aria-label="다음 날" title="다음 날">
-              <span aria-hidden="true">›</span>
+              <Icon name="next" />
             </a>
           ) : (
             <span className="icon-button disabled" aria-hidden="true">
-              ›
+              <Icon name="next" />
             </span>
           )}
           <label className="card-scope">
             <span className="visually-hidden">날짜 선택</span>
             <input type="date" value={date} max={today} onChange={(e) => e.target.value && e.target.value <= today && (location.hash = '/journal/' + e.target.value)} />
           </label>
-          {day && day.status !== 'none' && <Badge tone={day.status === 'saved' ? 'ok' : 'none'}>{day.status === 'saved' ? '저장됨' : '작성 중'}</Badge>}
+          {day && (dirty ? <Badge tone="bad">저장 안 됨</Badge> : day.status !== 'none' && <Badge tone={day.status === 'saved' ? 'ok' : 'none'}>{day.status === 'saved' ? '저장됨' : '작성 중'}</Badge>)}
           {day && (
             <span className="journal-stats">
-              체결 {day.fills.length}건{profit !== null && <b className={profitClass(profit)}> {signedWon(profit)}</b>}
+              {day.fills.length > 0 && '체결 ' + day.fills.length + '건'}
+              {profit !== null && <b className={profitClass(profit)}> {signedWon(profit)}</b>}
             </span>
           )}
         </div>
         {loadError && (
           <div className="empty-state">
             <p role="alert">{loadError}</p>
-            <button type="button" onClick={load}>
+            <button type="button" onClick={() => load()}>
               다시 시도
             </button>
           </div>
@@ -182,7 +193,7 @@ export function Journal({ date }: { date: string }) {
               <ul className="legacy-notes" aria-label="MyFin에서 옮긴 종목 메모">
                 {day.legacy_notes.map((note, i) => (
                   <li key={i}>
-                    <b>{note.symbol}</b> {note.text}
+                    <b>{note.name}</b> {note.text} <small>MyFin에서 옮김</small>
                   </li>
                 ))}
               </ul>
@@ -193,7 +204,7 @@ export function Journal({ date }: { date: string }) {
             </label>
             <label>
               다음 거래일에 지킬 한 가지 <span className="optional">(선택)</span>
-              <input type="text" maxLength={500} value={entry.next_action} onChange={(e) => change({ ...entry, next_action: e.target.value })} />
+              <input type="text" maxLength={500} value={entry.next_action} onKeyDown={noComposingEnter} onChange={(e) => change({ ...entry, next_action: e.target.value })} />
             </label>
             {error && (
               <p id="journal-error" className="field-error" role="alert">
@@ -201,12 +212,14 @@ export function Journal({ date }: { date: string }) {
               </p>
             )}
             <div className="work-actions">
-              <button className="primary" disabled={!!busy || (!dirty && day.status === 'saved')}>
+              <button className="primary" aria-disabled={!!busy || (!dirty && day.status === 'saved')}>
                 {busy === 'saved' ? '저장 중' : '저장'}
               </button>
-              <button type="button" disabled={!!busy || !dirty} onClick={() => save('draft')}>
-                {busy === 'draft' ? '저장 중' : '임시 저장'}
-              </button>
+              {day.status !== 'saved' && (
+                <button type="button" aria-disabled={!!busy || !dirty} onClick={() => dirty && save('draft')}>
+                  {busy === 'draft' ? '저장 중' : '임시 저장'}
+                </button>
+              )}
               {dirty && (
                 <button
                   type="button"
@@ -222,7 +235,7 @@ export function Journal({ date }: { date: string }) {
                 </button>
               )}
             </div>
-            <p className="work-status" role="status">
+            <p className="work-status" role="status" tabIndex={-1} ref={statusLine}>
               {message}
             </p>
           </form>
@@ -243,7 +256,8 @@ export function Journal({ date }: { date: string }) {
               try {
                 await api('DELETE', '/journal/days/' + date)
                 keep(date, null)
-                load()
+                load('일지를 삭제했습니다.')
+                memo.current?.focus()
               } catch (reason) {
                 setError(explain(reason))
               }

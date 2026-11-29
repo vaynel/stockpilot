@@ -45,7 +45,11 @@ export function Accounts({ params }: { params: URLSearchParams }) {
     setReplacing(account && account.connection_status !== 'disconnected' ? account : null)
     setForm(account ? { ...blank, broker: account.broker, environment: account.environment, account_alias: account.account_alias } : blank)
     setError(null)
-    adder.current?.showModal()
+    // The dialog opens after the form for this account is on screen, so the focus lands in a field that stays.
+    requestAnimationFrame(() => {
+      adder.current?.showModal()
+      if (account) inputs.app_key.current?.focus()
+    })
   }
   function fail(field: Field | null, text: string) {
     setError({ field, text })
@@ -154,12 +158,12 @@ export function Accounts({ params }: { params: URLSearchParams }) {
                         <button
                           type="button"
                           className={'icon-button' + (doing('check') ? ' spinning' : '')}
-                          disabled={!!working}
+                          aria-disabled={!!working}
                           aria-label={'연결 확인 ' + a.account_alias}
                           title={'연결 확인. 마지막 잔고 확인 ' + stamp(a.last_successful_sync_at)}
-                          onClick={() => act(a, 'check', () => api('POST', '/accounts/' + a.account_id + '/connection-checks'), a.account_alias + ' 연결을 확인했습니다.')}
+                          onClick={() => !working && act(a, 'check', () => api('POST', '/accounts/' + a.account_id + '/connection-checks'), a.account_alias + ' 연결을 확인했습니다.')}
                         >
-                          <Icon name="refresh" />
+                          <Icon name="check" />
                         </button>
                       )}
                       <button type="button" className="icon-button" disabled={!!working} aria-label={(connected ? '키 교체 ' : '키 다시 등록 ') + a.account_alias} title={connected ? '키 교체' : '키 다시 등록'} onClick={() => open(a)}>
@@ -228,12 +232,9 @@ export function Accounts({ params }: { params: URLSearchParams }) {
               <div className="field">
                 <label>
                   계좌 이름
-                  <input ref={inputs.account_alias} type="text" maxLength={30} placeholder="예: 키움 주계좌" value={form.account_alias} aria-invalid={error?.field === 'account_alias'} aria-describedby={describe('account_alias', 'account_alias-help')} onChange={set('account_alias')} />
+                  <input ref={inputs.account_alias} type="text" maxLength={30} placeholder="예: 키움 주계좌" value={form.account_alias} aria-invalid={error?.field === 'account_alias'} aria-describedby={describe('account_alias', '') || undefined} onChange={set('account_alias')} />
                 </label>
                 {problem('account_alias')}
-                <p id="account_alias-help" className="help">
-                  화면에서 이 계좌를 부를 이름입니다.
-                </p>
               </div>
               <div className="field">
                 <label>
@@ -252,12 +253,9 @@ export function Accounts({ params }: { params: URLSearchParams }) {
           <div className="field">
             <label>
               앱 키
-              <input ref={inputs.app_key} type="text" autoComplete="off" spellCheck={false} value={form.app_key} aria-invalid={error?.field === 'app_key'} aria-describedby={describe('app_key', 'app_key-help')} onChange={set('app_key')} />
+              <input ref={inputs.app_key} type="text" autoComplete="off" spellCheck={false} value={form.app_key} aria-invalid={error?.field === 'app_key'} aria-describedby={describe('app_key', '') || undefined} onChange={set('app_key')} />
             </label>
             {problem('app_key')}
-            <p id="app_key-help" className="help">
-              {form.broker === 'kiwoom' ? '키움 REST API에서 발급한 앱 키입니다.' : 'KIS Developers에서 발급한 앱 키입니다.'} {form.environment === 'paper' ? '모의투자용 키를 넣으세요.' : '실전투자용 키를 넣으세요.'}
-            </p>
           </div>
           <div className="field">
             <label>
@@ -266,7 +264,7 @@ export function Accounts({ params }: { params: URLSearchParams }) {
             </label>
             {problem('app_secret')}
             <p id="app_secret-help" className="help">
-              서버에 암호화해 저장하고 다시 보여주지 않습니다. 연결할 때는 잔고 조회만 하고 주문은 보내지 않습니다.
+              암호화해 저장합니다. 연결할 때 주문은 보내지 않습니다.
             </p>
           </div>
           {error && !error.field && (

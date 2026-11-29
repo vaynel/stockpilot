@@ -20,6 +20,7 @@ export function Portfolio({ route }: { route: string }) {
   const [loadError, setLoadError] = useState('')
   const [syncing, setSyncing] = useState(false)
   const [syncErrors, setSyncErrors] = useState<string[]>([])
+  const [synced, setSynced] = useState('')
   const [query, setQuery] = useState('')
   const title = useRef<HTMLHeadingElement>(null)
   const code = params.get('stock')
@@ -40,6 +41,7 @@ export function Portfolio({ route }: { route: string }) {
     await load().catch(() => undefined)
     setSyncErrors(failed)
     setSyncing(false)
+    setSynced(failed.length ? '' : '잔고를 새로 확인했습니다.')
   }
   useEffect(() => {
     if (!route || started.current) return
@@ -56,11 +58,13 @@ export function Portfolio({ route }: { route: string }) {
   useEffect(() => {
     if (route) document.title = (code ? '보유 종목 상세' : '포트폴리오') + ' | StockPilot'
   })
+  // Every arrival, by the menu, a tab or a link, starts at the title.
+  const here = !!route
   useEffect(() => {
-    if (!route) return
+    if (!here) return
     window.scrollTo(0, 0)
     title.current?.focus({ preventScroll: true })
-  }, [code])
+  }, [code, here])
 
   const accounts = data?.accounts ?? []
   const wanted = params.get('account') ?? ''
@@ -121,8 +125,8 @@ export function Portfolio({ route }: { route: string }) {
           <section className="card portfolio-overview" aria-label="계좌 자산 요약">
             <div>
               {/* The refresh and the link to the connection act on the chosen account, so they sit beside its picker. */}
-              <h2 className="scope-title">
-                <span className="visually-hidden">평가자산</span>
+              <h2 className="visually-hidden">평가자산</h2>
+              <div className="scope-title">
                 <label className="card-scope">
                   <span className="visually-hidden">계좌</span>
                   <select value={account ? account.account_id : ''} onChange={(event) => switchScope(event.target.value)}>
@@ -137,22 +141,22 @@ export function Portfolio({ route }: { route: string }) {
                 <button
                   type="button"
                   className={'icon-button' + (syncing ? ' spinning' : '')}
-                  disabled={syncing}
+                  aria-disabled={syncing}
                   aria-label="잔고 새로 확인"
                   title={'잔고 새로 확인. 마지막 확인 ' + stamp(oldest)}
-                  onClick={() => sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
+                  onClick={() => !syncing && sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
                 >
                   <Icon name="refresh" />
                 </button>
                 <a className="icon-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
-                  <Icon name="link" />
+                  <Icon name="gear" />
                 </a>
                 {account && account.connection_status !== 'connected' && <Badge tone={account.connection_status === 'check_failed' ? 'bad' : 'none'}>{account.connection_status === 'check_failed' ? '확인 실패' : '연결 해제됨'}</Badge>}
                 {account?.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
-              </h2>
+              </div>
               <strong className="asset-total">{amount(total)}</strong>
               <p className="visually-hidden" role="status">
-                {syncing ? '증권사에서 잔고를 읽고 있습니다.' : ''}
+                {syncing ? '증권사에서 잔고를 읽고 있습니다.' : synced}
               </p>
             </div>
             <dl>

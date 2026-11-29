@@ -33,6 +33,17 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
     if (scope) params.append('account_ids', scope)
     api<History>('GET', '/positions/' + encodeURIComponent(symbol) + '/history?' + params).then(setHistory, (reason) => setError(explain(reason)))
   }, [symbol, scope])
+  if (history && !position && !history.days.length)
+    return (
+      <section className="card">
+        <div className="empty-state">
+          <p>찾을 수 없는 종목입니다. 보유한 적이 없거나 종목 코드가 바뀌었습니다.</p>
+          <a className="button-link" href="#/portfolio">
+            포트폴리오
+          </a>
+        </div>
+      </section>
+    )
   const lots = accounts.flatMap((a) => a.positions.filter((p) => p.symbol === symbol).map((p) => ({ account: a, p })))
   const name = position?.name ?? history?.name ?? symbol
   const profit = position ? Number(position.valuation_pnl_krw) : 0
@@ -108,7 +119,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
         </>
       )}
       <div className="work-actions">
-        <a href={'#/orders?' + new URLSearchParams({ q: symbol, start: history?.first_date ?? daysAgo(180), end: todayKst() })}>이 종목의 체결</a>
+        <a href={'#/orders?' + new URLSearchParams({ q: symbol, start: history?.first_date ?? daysAgo(180), end: todayKst(), ...(scope && accounts[0] ? { account: accounts[0].account_alias } : {}) })}>이 종목의 체결</a>
       </div>
     </section>
   )

@@ -21,13 +21,13 @@ import './journal.css'
 import './workspace/workspace.css'
 import './live/live.css'
 import { demo } from './live/api'
-import { signOut, useSession } from './live/session'
+import { rememberAddress, signOut, takeAddress, useSession } from './live/session'
 import { Login as LiveLogin } from './live/Login'
 import { Accounts as LiveAccounts } from './live/Accounts'
 import { Portfolio as LivePortfolio } from './live/Portfolio'
 import { Dashboard as LiveDashboard } from './live/Dashboard'
 import { Orders as LiveOrders } from './live/Orders'
-import { Journal as LiveJournal } from './live/Journal'
+import { Journal as LiveJournal, liveJournalDate } from './live/Journal'
 import { Watch as LiveWatch } from './live/Watch'
 
 function subscribeToNavigation(update: () => void) {
@@ -85,14 +85,18 @@ function App() {
   // Without a session every address leads to the login. The address is kept, so a reload after login returns to it.
   const locked = !demo && !user && path !== 'login'
   useEffect(() => {
-    if (!demo && user === null && path !== 'login') location.replace('#/login')
-    if (!demo && user && path === 'login') location.replace('#/portfolio')
+    if (!demo && user === null && path !== 'login') {
+      rememberAddress(hash)
+      location.replace('#/login')
+    }
+    if (!demo && user && path === 'login') location.replace(takeAddress())
   }, [user, path])
   const Strategy = Object.hasOwn(strategyScreens, path) ? strategyScreens[path as keyof typeof strategyScreens] : null
   // An add form is a modal: the list it returns to stays on screen behind it.
   const under = Strategy && sheets.has(path) ? (backLink(path, params)?.[0] ?? '').slice(2).split('?') : null
   const Under = under && Object.hasOwn(strategyScreens, under[0]) ? strategyScreens[under[0] as keyof typeof strategyScreens] : null
-  const date = journalDate(hash)
+  // The example screens stop at their example day. The real ones go up to today.
+  const date = demo ? journalDate(hash) : liveJournalDate(hash)
   const page = date
     ? 'journal'
     : Strategy
@@ -198,7 +202,6 @@ function App() {
               <a href="#/settings" aria-current={sectionOf(path) === settingsSection ? 'page' : undefined}>
                 설정
               </a>
-              {user && <span className="header-user">{user.username}</span>}
               {demo ? (
                 <a href="#/login">로그아웃</a>
               ) : (
