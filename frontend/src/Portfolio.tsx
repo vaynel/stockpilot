@@ -165,23 +165,12 @@ export function Portfolio({ route }: { route: string }) {
   })
   return (
     <main className="container work-page portfolio">
-      <Crumb screen={code ? 'holding' : 'portfolio'} note={'예시 데이터 기준일 ' + sampleDate.replaceAll('-', '.') + ' 장 마감'} />
+      <Crumb screen={code ? 'holding' : 'portfolio'} note={code ? undefined : '예시 데이터 기준일 ' + sampleDate.replaceAll('-', '.') + ' 장 마감'} />
       <div className="page-head">
         {code && <BackLink href={listUrl} label="포트폴리오로" />}
         <h1 tabIndex={-1} ref={detailTitle}>
           {code ? '보유 종목 상세' : '포트폴리오'}
         </h1>
-        <label className="head-scope">
-          <span className="visually-hidden">계좌</span>
-          <select value={scope} onChange={(event) => switchScope(event.target.value)}>
-            <option value="">전체 계좌</option>
-            {balances.map((b) => (
-              <option key={b.account} value={b.account}>
-                {b.account} •• {b.suffix}
-              </option>
-            ))}
-          </select>
-        </label>
         <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')} 장 마감</small>
         {!code && <SectionTabs screen="portfolio" />}
       </div>
@@ -192,6 +181,20 @@ export function Portfolio({ route }: { route: string }) {
       )}
       {code ? (
         <section className="card portfolio-card">
+          <div className="scope-title">
+            <label className="card-scope">
+              <span className="visually-hidden">계좌</span>
+              <select value={scope} onChange={(event) => switchScope(event.target.value)}>
+                <option value="">전체 계좌</option>
+                {balances.map((b) => (
+                  <option key={b.account} value={b.account}>
+                    {b.account} •• {b.suffix}
+                  </option>
+                ))}
+              </select>
+            </label>
+            보유분
+          </div>
           {stock ? (
             <HoldingDetail stock={stock} start={active.start} end={active.end} scopeLabel={balance ? balance.account + ' •• ' + balance.suffix : '전체 계좌'}>
               <QueryBar title="손익 추이 조회 기간" initial={portfolioDefaults} active={active} onApply={setActive} maxDate={sampleDate} />
@@ -216,7 +219,20 @@ export function Portfolio({ route }: { route: string }) {
         <>
           <section className="card portfolio-overview" aria-label="계좌 자산 요약">
             <div>
-              <h2>{balance ? balance.account + ' •• ' + balance.suffix : '전체 계좌'} 평가자산</h2>
+              <h2 className="scope-title">
+                <label className="card-scope">
+                <span className="visually-hidden">계좌</span>
+                <select value={scope} onChange={(event) => switchScope(event.target.value)}>
+                  <option value="">전체 계좌</option>
+                  {balances.map((b) => (
+                    <option key={b.account} value={b.account}>
+                      {b.account} •• {b.suffix}
+                    </option>
+                  ))}
+                </select>
+              </label>
+                평가자산
+              </h2>
               <strong className="asset-total">{won(total)}</strong>
             </div>
             <dl>

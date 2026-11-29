@@ -60,9 +60,9 @@ const numberOf = (text: string) => Number(text.replace(/\D/g, ''))
 
 function AccountScope({ screen, params, account }: { screen: string; params: URLSearchParams; account: string }) {
   return (
-    <div className="scope-filters">
+    <div className="card-scope">
       <label>
-        <span className="scope-name">계좌</span>
+        <span className="visually-hidden">계좌</span>
         <select value={account} onChange={(e) => swap(screen, params, 'account', e.target.value)}>
           {accounts.map((a) => (
             <option key={a.name} value={a.name}>
@@ -107,12 +107,12 @@ export function Monitor({ params }: { params: URLSearchParams }) {
       title="오늘의 운용"
       params={params}
       caption="승인한 전략이 오늘 판단하고 주문한 현황입니다"
-      scope={<AccountScope screen="monitor" params={params} account={account.name} />}
     >
       <section className="card account-state" aria-labelledby="account-state-title">
         <div className="section-head">
-          <h2 id="account-state-title">
-            {account.label} <Badge tone={account.running ? 'ok' : 'bad'}>{account.running ? '자동매매 운용 중' : '자동매매 중지'}</Badge>
+          <h2 id="account-state-title" className="scope-title">
+            <AccountScope screen="monitor" params={params} account={account.name} />
+            <Badge tone={account.running ? 'ok' : 'bad'}>{account.running ? '자동매매 운용 중' : '자동매매 중지'}</Badge>
           </h2>
           <a className="text-link" href={assignHref}>
             전략 배정에서 설정

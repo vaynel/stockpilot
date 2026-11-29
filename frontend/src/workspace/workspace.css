@@ -764,3 +764,13 @@ button.switch:hover { background: none !important; }
 .strategy-rules dd { margin: 0; color: var(--secondary); }
 .trial-pick { display: flex; flex-wrap: wrap; gap: 16px 32px; }
 .trial-pick .choice-row { flex-wrap: wrap; }
+
+/* Account picker in the title of the card it changes, so the pointer does not travel to a corner of the page. */
+.scope-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 16px; font-weight: 600; }
+.card-scope { display: inline-flex; margin: 0; line-height: 0; }
+.card-scope label { margin: 0; line-height: 0; }
+.card-scope select, .work-page .card-scope select { height: 36px; min-height: 0; margin: 0; padding: 0 8px 0 10px; font-size: 15px; font-weight: 600; color: var(--text); }
+.work-facts .card-scope select { height: 32px; font-size: 14px; }
+@media (max-width: 620px) { .card-scope select, .work-page .card-scope select { height: 40px; min-height: 40px; } }
+.portfolio .crumb-note { display: none !important; }
+@media (max-width: 620px) { .portfolio .crumb-note { display: block !important; } }

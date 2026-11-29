@@ -18,18 +18,16 @@ function useAccount(screen: string, params: URLSearchParams) {
 }
 function AccountPicker({ value, onPick }: { value: string; onPick: (name: string) => void }) {
   return (
-    <div className="scope-filters">
-      <label>
-        <span className="scope-name">설정할 계좌</span>
-        <select value={value} onChange={(e) => onPick(e.target.value)}>
-          {accounts.map((a) => (
-            <option key={a.name} value={a.name}>
-              {a.label}
-            </option>
-          ))}
-        </select>
-      </label>
-    </div>
+    <label className="card-scope">
+      <span className="visually-hidden">설정할 계좌</span>
+      <select value={value} onChange={(e) => onPick(e.target.value)}>
+        {accounts.map((a) => (
+          <option key={a.name} value={a.name}>
+            {a.label}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 function Saved({ children }: { children: ReactNode }) {
@@ -44,8 +42,8 @@ export function AccountSettings({ params }: { params: URLSearchParams }) {
   const values = useWorkspaceValues()
   const { account, pick } = useAccount('settings', params)
   return (
-    <Frame screen="settings" title="계좌 연결 설정" params={params} caption="선택한 계좌에만 적용됩니다" scope={<AccountPicker value={account.name} onPick={pick} />}>
-      <Connection key={account.key + 'c'} name={account.label} prefix={account.key} values={values} />
+    <Frame screen="settings" title="계좌 연결 설정" params={params} caption="선택한 계좌에만 적용됩니다">
+      <Connection key={account.key + 'c'} name={account.label} prefix={account.key} values={values} picker={<AccountPicker value={account.name} onPick={pick} />} />
       <section className="card form-card" aria-labelledby="moved-title">
         <h2 id="moved-title">운용 한도와 자동매매</h2>
         <p>계좌에 허용할 금액, 자동매매 켜기와 끄기, 손실 한도는 전략 배정에서 정합니다.</p>
@@ -57,7 +55,7 @@ export function AccountSettings({ params }: { params: URLSearchParams }) {
   )
 }
 
-function Connection({ name, prefix, values }: { name: string; prefix: string; values: Record<string, string> }) {
+function Connection({ name, prefix, values, picker }: { name: string; prefix: string; values: Record<string, string>; picker: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [message, setMessage] = useState('')
   const [key, setKey] = useState('')
@@ -74,7 +72,7 @@ function Connection({ name, prefix, values }: { name: string; prefix: string; va
       <dl className="work-facts">
         <div>
           <dt>계좌</dt>
-          <dd>{name}</dd>
+          <dd>{picker}</dd>
         </div>
         <div>
           <dt>등록한 앱 키</dt>
@@ -353,18 +351,18 @@ export function AlertSettings({ params }: { params: URLSearchParams }) {
       title="알림 설정"
       params={params}
       caption="선택한 계좌에만 적용됩니다"
-      scope={
-        <AccountPicker
-          value={account.name}
-          onPick={(name) => {
-            setMessage({ account: '', text: '' })
-            pick(name)
-          }}
-        />
-      }
     >
       <section className="card form-card" aria-labelledby="alerts-title">
-        <h2 id="alerts-title">주문과 체결 알림</h2>
+        <h2 id="alerts-title" className="scope-title">
+          <AccountPicker
+            value={account.name}
+            onPick={(name) => {
+              setMessage({ account: '', text: '' })
+              pick(name)
+            }}
+          />
+          주문과 체결 알림
+        </h2>
         <p>주문 전송, 접수, 거절, 체결, 취소 결과를 알립니다. 알림을 다시 보내도 주문을 다시 보내지는 않습니다.</p>
         <label className="check-row">
           <input
