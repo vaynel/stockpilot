@@ -244,12 +244,14 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   // The sub-menu keeps the account and the trading day, so the screen is checked before its rows are read.
   await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
   await page.getByRole('combobox', { name: /^거래일/ }).selectOption('2026-11-30')
-  const row = page.getByRole('row', { name: /거래량 돌파 v1\.3/ })
+  // A phone shows the stock, the result and the amount. The strategy version is on the wider table.
+  const wide = page.viewportSize()!.width > 700
+  const row = page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /SK하이닉스.*평가 전/ })
   await expect(row).toContainText('SK하이닉스')
   await expect(row).toContainText('700,000원')
   await expect(row).toContainText('평가 전')
   await page.reload()
-  await expect(page.getByRole('row', { name: /거래량 돌파 v1\.3/ })).toContainText('700,000원')
+  await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /SK하이닉스.*평가 전/ })).toContainText('700,000원')
   await expect(page.getByText('배정 합계').locator('..')).toContainText('700,000원')
   await page.goto('/#/result?version=volume@1.3')
   await page.getByRole('radio', { name: '보류' }).check()
@@ -258,7 +260,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await page.getByLabel('결정 사유 (필수)').fill('한 주 더 본다.')
   await page.getByRole('button', { name: '결정 저장' }).click()
   await page.goto('/#/monitor?date=2026-11-30')
-  await expect(page.getByRole('row', { name: /거래량 돌파 v1\.3/ })).toContainText('배정 불가')
+  await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /SK하이닉스.*배정 불가/ })).toContainText('배정 불가')
 })
 
 test('회차가 시작된 오늘 배정은 주소로 열어도 바꿀 수 없고 과거 판단 기록은 그대로다', async ({ page }) => {
@@ -277,13 +279,8 @@ test('회차가 시작된 오늘 배정은 주소로 열어도 바꿀 수 없고
 
 test('판단 기록, 회차 재생, 비교는 본문 링크만으로 출발한 화면까지 돌아온다', async ({ page }) => {
   await page.goto('/#/monitor')
-  // A wide table opens the row from any cell. A stacked block opens only from its link.
-  if (page.viewportSize()!.width > 700) await page.getByRole('cell', { name: '거래량 돌파 v1.2' }).click()
-  else {
-    await page.getByRole('cell', { name: '거래량 돌파 v1.2' }).click()
-    await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
-    await page.getByRole('link', { name: '판단 기록 SK하이닉스' }).click()
-  }
+  // A row opens from any cell, on a phone too: the grid keeps one line per record.
+  await page.getByRole('cell', { name: 'SK하이닉스', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '회차 판단 기록' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).getByRole('link', { name: '로그', exact: true })).toHaveAttribute('aria-current', 'page')
   await page.reload()
@@ -555,7 +552,8 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await main.getByRole('combobox', { name: /^발생 사건/ }).selectOption('체결')
   await expect(page).toHaveURL(/kind=/)
   await expect(page.getByText('7건 중 3건')).toBeVisible()
-  await table.getByRole('link', { name: '주문 상세 현대차' }).click()
+  if (page.viewportSize()!.width > 700) await table.getByRole('link', { name: '주문 상세 현대차' }).click()
+  else await table.getByRole('cell', { name: '현대차', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: '주문 상세' })).toBeFocused()
   await expect(page).toHaveTitle(/현대차 주문 상세/)
   await expect(page.getByRole('heading', { level: 2, name: /현대차/ })).toBeVisible()

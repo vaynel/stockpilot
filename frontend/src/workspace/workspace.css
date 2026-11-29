@@ -532,3 +532,26 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .date-nav > a, .date-nav > span { padding-inline: 8px; }
   .scope-filters { gap: 8px 16px; }
 }
+
+/* Grid tables on a phone: one line per record, the columns that are compared, the rest on the detail screen. */
+@container (max-width: 520px) {
+  .data-table-wrap.grid .detail { display: none; }
+  /* The link of a row stays for a screen reader. A tap anywhere on the row opens the same place. */
+  .data-table-wrap.grid .end.detail { display: table-cell; position: absolute; left: 0; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .data-table-wrap.grid .data-table th, .data-table-wrap.grid .data-table td { padding-inline: 4px; font-size: 13px; }
+  .data-table-wrap.grid .data-table td { height: 44px; padding-block: 4px; line-height: 18px; }
+  .data-table-wrap.grid .data-table td.numeric + td, .data-table-wrap.grid .data-table th.numeric + th { padding-left: 4px; }
+  .data-table-wrap.grid .data-table tr > :first-child { padding-left: 0; }
+  .data-table-wrap.grid .data-table tr > :nth-last-child(1 of :not(.detail)) { padding-right: 0; }
+  .data-table-wrap.grid .stamp { white-space: normal; }
+  .data-table-wrap.grid .stamp > span { display: block; white-space: nowrap; }
+  .review-fills .data-table-wrap.grid .data-table { table-layout: auto; }
+  .review-fills .data-table-wrap.grid .data-table tr > :first-child { padding-left: 12px; }
+  .review-fills .data-table-wrap.grid .data-table tr > :nth-last-child(1 of :not(.detail)) { padding-right: 12px; }
+  .review-fills .stock-choice { margin-right: 4px; }
+  .data-table-wrap.grid .year { display: none; }
+  .data-table-wrap.grid .cell small { display: block; margin: 0; font-size: 11px; line-height: 14px; }
+  .data-table-wrap.grid td a { padding-block: 0; }
+  .data-table-wrap.grid .data-table { table-layout: auto; white-space: normal; word-break: keep-all; overflow-wrap: normal; }
+  .data-table-wrap.grid .numeric, .data-table-wrap.grid .title, .data-table-wrap.grid th, .data-table-wrap.grid .buy, .data-table-wrap.grid .sell { white-space: nowrap; }
+}

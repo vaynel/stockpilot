@@ -14,8 +14,11 @@ export const none = <span className="muted empty-value">없음</span>
 export function Stamp({ date, time }: { date: string; time: string }) {
   return (
     <span className="stamp">
-      <span className="year">{date.slice(0, 4)}.</span>
-      {date.slice(5).replace('-', '.')} {time}
+      <span>
+        <span className="year">{date.slice(0, 4)}.</span>
+        {date.slice(5).replace('-', '.')}
+      </span>{' '}
+      <span>{time}</span>
     </span>
   )
 }
@@ -28,6 +31,8 @@ export interface Column {
   end?: boolean
   // A long value takes a whole line of a stacked row.
   wide?: boolean
+  // In a grid table, a phone shows the columns without this mark and the detail screen shows the rest.
+  detail?: boolean
 }
 export interface Row {
   key: string
@@ -62,7 +67,8 @@ export function useStacked(wrap: RefObject<HTMLDivElement | null>) {
   return stacked
 }
 // On a narrow container each row becomes a block: the `title` column first, then one labelled line per value.
-export function DataTable({ label, columns, rows, title = 0, compact }: { label: string; columns: Column[]; rows: Row[]; title?: number; compact?: boolean }) {
+// `grid` keeps one line per record on a phone: records that are compared row by row, such as fills and holdings.
+export function DataTable({ label, columns, rows, title = 0, compact, grid }: { label: string; columns: Column[]; rows: Row[]; title?: number; compact?: boolean; grid?: boolean }) {
   function open(event: MouseEvent<HTMLTableRowElement>, href: string) {
     if ((event.target as HTMLElement).closest('a, button, input, select')) return
     if (getSelection()?.toString()) return
@@ -72,11 +78,11 @@ export function DataTable({ label, columns, rows, title = 0, compact }: { label:
     else location.hash = href.slice(1)
   }
   const wrap = useRef<HTMLDivElement>(null)
-  const stacked = useStacked(wrap)
+  const stacked = useStacked(wrap) && !grid
   const cellClass = (i: number) =>
-    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', columns[i].wide ? 'wide' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
+    [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', columns[i].wide ? 'wide' : '', columns[i].detail ? 'detail' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
   return (
-    <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (stacked ? ' stacked' : '')}>
+    <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (grid ? ' grid' : '') + (stacked ? ' stacked' : '')}>
       <table className="data-table" role="table" aria-label={label}>
         <thead role="rowgroup">
           <tr role="row">

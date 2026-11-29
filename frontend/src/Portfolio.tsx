@@ -283,15 +283,16 @@ export function Portfolio({ route }: { route: string }) {
             )}
             {visible.length ? (
               <DataTable
+                grid
                 label="보유 종목"
                 columns={[
                   { label: '종목' },
                   { label: '보유 수량', numeric: true },
-                  { label: '현재가', numeric: true },
+                  { label: '현재가', numeric: true, detail: true },
                   { label: '평가금액', numeric: true },
-                  { label: '평가손익', numeric: true },
+                  { label: '평가손익', numeric: true, detail: true },
                   { label: '수익률', numeric: true },
-                  { label: '평가자산 대비 비중', numeric: true },
+                  { label: '평가자산 대비 비중', numeric: true, detail: true },
                 ]}
                 rows={[...visible.map((h) => {
                   const rate = (h.profit > 0 ? '+' : '') + ((h.profit / h.cost) * 100).toFixed(2) + '%'

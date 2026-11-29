@@ -75,18 +75,19 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
         </div>
         {rows.length ? (
           <DataTable
+            grid
             label="회차 실행 이력"
             title={4}
             columns={[
               { label: '발생 일시' },
-              { label: '전략과 버전', wide: true },
+              { label: '전략과 버전', detail: true },
               { label: '종목' },
-              { label: '실행 여부' },
+              { label: '실행 여부', detail: true },
               { label: '발생 사건' },
               { label: '방향' },
-              { label: '체결 금액', numeric: true },
-              { label: '계좌' },
-              { label: '상세', end: true },
+              { label: '체결 금액', numeric: true, detail: true },
+              { label: '계좌', detail: true },
+              { label: '상세', end: true, detail: true },
             ]}
             rows={rows.map((e) => {
               const href = e.order ? orderLink('log', params, e.order) : e.run ? onward('log', 'decision', params, { run: e.run }) : undefined
