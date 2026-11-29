@@ -223,7 +223,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await expect(page.getByRole('status')).toContainText('결정을 저장했습니다. 거래량 돌파 v1.3, 채택')
   await page.getByRole('link', { name: '자동매매 운용에서 종목 배정' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '배정 추가' })).toBeVisible()
-  await expect(page.locator('.crumb-area')).toHaveText('자동매매 운용')
+  await expect(page.locator('.crumb-path').filter({ visible: true })).toContainText('전략')
   await expect(page.getByLabel('전략 버전')).toHaveValue('volume@1.3')
   const amount = page.getByLabel('배정 금액 (원)')
   await amount.fill('1,5oo,000')
@@ -287,7 +287,7 @@ test('판단 기록, 회차 재생, 비교는 본문 링크만으로 출발한 �
   await expect(page.getByRole('link', { name: '오늘의 운용으로' })).toBeVisible()
   await page.getByRole('link', { name: '전략 연구에서 회차 재생' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '회차 재생' })).toBeVisible()
-  await expect(page.locator('.crumb-area')).toHaveText('전략 연구')
+  await expect(page.locator('.crumb-path').filter({ visible: true })).toContainText('전략')
   await page.getByRole('link', { name: '재생하고 실전과 비교' }).click()
   await expect(page.getByText('첫 불일치: 체결가')).toBeVisible()
   await page.reload()
@@ -604,27 +604,34 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await expect(page.getByText('변경 기록을 찾을 수 없습니다')).toBeVisible()
 })
 
-test('복귀 링크와 화면 제목은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
-  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=v-2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
-  const menus = ['orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
+test('위치 표시 줄과 복귀 링크는 모든 화면에서 같은 자리에 있다', async ({ page }) => {
+  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=volume@1.2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
+  const others = ['dashboard', 'portfolio', 'reports', 'orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal', 'login', 'nope']
   const visible = (selector: string) => page.locator(selector).filter({ visible: true }).first()
-  const spots: string[] = []
-  const titles: string[] = []
+  const spot = async (selector: string) => {
+    const box = (await visible(selector).boundingBox())!
+    return Math.round(box.x) + ',' + Math.round(box.y) + ',' + Math.round(box.height)
+  }
+  const lines: string[] = []
+  const links: string[] = []
   for (const route of details) {
     await page.goto('/#/' + route)
-    const link = (await visible('.work-parent').boundingBox())!
-    spots.push(Math.round(link.x) + ',' + Math.round(link.y))
-    titles.push(String(Math.round((await visible('h1').boundingBox())!.y)))
+    lines.push(await spot('.crumb'))
+    links.push(await spot('.work-parent'))
+    await expect(visible('.crumb-path')).not.toHaveText('')
   }
-  for (const route of menus) {
+  for (const route of others) {
     await page.goto('/#/' + route)
+    lines.push(await spot('.crumb'))
     await expect(visible('.work-parent')).toHaveCount(0)
-    const tabs = (await visible('.section-tabs').boundingBox())!
-    spots.push(Math.round(tabs.x) + ',' + Math.round(tabs.y))
-    titles.push(String(Math.round((await visible('h1').boundingBox())!.y)))
+    await expect(visible('.crumb-path')).not.toHaveText('')
   }
-  expect(new Set(spots).size, spots.join(' ')).toBe(1)
-  expect(new Set(titles).size, titles.join(' ')).toBe(1)
+  expect(new Set(lines).size, lines.join(' ')).toBe(1)
+  expect(new Set(links).size, links.join(' ')).toBe(1)
+  await page.goto('/#/decision?run=r-1')
+  await expect(visible('.crumb-path')).toContainText('로그')
+  await page.goto('/#/research')
+  await expect(visible('.crumb-path')).toHaveText('전략전략 연구퀀트 연구')
 })
 
 test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 짧다', async ({ page }) => {

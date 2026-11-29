@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
-import { areaOf, backLink, sectionOf, tabLink, tabOf } from './nav'
+import { backLink, pathOf, sectionOf, tabLink, tabOf } from './nav'
 
 // Sub-menu of the current top-level group. Shared by every screen under 로그 and 전략.
 export function SectionTabs({ screen, params }: { screen: string; params?: URLSearchParams }) {
@@ -25,9 +25,20 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
   )
 }
 
-// The return link of a detail screen. It takes the place of the sub-menu, so it sits at the same spot on every screen.
-export function Crumb({ screen, label, href, onClick }: { screen: string; label: string; href?: string; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
-  const area = areaOf(screen)
+// The first line under the header, at the same place on every screen. A detail screen shows its return link there
+// and its place in the menu at the right end. Any other screen shows its place in the menu.
+export function Crumb({ screen, label, href, onClick }: { screen: string; label?: string; href?: string; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
+  const path = pathOf(screen)
+  const place = (
+    <ol className="crumb-path" aria-label="현재 위치">
+      {path.map((step, i) => (
+        <li key={step} aria-current={i === path.length - 1 ? 'page' : undefined}>
+          {step}
+        </li>
+      ))}
+    </ol>
+  )
+  if (!label) return <div className="crumb">{place}</div>
   const content = (
     <>
       <span aria-hidden="true">← </span>
@@ -45,7 +56,7 @@ export function Crumb({ screen, label, href, onClick }: { screen: string; label:
           {content}
         </button>
       )}
-      {area && <span className="crumb-area">{area}</span>}
+      {place}
     </div>
   )
 }
@@ -74,7 +85,8 @@ export function Frame({
   const back = backLink(screen, params)
   return (
     <main className="container work-page" data-screen={screen}>
-      {back ? <Crumb screen={screen} href={back[0]} label={back[1]} /> : <SectionTabs screen={screen} params={params} />}
+      <Crumb screen={screen} href={back?.[0]} label={back?.[1]} />
+      {!back && <SectionTabs screen={screen} params={params} />}
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
           {title}

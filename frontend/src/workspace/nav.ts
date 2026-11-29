@@ -25,6 +25,7 @@ export const detailTitles: Record<string, string> = {
   dashboard: '대시보드',
   journal: '매매일지',
   portfolio: '포트폴리오',
+  holding: '보유 종목 상세',
   reports: '리포트',
   weekly: '주간 운용 리포트',
   market: '종목 및 시장 리포트',
@@ -37,6 +38,7 @@ export const detailTitles: Record<string, string> = {
 }
 const parents: Record<string, string> = {
   order: 'orders',
+  holding: 'portfolio',
   weekly: 'reports',
   market: 'reports',
   decision: 'log',
@@ -137,11 +139,13 @@ function hasFinalConsonant(text: string) {
   const final = code % 28
   return final !== 0 && final !== 8
 }
-// The area a detail screen belongs to, shown beside its return link where the sub-menu would be.
-export function areaOf(screen: string) {
+// Where a screen sits in the menu tree, from the top menu down to the screen itself.
+const topAreas: Record<string, string> = { dashboard: '대시보드', journal: '대시보드', portfolio: '포트폴리오', reports: '리포트', login: '로그인' }
+export function pathOf(screen: string) {
   const tab = tabOf(screen)
   const section = sectionOf(screen)
   const group = section?.groups.find((g) => g.links.some(([id]) => id === tab))
-  return section ? (group?.label ?? section.label) : (topAreas[tab] ?? '')
+  const steps = section ? [section.label, group?.label ?? '', titleOf(tab)] : [topAreas[tab] ?? '']
+  if (screen !== tab || (!section && detailTitles[screen] && detailTitles[screen] !== topAreas[tab])) steps.push(titleOf(screen))
+  return steps.filter((step, i, all) => step && step !== all[i - 1])
 }
-const topAreas: Record<string, string> = { journal: '대시보드', portfolio: '포트폴리오', reports: '리포트' }

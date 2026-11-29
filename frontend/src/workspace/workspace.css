@@ -565,3 +565,21 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .review-fills .data-table-wrap.grid .data-table tr > :first-child { padding-left: 8px; }
   .review-fills .data-table-wrap.grid .data-table tr > :nth-last-child(1 of :not(.col-detail)) { padding-right: 8px; }
 }
+
+/* Location line: the first line under the header, at the same place and height on every screen. */
+.crumb { height: 36px; margin-top: 12px; border: 0; box-shadow: none; }
+.crumb + .section-tabs { margin-top: 0; }
+.crumb + .page-head, .crumb + .leave-blocked, .dashboard .crumb + .page-head { margin-top: 12px; }
+.crumb .work-parent, main .crumb button.work-parent { position: relative; min-height: 36px; }
+.crumb .work-parent::after { content: ""; position: absolute; inset: -4px 0; }
+.crumb-path { display: flex; min-width: 0; margin: 0; padding: 0; list-style: none; font-size: 12px; font-weight: 500; color: var(--secondary); white-space: nowrap; }
+.crumb-path li + li::before { content: "›"; margin: 0 8px; font-weight: 400; }
+.crumb-path li[aria-current] { color: var(--text); }
+@media (max-width: 620px) {
+  .crumb { height: 32px; margin-top: 4px; }
+  .crumb .work-parent, main .crumb button.work-parent { min-height: 32px; }
+  .crumb .work-parent::after { inset: -6px 0; }
+  .crumb + .page-head, .crumb + .leave-blocked, .dashboard .crumb + .page-head { margin-top: 8px; }
+  .work-parent + .crumb-path li:not(:first-child) { display: none; }
+}
+@media (max-width: 620px) { .app-header { min-height: 96px; align-content: start; } }

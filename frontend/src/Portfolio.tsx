@@ -165,7 +165,7 @@ export function Portfolio({ route }: { route: string }) {
   })
   return (
     <main className="container work-page portfolio">
-      {code && <Crumb screen="portfolio" href={listUrl} label="포트폴리오로" />}
+      <Crumb screen={code ? 'holding' : 'portfolio'} href={code ? listUrl : undefined} label={code ? '포트폴리오로' : undefined} />
       <div className="page-head">
         <h1 tabIndex={-1} ref={detailTitle}>
           {code ? '보유 종목 상세' : '포트폴리오'}

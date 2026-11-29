@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { Crumb } from './workspace/Frame'
 import { fills, sampleDate, sampleRealizedProfit, won } from './orders'
 import { portfolioFor, profitClass, signedWon } from './portfolioData'
 import { FillTable } from './FillTable'
@@ -25,6 +26,7 @@ export function Dashboard({
   }, [restoreFocus])
   return (
     <main className="container dashboard">
+      <Crumb screen="dashboard" />
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
           운용 대시보드

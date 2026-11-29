@@ -173,7 +173,8 @@ export function OrderHistory({ shown }: { shown: boolean }) {
   }
   return (
     <main className="container work-page orders">
-      {back ? <Crumb screen="order" href={back[0]} label={back[1]} onClick={goBack} /> : <SectionTabs screen="orders" />}
+      <Crumb screen={back ? 'order' : 'orders'} href={back?.[0]} label={back?.[1]} onClick={goBack} />
+      {!back && <SectionTabs screen="orders" />}
       <div className="page-head">
         <h1 tabIndex={-1} ref={heading}>
           {order ? '주문 상세' : '주문 이력'}

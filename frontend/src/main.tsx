@@ -6,6 +6,7 @@ import { Dashboard } from './Dashboard'
 import { DailyJournal } from './DailyJournal'
 import { journalDate } from './journalData'
 import { sampleDate } from './orders'
+import { Crumb } from './workspace/Frame'
 import { logSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
@@ -183,6 +184,7 @@ function App() {
       {Strategy && <Strategy key={path} params={params} />}
       {page === 'missing' && (
         <main className="container work-page">
+          <Crumb screen="dashboard" />
           <div className="page-head">
             <h1 tabIndex={-1} ref={(el) => el?.focus()}>
               찾을 수 없는 주소입니다
