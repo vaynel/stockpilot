@@ -774,3 +774,24 @@ button.switch:hover { background: none !important; }
 @media (max-width: 620px) { .card-scope select, .work-page .card-scope select { height: 40px; min-height: 40px; } }
 .portfolio .crumb-note { display: none !important; }
 @media (max-width: 620px) { .portfolio .crumb-note { display: block !important; } }
+
+/* Watchlist: the list is the page. A strip of counts above it, the add control in its header, a small trend per row. */
+.watch-summary { padding: 0; border: 0; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.watch-summary dd small { font-size: 13px; font-weight: 500; color: var(--secondary); }
+.watch-summary dd .text-link { margin-left: 8px; font-size: 13px; }
+.watch-head { flex-wrap: wrap; gap: 12px; }
+.watch-add { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.watch-add label { margin: 0; line-height: 0; }
+.watch-add select { min-width: 200px; margin: 0; }
+.spark { display: block; width: 68px; height: 20px; }
+.spark polyline { fill: none; stroke: var(--secondary); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark.buy polyline { stroke: var(--up); }
+.spark.sell polyline { stroke: var(--down); }
+.data-table td strong + small { color: var(--secondary); font-size: 12px; font-weight: 400; }
+@media (max-width: 620px) {
+  .watch-add { width: 100%; margin-left: 0; }
+  .watch-add label { flex: 1; }
+  .watch-add select { width: 100%; min-width: 0; }
+  .watch-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .watch-summary > :nth-child(n + 4) { grid-column: span 3; display: flex; align-items: baseline; justify-content: space-between; }
+}

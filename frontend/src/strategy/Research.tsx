@@ -5,6 +5,7 @@ import { backLink, onward, orderLink } from '../workspace/nav'
 import { saveValues, useWorkspaceValues } from '../workspace/state'
 import { SearchField } from '../SearchField'
 import { sampleDate, won } from '../orders'
+import { portfolioFor } from '../portfolioData'
 import { Badge, DataTable, SideMark, none, signClass } from './Table'
 import {
   accounts,
@@ -16,6 +17,7 @@ import {
   stock,
   stocks,
   entryRules,
+  feedLimit,
   exitRules,
   registerTrial,
   ruleOf,
@@ -763,12 +765,77 @@ export function Watch({ params }: { params: URLSearchParams }) {
     // Move focus to the message so the keyboard user lands next to the undo button.
     requestAnimationFrame(() => status.current?.focus())
   }
+  const { versions, assignments } = useStrategyData()
+  const watched = codes.flatMap((code) => stock(code) ?? [])
+  const up = watched.filter((s) => s.change > 0).length
+  const down = watched.filter((s) => s.change < 0).length
+  // The watchlist is also the stock group that assignments trade, so its size and its users are shown.
+  const users = assignments.filter((a) => a.code === 'watch' && !a.paused && !versions.some((v) => v.id === a.version && !assignable(v))).length
+  const held = new Set(portfolioFor('').holdings.map((h) => h.code))
   return (
     <Frame screen="watch" title="관심종목" params={params} caption={'종가 기준일 ' + sampleDate.replaceAll('-', '.')}>
+      <section className="card" aria-label="관심종목 요약">
+        <dl className="state-grid watch-summary">
+          <div>
+            <dt>관심종목</dt>
+            <dd>{codes.length}종목</dd>
+          </div>
+          <div>
+            <dt>오늘 오른 종목</dt>
+            <dd className={up ? 'buy' : undefined}>{up}종목</dd>
+          </div>
+          <div>
+            <dt>오늘 내린 종목</dt>
+            <dd className={down ? 'sell' : undefined}>{down}종목</dd>
+          </div>
+          <div>
+            <dt>실시간 시세 사용</dt>
+            <dd>
+              {codes.length} <small>/ {feedLimit}종목</small>
+            </dd>
+          </div>
+          <div>
+            <dt>이 목록으로 운용하는 배정</dt>
+            <dd>
+              {users}건{' '}
+              <a className="text-link" href="#/assign">
+                전략 배정
+              </a>
+            </dd>
+          </div>
+        </dl>
+      </section>
       <section className="card" aria-labelledby="watch-list">
-        <h2 id="watch-list">
-          내 관심종목 <small>{codes.length}종목</small>
-        </h2>
+        <div className="section-head watch-head">
+          <h2 id="watch-list">
+            내 관심종목 <small>{codes.length}종목</small>
+          </h2>
+          {candidates.length ? (
+            <form
+              className="watch-add"
+              onSubmit={(e) => {
+                e.preventDefault()
+                save([...codes, selected.code])
+                setQuery('')
+                announce('관심종목에 추가했습니다. ' + selected.name, [])
+              }}
+            >
+              <label>
+                <span className="visually-hidden">추가할 종목</span>
+                <select value={selected.code} onChange={(e) => setChoice(e.target.value)}>
+                  {candidates.map((s) => (
+                    <option key={s.code} value={s.code}>
+                      {s.name} ({s.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="primary">관심종목에 추가</button>
+            </form>
+          ) : (
+            <span className="muted">추가할 수 있는 종목을 모두 등록했습니다.</span>
+          )}
+        </div>
         {codes.length > 0 && (
           <div className="work-search">
             <SearchField value={query} onSearch={setQuery} />
@@ -792,7 +859,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
         </div>
         {!codes.length ? (
           <div className="empty-state">
-            <p>등록한 관심종목이 없습니다. 아래에서 종목을 골라 추가하세요.</p>
+            <p>등록한 관심종목이 없습니다. 위에서 종목을 골라 추가하세요.</p>
           </div>
         ) : !rows.length ? (
           <div className="empty-state">
@@ -811,27 +878,34 @@ export function Watch({ params }: { params: URLSearchParams }) {
           <DataTable
             grid
             label="관심종목"
-            columns={[{ label: '종목' }, { label: '코드', detail: true }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트', wide: true, detail: true }, { label: '관리', end: true }]}
+            columns={[
+              { label: '종목' },
+              { label: '5일 추이', detail: true },
+              { label: '종가', numeric: true },
+              { label: '전일 대비', numeric: true },
+              { label: '보유', detail: true },
+              { label: 'AI 리포트', detail: true },
+              { label: '관리', end: true },
+            ]}
             rows={rows.map((s) => {
               const change = (s.change > 0 ? '+' : s.change < 0 ? '−' : '') + Math.abs(s.change).toFixed(2) + '%'
               return {
                 key: s.code,
                 cells: [
                   <>
-                    {s.name}
-                    <small className="grid-only" aria-hidden="true">
-                      {s.code}
-                    </small>
+                    <strong>{s.name}</strong>
+                    <small>{s.code}</small>
                   </>,
-                  s.code,
+                  <Spark code={s.code} change={s.change} />,
                   won(s.price),
                   <span className={signClass(change)}>{change}</span>,
+                  held.has(s.code) ? <Badge tone="none">보유 중</Badge> : none,
                   s.code === '000660' ? (
                     <a className="text-link" href="#/market?from=watch">
                       종목 분석 리포트<span className="visually-hidden"> {s.name}</span>
                     </a>
                   ) : (
-                    <span className="muted">작성된 리포트 없음</span>
+                    none
                   ),
                   <button
                     type="button"
@@ -849,34 +923,21 @@ export function Watch({ params }: { params: URLSearchParams }) {
           />
         )}
       </section>
-      <section className="card" aria-labelledby="watch-add">
-        <h2 id="watch-add">종목 추가</h2>
-        {candidates.length ? (
-          <form
-            className="work-inline"
-            onSubmit={(e) => {
-              e.preventDefault()
-              save([...codes, selected.code])
-              setQuery('')
-              announce('관심종목에 추가했습니다. ' + selected.name, [])
-            }}
-          >
-            <label>
-              추가할 종목
-              <select value={selected.code} onChange={(e) => setChoice(e.target.value)}>
-                {candidates.map((s) => (
-                  <option key={s.code} value={s.code}>
-                    {s.name} ({s.code})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className="primary">관심종목에 추가</button>
-          </form>
-        ) : (
-          <p className="muted">추가할 수 있는 종목을 모두 등록했습니다.</p>
-        )}
-      </section>
     </Frame>
+  )
+}
+// Five closes ending at today's change. The example data has one close per stock, so the earlier days are drawn from its code.
+function Spark({ code, change }: { code: string; change: number }) {
+  const seed = [...code].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
+  const steps = [0, 1, 2, 3].map((i) => (((seed * (i + 3)) % 7) - 3) / 2)
+  const closes = [...steps.map((_, i) => steps.slice(0, i + 1).reduce((a, b) => a + b, 0)), 0]
+  closes[4] = closes[3] + change * 2
+  const low = Math.min(...closes)
+  const span = Math.max(...closes) - low || 1
+  const points = closes.map((c, i) => i * 16 + 2 + ',' + (18 - ((c - low) / span) * 16)).join(' ')
+  return (
+    <svg className={'spark ' + (change > 0 ? 'buy' : change < 0 ? 'sell' : '')} viewBox="0 0 68 20" role="img" aria-label={'최근 5일 ' + (change > 0 ? '상승' : change < 0 ? '하락' : '보합') + ' 마감'}>
+      <polyline points={points} />
+    </svg>
   )
 }

@@ -871,3 +871,22 @@ test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합�
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('alert')).toContainText('청산 전용 전략이라 보유 종목 그룹에만 배정할 수 있습니다')
 })
+
+test('관심종목은 오른 종목과 내린 종목을 세고 이 목록으로 운용하는 배정을 알린다', async ({ page }) => {
+  await page.goto('/#/watch')
+  const summary = page.getByRole('region', { name: '관심종목 요약' })
+  await expect(summary.getByText('오늘 오른 종목').locator('..')).toContainText('1종목')
+  await expect(summary.getByText('오늘 내린 종목').locator('..')).toContainText('1종목')
+  await expect(summary.getByText('실시간 시세 사용').locator('..')).toContainText('2 / 100종목')
+  await expect(summary.getByText('이 목록으로 운용하는 배정').locator('..')).toContainText('1건')
+  await page.getByRole('combobox', { name: '추가할 종목' }).selectOption('035420')
+  await page.getByRole('button', { name: '관심종목에 추가' }).click()
+  await expect(summary.getByText('오늘 오른 종목').locator('..')).toContainText('2종목')
+  await expect(summary.getByText('실시간 시세 사용').locator('..')).toContainText('3 / 100종목')
+  const row = page.getByRole('table', { name: '관심종목' }).getByRole('row', { name: /NAVER/ })
+  await expect(row).toContainText('+2.03%')
+  if (page.viewportSize()!.width > 700) {
+    await expect(row.getByRole('img')).toHaveAccessibleName('최근 5일 상승 마감')
+    await expect(row).toContainText('보유 중')
+  }
+})
