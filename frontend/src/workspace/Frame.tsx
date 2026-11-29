@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { ReactNode } from 'react'
-import { backLink, sectionOf, tabOf } from './nav'
+import type { MouseEvent, ReactNode } from 'react'
+import { areaOf, backLink, sectionOf, tabOf } from './nav'
 
 // Sub-menu of the current top-level group. Shared by every screen under 로그 and 전략.
 export function SectionTabs({ screen }: { screen: string }) {
@@ -22,6 +22,31 @@ export function SectionTabs({ screen }: { screen: string }) {
         </div>
       ))}
     </nav>
+  )
+}
+
+// The return link of a detail screen. It takes the place of the sub-menu, so it sits at the same spot on every screen.
+export function Crumb({ screen, label, href, onClick }: { screen: string; label: string; href?: string; onClick?: (event: MouseEvent<HTMLElement>) => void }) {
+  const area = areaOf(screen)
+  const content = (
+    <>
+      <span aria-hidden="true">← </span>
+      {label}
+    </>
+  )
+  return (
+    <div className="crumb">
+      {href ? (
+        <a className="work-parent" href={href} onClick={onClick}>
+          {content}
+        </a>
+      ) : (
+        <button type="button" className="work-parent" onClick={onClick}>
+          {content}
+        </button>
+      )}
+      {area && <span className="crumb-area">{area}</span>}
+    </div>
   )
 }
 
@@ -49,13 +74,7 @@ export function Frame({
   const back = backLink(screen, params)
   return (
     <main className="container work-page" data-screen={screen}>
-      <SectionTabs screen={screen} />
-      {back && (
-        <a className="work-parent" href={back[0]}>
-          <span aria-hidden="true">← </span>
-          {back[1]}
-        </a>
-      )}
+      {back ? <Crumb screen={screen} href={back[0]} label={back[1]} /> : <SectionTabs screen={screen} />}
       <div className="page-head">
         <h1 ref={heading} tabIndex={-1}>
           {title}

@@ -223,7 +223,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await expect(page.getByRole('status')).toContainText('결정을 저장했습니다. 거래량 돌파 v1.3, 채택')
   await page.getByRole('link', { name: '자동매매 운용에서 종목 배정' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '배정 추가' })).toBeVisible()
-  await expect(strategyTabs(page).locator('[aria-current]')).toHaveText(['전략 배정'])
+  await expect(page.locator('.crumb-area')).toHaveText('자동매매 운용')
   await expect(page.getByLabel('전략 버전')).toHaveValue('volume@1.3')
   const amount = page.getByLabel('배정 금액 (원)')
   await amount.fill('1,5oo,000')
@@ -288,7 +288,7 @@ test('판단 기록, 회차 재생, 비교는 본문 링크만으로 출발한 �
   await expect(page.getByRole('link', { name: '오늘의 운용으로' })).toBeVisible()
   await page.getByRole('link', { name: '전략 연구에서 회차 재생' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '회차 재생' })).toBeVisible()
-  await expect(strategyTabs(page).locator('[aria-current]')).toHaveText(['퀀트 연구'])
+  await expect(page.locator('.crumb-area')).toHaveText('전략 연구')
   await page.getByRole('link', { name: '재생하고 실전과 비교' }).click()
   await expect(page.getByText('첫 불일치: 체결가')).toBeVisible()
   await page.reload()
@@ -602,4 +602,91 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await page.getByRole('link', { name: '감사 로그로' }).click()
   await page.goto('/#/auditDetails?event=nope')
   await expect(page.getByText('변경 기록을 찾을 수 없습니다')).toBeVisible()
+})
+
+test('복귀 링크와 화면 제목은 모든 화면에서 같은 자리에 있다', async ({ page }) => {
+  const details = ['journal/2026-11-27', 'portfolio?stock=005930', 'orders/sp-1127-01', 'decision?run=r-1', 'auditDetails?event=seed-1', 'assignment', 'result?version=v-2', 'replay?run=r-1', 'compare?run=r-1', 'weekly', 'market']
+  const menus = ['orders', 'log', 'audit', 'monitor', 'assign', 'strategies', 'research', 'watch', 'settings', 'alerts', 'model', 'goal']
+  const visible = (selector: string) => page.locator(selector).filter({ visible: true }).first()
+  const spots: string[] = []
+  const titles: string[] = []
+  for (const route of details) {
+    await page.goto('/#/' + route)
+    const link = (await visible('.work-parent').boundingBox())!
+    spots.push(Math.round(link.x) + ',' + Math.round(link.y))
+    titles.push(String(Math.round((await visible('h1').boundingBox())!.y)))
+  }
+  for (const route of menus) {
+    await page.goto('/#/' + route)
+    await expect(visible('.work-parent')).toHaveCount(0)
+    const tabs = (await visible('.section-tabs').boundingBox())!
+    spots.push(Math.round(tabs.x) + ',' + Math.round(tabs.y))
+    titles.push(String(Math.round((await visible('h1').boundingBox())!.y)))
+  }
+  expect(new Set(spots).size, spots.join(' ')).toBe(1)
+  expect(new Set(titles).size, titles.join(' ')).toBe(1)
+})
+
+test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 짧다', async ({ page }) => {
+  test.skip(page.viewportSize()!.width > 620, '좁은 화면 전용')
+  await page.goto('/#/log')
+  const table = page.getByRole('table', { name: '회차 실행 이력' })
+  const first = table.getByRole('row').nth(1)
+  const stock = (await first.getByRole('cell', { name: 'KT&G', exact: true }).boundingBox())!
+  const ran = (await first.getByRole('cell', { name: '실행함', exact: true }).boundingBox())!
+  expect(ran.y).toBeCloseTo(stock.y, 0)
+  expect(ran.x).toBeGreaterThan(stock.x + stock.width)
+  expect((await first.boundingBox())!.height).toBeLessThan(180)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
+  await page.goto('/#/monitor')
+  const tabs = (await page.getByRole('navigation', { name: '전략', exact: true }).boundingBox())!
+  expect(tabs.height).toBeLessThanOrEqual(44)
+  await page.goto('/#/portfolio')
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
+})
+
+test('리포트는 목록에서 본문으로 갔다 돌아오고 주간 목표를 바꾸면 리포트와 감사 로그에 나타난다', async ({ page }) => {
+  await page.goto('/#/reports')
+  await page.getByRole('link', { name: '리포트 읽기 11월 4주차 운용 성과' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '11월 4주차 운용 성과' })).toBeVisible()
+  await expect(page.getByText('목표에 120,000원 모자랍니다.')).toBeVisible()
+  await page.getByRole('link', { name: '주간 목표 설정' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '주간 목표 설정' })).toBeVisible()
+  await expect(page.getByRole('link', { name: '설정', exact: true })).toHaveAttribute('aria-current', 'page')
+  const goal = page.getByLabel('목표 수익률 (%)')
+  await goal.fill('0')
+  await page.getByRole('button', { name: '목표 저장' }).click()
+  await expect(page.getByRole('alert')).toHaveText('목표 수익률을 0보다 크고 100 이하인 숫자로 입력하세요.')
+  await expect(goal).toBeFocused()
+  await goal.fill('1.5')
+  await page.getByRole('button', { name: '목표 저장' }).click()
+  await expect(page.getByRole('status')).toHaveText('주간 목표 1.50%를 저장했습니다.')
+  await page.getByRole('link', { name: '이번 주 운용 성과' }).click()
+  await expect(page.getByText('이번 주 목표를 달성했습니다.')).toBeVisible()
+  await page.getByRole('link', { name: '리포트로' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '리포트', exact: true })).toBeVisible()
+  await page.goto('/#/audit')
+  await expect(page.getByRole('table', { name: '감사 로그' }).getByRole('row').nth(1)).toContainText('주간 목표 변경')
+})
+
+test('계좌 운용 설정은 계좌를 주소에 남기고 한도 오류를 입력칸에서 알린다', async ({ page }) => {
+  await page.goto('/#/portfolio?account=한국투자증권')
+  await page.getByRole('main').getByRole('link', { name: '계좌 운용 설정' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: '계좌 운용 설정' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: /^설정할 계좌/ })).toHaveValue('한국투자증권')
+  await page.getByRole('combobox', { name: /^설정할 계좌/ }).selectOption('키움증권')
+  await expect(page).toHaveURL(/account=%ED%82%A4%EC%9B%80/)
+  const limit = page.getByLabel('1회 주문 한도 (원)')
+  await limit.fill('5,000,000')
+  await page.getByRole('button', { name: '한도 저장' }).click()
+  await expect(page.getByRole('alert')).toHaveText('1회 주문 한도는 운용 한도 3,000,000원 이하여야 합니다.')
+  await expect(limit).toBeFocused()
+  await limit.fill('800000')
+  await page.getByRole('button', { name: '한도 저장' }).click()
+  await expect(page.getByText('운용 한도를 저장했습니다.', { exact: false })).toBeVisible()
+  await page.goto('/#/audit')
+  await page.getByRole('link', { name: /변경 상세/ }).first().click()
+  await expect(page.getByRole('table', { name: '변경 전후 값' })).toContainText('800,000원')
+  await page.getByRole('link', { name: '계좌 운용 설정' }).click()
+  await expect(page.getByRole('combobox', { name: /^설정할 계좌/ })).toHaveValue('키움증권')
 })

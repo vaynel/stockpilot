@@ -6,9 +6,9 @@ import { Dashboard } from './Dashboard'
 import { DailyJournal } from './DailyJournal'
 import { journalDate } from './journalData'
 import { sampleDate } from './orders'
-import { Workspace } from './workspace/Workspace'
-import { pages } from './workspace/catalog'
-import { logSection, sectionOf, strategySection, titleOf } from './workspace/nav'
+import { logSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
+import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
+import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
 import { AssignForm, AssignList, Monitor } from './strategy/Operation'
 import { AuditDetail, AuditLog, SessionLog } from './log/Log'
@@ -37,6 +37,14 @@ const strategyScreens = {
   log: SessionLog,
   audit: AuditLog,
   auditDetails: AuditDetail,
+  reports: ReportList,
+  weekly: WeeklyReport,
+  market: MarketReport,
+  settings: AccountSettings,
+  alerts: AlertSettings,
+  model: ModelSettings,
+  goal: GoalSettings,
+  login: Login,
 }
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
@@ -46,28 +54,24 @@ const primaryMenu: { path: string; label: string; children: string[]; section?: 
   { path: 'reports', label: '리포트', children: ['weekly', 'market'] },
   { path: 'monitor', label: strategySection.label, section: strategySection, children: [] },
 ]
-const settingsScreen = /^(settings|ai|alerts|cred|confirm|limits)2?$/
 
 function App() {
   const hash = useSyncExternalStore(subscribeToNavigation, () => location.hash)
   const [path, search] = hash.slice(2).split('?')
   const params = new URLSearchParams(search)
   const Strategy = Object.hasOwn(strategyScreens, path) ? strategyScreens[path as keyof typeof strategyScreens] : null
-  const workspace = Object.hasOwn(pages, path)
   const date = journalDate(hash)
   const page = date
     ? 'journal'
     : Strategy
       ? 'strategy'
-      : workspace
-        ? 'workspace'
-        : path === 'portfolio'
-          ? 'portfolio'
-          : /^#\/orders(?:[/?]|$)/.test(hash)
-            ? 'orders'
-            : !path || path === 'dashboard'
-              ? 'dashboard'
-              : 'missing'
+      : path === 'portfolio'
+        ? 'portfolio'
+        : /^#\/orders(?:[/?]|$)/.test(hash)
+          ? 'orders'
+          : !path || path === 'dashboard'
+            ? 'dashboard'
+            : 'missing'
   const selectedDay = useRef(sampleDate)
   const focusDay = useRef(false)
   const fromCalendar = useRef(false)
@@ -87,7 +91,6 @@ function App() {
       portfolio: '',
       orders: '',
       journal: '매매일지',
-      workspace: pages[path]?.title,
       strategy: titleOf(path),
       missing: '찾을 수 없는 주소',
     }
@@ -160,7 +163,7 @@ function App() {
           </nav>}
           {path !== 'login' && (
             <div className="header-tools">
-              <a href="#/settings" aria-current={settingsScreen.test(path) ? 'page' : undefined}>
+              <a href="#/settings" aria-current={sectionOf(path) === settingsSection ? 'page' : undefined}>
                 설정
               </a>
               <a href="#/login">로그아웃</a>
@@ -178,7 +181,6 @@ function App() {
         <OrderHistory shown={page === 'orders'} />
       </div>
       {Strategy && <Strategy key={path} params={params} />}
-      {workspace && <Workspace key={path} screen={path} params={params} />}
       {page === 'missing' && (
         <main className="container work-page">
           <div className="page-head">

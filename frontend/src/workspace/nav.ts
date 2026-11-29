@@ -14,12 +14,20 @@ export const strategySection: Section = {
     { label: '전략 연구', links: [['strategies', '전략 목록'], ['research', '퀀트 연구'], ['watch', '관심종목']] },
   ],
 }
-const sections = [logSection, strategySection]
+export const settingsSection: Section = {
+  label: '설정',
+  groups: [{ links: [['settings', '계좌 운용'], ['alerts', '알림'], ['model', 'AI 모델'], ['goal', '주간 목표']] }],
+}
+const sections = [logSection, strategySection, settingsSection]
 
 export const detailTitles: Record<string, string> = {
   order: '주문 상세',
   dashboard: '대시보드',
   journal: '매매일지',
+  portfolio: '포트폴리오',
+  reports: '리포트',
+  weekly: '주간 운용 리포트',
+  market: '종목 및 시장 리포트',
   decision: '회차 판단 기록',
   auditDetails: '설정 변경 상세',
   assignment: '배정 추가와 수정',
@@ -29,6 +37,8 @@ export const detailTitles: Record<string, string> = {
 }
 const parents: Record<string, string> = {
   order: 'orders',
+  weekly: 'reports',
+  market: 'reports',
   decision: 'log',
   auditDetails: 'audit',
   assignment: 'assign',
@@ -115,4 +125,11 @@ function hasFinalConsonant(text: string) {
   if (code < 0 || code > 11171) return false
   const final = code % 28
   return final !== 0 && final !== 8
+}
+// The area a detail screen belongs to, shown beside its return link where the sub-menu would be.
+export function areaOf(screen: string) {
+  const tab = tabOf(screen)
+  const section = sectionOf(screen)
+  const group = section?.groups.find((g) => g.links.some(([id]) => id === tab))
+  return section ? (group?.label ?? section.label) : ''
 }

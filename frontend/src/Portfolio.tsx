@@ -8,6 +8,7 @@ import type { Holding } from './portfolioData'
 import { ProfitTrend } from './ProfitTrend'
 import { Badge, DataTable } from './strategy/Table'
 import { useWorkspaceValues } from './workspace/state'
+import { Crumb } from './workspace/Frame'
 
 function HoldingDetail({
   stock,
@@ -163,12 +164,7 @@ export function Portfolio({ route }: { route: string }) {
   })
   return (
     <main className="container work-page portfolio">
-      {code && (
-        <a className="work-parent" href={listUrl}>
-          <span aria-hidden="true">← </span>
-          포트폴리오로
-        </a>
-      )}
+      {code && <Crumb screen="portfolio" href={listUrl} label="포트폴리오로" />}
       <div className="page-head">
         <h1 tabIndex={-1} ref={detailTitle}>
           {code ? '보유 종목 상세' : '포트폴리오'}
@@ -220,7 +216,7 @@ export function Portfolio({ route }: { route: string }) {
               <button type="button" onClick={() => setSyncMessage(balance.account + ' 잔고 재동기화를 요청했습니다. 예시 데이터라 값은 바뀌지 않습니다.')}>
                 잔고 재동기화
               </button>
-              <a className="text-link" href={scope === '키움증권' ? '#/settings' : '#/settings2'}>
+              <a className="text-link" href={'#/settings?' + new URLSearchParams({ account: scope })}>
                 계좌 운용 설정
               </a>
               <a className="text-link" href={'#/monitor?' + new URLSearchParams({ account: balance.account })}>

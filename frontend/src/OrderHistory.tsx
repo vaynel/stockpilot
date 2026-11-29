@@ -4,7 +4,7 @@ import { FillTable, TradeSide } from './FillTable'
 import { QueryBar } from './QueryBar'
 import { accounts, defaults, fills, filterFills, sampleDate, won } from './orders'
 import type { Fill } from './orders'
-import { SectionTabs } from './workspace/Frame'
+import { Crumb, SectionTabs } from './workspace/Frame'
 import { backLink, onward } from './workspace/nav'
 import { DataTable } from './strategy/Table'
 import { runs } from './strategy/model'
@@ -148,20 +148,14 @@ export function OrderHistory({ shown }: { shown: boolean }) {
   }
   // Opened from the list, the return goes back to the same list state. Opened from elsewhere, it follows the trail.
   const back = order ? (backLink('order', new URLSearchParams([...orderParams(), ['order', order]])) ?? ['#/orders', '주문 이력으로']) : null
-  function goBack(event: MouseEvent<HTMLAnchorElement>) {
+  function goBack(event: MouseEvent<HTMLElement>) {
     if (!history.state?.fromList || event.metaKey || event.ctrlKey) return
     event.preventDefault()
     history.back()
   }
   return (
     <main className="container work-page orders">
-      <SectionTabs screen="orders" />
-      {back && (
-        <a className="work-parent" href={back[0]} onClick={goBack}>
-          <span aria-hidden="true">← </span>
-          {back[1]}
-        </a>
-      )}
+      {back ? <Crumb screen="order" href={back[0]} label={back[1]} onClick={goBack} /> : <SectionTabs screen="orders" />}
       <div className="page-head">
         <h1 tabIndex={-1} ref={heading}>
           {order ? '주문 상세' : '주문 이력'}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Crumb } from './workspace/Frame'
 import { accounts, fills, realizedOf, sampleDate } from './orders'
 import {
   dateTitle,
@@ -147,10 +148,7 @@ function JournalDay({
   const focusSummary = () => requestAnimationFrame(() => document.getElementById('daily-memo')?.focus())
   return (
     <main className="container daily-journal">
-      <button type="button" className="work-parent journal-back" onClick={() => leave(onReturn)}>
-        <span aria-hidden="true">← </span>
-        달력으로
-      </button>
+      <Crumb screen="journal" label="달력으로" onClick={() => leave(onReturn)} />
       {blocked && (
         <div className="notice warn leave-blocked" role="alert" tabIndex={-1} ref={blockedAlert}>
           <p>일지를 저장하지 못해 이동을 멈췄습니다. 입력한 내용은 이 화면에 남아 있습니다. 브라우저 저장 공간을 확인한 뒤 다시 저장하세요.</p>

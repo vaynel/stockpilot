@@ -427,3 +427,73 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .orders .detail .amount { font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; }
 .data-table .cell > small { display: block; margin-top: 2px; color: var(--secondary); font-size: 12px; font-weight: 400; white-space: normal; }
 .data-table-wrap:focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+
+/* One slot under the header. A menu screen shows its sub-menu there and a detail screen shows its return link,
+   so the return link and the page title sit at the same height on every screen. */
+.section-tabs, .crumb { box-sizing: border-box; height: 44px; margin-top: 16px; }
+.crumb { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); }
+.crumb .work-parent, main .crumb button.work-parent { min-height: 43px; margin: 0; }
+.crumb-area { font-size: 12px; font-weight: 500; color: var(--secondary); white-space: nowrap; }
+.section-tabs { flex-wrap: nowrap; align-items: stretch; row-gap: 0; }
+.tab-group { display: flex; align-items: center; }
+.tab-group-label { padding: 0 8px 0 0; white-space: nowrap; }
+.section-tabs .work-tabs { align-self: stretch; align-items: stretch; }
+.section-tabs .work-tabs a { display: inline-flex; align-items: center; min-height: 0; }
+.section-tabs + .page-head, .crumb + .page-head, .crumb + .leave-blocked { margin-top: 24px; }
+.check-row { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; color: var(--text); cursor: pointer; }
+.check-row input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
+.choice-list { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
+.choice-list legend { padding: 0; margin-bottom: 4px; }
+.choice-list label { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; color: var(--text); cursor: pointer; }
+.choice-list label:has(:checked) { border-color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
+.choice-list label:hover { background: var(--divider); }
+.choice-list input { width: 16px; height: 16px; min-height: 0; margin: 3px 0 0; padding: 0; }
+.choice-list span { display: block; font-weight: 600; }
+.choice-list .badge { margin-left: 8px; }
+.choice-list small { display: block; margin-top: 2px; font-weight: 400; }
+.link-list { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0; padding: 0; list-style: none; }
+.link-list .text-link { display: inline-flex; align-items: center; min-height: 40px; }
+.data-table-wrap.stacked td.title .cell > small { display: block; margin: 0; }
+.report-body h3 { margin-bottom: 0; font-size: 14px; }
+.report-body h3 + .link-list { margin-top: 8px; }
+
+/* Phone: a screen should read in few scrolls. Rows of a stacked table pack two values to a line. */
+.data-table-wrap.stacked .data-table tr { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 20px; padding: 8px 0; }
+.data-table-wrap.stacked .data-table td { flex: 1 1 auto; min-width: calc(50% - 10px); min-height: 24px; gap: 8px; align-items: baseline; font-size: 13px; }
+.data-table-wrap.stacked .data-table td.title { flex-basis: 100%; min-height: 28px; margin-bottom: 0; order: -2; }
+/* The action of a row sits at the right end of its title line. */
+.data-table-wrap.stacked .data-table tr { position: relative; }
+.data-table-wrap.stacked .data-table tr:has(td.end) td.title { padding-right: 96px !important; }
+.data-table-wrap.stacked .data-table td.end { position: absolute; top: 0; right: 0; min-width: 0; min-height: 44px; align-items: center; }
+.data-table-wrap.stacked td.end .cell-label { display: none; }
+.data-table-wrap.stacked td.title .cell { font-size: 15px; }
+.data-table-wrap.stacked .data-table td:has(> .cell:empty), .data-table-wrap.stacked .data-table td:not(.title):has(> .cell > .muted:only-child) { display: none; }
+.fill-table.stacked .data-table tr { display: flex; }
+.fill-table.stacked .data-table td { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 8px; min-height: 24px; padding: 0 !important; }
+.fill-table.stacked .data-table td .cell { text-align: right; }
+.fill-table.stacked .data-table td.title .cell { text-align: left; }
+@media (max-width: 620px) {
+  .section-tabs, .crumb { margin-top: 8px; }
+  .section-tabs { overflow-x: auto; scrollbar-width: none; column-gap: 0; }
+  .tab-group { width: auto; flex-shrink: 0; }
+  .tab-group + .tab-group { padding: 0 0 0 6px; margin-left: 6px; border-top: 0; border-left: 0; background: linear-gradient(var(--border), var(--border)) left center / 1px 16px no-repeat; }
+  .tab-group-label { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; margin: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+  .section-tabs .work-tabs a { padding-inline: 7px; font-size: 13px; }
+  .page-head, .dashboard .page-head { margin: 16px 0 12px; min-height: 0; }
+  .link-list .text-link { min-height: 44px; }
+  .date-nav { flex-wrap: nowrap; }
+  .date-nav label { order: 0; flex: 1 1 0; }
+  .date-nav > a, .date-nav > span { flex: 0 0 auto; padding-inline: 10px; }
+  .dashboard td, .positions td { height: 44px; }
+  .section-tabs + .page-head, .crumb + .page-head, .crumb + .leave-blocked { margin-top: 16px; }
+  .page-head h1 { font-size: 20px; line-height: 28px; }
+  .work-page .card > * + * { margin-top: 12px; }
+  .section-head { margin-bottom: 12px; }
+  .work-page .section-head { min-height: 32px; }
+  .scope-filters { gap: 8px 12px; }
+  .scope-filters label { flex: 1 1 140px; }
+  .work-page .scope-filters .work-search { flex-basis: 100%; max-width: none; }
+  .state-grid { gap: 8px 16px; padding: 12px 0; }
+  .state-grid dd { font-size: 18px; line-height: 26px; }
+  .work-facts > div { padding: 8px 0; }
+}
