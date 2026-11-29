@@ -28,3 +28,9 @@
 .work-page .scope-title .icon-button { align-self: center; height: 36px; min-height: 0 !important; }
 @media (max-width: 620px) { .work-page .scope-title .icon-button { height: 40px; } }
 .icon-button svg, main .icon-button svg { width: 18px; height: 18px; flex: none; }
+/* An account row: name and state on the left, its actions as icons at the right end of the same line. */
+.account-name .text-link { font-weight: 700; }
+.account-tools { display: inline-flex; gap: 8px; margin-left: auto; }
+.account-line { margin: 0; color: var(--secondary); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.account-list > li { gap: 8px; }
+.icon-button.danger { color: #b91c1c; }

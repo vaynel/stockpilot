@@ -4,6 +4,7 @@ import { Frame } from '../workspace/Frame'
 import { Badge } from '../strategy/Table'
 import { ApiError, api, brokerNames, explain, stamp } from './api'
 import type { AccountDetail, AccountSummary } from './api'
+import { Icon } from './icons'
 
 const statusText = { connected: '연결됨', disconnected: '연결 해제됨', check_failed: '확인 실패' } as const
 const statusTone = { connected: 'ok', disconnected: 'none', check_failed: 'bad' } as const
@@ -107,7 +108,7 @@ export function Accounts({ params }: { params: URLSearchParams }) {
     </button>
   )
   return (
-    <Frame screen="settings" title="계좌 연결 설정" params={params} caption="증권사 API 키로 계좌를 연결합니다">
+    <Frame screen="settings" title="계좌 연결 설정" params={params} caption="">
       <section className="card" aria-labelledby="accounts-title">
         <div className="list-head">
           <h2 id="accounts-title">
@@ -141,84 +142,53 @@ export function Accounts({ params }: { params: URLSearchParams }) {
               return (
                 <li key={a.account_id} aria-label={a.account_alias}>
                   <div className="account-name">
-                    <strong>{a.account_alias}</strong>
+                    {/* The name opens the holdings of that account. What is done to the account sits on its own row, as icons. */}
+                    <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ account: a.account_id })} aria-label={'보유 종목 ' + a.account_alias}>
+                      {a.account_alias}
+                    </a>
                     <Badge tone={statusTone[a.connection_status]}>{statusText[a.connection_status]}</Badge>
                     {a.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
+                    {a.sync_status === 'failed' && connected && <Badge tone="bad">잔고 확인 실패</Badge>}
+                    <span className="account-tools">
+                      {connected && (
+                        <button
+                          type="button"
+                          className={'icon-button' + (doing('check') ? ' spinning' : '')}
+                          disabled={!!working}
+                          aria-label={'연결 확인 ' + a.account_alias}
+                          title={'연결 확인. 마지막 잔고 확인 ' + stamp(a.last_successful_sync_at)}
+                          onClick={() => act(a, 'check', () => api('POST', '/accounts/' + a.account_id + '/connection-checks'), a.account_alias + ' 연결을 확인했습니다.')}
+                        >
+                          <Icon name="refresh" />
+                        </button>
+                      )}
+                      <button type="button" className="icon-button" disabled={!!working} aria-label={(connected ? '키 교체 ' : '키 다시 등록 ') + a.account_alias} title={connected ? '키 교체' : '키 다시 등록'} onClick={() => open(a)}>
+                        <Icon name="key" />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button danger"
+                        disabled={!!working}
+                        aria-label={(connected ? '연결 해제 ' : '계좌 삭제 ') + a.account_alias}
+                        title={connected ? '연결 해제' : '계좌 삭제'}
+                        onClick={() => {
+                          setRemoving(a)
+                          remover.current?.showModal()
+                        }}
+                      >
+                        <Icon name={connected ? 'unlink' : 'trash'} />
+                      </button>
+                    </span>
                   </div>
-                  <dl className="account-facts">
-                    <div>
-                      <dt>증권사</dt>
-                      <dd>{brokerNames[a.broker]}</dd>
-                    </div>
-                    <div>
-                      <dt>계좌번호</dt>
-                      <dd>{a.account_number_masked}</dd>
-                    </div>
-                    <div>
-                      <dt>앱 키</dt>
-                      <dd>{a.masked_key ?? '없음'}</dd>
-                    </div>
-                    <div>
-                      <dt>마지막 잔고 확인</dt>
-                      <dd>
-                        {stamp(a.last_successful_sync_at)}
-                        {a.sync_status === 'failed' && <span className="sell"> 이후 확인 실패</span>}
-                      </dd>
-                    </div>
-                  </dl>
+                  <p className="account-line">
+                    {brokerNames[a.broker]} {a.account_number_masked}
+                    {a.masked_key && <span>키 {a.masked_key}</span>}
+                  </p>
                   {rowError?.id === a.account_id && (
                     <p className="field-error" role="alert">
                       {rowError.text}
                     </p>
                   )}
-                  <div className="work-actions">
-                    {connected ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={!!working}
-                          onClick={() => act(a, 'check', () => api('POST', '/accounts/' + a.account_id + '/connection-checks'), a.account_alias + ' 연결을 확인했습니다. 확인 중에 보낸 주문은 없습니다.')}
-                        >
-                          {doing('check') ? '확인 중' : '연결 확인'}
-                          <span className="visually-hidden"> {a.account_alias}</span>
-                        </button>
-                        <button type="button" disabled={!!working} onClick={() => open(a)}>
-                          키 교체<span className="visually-hidden"> {a.account_alias}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="danger"
-                          disabled={!!working}
-                          onClick={() => {
-                            setRemoving(a)
-                            remover.current?.showModal()
-                          }}
-                        >
-                          연결 해제<span className="visually-hidden"> {a.account_alias}</span>
-                        </button>
-                        <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ account: a.account_id })}>
-                          보유 종목<span className="visually-hidden"> {a.account_alias}</span>
-                        </a>
-                      </>
-                    ) : (
-                      <>
-                        <button type="button" disabled={!!working} onClick={() => open(a)}>
-                          키 다시 등록<span className="visually-hidden"> {a.account_alias}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="danger"
-                          disabled={!!working}
-                          onClick={() => {
-                            setRemoving(a)
-                            remover.current?.showModal()
-                          }}
-                        >
-                          계좌 삭제<span className="visually-hidden"> {a.account_alias}</span>
-                        </button>
-                      </>
-                    )}
-                  </div>
                 </li>
               )
             })}

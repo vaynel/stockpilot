@@ -5,6 +5,7 @@ import { profitClass, signedWon } from '../portfolioData'
 import { Badge, DataTable } from '../strategy/Table'
 import { Crumb, SectionTabs } from '../workspace/Frame'
 import { accountLabel, api, explain, stamp } from './api'
+import { Icon } from './icons'
 import type { AccountDetail, PortfolioData } from './api'
 
 // A balance older than this is read again from the broker when the screen opens.
@@ -74,12 +75,11 @@ export function Portfolio({ route }: { route: string }) {
   const share = (value: number) => (total && Number(total) > 0 ? ((value / Number(total)) * 100).toFixed(1) + '%' : '')
   return (
     <main className="container work-page portfolio" data-live="true">
-      <Crumb screen="portfolio" note={oldest ? '잔고 확인 ' + stamp(oldest) : undefined} />
+      <Crumb screen="portfolio" />
       <div className="page-head">
         <h1 tabIndex={-1} ref={title}>
           포트폴리오
         </h1>
-        <small>{oldest ? '잔고 확인 ' + stamp(oldest) : '증권사 잔고'}</small>
         <SectionTabs screen="portfolio" />
       </div>
       {loadError && (
@@ -133,16 +133,10 @@ export function Portfolio({ route }: { route: string }) {
                   title={'잔고 새로 확인. 마지막 확인 ' + stamp(oldest)}
                   onClick={() => sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
                 >
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M20 11a8 8 0 1 0-2.3 5.7" />
-                    <path d="M20 4v7h-7" />
-                  </svg>
+                  <Icon name="refresh" />
                 </button>
                 <a className="icon-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1" />
-                    <path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1" />
-                  </svg>
+                  <Icon name="link" />
                 </a>
                 {account && account.connection_status !== 'connected' && <Badge tone={account.connection_status === 'check_failed' ? 'bad' : 'none'}>{account.connection_status === 'check_failed' ? '확인 실패' : '연결 해제됨'}</Badge>}
                 {account?.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
@@ -158,7 +152,7 @@ export function Portfolio({ route }: { route: string }) {
                 <dd>{won(stockValue)}</dd>
               </div>
               <div>
-                <dt>현금 (D+2 예수금)</dt>
+                <dt title="D+2 예수금">현금</dt>
                 <dd>{amount(cash)}</dd>
               </div>
               {account && (

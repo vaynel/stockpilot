@@ -4,7 +4,7 @@ import { Crumb } from '../workspace/Frame'
 import { FillTable } from '../FillTable'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
-import { api, explain, stamp, tableFill } from './api'
+import { api, explain, tableFill } from './api'
 import type { FillRow, Position } from './api'
 
 interface Day {
@@ -107,7 +107,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
       </div>
       <div className="calendar-entry">
         <p id="calendar-help" role="status">
-          {index + 1}월 실현손익 <strong className={profitClass(total)}>{signedWon(Math.round(total))}</strong>. 날짜를 누르면 그날의 체결이 열립니다.
+          {index + 1}월 실현손익 <strong className={profitClass(total)}>{signedWon(Math.round(total))}</strong>
         </p>
       </div>
       <table className="calendar-grid" ref={grid} aria-labelledby="calendar-title" aria-describedby="calendar-help">
@@ -180,14 +180,16 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
       </table>
       <div className="calendar-legend">
         <span>
-          <span className="calendar-exact">매도로 확정한 손익이고 수수료와 세금을 뺀 값입니다. 평가 변동은 넣지 않습니다.</span>
-          <span className="calendar-compact">매도로 확정한 손익입니다. 1만원 이상은 만원 단위로 반올림했습니다.</span>
+          <span className="calendar-exact">수수료와 세금을 뺀 실현손익</span>
+          <span className="calendar-compact">실현손익, 1만원 이상은 만원 단위</span>
         </span>
-        <span className="legend-marks">
-          <span>
-            <span className="journal-mark saved" aria-hidden="true" /> 일지 있음
+        {[...byDate.values()].some((d) => d.journal) && (
+          <span className="legend-marks">
+            <span>
+              <span className="journal-mark saved" aria-hidden="true" /> 일지 있음
+            </span>
           </span>
-        </span>
+        )}
       </div>
     </section>
   )
@@ -221,7 +223,6 @@ export function Dashboard() {
         <h1 ref={heading} tabIndex={-1}>
           대시보드
         </h1>
-        <small>{board?.as_of ? <span className="as-of">잔고 확인 {stamp(board.as_of)}</span> : '연결한 계좌 기준'}</small>
       </div>
       {error && (
         <section className="card">
@@ -268,9 +269,7 @@ export function Dashboard() {
               <div className="kpi">
                 <h2>오늘 실현손익</h2>
                 <strong className={'amount ' + profitClass(realized)}>{signedWon(realized)}</strong>
-                <small>
-                  {short(board.today).replace('.', '월 ')}일 매도 {board.today_sell_count}건의 실현손익
-                </small>
+                <small>매도 {board.today_sell_count}건</small>
               </div>
             </section>
             <section className="card kpi">
@@ -283,7 +282,7 @@ export function Dashboard() {
                 <small>
                   {short(board.week.start)} ~ {short(board.today)}
                 </small>
-                <small>지난주 마지막 잔고 대비, 입출금 포함</small>
+                <small>지난주 말 대비, 입출금 포함</small>
               </div>
             </section>
           </div>

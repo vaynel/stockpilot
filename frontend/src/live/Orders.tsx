@@ -224,13 +224,12 @@ export function Orders({ shown }: { shown: boolean }) {
   const rows = data?.fills ?? []
   return (
     <main className="container work-page orders" data-live="true">
-      <Crumb screen={order ? 'order' : 'orders'} note={order ? undefined : '증권사에서 확인한 주문과 체결입니다'} />
+      <Crumb screen={order ? 'order' : 'orders'} />
       <div className="page-head">
         {order && <BackLink href={listAddress.current} label="주문 이력으로" />}
         <h1 tabIndex={-1} ref={heading}>
           {order ? '주문 상세' : '주문 이력'}
         </h1>
-        <small>증권사에서 확인한 주문과 체결입니다</small>
         {!order && <SectionTabs screen="orders" />}
       </div>
       <section className="card" hidden={!!order} aria-label="체결 조회">
@@ -257,12 +256,6 @@ export function Orders({ shown }: { shown: boolean }) {
           <>
             <div className="summary" role="status" aria-label="적용된 조회 결과" aria-live="polite" aria-atomic="true">
               <strong>체결 {(data?.total ?? 0).toLocaleString('ko-KR')}건</strong>
-              <span>
-                {active.start.replaceAll('-', '.')} ~ {active.end.replaceAll('-', '.')}
-              </span>
-              <span>{active.account || '전체 계좌'}</span>
-              <span>{active.source ? active.source + ' 주문' : '전체 출처'}</span>
-              {query.trim() && <span>검색 {query.trim()}</span>}
               {data && (
                 <span>
                   매수 {won(Math.round(Number(data.buy_amount_krw)))}, 매도 {won(Math.round(Number(data.sell_amount_krw)))}
