@@ -5,7 +5,7 @@ import { backLink, onward, orderLink } from '../workspace/nav'
 import { saveValues, useWorkspaceValues } from '../workspace/state'
 import { SearchField } from '../SearchField'
 import { sampleDate, won } from '../orders'
-import { Badge, DataTable, SideMark, signClass } from './Table'
+import { Badge, DataTable, SideMark, none, signClass } from './Table'
 import {
   accounts,
   assignable,
@@ -15,11 +15,17 @@ import {
   runs,
   stock,
   stocks,
-  strategies,
+  entryRules,
+  exitRules,
+  registerTrial,
+  ruleOf,
+  trialFault,
+  trialPeriods,
+  trials,
   useStrategyData,
   versionName,
 } from './model'
-import type { Verdict, Version } from './model'
+import type { Strategy, Verdict, Version } from './model'
 
 const dot = (date: string) => (date ? date.replaceAll('-', '.') : '기록 없음')
 function StatusBadge({ version }: { version: Version }) {
@@ -41,53 +47,69 @@ function NotFound({ screen, params, title, text, to, label }: { screen: string; 
   )
 }
 
-// One picture per strategy: the price, the line it is compared with, and where the order is sent.
-const art: Record<string, { text: string; price: string; line: number; lineLabel: string; mark: [number, number]; bars?: number[] }> = {
+// One picture per strategy: the price, the line the entry rule watches, where it buys and where it sells.
+const art: Record<string, { text: string; price: string; line?: number; lineLabel?: string; buy?: [number, number]; sell: [number, number]; bars?: number[] }> = {
   volume: {
-    text: '거래량 막대가 커지면서 가격이 직전 고점 선을 넘는 지점에서 매수한다.',
-    price: '8,78 40,72 72,76 104,66 136,70 168,58 200,44 232,30 264,24',
-    line: 52,
+    text: '거래량 막대가 커지면서 가격이 직전 고점 선을 넘는 지점에서 매수하고',
+    price: '8,78 40,72 72,76 104,66 136,70 168,54 200,40 232,30 264,36',
+    line: 60,
     lineLabel: '직전 고점',
-    mark: [200, 44],
-    bars: [10, 12, 9, 14, 12, 18, 34, 40, 30],
+    buy: [168, 54],
+    sell: [232, 30],
+    bars: [10, 12, 9, 14, 12, 34, 40, 30, 18],
   },
-  rebound: {
-    text: '가격이 급락한 뒤 기준선을 다시 넘지 못하는 지점에서 매도한다.',
-    price: '8,26 40,30 72,24 104,58 136,74 168,62 200,56 232,66 264,80',
-    line: 46,
+  ma: {
+    text: '가격이 이동평균 선을 아래에서 위로 넘는 지점에서 매수하고',
+    price: '8,80 40,74 72,78 104,68 136,56 168,48 200,38 232,32 264,40',
+    line: 62,
+    lineLabel: '20분 이동평균',
+    buy: [136, 56],
+    sell: [232, 32],
+  },
+  pullback: {
+    text: '가격이 급락한 뒤 기준선을 다시 회복하는 지점에서 매수하고',
+    price: '8,40 40,34 72,70 104,78 136,62 168,48 200,38 232,30 264,44',
+    line: 54,
     lineLabel: '기준선',
-    mark: [200, 56],
+    buy: [168, 48],
+    sell: [232, 30],
   },
-  target: {
-    text: '보유한 종목의 가격이 올라 목표가 선에 닿는 지점에서 매도한다.',
+  '': {
+    text: '직접 산 보유 종목의 가격이 목표가 선에 닿는 지점에서',
     price: '8,84 40,78 72,80 104,68 136,62 168,52 200,40 232,30 264,34',
     line: 30,
     lineLabel: '목표가',
-    mark: [232, 30],
+    sell: [232, 30],
   },
 }
-function StrategyArt({ strategy }: { strategy: (typeof strategies)[number] }) {
-  const a = art[strategy.id]
-  const buy = strategy.side === '매수'
-  const [x, y] = a.mark
+function StrategyArt({ strategy }: { strategy: Strategy }) {
+  const a = art[strategy.entry] ?? art.volume
+  const mark = (side: '매수' | '매도', [x, y]: [number, number]) => (
+    <g key={side}>
+      <circle cx={x} cy={y} r="5" className={side === '매수' ? 'art-mark buy' : 'art-mark sell'} />
+      <text x={x} y={side === '매수' ? y + 22 : y - 12} textAnchor="middle" className={'art-side ' + (side === '매수' ? 'buy' : 'sell')}>
+        {side === '매수' ? '▲ 매수' : '▼ 매도'}
+      </text>
+    </g>
+  )
   return (
-    <svg className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={a.text}>
-      {a.bars?.map((h, i) => <rect key={i} x={8 + i * 32 - 7} y={108 - h} width="14" height={h} rx="2" className={i >= 6 ? 'art-bar strong' : 'art-bar'} />)}
-      <line x1="0" x2="272" y1={a.line} y2={a.line} className="art-line" />
-      <text x="4" y={a.line - 6} className="art-label">
-        {a.lineLabel}
-      </text>
+    <svg className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={a.text + ' ' + (ruleOf(strategy.exit)?.text ?? '') + '한다.'}>
+      {a.bars?.map((h, i) => <rect key={i} x={8 + i * 32 - 7} y={108 - h} width="14" height={h} rx="2" className={h >= 30 ? 'art-bar strong' : 'art-bar'} />)}
+      {a.line !== undefined && <line x1="0" x2="272" y1={a.line} y2={a.line} className="art-line" />}
+      {a.line !== undefined && (
+        <text x="4" y={a.line - 6} className="art-label">
+          {a.lineLabel}
+        </text>
+      )}
       <polyline points={a.price} className="art-price" />
-      <circle cx={x} cy={y} r="5" className={buy ? 'art-mark buy' : 'art-mark sell'} />
-      <text x={x} y={buy ? y + 22 : y - 12} textAnchor="middle" className={'art-side ' + (buy ? 'buy' : 'sell')}>
-        {buy ? '▲ 매수' : '▼ 매도'}
-      </text>
+      {a.buy && mark('매수', a.buy)}
+      {mark('매도', a.sell)}
     </svg>
   )
 }
 
 export function StrategyList({ params }: { params: URLSearchParams }) {
-  const { versions, assignments } = useStrategyData()
+  const { versions, assignments, strategies } = useStrategyData()
   return (
     <Frame screen="strategies" title="전략 목록" params={params}>
       <div className="card-row strategy-cards">
@@ -105,9 +127,18 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
               <div>
                 <div className="strategy-name">
                   <h2 id={'strategy-' + s.id}>{s.name}</h2>
-                  <SideMark side={s.side} />
+                  {!s.entry && <Badge tone="none">청산 전용</Badge>}
                 </div>
-                <p>{s.summary}</p>
+                <dl className="strategy-rules">
+                  <div>
+                    <dt className="buy">진입</dt>
+                    <dd>{s.entry ? ruleOf(s.entry)?.text : '직접 산 보유 종목에만 적용'}</dd>
+                  </div>
+                  <div>
+                    <dt className="sell">청산</dt>
+                    <dd>{ruleOf(s.exit)?.text}</dd>
+                  </div>
+                </dl>
               </div>
               <StrategyArt strategy={s} />
               <div className="strategy-check" role="group" aria-label={s.name + ' 백테스트 검증'}>
@@ -171,14 +202,121 @@ function useVersion(params: URLSearchParams) {
   const data = useStrategyData()
   const id = params.get('version')
   const version = id ? data.versions.find((v) => v.id === id) : data.versions[0]
-  return { ...data, version, strategy: strategies.find((s) => s.id === version?.strategy) }
+  return { ...data, version, strategy: data.strategies.find((s) => s.id === version?.strategy) }
 }
 const missingVersion = (screen: string, params: URLSearchParams, title: string) => (
   <NotFound screen={screen} params={params} title={title} text="전략 버전을 찾을 수 없습니다. 전략 목록에서 버전을 선택하세요." to="#/strategies" label="전략 목록" />
 )
 
+// Every pair of the picked rules is tried at once. A pair that holds up on a period it never saw can become a strategy.
+function TrialLab({ params, strategies }: { params: URLSearchParams; strategies: Strategy[] }) {
+  const [entries, setEntries] = useState(entryRules.map((r) => r.id))
+  const [exits, setExits] = useState(exitRules.map((r) => r.id))
+  const [ran, setRan] = useState(false)
+  const picked = trials.filter((t) => entries.includes(t.entry) && exits.includes(t.exit)).sort((a, b) => b.chosen - a.chosen)
+  const passed = picked.filter((t) => !trialFault(t))
+  const pct = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(2) + '%'
+  const toggle = (list: string[], set: (next: string[]) => void, id: string) => {
+    set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])
+    setRan(false)
+  }
+  return (
+    <section className="card" aria-labelledby="trial-title">
+      <h2 id="trial-title">규칙 조합 시험</h2>
+      <p>진입 규칙과 청산 규칙을 고르면 모든 조합을 한 번에 백테스트합니다. 고른 기간에서 성적이 좋아도 확인 기간에서 손실이면 전략으로 만들 수 없습니다.</p>
+      <div className="trial-pick">
+        {(
+          [
+            ['진입 규칙', entryRules, entries, setEntries],
+            ['청산 규칙', exitRules, exits, setExits],
+          ] as const
+        ).map(([legend, rules, list, set]) => (
+          <fieldset className="choice-row" key={legend}>
+            <legend className="field-caption">{legend}</legend>
+            {rules.map((r) => (
+              <label key={r.id} title={r.text}>
+                <input type="checkbox" checked={list.includes(r.id)} onChange={() => toggle(list, set, r.id)} />
+                {r.name}
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
+      <div className="work-actions">
+        <button type="button" className="primary" disabled={!picked.length} onClick={() => setRan(true)}>
+          조합 {picked.length}개 시험
+        </button>
+        <small>
+          고른 기간 {trialPeriods.chosen}, 확인 기간 {trialPeriods.confirm}
+        </small>
+      </div>
+      <p className="work-status" role="status">
+        {ran && '조합 ' + picked.length + '개 중 ' + passed.length + '개가 두 기간을 모두 통과했습니다.'}
+      </p>
+      {ran && (
+        <DataTable
+          grid
+          label="규칙 조합 시험 결과"
+          title={1}
+          columns={[
+            { label: '순위', numeric: true, detail: true },
+            { label: '진입 규칙' },
+            { label: '청산 규칙' },
+            { label: '고른 기간', numeric: true, detail: true },
+            { label: '확인 기간', numeric: true },
+            { label: '최대 낙폭', numeric: true, detail: true },
+            { label: '거래 수', numeric: true, detail: true },
+            { label: '판정' },
+            { label: '전략', end: true, detail: true },
+          ]}
+          rows={picked.map((t, i) => {
+            const fault = trialFault(t)
+            const made = strategies.find((s) => s.entry === t.entry && s.exit === t.exit)
+            const href = made ? onward('research', 'research', params, { version: made.id + (made.id.startsWith('c-') ? '@1.0' : '') }) : undefined
+            return {
+              key: t.entry + t.exit,
+              cells: [
+                i + 1,
+                ruleOf(t.entry)!.name,
+                ruleOf(t.exit)!.name,
+                <span className={signClass(pct(t.chosen))}>{pct(t.chosen)}</span>,
+                <span className={signClass(pct(t.confirm))}>{pct(t.confirm)}</span>,
+                pct(-t.drawdown),
+                t.trades + '건',
+                fault ? <Badge tone="bad">{fault}</Badge> : <Badge tone="ok">통과</Badge>,
+                made ? (
+                  made.id.startsWith('c-') ? (
+                    <a className="text-link" href={href}>
+                      등록한 전략<span className="visually-hidden"> {made.name}</span>
+                    </a>
+                  ) : (
+                    <span className="muted">{made.name}</span>
+                  )
+                ) : fault ? (
+                  none
+                ) : (
+                  <button
+                    type="button"
+                    className="small"
+                    onClick={() => {
+                      const version = registerTrial(t)
+                      location.hash = onward('research', 'result', params, { version }).slice(1)
+                    }}
+                  >
+                    전략으로 등록<span className="visually-hidden"> {ruleOf(t.entry)!.name}와 {ruleOf(t.exit)!.name}</span>
+                  </button>
+                ),
+              ],
+            }
+          })}
+        />
+      )}
+    </section>
+  )
+}
+
 export function Research({ params }: { params: URLSearchParams }) {
-  const { versions, version, strategy } = useVersion(params)
+  const { versions, version, strategy, strategies } = useVersion(params)
   if (!version || !strategy) return missingVersion('research', params, '퀀트 연구')
   const test = version.backtest
   const pick = (id: string) => {
@@ -188,6 +326,7 @@ export function Research({ params }: { params: URLSearchParams }) {
   }
   return (
     <Frame screen="research" title="퀀트 연구" params={params}>
+      <TrialLab params={params} strategies={strategies} />
       <section className="card" aria-labelledby="research-version">
         <h2 id="research-version">백테스트</h2>
         <div className="scope-filters">

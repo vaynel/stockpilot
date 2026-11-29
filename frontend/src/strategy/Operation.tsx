@@ -440,7 +440,7 @@ export function AssignForm({ params }: { params: URLSearchParams }) {
 }
 
 function AssignFields({ params, existing }: { params: URLSearchParams; existing?: Assignment }) {
-  const { versions, assignments } = useStrategyData()
+  const { versions, assignments, strategies } = useStrategyData()
   const choices = versions.filter(assignable)
   const blockedVersions = versions.filter((v) => !assignable(v))
   const wanted = existing?.version ?? params.get('version')
@@ -518,6 +518,9 @@ function AssignFields({ params, existing }: { params: URLSearchParams; existing?
             if (amount <= 0) return fail('amount', '배정 금액을 1원 이상으로 입력하세요.')
             if (assignments.some((a) => a.id !== existing?.id && a.account === form.account && a.session === form.session && a.version === form.version && a.code === form.code))
               return fail('form', '같은 계좌, 회차, 버전, 종목 그룹의 배정이 이미 있습니다. 그 배정을 수정하세요.')
+            // A strategy with no entry rule only sells, so it can only work on stocks the account already holds.
+            const chosen = strategies.find((st) => st.id === versions.find((v) => v.id === form.version)?.strategy)
+            if (chosen && !chosen.entry && form.code !== 'holdings') return fail('form', chosen.name + '은 청산 전용 전략이라 보유 종목 그룹에만 배정할 수 있습니다.')
             if (!form.paused && amount > available) return fail('amount', '배정 가능액 ' + won(available) + '을 넘습니다. 금액을 줄이거나 계좌 운용 한도를 바꾸세요.')
             if (!/^\d+$/.test(lossDigits) || Number(lossDigits) <= 0) return fail('loss', '하루 손실 한도를 1원 이상의 숫자로 입력하세요. 예: 20,000')
             const lossLimit = Number(lossDigits)

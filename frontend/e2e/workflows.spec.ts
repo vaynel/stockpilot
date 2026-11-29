@@ -842,3 +842,32 @@ test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴�
   await page.goto('/#/monitor')
   await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '퀀트 연구'])
 })
+
+test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합만 전략이 된다', async ({ page }) => {
+  await page.goto('/#/research')
+  await page.getByRole('checkbox', { name: '눌림목 반등' }).uncheck()
+  await page.getByRole('button', { name: '조합 6개 시험' }).click()
+  await expect(page.getByRole('status').filter({ hasText: '조합 6개 중' })).toHaveText('조합 6개 중 3개가 두 기간을 모두 통과했습니다.')
+  const table = page.getByRole('table', { name: '규칙 조합 시험 결과' })
+  // The pair with the best result on the chosen period lost money on the period it never saw.
+  const best = table.getByRole('row').nth(1)
+  await expect(best).toContainText('시간 청산')
+  await expect(best).toContainText('확인 기간 손실')
+  await expect(best.getByRole('button')).toHaveCount(0)
+  const wide = page.viewportSize()!.width > 700
+  if (wide) await page.getByRole('button', { name: '전략으로 등록 거래량 돌파와 이동평균 이탈' }).click()
+  else await page.getByRole('button', { name: '전략으로 등록 거래량 돌파와 이동평균 이탈' }).dispatchEvent('click')
+  await expect(page.getByRole('heading', { level: 1, name: '백테스트 결과' })).toBeVisible()
+  await page.goto('/#/strategies')
+  const card = page.getByRole('region', { name: '거래량 돌파와 이동평균 이탈', exact: true })
+  await expect(card).toContainText('가격이 20분 이동평균 아래로 내려가면 매도')
+  await expect(card.getByRole('group', { name: /백테스트 검증/ })).toContainText('통과')
+  // Every strategy has a way out, and one that only sells works on holdings only.
+  for (const name of ['거래량 돌파', '가격 회복', '목표가 매도']) await expect(page.getByRole('region', { name, exact: true }).locator('.strategy-rules')).toContainText('청산')
+  await page.goto('/#/assignment?version=target@1.1')
+  await page.getByLabel('대상 종목 그룹').selectOption('watch')
+  await page.getByLabel('배정 금액 (원)').fill('100000')
+  await page.getByLabel('하루 손실 한도 (원)').fill('5000')
+  await page.getByRole('button', { name: '배정 저장' }).click()
+  await expect(page.getByRole('alert')).toContainText('청산 전용 전략이라 보유 종목 그룹에만 배정할 수 있습니다')
+})

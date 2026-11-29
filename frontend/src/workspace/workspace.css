@@ -756,3 +756,11 @@ button.switch:hover { background: none !important; }
 .portfolio .crumb-note { display: block !important; }
 .page-head:has(.section-tabs) .head-scope + small { display: none; }
 .data-table .cell small.grid-only { display: none; }
+
+/* Strategy as a pair of rules: entry and exit on a line each, and the rule pickers of a trial. */
+.strategy-rules { display: grid; gap: 4px; margin: 8px 0 0; }
+.strategy-rules > div { display: flex; gap: 8px; align-items: baseline; }
+.strategy-rules dt { flex: 0 0 auto; font-size: 12px; font-weight: 700; }
+.strategy-rules dd { margin: 0; color: var(--secondary); }
+.trial-pick { display: flex; flex-wrap: wrap; gap: 16px 32px; }
+.trial-pick .choice-row { flex-wrap: wrap; }

@@ -34,11 +34,20 @@ export interface Version {
   reason: string
   backtest: Backtest
 }
+// A strategy is one combination of rules: when to buy and when to sell. It is tested, adopted and
+// assigned as one unit, so a position always has a way out. `entry` is empty for a strategy that only
+// sells stocks the investor bought by hand.
 export interface Strategy {
   id: string
   name: string
   summary: string
-  side: Side
+  entry: string
+  exit: string
+}
+export interface Rule {
+  id: string
+  name: string
+  text: string
 }
 // An assignment is a standing approval: this account may run this version on this stock, up to this amount,
 // from `date` on, until it is changed. It is not entered again each trading day.
@@ -110,11 +119,53 @@ export const groups = [
 // The name of what an assignment trades. Records saved before groups existed hold one stock code.
 export const targetName = (id: string) => groups.find((g) => g.id === id)?.name ?? stock(id)?.name ?? id
 
-export const strategies: Strategy[] = [
-  { id: 'volume', name: '거래량 돌파', summary: '거래량이 늘며 직전 고점을 넘을 때 매수한다.', side: '매수' },
-  { id: 'rebound', name: '가격 회복', summary: '급락 뒤 기준선을 회복하지 못하면 매도한다.', side: '매도' },
-  { id: 'target', name: '목표가 매도', summary: '보유 종목이 목표가에 닿으면 매도한다.', side: '매도' },
+// Rules are the parts. Research tries every pair of them and a pair that holds up becomes a strategy.
+export const entryRules: Rule[] = [
+  { id: 'volume', name: '거래량 돌파', text: '거래량이 평소의 1.5배로 늘며 직전 고점을 넘으면 매수' },
+  { id: 'ma', name: '이동평균 돌파', text: '가격이 20분 이동평균을 아래에서 위로 넘으면 매수' },
+  { id: 'pullback', name: '눌림목 반등', text: '급락한 뒤 기준선을 다시 회복하면 매수' },
 ]
+export const exitRules: Rule[] = [
+  { id: 'target', name: '목표가와 손절', text: '평균 단가 +3%에서 익절, -2%에서 손절' },
+  { id: 'maexit', name: '이동평균 이탈', text: '가격이 20분 이동평균 아래로 내려가면 매도' },
+  { id: 'time', name: '시간 청산', text: '14:50에 남은 수량을 모두 매도' },
+]
+export const ruleOf = (id: string) => [...entryRules, ...exitRules].find((r) => r.id === id)
+export const strategies: Strategy[] = [
+  { id: 'volume', name: '거래량 돌파', summary: '거래량이 늘며 직전 고점을 넘을 때 사고, 목표가나 손절선에 닿으면 판다.', entry: 'volume', exit: 'target' },
+  { id: 'rebound', name: '가격 회복', summary: '급락 뒤 기준선을 회복할 때 사고, 이동평균을 이탈하면 판다.', entry: 'pullback', exit: 'maexit' },
+  { id: 'target', name: '목표가 매도', summary: '직접 산 보유 종목이 목표가나 손절선에 닿으면 판다.', entry: '', exit: 'target' },
+]
+// One trial of a pair of rules. `chosen` is the period the pair was picked on and `confirm` is a later
+// period it never saw: a pair that only did well by luck fails there.
+export interface Trial {
+  entry: string
+  exit: string
+  chosen: number
+  confirm: number
+  drawdown: number
+  trades: number
+}
+export const trialPeriods = { chosen: '2026.11.02 ~ 2026.11.20', confirm: '2026.11.23 ~ 2026.11.27' }
+export const trials: Trial[] = [
+  { entry: 'volume', exit: 'target', chosen: 2.4, confirm: 1.1, drawdown: 1.2, trades: 12 },
+  { entry: 'volume', exit: 'maexit', chosen: 1.6, confirm: 0.4, drawdown: 1.9, trades: 14 },
+  { entry: 'volume', exit: 'time', chosen: 3.1, confirm: -0.8, drawdown: 2.6, trades: 18 },
+  { entry: 'ma', exit: 'target', chosen: 0.9, confirm: 0.3, drawdown: 1.4, trades: 11 },
+  { entry: 'ma', exit: 'maexit', chosen: 0.2, confirm: -0.1, drawdown: 2.2, trades: 16 },
+  { entry: 'ma', exit: 'time', chosen: -0.4, confirm: -0.6, drawdown: 2.9, trades: 19 },
+  { entry: 'pullback', exit: 'target', chosen: 1.8, confirm: 0.9, drawdown: 1.6, trades: 9 },
+  { entry: 'pullback', exit: 'maexit', chosen: 1.3, confirm: 0.6, drawdown: 1.8, trades: 14 },
+  { entry: 'pullback', exit: 'time', chosen: 0.7, confirm: 0.2, drawdown: 3.4, trades: 21 },
+]
+// Why a pair cannot become a strategy, or '' when it holds up in both periods.
+export function trialFault(t: Trial) {
+  if (t.chosen <= 0) return '고른 기간 손실'
+  if (t.confirm <= 0) return '확인 기간 손실'
+  if (t.drawdown > 3) return '낙폭 3% 초과'
+  if (t.trades < 10) return '거래 10건 미만'
+  return ''
+}
 
 const period = '2026.11.02 ~ 2026.11.27'
 function backtest(symbol: string, net: number, base: number, dd: number, trades: number): Backtest {
@@ -168,7 +219,21 @@ const key = 'stockpilot:demo:strategy:v2'
 interface Stored {
   versions: Record<string, Pick<Version, 'status' | 'validatedOn' | 'verdict' | 'reason'>>
   assignments: Assignment[]
+  // Strategies the investor made from a pair of rules that held up in a trial.
+  custom?: Strategy[]
 }
+// The first version of a strategy made from a trial carries the numbers of that trial.
+function trialVersion(s: Strategy): Version {
+  const t = trials.find((x) => x.entry === s.entry && x.exit === s.exit)!
+  return { id: s.id + '@1.0', strategy: s.id, label: 'v1.0', change: '규칙 조합 시험에서 등록', status: '통과', validatedOn: sampleDate, verdict: '', reason: '', backtest: backtest('관심종목', t.chosen, 1.1, t.drawdown, t.trades) }
+}
+export function registerTrial(t: Trial) {
+  const id = 'c-' + t.entry + '-' + t.exit
+  const strategy: Strategy = { id, name: ruleOf(t.entry)!.name + '와 ' + ruleOf(t.exit)!.name, summary: ruleOf(t.entry)!.text + '하고, ' + ruleOf(t.exit)!.text + '한다.', entry: t.entry, exit: t.exit }
+  write((s) => ({ ...s, custom: [...(s.custom ?? []).filter((c) => c.id !== id), strategy] }))
+  return id + '@1.0'
+}
+const allStrategies = (stored: Stored) => [...strategies, ...(stored.custom ?? [])]
 // True once an assignment applies to today's sessions. A newer one starts on the next trading day.
 export const locked = (a: Pick<Assignment, 'date'>) => a.date <= sampleDate
 export const nextDay = '2026-11-30'
@@ -179,6 +244,7 @@ function read(raw: string | null): Stored {
     if (stored && Array.isArray(stored.assignments))
       return {
         versions: stored.versions ?? {},
+        custom: stored.custom ?? [],
         // Records saved before the safeguards existed get the defaults.
         assignments: stored.assignments.map((a: Assignment) => ({ ...a, lossLimit: a.lossLimit ?? Math.round(a.amount * 0.03), resume: a.resume ?? '자동', paused: a.paused ?? false })),
       }
@@ -210,8 +276,8 @@ export function useStrategyData() {
   const raw = useSyncExternalStore(subscribe, snapshot)
   return useMemo(() => {
     const stored = read(raw)
-    const versions = seedVersions.map((v) => ({ ...v, ...stored.versions[v.id] }))
-    return { versions, assignments: stored.assignments }
+    const versions = [...seedVersions, ...(stored.custom ?? []).map(trialVersion)].map((v) => ({ ...v, ...stored.versions[v.id] }))
+    return { versions, assignments: stored.assignments, strategies: allStrategies(stored) }
   }, [raw])
 }
 
@@ -265,7 +331,7 @@ export function blockedReason(v: Version) {
 }
 export function versionName(versions: Version[], id: string) {
   const v = versions.find((item) => item.id === id)
-  return v ? strategies.find((s) => s.id === v.strategy)!.name + ' ' + v.label : id
+  return v ? (allStrategies(read(snapshot())).find((s) => s.id === v.strategy)?.name ?? v.strategy) + ' ' + v.label : id
 }
 // Budget text is owned by the account settings: "정액 3,000,000원" or "비율 30%".
 export function budgetOf(account: string, budget: string) {
