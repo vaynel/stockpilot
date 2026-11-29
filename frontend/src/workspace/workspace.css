@@ -728,3 +728,27 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .strategy-card .work-actions .muted { margin-left: auto; font-size: 12px; }
 .strategy-draft { align-self: flex-start; font-size: 12px; font-weight: 500; }
 .strategy-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .strategy-name .buy, .strategy-name .sell { font-size: 12px; font-weight: 700; white-space: nowrap; }
+
+/* A row of a data grid is one line, on every width. A long value is cut with an ellipsis and stays in the detail. */
+.data-table td, .data-table th { white-space: nowrap; }
+.data-table .cell small, .data-table .cell > small, .data-table td small { display: inline; margin: 0 0 0 8px; }
+.data-table td .badge { vertical-align: baseline; }
+@container (max-width: 520px) {
+  .data-table-wrap.grid .data-table { white-space: nowrap; }
+  .data-table-wrap.grid .data-table td { max-width: 116px; overflow: hidden; text-overflow: ellipsis; }
+  .data-table-wrap.grid .stamp > span { display: inline; }
+  .data-table-wrap.grid .seconds { display: none; }
+  .data-table-wrap.grid .cell small, .data-table-wrap.grid .grid-only { display: none; }
+}
+/* Switch of an account: on or off, with the word beside it. */
+.data-table td button.switch, button.switch { display: inline-flex; align-items: center; gap: 8px; height: 32px; min-height: 0 !important; padding: 0 !important; border: 0; background: none; font-weight: 600; cursor: pointer; }
+button.switch > span { position: relative; width: 36px; height: 20px; border-radius: 999px; background: #94a3b8; transition: background .15s; }
+button.switch > span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+button.switch[aria-checked="true"] > span { background: #047857; }
+button.switch[aria-checked="true"] > span::after { transform: translateX(16px); }
+button.switch:hover { background: none !important; }
+[data-screen="assign"] .form-card .work-form { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; }
+[data-screen="assign"] .form-card .work-form > fieldset, [data-screen="assign"] .form-card .work-form > .work-actions { grid-column: 1 / -1; }
+[data-screen="assign"] .form-card .work-form input[type=text] { width: 100%; }
+@media (max-width: 850px) { [data-screen="assign"] .form-card .work-form { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 520px) { .data-table-wrap.grid .wide-only { display: none; } .data-table-wrap.grid .data-table td { max-width: 104px; } }

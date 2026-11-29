@@ -84,6 +84,7 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
               { label: '종목' },
               { label: '실행 여부', detail: true },
               { label: '발생 사건' },
+              { label: '사유', detail: true },
               { label: '방향' },
               { label: '체결 금액', numeric: true, detail: true },
               { label: '계좌', detail: true },
@@ -99,10 +100,8 @@ export function SessionLog({ params }: { params: URLSearchParams }) {
                   e.strategy,
                   e.name || none,
                   e.ran === '실행함' ? e.ran : <Badge tone="none">{e.ran}</Badge>,
-                  <>
-                    {e.event}
-                    {e.reason && <small>{e.reason}</small>}
-                  </>,
+                  e.event,
+                  e.reason || none,
                   e.side ? <SideMark side={e.side} /> : none,
                   e.amount ? won(e.amount) : none,
                   e.account,

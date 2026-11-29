@@ -250,9 +250,9 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await page.getByRole('radio', { name: '확인 후 재개' }).check()
   await page.getByRole('button', { name: '배정 저장' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '전략 배정' })).toBeVisible()
-  await expect(page.getByRole('status').filter({ hasText: '배정을 저장했습니다' })).toContainText('거래량 돌파 v1.3, SK하이닉스, 700,000원')
+  await expect(page.getByRole('status').filter({ hasText: '배정을 저장했습니다' })).toContainText('거래량 돌파 v1.3, 관심종목, 700,000원')
   // The approval stands until it is changed, and it uses the limit of the account from now on.
-  await expect(page.getByText('배정 합계', { exact: true }).locator('..')).toContainText('2,500,000원')
+  await expect(page.locator('.state-grid').getByText('배정 합계', { exact: true }).locator('..')).toContainText('2,500,000원')
   const wide = page.viewportSize()!.width > 700
   const approved = page.getByRole('table', { name: '승인한 전략' }).getByRole('row', { name: /거래량 돌파 v1\.3/ })
   await expect(approved).toContainText('700,000원')
@@ -262,7 +262,7 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await strategyTabs(page).getByRole('link', { name: '오늘의 운용' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '오늘의 운용' })).toBeVisible()
   await expect(page.getByText('승인한 전략', { exact: true }).locator('..')).toContainText('4건')
-  await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /SK하이닉스.*다음 거래일부터/ })).toContainText('다음 거래일부터')
+  await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /관심종목.*다음 거래일부터/ })).toContainText('다음 거래일부터')
   await page.goto('/#/result?version=volume@1.3')
   await page.getByRole('radio', { name: '보류' }).check()
   await expect(page.getByLabel('결정 사유 (필수)')).toHaveValue('')
@@ -271,9 +271,9 @@ test('미검증 버전은 검증과 채택을 거쳐야 배정되고 배정은 �
   await page.getByRole('button', { name: '결정 저장' }).click()
   // Losing adoption stops the approval by itself and frees the limit it used.
   await page.goto('/#/monitor')
-  await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /SK하이닉스.*자동 중지/ })).toContainText('자동 중지')
+  await expect(page.getByRole('row', { name: wide ? /거래량 돌파 v1\.3/ : /관심종목.*자동 중지/ })).toContainText('자동 중지')
   await page.goto('/#/assign')
-  await expect(page.getByText('배정 합계', { exact: true }).locator('..')).toContainText('1,800,000원')
+  await expect(page.locator('.state-grid').getByText('배정 합계', { exact: true }).locator('..')).toContainText('1,800,000원')
 })
 
 test('승인한 배정은 멈췄다 다시 켤 수 있고 과거 판단 기록은 그대로다', async ({ page }) => {
@@ -286,7 +286,7 @@ test('승인한 배정은 멈췄다 다시 켤 수 있고 과거 판단 기록�
   const row = page.getByRole('table', { name: '승인한 전략' }).getByRole('row', { name: /거래량 돌파 v1\.2/ })
   await expect(row).toContainText('일시 중지')
   // A paused approval keeps its settings and gives its amount back to the limit.
-  await expect(page.getByText('배정 합계', { exact: true }).locator('..')).toContainText('800,000원')
+  await expect(page.locator('.state-grid').getByText('배정 합계', { exact: true }).locator('..')).toContainText('800,000원')
   await page.goto('/#/assignment?id=zzz')
   await expect(page.getByText('배정을 찾을 수 없습니다')).toBeVisible()
   await page.goto('/#/decision?run=r-1')
@@ -327,17 +327,22 @@ test('판단 기록, 회차 재생, 비교는 본문 링크만으로 출발한 �
 
 test('자동매매는 확인을 거쳐 끄고 관심종목 삭제는 되돌릴 수 있다', async ({ page }) => {
   await page.goto('/#/assign')
-  await page.getByRole('button', { name: '자동매매 끄기' }).click()
+  // Each account has its own switch on its row.
+  const power = page.getByRole('switch', { name: '키움증권 자동매매' })
+  await expect(power).toBeChecked()
+  await expect(page.getByRole('switch', { name: '한국투자증권 자동매매' })).not.toBeChecked()
+  await power.click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toContainText('새 자동주문을 보내지 않습니다')
   const box = (await dialog.boundingBox())!
   const view = page.viewportSize()!
   expect(Math.abs(box.y + box.height / 2 - view.height / 2)).toBeLessThan(8)
   await dialog.getByRole('button', { name: '취소' }).click()
-  await expect(page.getByRole('button', { name: '자동매매 켜기' })).toHaveCount(0)
-  await page.getByRole('button', { name: '자동매매 끄기' }).click()
+  await expect(power).toBeChecked()
+  await power.click()
   await dialog.getByRole('button', { name: '자동매매 끄기' }).click()
-  await expect(page.getByRole('button', { name: '자동매매 켜기' })).toBeVisible()
+  await expect(power).not.toBeChecked()
+  await expect(page.getByRole('status').filter({ hasText: '자동매매를 껐습니다' })).toBeVisible()
   await page.goto('/#/monitor')
   await expect(page.getByText('자동매매가 꺼져 있어 새 주문을 보내지 않습니다')).toBeVisible()
   await expect(page.getByRole('button', { name: /자동매매/ })).toHaveCount(0)
@@ -611,7 +616,7 @@ test('로그의 세 이력은 조건으로 좁히고 상세에서 출발한 화�
   await page.reload()
   await expect(page.getByText('체결 1건')).toBeVisible()
   await page.goto('/#/assign')
-  await page.getByRole('button', { name: '자동매매 끄기' }).click()
+  await page.getByRole('switch', { name: '키움증권 자동매매' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '자동매매 끄기' }).click()
   await page.goto('/#/audit')
   const audit = page.getByRole('table', { name: '감사 로그' })
@@ -803,8 +808,8 @@ async function openRow(link: import('@playwright/test').Locator) {
   await link.locator('xpath=ancestor::tr').locator('td').first().click()
 }
 
-test('표의 머리 칸은 모든 화면에서 한 줄에 놓인다', async ({ page }) => {
-  for (const route of ['dashboard', 'journal/2026-11-27', 'portfolio', 'portfolio?stock=005930', 'orders', 'log', 'audit', 'monitor', 'assign?date=2026-11-27', 'strategies', 'research', 'compare?run=r-1', 'watch', 'reports']) {
+test('표의 머리 칸과 행은 모든 화면에서 한 줄이다', async ({ page }) => {
+  for (const route of ['dashboard', 'journal/2026-11-27', 'portfolio', 'portfolio?stock=005930', 'orders', 'log', 'audit', 'monitor', 'assign?date=2026-11-27', 'strategies', 'research', 'compare?run=r-1', 'watch', 'reports', 'assign', 'auditDetails?event=seed-1', 'result?version=volume@1.2']) {
     await page.goto('/#/' + route)
     await expect(page.locator('h1').filter({ visible: true }).first()).toBeVisible()
     // A cell that is not a table cell drops out of its row, so the column no longer lines up.
@@ -815,7 +820,9 @@ test('표의 머리 칸은 모든 화면에서 한 줄에 놓인다', async ({ p
           const heads = [...table.querySelectorAll('th')].filter((th) => th.getClientRects().length && getComputedStyle(th).position !== 'absolute')
           const tops = new Set(heads.map((th) => Math.round(th.getBoundingClientRect().top)))
           const cells = [...table.querySelectorAll('th, td')].filter((cell) => getComputedStyle(cell).position !== 'absolute' && !['table-cell', 'none'].includes(getComputedStyle(cell).display))
-          return tops.size > 1 || cells.length ? [table.getAttribute('aria-label')] : []
+          // A row of a data grid is one line: no wrapped value and no second line in a cell.
+          const tall = [...table.querySelectorAll('tbody tr')].filter((row) => row.getBoundingClientRect().height > 56)
+          return tops.size > 1 || cells.length || tall.length ? [table.getAttribute('aria-label') + (tall.length ? ' 두 줄 행 ' + tall.length : '')] : []
         }),
     )
     expect(broken, route).toEqual([])

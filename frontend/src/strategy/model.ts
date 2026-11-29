@@ -49,6 +49,7 @@ export interface Assignment {
   date: string
   session: string
   version: string
+  // Id of the stock group it trades.
   code: string
   amount: number
   // Realized loss in one day that stops this assignment for the rest of that day.
@@ -97,6 +98,17 @@ export const stocks = [
   { code: '068270', name: '셀트리온', price: 176300, change: 0.74 },
 ]
 export const stock = (code: string) => stocks.find((s) => s.code === code)
+// An assignment names a group of stocks, not one stock: nobody can enter every stock by hand.
+// The feed carries a limited number of stocks in real time, so a group is a bounded list.
+export const feedLimit = 100
+export const groups = [
+  { id: 'watch', name: '관심종목', note: '관심종목 메뉴에서 고른 종목' },
+  { id: 'holdings', name: '보유 종목', note: '이 계좌가 보유한 종목' },
+  { id: 'kospi30', name: '코스피 Top 30', note: '시가총액 상위 30종목', count: 30 },
+  { id: 'kospi100', name: '코스피 Top 100', note: '시가총액 상위 100종목', count: 100 },
+]
+// The name of what an assignment trades. Records saved before groups existed hold one stock code.
+export const targetName = (id: string) => groups.find((g) => g.id === id)?.name ?? stock(id)?.name ?? id
 
 export const strategies: Strategy[] = [
   { id: 'volume', name: '거래량 돌파', summary: '거래량이 늘며 직전 고점을 넘을 때 매수한다.', side: '매수' },
@@ -130,9 +142,9 @@ const seedVersions: Version[] = [
   { id: 'target@1.1', strategy: 'target', label: 'v1.1', change: '목표가 평균 단가 +3%', status: '통과', validatedOn: '2026-11-25', verdict: '채택', reason: '기준 전략보다 순수익률이 높았다.', backtest: backtest('KT&G', 1.9, 1.2, 0.7, 10) },
 ]
 const seedAssignments: Assignment[] = [
-  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: '000660', amount: 1_000_000, lossLimit: 30_000, resume: '자동', paused: false },
-  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: '005380', amount: 500_000, lossLimit: 15_000, resume: '자동', paused: false },
-  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: '033780', amount: 300_000, lossLimit: 10_000, resume: '확인', paused: false },
+  { id: 'a-1', account: '키움증권', date: sampleDate, session: '09:30', version: 'volume@1.2', code: 'watch', amount: 1_000_000, lossLimit: 30_000, resume: '자동', paused: false },
+  { id: 'a-2', account: '키움증권', date: sampleDate, session: '10:00', version: 'rebound@2.0', code: 'holdings', amount: 500_000, lossLimit: 15_000, resume: '자동', paused: false },
+  { id: 'a-3', account: '키움증권', date: sampleDate, session: '14:30', version: 'target@1.1', code: 'holdings', amount: 300_000, lossLimit: 10_000, resume: '확인', paused: false },
 ]
 export const runs: Run[] = [
   {
@@ -152,7 +164,7 @@ export const runs: Run[] = [
   },
 ]
 
-const key = 'stockpilot:demo:strategy:v1'
+const key = 'stockpilot:demo:strategy:v2'
 interface Stored {
   versions: Record<string, Pick<Version, 'status' | 'validatedOn' | 'verdict' | 'reason'>>
   assignments: Assignment[]

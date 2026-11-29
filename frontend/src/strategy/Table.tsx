@@ -18,7 +18,10 @@ export function Stamp({ date, time }: { date: string; time: string }) {
         <span className="year">{date.slice(0, 4)}.</span>
         {date.slice(5).replace('-', '.')}
       </span>{' '}
-      <span>{time}</span>
+      <span>
+        {time.slice(0, 5)}
+        <span className="seconds">{time.slice(5)}</span>
+      </span>
     </span>
   )
 }

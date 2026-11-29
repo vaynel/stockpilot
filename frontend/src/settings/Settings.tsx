@@ -216,7 +216,7 @@ export function Limits({ name, label, prefix, values }: { name: string; label: s
   }
   return (
     <section className="card form-card" aria-labelledby="limits-title">
-      <h2 id="limits-title">운용 한도</h2>
+      <h2 id="limits-title">{label} 한도</h2>
       <form
         className="work-form"
         noValidate

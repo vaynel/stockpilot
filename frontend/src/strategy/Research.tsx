@@ -672,7 +672,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
           <DataTable
             grid
             label="관심종목"
-            columns={[{ label: '종목' }, { label: '코드', detail: true }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트', wide: true }, { label: '관리', end: true }]}
+            columns={[{ label: '종목' }, { label: '코드', detail: true }, { label: '종가', numeric: true }, { label: '전일 대비', numeric: true }, { label: 'AI 리포트', wide: true, detail: true }, { label: '관리', end: true }]}
             rows={rows.map((s) => {
               const change = (s.change > 0 ? '+' : s.change < 0 ? '−' : '') + Math.abs(s.change).toFixed(2) + '%'
               return {
