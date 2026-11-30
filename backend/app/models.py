@@ -590,3 +590,51 @@ class InvestorDaily(Base):
     institution_qty: Mapped[int] = mapped_column(BigInteger)
     foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
     institution_mkrw: Mapped[int] = mapped_column(BigInteger)
+
+
+class ThemeDay(Base):
+    """One theme on one day, as the broker ranked it: how its stocks moved. Kept raw, so "leading" can be defined later."""
+
+    __tablename__ = "theme_days"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    # When it was read: 0930 (half an hour into the day) or close (after the market closed).
+    slot: Mapped[str] = mapped_column(Text, primary_key=True)
+    theme_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    stock_count: Mapped[int] = mapped_column()
+    rising_count: Mapped[int] = mapped_column()
+    falling_count: Mapped[int] = mapped_column()
+    # Average change of the theme's stocks on the day, and the broker's return of the theme over its period.
+    change_pct: Mapped[Decimal] = mapped_column(Numeric)
+    period_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    # The stocks the broker names for the theme, as text.
+    main_stocks: Mapped[str] = mapped_column(Text, server_default="")
+    source: Mapped[str] = mapped_column(Text)  # kiwoom | myfin
+
+
+class MyfinRule(Base):
+    """A trading rule of MyFin with the verdict of MyFin's own validation, copied for reference. Nothing trades from these rows."""
+
+    __tablename__ = "myfin_rules"
+    rule_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    timeframe: Mapped[str | None] = mapped_column(Text)  # DAILY | INTRADAY
+    lifecycle: Mapped[str | None] = mapped_column(Text)
+    validation_status: Mapped[str] = mapped_column(Text)  # PASSED | FAILED | PENDING
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    # {"required", "bonus", "penalty", "factor_conditions", "exclusions", "invalidation", "exit", "entry", "slots"}
+    definition: Mapped[dict] = mapped_column(JSONB)
+    sample_size: Mapped[int] = mapped_column(server_default="0")
+    profit_factor: Mapped[Decimal | None] = mapped_column(Numeric)
+    mdd_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Average return of one trade after costs, and the same with MyFin's extra cost for stress.
+    avg_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    stress_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    window_start: Mapped[date | None] = mapped_column(Date)
+    window_end: Mapped[date | None] = mapped_column(Date)
+    # Everything else MyFin recorded with the verdict.
+    metrics: Mapped[dict | None] = mapped_column(JSONB)
+    # Real trades MyFin attributed to the rule.
+    real_trades: Mapped[int] = mapped_column(server_default="0")
+    real_net_pnl_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    real_avg_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)

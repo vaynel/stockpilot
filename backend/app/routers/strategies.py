@@ -10,7 +10,7 @@ from ..auth import current_user
 from ..backtest import engine, service
 from ..db import get_db
 from ..errors import ApiError
-from ..models import BacktestRun, Stock, Strategy, StrategyVersion, User, WatchGroup
+from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyVersion, TradePlan, User, WatchGroup
 
 router = APIRouter()
 MAX_SYMBOLS = 300
@@ -36,12 +36,47 @@ def run_body(run: BacktestRun, version: StrategyVersion, strategy: Strategy, nam
     return body
 
 
+def performance(db: Session, user: User, strategy: Strategy) -> dict:
+    """Two numbers beside a rule: what the backtest expects of it, and what its real trades made.
+
+    The backtest is the best version by its newest finished run, formal runs before research ones. The real result is
+    every closed plan of the investor's accounts that a version of the strategy made.
+    """
+    ids = [v.version_id for v in strategy.versions]
+    numbers = {v.version_id: v.version_no for v in strategy.versions}
+    newest: dict[int, BacktestRun] = {}
+    for run in db.scalars(select(BacktestRun).where(BacktestRun.user_id == user.user_id, BacktestRun.version_id.in_(ids or [0]), BacktestRun.status == "succeeded")
+                          .order_by(BacktestRun.purpose.desc(), BacktestRun.run_id)):  # research before formal, older before newer: the last one written stays
+        newest[run.version_id] = run
+    best = max(newest.values(), key=lambda r: (r.metrics or {}).get("return_pct", -1e9), default=None)
+    accounts = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
+    plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_(accounts or [0]), TradePlan.version_id.in_(ids or [0]), TradePlan.state == "closed", TradePlan.bought_krw > 0)).all()
+    bought, net = sum((p.bought_krw for p in plans), 0), sum((p.sold_krw - p.bought_krw for p in plans), 0)
+    return {"backtest": {"run_id": str(best.run_id), "version_no": numbers[best.version_id], "purpose": best.purpose, "verdict": best.verdict, "trades": (best.metrics or {}).get("trades", 0),
+                         "return_pct": (best.metrics or {}).get("return_pct"), "profit_factor": (best.metrics or {}).get("profit_factor"),
+                         "max_drawdown_pct": (best.metrics or {}).get("max_drawdown_pct"), "start_date": best.start_date, "end_date": best.end_date} if best else None,
+            # Before fees and tax: a plan knows what it paid and what it got.
+            "real": {"trades": len(plans), "net_pnl_krw": net, "return_pct": round(float(net) / float(bought) * 100, 2) if bought else None}}
+
+
+@router.get("/myfin-rules")
+def myfin_rules(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The rules MyFin validated, passed ones first. Reference only."""
+    order = {"PASSED": 0, "FAILED": 1, "PENDING": 2}
+    found = sorted(db.scalars(select(MyfinRule)), key=lambda r: (order.get(r.validation_status, 3), -(r.profit_factor or 0)))
+    return {"rules": [{"rule_key": r.rule_key, "name": r.name, "timeframe": r.timeframe, "lifecycle": r.lifecycle, "validation_status": r.validation_status, "description": r.description,
+                       "definition": r.definition, "sample_size": r.sample_size, "profit_factor": r.profit_factor, "mdd_pct": r.mdd_pct, "avg_return_pct": r.avg_return_pct,
+                       "stress_return_pct": r.stress_return_pct, "window_start": r.window_start, "window_end": r.window_end,
+                       "ticker_count": (r.metrics or {}).get("ticker_count"), "benchmark": (r.metrics or {}).get("benchmark"), "without_top_ticker_pf": (r.metrics or {}).get("without_top_ticker_pf"),
+                       "real_trades": r.real_trades, "real_net_pnl_krw": r.real_net_pnl_krw, "real_avg_return_pct": r.real_avg_return_pct} for r in found]}
+
+
 @router.get("/strategies")
 def list_strategies(user: User = Depends(current_user), db: Session = Depends(get_db)):
     service.ensure_strategies(db)
     first, last = service.leader_range(db)
     found = db.scalars(select(Strategy).order_by(Strategy.strategy_id)).all()
-    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "name": s.name, "description": s.description,
+    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "name": s.name, "description": s.description, **performance(db, user, s),
                             "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
                                          for v in s.versions]} for s in found],
             "criteria": service.CRITERIA, "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last}

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Crumb } from '../workspace/Frame'
 import { FillTable } from '../FillTable'
+import { Badge } from '../strategy/Table'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { api, explain, tableFill } from './api'
@@ -15,6 +16,14 @@ interface Day {
   fill_count: number
   journal: 'saved' | 'draft' | null
 }
+interface Theme {
+  theme_code: string
+  name: string
+  change_pct: string
+  stock_count: number
+  rising_count: number
+  main_stocks: string
+}
 interface Board {
   today: string
   has_accounts: boolean
@@ -24,6 +33,8 @@ interface Board {
   cash_krw: string | null
   stock_value_krw: string | null
   positions: Position[]
+  // The themes that led each day of the month, at most three a day.
+  themes?: { date: string; themes: Theme[] }[]
   today_realized_pnl_krw: string
   today_sell_count: number
   week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null }[] }
@@ -89,6 +100,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
   }
   const cells: (string | null)[] = [...Array(first.getUTCDay()).fill(null), ...dates]
   while (cells.length % 7) cells.push(null)
+  const themesOf = new Map((board.themes ?? []).map((d) => [d.date, d.themes]))
   const total = [...byDate.values()].reduce((sum, d) => sum + Number(d.realized_pnl_krw ?? 0), 0)
   return (
     <section className="card calendar-card" aria-labelledby="calendar-title">
@@ -127,6 +139,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
               {cells.slice(week * 7, week * 7 + 7).map((date, i) => {
                 if (!date) return <td key={i} />
                 const day = byDate.get(date)
+                const led = themesOf.get(date) ?? []
                 const profit = day?.realized_pnl_krw == null ? undefined : Math.round(Number(day.realized_pnl_krw))
                 const size = Math.abs(profit ?? 0)
                 const compact = profit === undefined ? '' : (profit > 0 ? '+' : profit < 0 ? '-' : '') + (size >= 10000 ? Math.round(size / 10000).toLocaleString('ko-KR') + '만' : size >= 1000 ? Math.round(size / 1000) + '천' : String(size))
@@ -141,6 +154,11 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                     ) : (
                       day && day.fill_count > 0 && <small>체결 {day.fill_count}건</small>
                     )}
+                    {led.length > 0 && (
+                      <span className="calendar-theme" title={led.map((t) => t.name + ' ' + (Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2) + '%').join(', ')}>
+                        {led[0].name}
+                      </span>
+                    )}
                     {day?.journal && (
                       <span className="journal-marks" aria-hidden="true">
                         <span className={'journal-mark ' + day.journal} />
@@ -152,6 +170,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                   Number(date.slice(5, 7)) + '월 ' + Number(date.slice(8)) + '일' + (date === today ? ' 오늘' : ''),
                   profit !== undefined ? '실현손익 ' + signedWon(profit) : day?.fill_count ? '체결 ' + day.fill_count + '건, 매도 없음' : '체결 없음',
                   day?.journal === 'saved' ? '일지 있음' : day?.journal === 'draft' ? '일지 작성 중' : '일지 없음',
+                  ...(led.length ? ['주도 테마 ' + led.map((t) => t.name).join(', ')] : []),
                 ].join(', ')
                 return (
                   <td key={i}>
@@ -223,6 +242,8 @@ export function Dashboard() {
   const week = board?.week.days ?? []
   const change = week.at(-1)?.return_pct ?? null
   const realized = board ? Math.round(Number(board.today_realized_pnl_krw)) : 0
+  // The newest day of the shown month that has leading themes: today after the close, else the last trading day.
+  const latestThemes = board?.themes?.filter((d) => d.date <= board.today).at(-1)
   return (
     <main className="container dashboard" data-live="true">
       <Crumb screen="dashboard" />
@@ -292,56 +313,31 @@ export function Dashboard() {
             </section>
           </div>
           <div className="dashboard-middle">
-            <section className="card positions">
+            <section className="card recommend" aria-labelledby="recommend-title">
               <div className="section-head">
-                <h2>
-                  보유 종목 리스트 <small>{board.positions.length}종목</small>
-                </h2>
-                <a className="text-link" href="#/portfolio">
-                  포트폴리오
-                </a>
+                <h2 id="recommend-title">오늘의 추천 종목</h2>
+                <Badge tone="none">준비 중</Badge>
               </div>
-              {board.positions.length ? (
-                <>
-                  <div className="scroll">
-                    <table aria-label="보유 종목 리스트">
-                      <thead>
-                        <tr>
-                          {['종목', '보유 수량', '현재가', '평가금액', '수익률'].map((name) => (
-                            <th scope="col" key={name}>
-                              {name}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {board.positions.map((p) => {
-                          const profit = Number(p.valuation_pnl_krw)
-                          const paid = Number(p.value_krw) - profit
-                          return (
-                            <tr key={p.symbol}>
-                              <td>
-                                <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ stock: p.symbol })} aria-label={p.name + ' 보유 종목 상세'}>
-                                  {p.name}
-                                </a>
-                              </td>
-                              <td>{p.position_qty.toLocaleString('ko-KR')}주</td>
-                              <td>{won(Number(p.price_krw))}</td>
-                              <td>{won(Number(p.value_krw))}</td>
-                              <td className={profitClass(profit)}>{paid > 0 ? (profit > 0 ? '+' : '') + ((profit / paid) * 100).toFixed(2) + '%' : ''}</td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="equity-total">
-                    <span>평가액 합계</span>
-                    <strong>{money(board.stock_value_krw)}</strong>
-                  </div>
-                </>
-              ) : (
-                <p className="muted">{board.has_connected ? '보유 종목이 없습니다.' : '계좌를 연결하면 보유 종목이 나옵니다.'}</p>
+              <div className="empty-state">
+                <p>추천 종목은 준비 중입니다. 추천 기준을 정하면 이 자리에 오늘의 종목이 나옵니다.</p>
+              </div>
+              {latestThemes && (
+                <div className="theme-list">
+                  <h3>
+                    주도 테마 <small>{latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')}</small>
+                  </h3>
+                  <ol>
+                    {latestThemes.themes.map((t) => (
+                      <li key={t.theme_code}>
+                        <strong>{t.name}</strong>
+                        <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>
+                        <small>
+                          {t.stock_count}종목 중 {t.rising_count}종목 상승{t.main_stocks ? ', ' + t.main_stocks : ''}
+                        </small>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               )}
             </section>
             <Calendar board={board} month={month || board.month} onMonth={setMonth} />

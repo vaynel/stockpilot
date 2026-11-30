@@ -11,6 +11,7 @@ from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
+from ..market import themes
 from ..models import Account, AccountDaily, Fill, JournalDay, Order, RealizedMatch, User
 from .accounts import owned, portfolio
 
@@ -128,6 +129,7 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     recent = db.scalars(select(Fill).where(Fill.account_id.in_(ids)).order_by(Fill.executed_at.desc(), Fill.fill_id.desc()).limit(5)).all()
     realized = realized_by_order(db, [f.order_id for f in recent if f.order_id and f.side == "sell"])
     stock_value = sum((p["value_krw"] for p in assets["positions"]), Decimal(0)) if assets else None
+    led = themes.leading_by_day(db, first, after - timedelta(days=1))
     return {
         "today": today, "has_accounts": bool(accounts), "has_connected": assets is not None,
         "as_of": assets["as_of"] if assets else None, "equity_krw": assets["equity_krw"] if assets else None, "cash_krw": assets["cash_krw"] if assets else None,
@@ -135,6 +137,10 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         "today_realized_pnl_krw": today_pnl, "today_sell_count": today_sells,
         "week": {"start": monday, "base_equity_krw": base, "days": week},
         "month": first.strftime("%Y-%m"), "days": days,
+        # The themes that led each day of the month, for the calendar, and the newest day that has any.
+        "themes": [{"date": d, "themes": rows} for d, rows in sorted(led.items()) if rows],
+        # Until the investor gives the rule for recommending stocks, there are none.
+        "recommendations": {"ready": False, "stocks": []},
         "first_month": (db.scalar(select(func.min(Fill.executed_at)).where(Fill.account_id.in_(ids))) or now()).astimezone(KST).strftime("%Y-%m"),
         "recent_fills": [fill_row(f, alias, realized) for f in recent],
     }

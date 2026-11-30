@@ -137,3 +137,19 @@ main[data-screen="strategies"] > .help { margin-top: 16px !important; }
 .watch-note { margin-top: 12px !important; }
 main[data-screen="login"] .notice { margin: 0 0 16px; }
 @media (max-width: 620px) { .backtest-form .with-action .icon-button { width: 44px; height: 44px; } }
+/* Strategy cards: the version is a small note under the name, and the two returns sit side by side. */
+.strategy-card .version-note { display: block; margin: 2px 0 12px; color: var(--secondary); font-size: 12px; }
+.strategy-card .strategy-check .state-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.strategy-card .strategy-check dd .text-link { font: inherit; color: inherit; }
+main[data-screen="strategies"] .reference-head { margin-top: 32px; }
+main[data-screen="strategies"] > .list-head { margin-bottom: 16px; }
+/* Dashboard: the leading theme of a day sits under its number in the calendar, cut to the width of the cell. A phone has no room for it. */
+.calendar-theme { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--secondary); }
+@media (max-width: 620px) { .calendar-theme { display: none; } }
+.card.recommend .empty-state { padding-block: 24px; }
+.theme-list { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--divider); }
+.theme-list h3 { margin: 0 0 8px; font-size: 14px; } .theme-list h3 small { font-weight: 400; color: var(--secondary); }
+.theme-list ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.theme-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; }
+.theme-list li small { grid-column: 1 / -1; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+main[data-screen="strategies"] > .help { margin-top: 24px !important; }

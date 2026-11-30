@@ -136,6 +136,15 @@ class Kiwoom:
                                                halted="거래정지" in states, managed="관리종목" in states, caution=caution))
         return found
 
+    def themes(self, token: str) -> list[dict]:
+        """Every theme group with the change of the day (ka90001), highest first."""
+        number = lambda value: str(value or "0").replace("+", "").strip() or "0"  # noqa: E731
+        body = {"qry_tp": "0", "stk_cd": "", "date_tp": "1", "thema_nm": "", "flu_pl_amt_tp": "3", "stex_tp": "1"}
+        return [{"theme_code": str(r["thema_grp_cd"]).strip(), "name": str(r.get("thema_nm", "")).strip(), "stock_count": int(number(r.get("stk_num"))),
+                 "rising_count": int(number(r.get("rising_stk_num"))), "falling_count": int(number(r.get("fall_stk_num"))), "change_pct": number(r.get("flu_rt")),
+                 "period_return_pct": number(r.get("dt_prft_rt")), "main_stocks": str(r.get("main_stk", "")).strip()}
+                for page in self._call(token, "ka90001", body, "/api/dostk/thme") for r in page.get("thema_grp") or [] if str(r.get("thema_grp_cd", "")).strip()]
+
     def account_numbers(self, token: str) -> list[str]:
         raw = self._call(token, "ka00001", {})[0].get("acctNo")
         values = raw if isinstance(raw, list) else str(raw or "").replace(",", ";").split(";")

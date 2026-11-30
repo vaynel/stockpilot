@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import notify, sync
-from .market import investors
+from .market import investors, themes
 from .trading import executor
 from .auth import now
 from .brokers import BrokerError
@@ -86,6 +86,13 @@ def main() -> None:
         if check_watcher(db, now()):
             print("watcher stalled")
         print("notifications", notify.deliver(db))
+        try:
+            themes_read = themes.collect_due(db, now())
+            if themes_read:
+                print("themes", themes_read)
+        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
+            db.rollback()
+            print("themes failed", type(error).__name__)
         try:
             read = investors.collect_due(db, now())
             if read:
