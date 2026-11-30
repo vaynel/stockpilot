@@ -21,6 +21,10 @@ class User(Base):
     login_name: Mapped[str] = mapped_column(Text, unique=True)
     password_hash: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())  # added
+    # owner: an investor with accounts of their own. viewer: sees one owner's screens and can change nothing.
+    role: Mapped[str] = mapped_column(Text, server_default="owner")
+    # The owner whose data a viewer sees. None for an owner.
+    views_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id"))
 
 
 class LoginSession(Base):

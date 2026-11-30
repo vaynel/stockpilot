@@ -6,9 +6,12 @@ from .models import AuditEvent
 
 
 def record(db: Session, *, action: str, outcome: str, user_id: int | None, target_type: str, target_id: str | None = None,
-           account_id: int | None = None, reason_code: str | None = None, changes: dict | None = None) -> None:
-    """Adds one audit row to the caller's transaction. Never put a key, a token or a password in changes."""
+           account_id: int | None = None, reason_code: str | None = None, changes: dict | None = None, viewer_id: int | None = None) -> None:
+    """Adds one audit row to the caller's transaction. Never put a key, a token or a password in changes.
+
+    `user_id` is the investor whose log the row belongs to. `viewer_id` names a viewer of that investor who did it.
+    """
     key = uuid.uuid4().hex
-    db.add(AuditEvent(event_key=key, request_id=key, owner_user_id=user_id, actor_type="user" if user_id else "anonymous",
-                      actor_id=str(user_id) if user_id else None, account_id=account_id, action=action, target_type=target_type,
+    db.add(AuditEvent(event_key=key, request_id=key, owner_user_id=user_id, actor_type="viewer" if viewer_id else "user" if user_id else "anonymous",
+                      actor_id=str(viewer_id or user_id) if user_id else None, account_id=account_id, action=action, target_type=target_type,
                       target_id=target_id, outcome=outcome, reason_code=reason_code, changes=changes))

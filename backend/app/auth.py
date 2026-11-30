@@ -33,11 +33,39 @@ def current_session(request: Request, db: Session = Depends(get_db)) -> LoginSes
     return session
 
 
-def current_user(session: LoginSession = Depends(current_session), db: Session = Depends(get_db)) -> User:
-    user = db.scalar(select(User).where(User.user_id == session.user_id))
+def signed_in_user(session: LoginSession = Depends(current_session), db: Session = Depends(get_db)) -> User:
+    """Who is at the keyboard. For whose data a request reads, use current_user."""
+    user = db.get(User, session.user_id)
     if not user:
         raise ApiError(401, "session_expired")
     return user
+
+
+def current_user(user: User = Depends(signed_in_user), db: Session = Depends(get_db)) -> User:
+    """The investor whose data the request is about. A viewer sees the data of the owner it was made for."""
+    if user.role != "viewer":
+        return user
+    owner = db.get(User, user.views_user_id) if user.views_user_id else None
+    if not owner:
+        raise ApiError(401, "session_expired")
+    return owner
+
+
+# What a signed-in viewer may still send: logging in as someone else, and logging out.
+VIEWER_WRITES = {("POST", "/api/sessions"), ("DELETE", "/api/sessions/current")}
+
+
+def read_only(request: Request, db: Session = Depends(get_db)) -> None:
+    """A viewer's session can read and nothing else. It is checked here for every request, so a new write endpoint is closed to viewers without anyone remembering to close it."""
+    if request.method in ("GET", "HEAD", "OPTIONS") or (request.method, request.url.path) in VIEWER_WRITES:
+        return
+    token = request.cookies.get(COOKIE)
+    session = db.get(LoginSession, session_hash(token)) if token else None
+    if not session or session.revoked_at or session.expires_at <= now():
+        return  # Nobody is signed in. The endpoint itself answers that.
+    user = db.get(User, session.user_id)
+    if user and user.role == "viewer":
+        raise ApiError(403, "read_only")
 
 
 def same_origin(request: Request) -> None:

@@ -7,6 +7,7 @@ import { StockState } from './StockState'
 import { BackLink, Crumb, SectionTabs } from '../workspace/Frame'
 import { Holding } from './Holding'
 import { accountLabel, api, explain, stamp } from './api'
+import { readOnly } from './session'
 import { Icon } from './icons'
 import type { AccountDetail, PortfolioData } from './api'
 
@@ -51,7 +52,8 @@ export function Portfolio({ route }: { route: string }) {
     load().then(
       (first) => {
         const stale = first.accounts.filter((a) => a.connection_status === 'connected' && (!a.last_successful_sync_at || Date.now() - Date.parse(a.last_successful_sync_at) > staleAfter))
-        if (stale.length) sync(stale)
+        // A viewer reads what the server already has. It does not make the broker be asked again.
+        if (stale.length && !readOnly()) sync(stale)
       },
       (reason) => setLoadError(explain(reason)),
     )

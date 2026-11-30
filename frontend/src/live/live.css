@@ -130,3 +130,5 @@ main[data-screen="alerts"] .card > .help { margin-top: 12px !important; }
 [data-screen="alerts"] > .card.alert-list { max-width: 880px; }
 @media (max-width: 620px) { .alert-list .data-table td:first-child { max-width: 112px; overflow: hidden; text-overflow: ellipsis; } }
 main[data-screen="strategies"] > .help { margin-top: 16px !important; }
+/* A viewer's session: the header says that nothing can be changed. */
+.viewer-mark { padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #9a3412; font-size: 12px; font-weight: 600; white-space: nowrap; }

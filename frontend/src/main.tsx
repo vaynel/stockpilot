@@ -204,6 +204,11 @@ function App() {
           </nav>}
           {path !== 'login' && !locked && (
             <div className="header-tools">
+              {user?.role === 'viewer' && (
+                <span className="viewer-mark" title={user.viewing + '의 화면을 조회만 할 수 있는 계정입니다'}>
+                  조회 전용
+                </span>
+              )}
               <a href="#/settings" aria-current={sectionOf(path) === settingsSection ? 'page' : undefined}>
                 설정
               </a>

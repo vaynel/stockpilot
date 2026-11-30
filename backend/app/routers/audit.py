@@ -10,12 +10,12 @@ from ..models import Account, AuditEvent, User
 
 router = APIRouter()
 # The first part of an action names its group: session.log_in belongs to session.
-GROUPS = ("trading", "assignment", "account", "notification", "session", "user")
+GROUPS = ("trading", "assignment", "account", "notification", "session", "viewer", "user")
 PAGE = 50
 
 
-def body(event: AuditEvent, aliases: dict[int, str]) -> dict:
-    return {"audit_id": str(event.audit_id), "occurred_at": event.occurred_at, "action": event.action, "outcome": event.outcome, "target_type": event.target_type,
+def body(event: AuditEvent, aliases: dict[int, str], viewers: dict[str, str]) -> dict:
+    return {"viewer": viewers.get(event.actor_id or "", "삭제한 계정") if event.actor_type == "viewer" else None, "audit_id": str(event.audit_id), "occurred_at": event.occurred_at, "action": event.action, "outcome": event.outcome, "target_type": event.target_type,
             "target_id": event.target_id, "account_id": str(event.account_id) if event.account_id else None,
             # An account deleted since then has no name any more. The record stays.
             "account_alias": aliases.get(event.account_id) if event.account_id else None, "reason_code": event.reason_code,
@@ -36,6 +36,10 @@ def aliases_of(db: Session, user: User) -> dict[int, str]:
     return dict(db.execute(select(Account.account_id, Account.account_alias).where(Account.user_id == user.user_id)).all())
 
 
+def viewers_of(db: Session, user: User) -> dict[str, str]:
+    return {str(i): name for i, name in db.execute(select(User.user_id, User.login_name).where(User.views_user_id == user.user_id))}
+
+
 @router.get("/audit")
 def list_audit(group: str | None = None, before: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """The investor's own records, newest first, a page at a time. `before` is the audit_id the last page ended on."""
@@ -49,8 +53,8 @@ def list_audit(group: str | None = None, before: str | None = None, user: User =
             raise ApiError(422, "invalid_input", "before")
         query = query.where(AuditEvent.audit_id < int(before))
     found = db.scalars(query.order_by(AuditEvent.audit_id.desc()).limit(PAGE + 1)).all()
-    aliases = aliases_of(db, user)
-    return {"events": [body(e, aliases) for e in found[:PAGE]], "next_before": str(found[PAGE - 1].audit_id) if len(found) > PAGE else None, "groups": list(GROUPS)}
+    aliases, viewers = aliases_of(db, user), viewers_of(db, user)
+    return {"events": [body(e, aliases, viewers) for e in found[:PAGE]], "next_before": str(found[PAGE - 1].audit_id) if len(found) > PAGE else None, "groups": list(GROUPS)}
 
 
 @router.get("/audit/{audit_id}")
@@ -58,4 +62,4 @@ def read_audit(audit_id: str, user: User = Depends(current_user), db: Session = 
     event = db.get(AuditEvent, int(audit_id)) if audit_id.isdigit() else None
     if not event or event.owner_user_id != user.user_id:
         raise ApiError(404, "audit_not_found", "audit_id")
-    return body(event, aliases_of(db, user))
+    return body(event, aliases_of(db, user), viewers_of(db, user))

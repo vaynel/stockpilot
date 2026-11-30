@@ -4,6 +4,9 @@ import { api, demo } from './api'
 export interface SessionUser {
   user_id: string
   username: string
+  // A viewer sees the screens of the investor named in `viewing` and can change nothing.
+  role?: 'owner' | 'viewer'
+  viewing?: string | null
 }
 // undefined while the first check runs, null when nobody is signed in.
 let user: SessionUser | null | undefined = demo ? null : undefined
@@ -21,6 +24,8 @@ export function useSession() {
     () => user,
   )
 }
+// True for a viewer. Screens use it to skip what they would otherwise send on their own, such as a balance refresh.
+export const readOnly = () => user?.role === 'viewer'
 export const signedIn = (next: SessionUser) => set(next)
 export async function signOut() {
   leaving = true

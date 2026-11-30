@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..auth import COOKIE, current_session, current_user, now, start_session, throttle
+from ..auth import COOKIE, current_session, now, signed_in_user, start_session, throttle
 from ..config import settings
 from ..db import get_db
 from ..errors import ApiError
@@ -21,6 +21,17 @@ NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{2,31}$")
 class Credentials(BaseModel):
     username: str = Field(max_length=64)
     password: str = Field(max_length=256)
+
+
+def body_of(db: Session, user: User) -> dict:
+    """Who is signed in. A viewer also learns whose screens it sees, and the screens learn to offer no changes."""
+    owner = db.get(User, user.views_user_id) if user.role == "viewer" and user.views_user_id else None
+    return {"user_id": str(user.user_id), "username": user.login_name, "role": user.role, "viewing": owner.login_name if owner else None}
+
+
+def owner_of(user: User) -> dict:
+    """Whose audit log a login belongs to: a viewer's logins are recorded for the owner it sees."""
+    return {"user_id": user.views_user_id, "viewer_id": user.user_id} if user.role == "viewer" else {"user_id": user.user_id}
 
 
 def signup_open(db: Session) -> bool:
@@ -52,7 +63,7 @@ def sign_up(body: Credentials, response: Response, db: Session = Depends(get_db)
     audit.record(db, action="user.sign_up", outcome="succeeded", user_id=user.user_id, target_type="user", target_id=str(user.user_id))
     start_session(db, response, user)
     db.commit()
-    return {"user_id": str(user.user_id), "username": user.login_name}
+    return body_of(db, user)
 
 
 @router.post("/sessions", status_code=201)
@@ -64,25 +75,26 @@ def log_in(body: Credentials, request: Request, response: Response, db: Session 
     # An unknown name and a wrong password give the same answer, in about the same time.
     if not verify_password(user.password_hash if user else None, body.password) or not user:
         throttle.fail(key)
-        audit.record(db, action="session.log_in", outcome="failed", user_id=user.user_id if user else None, target_type="session", reason_code="authentication_failed")
+        audit.record(db, action="session.log_in", outcome="failed", target_type="session", reason_code="authentication_failed", **(owner_of(user) if user else {"user_id": None}))
         db.commit()
         raise ApiError(401, "authentication_failed")
     throttle.clear(key)
     start_session(db, response, user)
-    audit.record(db, action="session.log_in", outcome="succeeded", user_id=user.user_id, target_type="session")
+    audit.record(db, action="session.log_in", outcome="succeeded", target_type="session", **owner_of(user))
     db.commit()
-    return {"user_id": str(user.user_id), "username": user.login_name}
+    return body_of(db, user)
 
 
 @router.get("/sessions/current")
-def who(user: User = Depends(current_user)):
-    return {"user_id": str(user.user_id), "username": user.login_name}
+def who(user: User = Depends(signed_in_user), db: Session = Depends(get_db)):
+    return body_of(db, user)
 
 
 @router.delete("/sessions/current", status_code=204)
 def log_out(response: Response, session: LoginSession = Depends(current_session), db: Session = Depends(get_db)):
     session.revoked_at = now()
     db.merge(session)
-    audit.record(db, action="session.log_out", outcome="succeeded", user_id=session.user_id, target_type="session")
+    user = db.get(User, session.user_id)
+    audit.record(db, action="session.log_out", outcome="succeeded", target_type="session", **owner_of(user))
     db.commit()
     response.delete_cookie(COOKIE, path="/")

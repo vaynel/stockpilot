@@ -74,6 +74,7 @@ const messages: Record<string, string> = {
   channel_not_found: '알림 채널을 찾을 수 없습니다.',
   notification_failed: '알림을 보내지 못했습니다. 웹훅 주소가 지워졌는지, 서버에서 외부로 나갈 수 있는지 확인하세요.',
   audit_not_found: '기록을 찾을 수 없습니다.',
+  read_only: '조회 전용 계정은 값을 바꾸거나 증권사에 요청을 보낼 수 없습니다.',
   cross_site_request: '다른 주소에서 온 요청이라 처리하지 않았습니다. StockPilot 주소로 다시 접속하세요.',
 }
 // What to tell the user. A broker's own message follows when there is one, because it names the real cause.

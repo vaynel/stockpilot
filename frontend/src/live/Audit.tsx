@@ -17,6 +17,8 @@ interface AuditEvent {
   account_alias: string | null
   reason_code: string | null
   changes: Record<string, [unknown, unknown]>
+  // The viewer account that did it, when it was not the investor.
+  viewer: string | null
 }
 interface Page {
   events: AuditEvent[]
@@ -24,7 +26,7 @@ interface Page {
   groups: string[]
 }
 
-const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', notification: '알림 채널', session: '로그인', user: '계정' }
+const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', notification: '알림 채널', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
 const actionNames: Record<string, string> = {
   'trading.halt': '전체 정지',
   'trading.resume': '전체 정지 풀기',
@@ -44,6 +46,8 @@ const actionNames: Record<string, string> = {
   'session.log_in': '로그인',
   'session.log_out': '로그아웃',
   'user.sign_up': '계정 만들기',
+  'viewer.add': '조회 전용 계정 추가',
+  'viewer.remove': '조회 전용 계정 삭제',
 }
 const fieldNames: Record<string, string> = {
   halted: '전체 정지',
@@ -58,6 +62,7 @@ const fieldNames: Record<string, string> = {
   kind: '채널 종류',
   address: '웹훅 주소',
   broker: '증권사',
+  viewer: '조회 전용 계정',
   masked_key: '앱 키의 끝자리',
   environment: '실전과 모의 구분',
 }
@@ -84,7 +89,7 @@ function valueText(field: string, value: unknown): string {
 function summary(e: AuditEvent) {
   // Values that stayed the same are left to the detail screen.
   const fields = Object.keys(e.changes).filter((field) => !same(e.changes[field]))
-  if (!fields.length) return e.reason_code ? (reasonNames[e.reason_code] ?? e.reason_code) : ''
+  if (!fields.length) return [e.viewer ? '조회 전용 계정 ' + e.viewer : '', e.reason_code ? (reasonNames[e.reason_code] ?? e.reason_code) : ''].filter(Boolean).join(', ')
   const [before, after] = e.changes[fields[0]]
   return (fieldNames[fields[0]] ?? fields[0]) + ': ' + valueText(fields[0], before) + ' → ' + valueText(fields[0], after) + (fields.length > 1 ? ' 외 ' + (fields.length - 1) + '건' : '')
 }
@@ -240,6 +245,10 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
             <div>
               <dt>계좌</dt>
               <dd>{accountOf(entry) || '해당 없음'}</dd>
+            </div>
+            <div>
+              <dt>행위자</dt>
+              <dd>{entry.viewer ? '조회 전용 계정 ' + entry.viewer : '투자자'}</dd>
             </div>
             {entry.reason_code && (
               <div>
