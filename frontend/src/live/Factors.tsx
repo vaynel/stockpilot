@@ -17,6 +17,8 @@ interface Stat {
   monthly: { month: string; ic: number }[] | null
   turnover_pct: number | null
   spread_pct: number | null
+  // For a condition: how often it held, and the mean return after a day it held and after the others.
+  condition: { met: number; share_pct: number; on_pct: number; off_pct: number; gap_pct: number; steady: number | null } | null
 }
 interface Factor {
   key: string
@@ -25,6 +27,7 @@ interface Factor {
   source: string
   formula: string
   unit: string
+  kind: 'value' | 'condition'
   period: string
   available: string
   strategies: { strategy_id: string; key: string; name: string }[]
@@ -33,6 +36,8 @@ interface Factor {
 const signed = (value: number, digits = 2) => (value > 0 ? '+' : '') + value.toFixed(digits)
 const tone = (value: number | null | undefined) => ((value ?? 0) > 0 ? 'buy' : (value ?? 0) < 0 ? 'sell' : undefined)
 const dot = (day: string) => day.replaceAll('-', '.')
+// What followed, in one number: for a value the top group minus the bottom group, for a condition the days it held minus the others.
+const gapOf = (f: Factor) => f.stat?.condition?.gap_pct ?? f.stat?.spread_pct ?? null
 
 function useFactors() {
   const [factors, setFactors] = useState<Factor[] | null>(null)
@@ -74,11 +79,11 @@ export function FactorList({ params }: { params: URLSearchParams }) {
             title={0}
             columns={[
               { label: '팩터' },
+              { label: '종류' },
               { label: '분류', detail: true },
-              { label: '주기', detail: true },
-              { label: '정보계수', numeric: true },
-              { label: '상하위 묶음 수익 차', numeric: true },
-              { label: '회전율', numeric: true, detail: true },
+              { label: '정보계수', numeric: true, detail: true },
+              { label: '이후 수익 차', numeric: true },
+              { label: '맞은 비율', numeric: true, detail: true },
               { label: '쓰는 전략', numeric: true, detail: true },
             ]}
             rows={factors.map((f) => {
@@ -90,18 +95,18 @@ export function FactorList({ params }: { params: URLSearchParams }) {
                   <a className="text-link" href={href} aria-label={f.name + ' 팩터 상세'}>
                     {f.name}
                   </a>,
+                  f.kind === 'condition' ? '조건' : '값',
                   f.group,
-                  f.period,
                   f.stat?.ic == null ? none : <span className={tone(f.stat.ic)}>{signed(f.stat.ic, 3)}</span>,
-                  f.stat?.spread_pct == null ? none : <span className={tone(f.stat.spread_pct)}>{signed(f.stat.spread_pct)}%p</span>,
-                  f.stat?.turnover_pct == null ? none : f.stat.turnover_pct.toFixed(1) + '%',
+                  gapOf(f) === null ? none : <span className={tone(gapOf(f))}>{signed(gapOf(f)!)}%p</span>,
+                  f.stat?.condition ? f.stat.condition.share_pct.toFixed(1) + '%' : none,
                   f.strategies.length + '개',
                 ],
               }
             })}
           />
           <p className="help">
-            정보계수는 팩터 값의 순위와 그 뒤 수익률 순위의 상관입니다. 0에서 멀수록 종목을 잘 가려냅니다. 상하위 묶음 수익 차는 값이 가장 큰 다섯째 묶음의 수익률에서 가장 작은 첫째 묶음의 수익률을 뺀 값입니다.
+            값은 종목마다 다른 숫자이고, 조건은 전략 안의 규칙 하나가 그날 맞았는지입니다. 이후 수익 차는 값이면 가장 큰 묶음에서 가장 작은 묶음을 뺀 수익률이고, 조건이면 맞은 날에서 맞지 않은 날을 뺀 수익률입니다. 정보계수는 값의 순위와 그 뒤 수익률 순위의 상관입니다.
             {measured &&
               ' ' + dot(measured.start_date) + '부터 ' + dot(measured.end_date) + '까지, 연구용 ' + measured.symbol_count.toLocaleString('ko-KR') + '종목에서 쟀습니다. 값이 나온 다음 날 시가에 사서 ' + measured.horizon_days + '거래일째 종가에 판 수익률입니다.'}
           </p>
@@ -140,6 +145,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
               <dl className="work-facts">
                 {(
                   [
+                    ['종류', f.kind === 'condition' ? '조건. 전략 안의 규칙 하나가 그날 맞았는지를 본다' : '값. 종목마다 다른 숫자다'],
                     ['분류', f.group],
                     ['계산식', f.formula],
                     ['단위', f.unit || '없음'],
@@ -174,7 +180,59 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
               )}
             </section>
           </div>
-          {s && s.fifths && s.ic !== null ? (
+          {s?.condition && (
+            <>
+              <div className="card-row work-panels">
+                <section className="card" aria-labelledby="factor-cond-title">
+                  <h2 id="factor-cond-title">맞은 날과 아닌 날의 이후 수익률</h2>
+                  <p>이 조건이 맞은 종목과 맞지 않은 종목을 같은 날끼리 견준 그 뒤 {s.horizon_days}거래일 수익률입니다. 맞은 쪽이 꾸준히 높아야 전략에 쓸 만한 조건입니다.</p>
+                  <div className="fifths two" role="img" aria-label={'조건이 맞은 날 ' + signed(s.condition.on_pct) + '%, 맞지 않은 날 ' + signed(s.condition.off_pct) + '%'}>
+                    {([['맞은 날', s.condition.on_pct], ['맞지 않은 날', s.condition.off_pct]] as const).map(([label, v]) => (
+                      <div key={label}>
+                        <span className={v >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(v) / Math.max(Math.abs(s.condition!.on_pct), Math.abs(s.condition!.off_pct), 0.01)) * 60) + 'px' }} />
+                        <small>{signed(v)}%</small>
+                        <small>{label}</small>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                <section className="card" aria-labelledby="factor-cond-stat-title">
+                  <h2 id="factor-cond-stat-title">조건의 성적</h2>
+                  <dl className="state-grid">
+                    <div>
+                      <dt>이후 수익 차</dt>
+                      <dd className={tone(s.condition.gap_pct)}>{signed(s.condition.gap_pct)}%p</dd>
+                    </div>
+                    <div>
+                      <dt>꾸준함</dt>
+                      <dd>{s.condition.steady === null ? '없음' : signed(s.condition.steady)}</dd>
+                    </div>
+                    <div>
+                      <dt>맞은 비율</dt>
+                      <dd>{s.condition.share_pct.toFixed(1)}%</dd>
+                    </div>
+                  </dl>
+                  <p className="help">맞은 횟수는 {s.condition.met.toLocaleString('ko-KR')}번입니다(종목과 날짜의 짝). 꾸준함은 수익 차의 평균을 날마다의 흔들림으로 나눈 값입니다.</p>
+                </section>
+              </div>
+              <section className="card" aria-labelledby="factor-months-title">
+                <h2 id="factor-months-title">월별 이후 수익 차</h2>
+                <div className="fifths months all-months" style={{ gridTemplateColumns: 'repeat(' + months.length + ', minmax(0, 1fr))' }} role="img" aria-label={'월별 이후 수익 차: ' + months.map((m) => m.month + ' ' + signed(m.ic) + '%p').join(', ')}>
+                  {months.map((m) => (
+                    <div key={m.month}>
+                      <span className={m.ic >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(m.ic) / high) * 56) + 'px' }} />
+                      <small>{signed(m.ic)}</small>
+                      <small>{m.month.slice(2).replace('-', '.')}</small>
+                    </div>
+                  ))}
+                </div>
+                <p className="help">
+                  달마다 부호가 바뀌면 운으로 나온 값일 수 있습니다. {dot(s.start_date)}부터 {dot(s.end_date)}까지 {s.day_count}거래일, 연구용 {s.symbol_count.toLocaleString('ko-KR')}종목에서 쟀습니다. 정식 검증에 쓰는 종목은 읽지 않았습니다. 잰 시각은 {stamp(s.computed_at)}입니다.
+                </p>
+              </section>
+            </>
+          )}
+          {s?.condition ? null : s && s.fifths && s.ic !== null ? (
             <>
               <div className="card-row work-panels">
                 <section className="card" aria-labelledby="factor-fifths-title">

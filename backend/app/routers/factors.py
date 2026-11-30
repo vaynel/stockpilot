@@ -15,11 +15,11 @@ router = APIRouter()
 
 def body(factor: factors.Factor, stat: FactorStat | None, users: list[dict]) -> dict:
     fifths = stat.fifths if stat else None
-    return {"key": factor.key, "name": factor.name, "group": factor.group, "source": factor.source, "formula": factor.formula, "unit": factor.unit, "period": factor.period,
+    return {"key": factor.key, "name": factor.name, "group": factor.group, "source": factor.source, "formula": factor.formula, "unit": factor.unit, "kind": factor.kind, "period": factor.period,
             "available": factor.available, "strategies": users,
             # None until the factor was measured. The numbers come from the research stocks only.
             "stat": {"computed_at": stat.computed_at, "start_date": stat.start_date, "end_date": stat.end_date, "symbol_count": stat.symbol_count, "day_count": stat.day_count,
-                     "horizon_days": stat.horizon_days, "ic": stat.ic, "ic_ir": stat.ic_ir, "fifths": fifths, "monthly": stat.monthly, "turnover_pct": stat.turnover_pct,
+                     "horizon_days": stat.horizon_days, "ic": stat.ic, "ic_ir": stat.ic_ir, "fifths": fifths, "monthly": stat.monthly, "turnover_pct": stat.turnover_pct, "condition": stat.condition,
                      "spread_pct": round(fifths[4] - fifths[0], 3) if fifths and fifths[0] is not None and fifths[4] is not None else None} if stat and stat.day_count else None}
 
 

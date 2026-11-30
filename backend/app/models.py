@@ -679,6 +679,8 @@ class FactorStat(Base):
     monthly: Mapped[list | None] = mapped_column(JSONB)
     # Share of the top group that is replaced from one day to the next, in percent.
     turnover_pct: Mapped[float | None] = mapped_column()
+    # For a condition: how often it held and the mean return after a day it held and after the others. None for a value.
+    condition: Mapped[dict | None] = mapped_column(JSONB)
 
 
 class CashFlow(Base):
