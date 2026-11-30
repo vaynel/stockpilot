@@ -141,7 +141,29 @@ main[data-screen="login"] .notice { margin: 0 0 16px; }
 .strategy-card .version-note { display: block; margin: 2px 0 12px; color: var(--secondary); font-size: 12px; }
 .strategy-card .strategy-check .state-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .strategy-card .strategy-check dd .text-link { font: inherit; color: inherit; }
-main[data-screen="strategies"] .reference-head { margin-top: 32px; }
+/* Every card has the same slots at the same height: two lines of name and note, two lines of entry, one of exit, the picture, the returns with two lines of basis, and the actions at the bottom. */
+.strategy-card { gap: 16px; }
+.strategy-card .strategy-name h2 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strategy-card .strategy-name > :last-child { flex: none; }
+.strategy-card .strategy-rules { margin: 0; }
+.strategy-card .strategy-rules dd { min-width: 0; line-height: 22px; overflow: hidden; }
+.strategy-card .strategy-rules dd.entry { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-height: 44px; }
+.strategy-card .strategy-rules dd.exit { text-overflow: ellipsis; white-space: nowrap; }
+.strategy-card .strategy-art { aspect-ratio: 272 / 112; }
+.strategy-card .strategy-check > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 20px; min-height: 40px; }
+.strategy-card .strategy-check .state-grid dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strategy-card .work-actions { margin-top: auto; min-height: 40px; flex-wrap: nowrap; justify-content: flex-start; }
+.strategy-card .work-actions .muted { margin: 0; font-size: 13px; }
+/* A filter that leaves one card must not stretch it across the page. */
+main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+/* The filter of the list: one pressed button at a time, with the number of cards it would show. */
+.filter-tabs { display: flex; gap: 8px; }
+.filter-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-weight: 500; white-space: nowrap; }
+.filter-tabs button small { font-size: 12px; color: var(--secondary); }
+.filter-tabs button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--card); font-weight: 700; }
+.filter-tabs button[aria-pressed="true"] small { color: inherit; opacity: .8; }
+.filter-tabs { margin-left: 12px; }
+@media (max-width: 620px) { .filter-tabs button { height: 44px; min-height: 44px; } }
 main[data-screen="strategies"] > .list-head { margin-bottom: 16px; }
 /* Dashboard: the leading theme of a day sits under its number in the calendar, cut to the width of the cell. A phone has no room for it. */
 .calendar-theme { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--secondary); }
