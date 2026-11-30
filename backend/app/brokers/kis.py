@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import httpx
 
-from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, Token, digits, number
+from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, OrderReceipt, Position, Token, digits, number
 
 HOSTS = {"real": "https://openapi.koreainvestment.com:9443", "paper": "https://openapivts.koreainvestment.com:29443"}
 TRADING = "/uapi/domestic-stock/v1/trading/"
@@ -15,6 +15,8 @@ BALANCE_TR = {"real": "TTTC8434R", "paper": "VTTC8434R"}
 BUYING_POWER_TR = {"real": "TTTC8908R", "paper": "VTTC8908R"}
 # Orders of the last three months. Older ones need another TR, which the sync does not use.
 ORDERS_TR = {"real": "TTTC0081R", "paper": "VTTC0081R"}
+ORDER_TR = {("real", "buy"): "TTTC0012U", ("real", "sell"): "TTTC0011U", ("paper", "buy"): "VTTC0012U", ("paper", "sell"): "VTTC0011U"}
+CANCEL_TR = {"real": "TTTC0013U", "paper": "VTTC0013U"}
 # Realized profit by day and stock. The paper host does not offer it.
 REALIZED_TR = "TTTC8715R"
 MAX_PAGES = 20
@@ -190,3 +192,54 @@ class Kis:
                     net_pnl_krw=number(row.get("rlzt_pfls"), "rlzt_pfls"), return_pct=number(rate, "pfls_rt") if rate else None,
                     fee_krw=abs(number(row.get("fee") or 0, "fee")), tax_krw=abs(number(row.get("tl_tax") or 0, "tl_tax"))))
         return found
+
+    def _order_call(self, token: str, name: str, tr_id: str, body: dict) -> dict:
+        """One POST that changes an order. The three ways it can end are kept apart, because sending again is only safe in one.
+
+        Returns the output when the broker took it. Raises order_rejected when the broker answered no, broker_unavailable or
+        broker_auth_failed when the call never reached the order desk, and order_unknown when nobody can tell.
+        """
+        account = digits(self.secret.get("account_number", ""))
+        headers = {"content-type": "application/json; charset=utf-8", "authorization": "Bearer " + token, "appkey": self.secret.get("app_key", ""),
+                   "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P"}
+        payload = {"CANO": account[:8], "ACNT_PRDT_CD": account[8:10] or "01", **body}
+        for wait in (*self.BUSY_WAITS, None):
+            time.sleep(self.PAUSE[self.environment])
+            try:
+                response = self.http.post(TRADING + name, json=payload, headers=headers)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
+            except httpx.HTTPError as error:
+                # The request left. Whether the order exists is not known until the broker's order list is read.
+                raise BrokerError("order_unknown", type(error).__name__) from None
+            message = self._message(response)
+            if any(code in message for code in ("EGW00201", "EGW00215")) and wait is not None:
+                time.sleep(wait)
+                continue
+            break
+        if "EGW0012" in message or response.status_code in (401, 403):
+            raise BrokerError("broker_auth_failed", message)
+        try:
+            data = response.json()
+        except ValueError:
+            raise BrokerError("order_unknown", f"HTTP {response.status_code} without JSON") from None
+        if str(data.get("rt_cd")) == "0" and (data.get("output") or {}).get("ODNO"):
+            return data["output"]
+        if "rt_cd" in data or "EGW" in message:
+            # The order desk or the gateway answered and refused.
+            raise BrokerError("order_rejected", message)
+        raise BrokerError("order_unknown", f"HTTP {response.status_code} {message}")
+
+    def place_order(self, token: str, symbol: str, side: str, qty: int, limit_price: int) -> OrderReceipt:
+        """A limit order on KRX for cash (order-cash)."""
+        body = {"PDNO": symbol, "ORD_DVSN": "00", "ORD_QTY": str(qty), "ORD_UNPR": str(limit_price), "EXCG_ID_DVSN_CD": "KRX"}
+        if side == "sell":
+            body["SLL_TYPE"] = "01"
+        output = self._order_call(token, "order-cash", ORDER_TR[(self.environment, side)], body)
+        return OrderReceipt(order_no=str(output["ODNO"]).strip(), ref={"KRX_FWDG_ORD_ORGNO": str(output.get("KRX_FWDG_ORD_ORGNO", "")).strip()})
+
+    def cancel_order(self, token: str, order_no: str, ref: dict) -> None:
+        """Cancels all that is left of an order (order-rvsecncl). What already filled stays filled."""
+        body = {"KRX_FWDG_ORD_ORGNO": ref.get("KRX_FWDG_ORD_ORGNO", ""), "ORGN_ODNO": order_no, "ORD_DVSN": "00", "RVSE_CNCL_DVSN_CD": "02", "ORD_QTY": "0", "ORD_UNPR": "0",
+                "QTY_ALL_ORD_YN": "Y", "EXCG_ID_DVSN_CD": "KRX"}
+        self._order_call(token, "order-rvsecncl", CANCEL_TR[self.environment], body)

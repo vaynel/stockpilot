@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import sync
+from .trading import executor
 from .auth import now
 from .brokers import BrokerError
 from .brokers.base import KST
@@ -42,6 +43,9 @@ def collect(db: Session) -> dict[str, int]:
         try:
             sync.sync_account(db, account)
             count["read"] += 1
+            # Orders of trade plans: settle the ones in doubt and count the fills just read. Nothing is sent from here.
+            executor.reconcile(db, account)
+            executor.apply_fills(db, account)
         except BrokerError as error:
             # sync_account already stored the failure on the account, where the screens show it. The log names it too.
             db.rollback()

@@ -37,6 +37,10 @@ class FakeBrokers:
         self.kis_no_buying_power = False
         # The next this many KIS account calls are refused as "too many calls a second".
         self.kis_busy = 0
+        # How KIS answers an order: accept, reject, lost (taken, but the answer never arrives), timeout (never taken).
+        self.order_mode = "accept"
+        self.order_day = ""  # YYYYMMDD the placed orders are listed under
+        self.placed: list[dict] = []
         # Kiwoom stock list rows (ka10099) by market code: "0" KOSPI, "10" KOSDAQ.
         self.stocks: dict[str, list[dict]] = {
             "0": [{"code": "005930", "name": "삼성전자", "auditInfo": "정상", "state": "증거금20%|담보대출|신용가능", "orderWarning": "0"},
@@ -104,11 +108,30 @@ class FakeBrokers:
         self.calls.append(("kis", request.headers.get("tr_id")))
         if not self._token_ok(request):
             return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."})
-        if request.url.params.get("CANO") not in self.kis_accounts:
+        if request.method == "GET" and request.url.params.get("CANO") not in self.kis_accounts:
             return httpx.Response(200, json={"rt_cd": "1", "msg_cd": "OPSQ2000", "msg1": "ERROR : INPUT INVALID_CHECK_ACNO"})
         if self.kis_busy:
             self.kis_busy -= 1
             return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00215", "msg1": "원장에서 허용 가능한 초당 거래건수를 초과하였습니다."})
+        if request.url.path.endswith("/order-cash"):
+            body = json.loads(request.content)
+            if self.order_mode == "reject":
+                return httpx.Response(200, json={"rt_cd": "1", "msg_cd": "APBK0919", "msg1": "주문가능금액을 초과 했습니다"})
+            if self.order_mode == "timeout":
+                raise httpx.ReadTimeout("no answer")
+            number = f"{len(self.placed) + 1:010d}"
+            row = {"odno": number, "ord_gno_brno": "91252", "pdno": body["PDNO"], "prdt_name": "삼성전자", "sll_buy_dvsn_cd": "01" if "SLL_TYPE" in body else "02", "ord_dvsn_name": "지정가",
+                   "ord_qty": body["ORD_QTY"], "ord_unpr": body["ORD_UNPR"], "ord_tmd": "100000", "tot_ccld_qty": "0", "avg_prvs": "0", "rmn_qty": body["ORD_QTY"], "cncl_yn": "N"}
+            self.placed.append(row)
+            self.kis_orders.setdefault(self.order_day, []).append(row)
+            if self.order_mode == "lost":
+                raise httpx.ReadTimeout("answer lost")
+            return httpx.Response(200, json={"rt_cd": "0", "msg_cd": "APBK0013", "msg1": "주문 전송 완료 되었습니다.", "output": {"KRX_FWDG_ORD_ORGNO": "91252", "ODNO": number, "ORD_TMD": "100000"}})
+        if request.url.path.endswith("/order-rvsecncl"):
+            body = json.loads(request.content)
+            row = next(r for r in self.placed if r["odno"] == body["ORGN_ODNO"])
+            row["rmn_qty"], row["cncl_yn"] = "0", "Y"
+            return httpx.Response(200, json={"rt_cd": "0", "msg_cd": "APBK0013", "msg1": "주문 전송 완료 되었습니다.", "output": {"KRX_FWDG_ORD_ORGNO": "91252", "ODNO": "9" + body["ORGN_ODNO"][1:], "ORD_TMD": "100100"}})
         tr, query = request.headers.get("tr_id"), request.url.params
         ok = {"rt_cd": "0", "msg_cd": "KIOK0510", "msg1": "조회가 완료되었습니다", "ctx_area_fk100": "", "ctx_area_nk100": ""}
         if tr in ("TTTC8908R", "VTTC8908R"):

@@ -366,3 +366,133 @@ class SupplyLeader(Base):
     trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
     symbol: Mapped[str] = mapped_column(Text, primary_key=True)
     source: Mapped[str] = mapped_column(Text)
+
+
+class TradingControl(Base):
+    """The switch over every automatic order. One row. While halted, nothing is sent for any account."""
+
+    __tablename__ = "trading_control"
+    control_id: Mapped[int] = mapped_column(primary_key=True)  # always 1
+    # A new server starts halted. The investor lifts the halt on purpose.
+    halted: Mapped[bool] = mapped_column(server_default="true")
+    reason: Mapped[str | None] = mapped_column(Text)
+    changed_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class AccountTradingSetting(Base):
+    """What automatic trading may do in one account. Without a row the account trades nothing."""
+
+    __tablename__ = "account_trading_settings"
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)
+    auto_enabled: Mapped[bool] = mapped_column(server_default="false")
+    # The largest amount of one order.
+    max_order_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # Automatic trading stops for the day when its realized and open loss of the day reaches this. None: no limit.
+    daily_loss_limit_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class AccountStop(Base):
+    """An automatic stop of one account. New entries are refused until the investor resolves it."""
+
+    __tablename__ = "account_stops"
+    stop_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    stop_type: Mapped[str] = mapped_column(Text)  # daily_loss | order_failures
+    reason: Mapped[str] = mapped_column(Text)
+    occurred_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    resolved_at: Mapped[datetime | None] = mapped_column(Time)
+
+
+class StrategyAssignment(Base):
+    """A strategy version put to work in an account: its budget, the stocks it may pick from, and how many it may hold."""
+
+    __tablename__ = "strategy_assignments"
+    assignment_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("strategy_versions.version_id"))
+    watch_group_id: Mapped[int | None] = mapped_column(ForeignKey("watch_groups.group_id", ondelete="SET NULL"))
+    budget_krw: Mapped[Decimal] = mapped_column(Numeric)
+    max_positions: Mapped[int] = mapped_column()
+    enabled: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class TradePlan(Base):
+    """One attempt to buy and sell one stock in one account. It sells only what it bought."""
+
+    __tablename__ = "trade_plans"
+    plan_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    assignment_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_assignments.assignment_id", ondelete="SET NULL"))
+    # None for a plan the investor made by hand.
+    version_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_versions.version_id"))
+    trade_date: Mapped[date] = mapped_column(Date, index=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    # waiting | entering | holding | exiting | closed
+    state: Mapped[str] = mapped_column(Text, server_default="waiting", index=True)
+    # Why it closed: expired, unfilled, stop, trail, time, manual, refused.
+    close_reason: Mapped[str | None] = mapped_column(Text)
+    # The budget this plan sizes from, the price it enters above, and the highest price it will pay.
+    budget_krw: Mapped[Decimal] = mapped_column(Numeric)
+    line_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    chase_limit_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    stop_pct: Mapped[Decimal] = mapped_column(Numeric)
+    trail_pct: Mapped[Decimal] = mapped_column(Numeric)
+    exit_time: Mapped[str] = mapped_column(Text, server_default="15:20")  # HH:MM
+    # What the plan holds now and what it paid for it on average. Both come from fills, never from the intention.
+    held_qty: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    avg_entry_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    highest_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    bought_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
+    sold_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    closed_at: Mapped[datetime | None] = mapped_column(Time)
+    intents: Mapped[list["OrderIntent"]] = relationship(order_by="OrderIntent.intent_id", cascade="all, delete-orphan")
+    events: Mapped[list["TradePlanEvent"]] = relationship(order_by="TradePlanEvent.event_id", cascade="all, delete-orphan")
+
+
+class TradePlanEvent(Base):
+    """Something that happened to a plan: a state change, an order held back and why, a fill."""
+
+    __tablename__ = "trade_plan_events"
+    event_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("trade_plans.plan_id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    kind: Mapped[str] = mapped_column(Text)
+    detail: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class OrderIntent(Base):
+    """One order a plan wants to send. It is stored before anything is sent, and it is sent at most once."""
+
+    __tablename__ = "order_intents"
+    __table_args__ = (UniqueConstraint("plan_id", "purpose", "sequence"),)
+    intent_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("trade_plans.plan_id", ondelete="CASCADE"), index=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(Text)  # entry | exit
+    sequence: Mapped[int] = mapped_column()
+    side: Mapped[str] = mapped_column(Text)  # buy | sell
+    symbol: Mapped[str] = mapped_column(Text)
+    qty: Mapped[int] = mapped_column(BigInteger)
+    limit_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # created: not tried yet. held: a check refused it, it may be tried again. sending: the call is on its way.
+    # unknown: the call ended without an answer, so the broker may or may not have the order.
+    # accepted: the broker gave an order number. rejected: the broker refused. cancelled: withdrawn before any call.
+    status: Mapped[str] = mapped_column(Text, server_default="created", index=True)
+    hold_reason: Mapped[str | None] = mapped_column(Text)
+    broker_order_no: Mapped[str | None] = mapped_column(Text)
+    broker_order_date: Mapped[date | None] = mapped_column(Date)
+    # What the broker needs to cancel this order, such as the branch number of KIS.
+    broker_ref: Mapped[dict | None] = mapped_column(JSONB)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.order_id", ondelete="SET NULL"))
+    # Fills of this order already counted into the plan, so a fill read twice is counted once.
+    applied_qty: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    applied_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
+    # For an exit: what called for it (stop, trail, time, manual). It becomes the plan's close reason.
+    reason: Mapped[str | None] = mapped_column(Text)
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(Time)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    sent_at: Mapped[datetime | None] = mapped_column(Time)

@@ -1,0 +1,9 @@
+# Dumps the StockPilot database once. Started by stockpilot-backup.timer.
+# Install: cp deploy/stockpilot-backup.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-backup.timer
+[Unit]
+Description=StockPilot database backup
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/root/stockpilot/scripts/backup-db.sh

@@ -108,3 +108,12 @@ class StockInfo:
     halted: bool
     managed: bool
     caution: str | None
+
+
+@dataclass
+class OrderReceipt:
+    """What the broker answered to an order it took."""
+
+    order_no: str
+    # What the broker needs later to cancel this order.
+    ref: dict
