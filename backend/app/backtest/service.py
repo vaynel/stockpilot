@@ -10,7 +10,7 @@ from ..auth import now
 from ..db import session_factory
 from ..models import BacktestRun, BacktestTrade, Strategy, StrategyVersion, SupplyLeader
 from ..market import investors
-from ..strategy import foreign_buy, oversold_rebound, prev_high_breakout, trend_follow
+from ..strategy import foreign_buy, ma5_reclaim, oversold_rebound, prev_high_breakout, trend_follow
 from ..strategy import supply_breakout as sb
 from . import engine
 
@@ -19,7 +19,7 @@ CRITERIA = {"min_trades": 30, "min_return_pct": 0.0, "min_profit_factor": 1.1, "
 # MyFin made the list of supply leaders at 09:30 each day. A signal may use it from the next minute.
 LEADERS_KNOWN_FROM = "09:31"
 # Every strategy is a module of app/strategy with KEY, NAME, DESCRIPTION, Params, history_days and find_entry.
-STRATEGIES = {module.KEY: module for module in (sb, prev_high_breakout, trend_follow, oversold_rebound, foreign_buy)}
+STRATEGIES = {module.KEY: module for module in (sb, prev_high_breakout, trend_follow, oversold_rebound, foreign_buy, ma5_reclaim)}
 
 
 def ensure_strategies(db: Session) -> None:
