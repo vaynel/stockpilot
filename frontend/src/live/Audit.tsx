@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FilterBar } from './FilterBar'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
@@ -128,28 +129,20 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="audit" title="감사 로그" params={params} caption="">
       <section className="card" aria-labelledby="audit-title">
+        <FilterBar
+          title="기록 조회"
+          label="기록 종류"
+          value={group}
+          options={[['', '전체'], ...(groups.length ? groups : Object.keys(groupNames)).map((g): [string, string] => [g, groupNames[g] ?? g])]}
+          onApply={(kind) => {
+            const query = new URLSearchParams(params)
+            if (kind) query.set('kind', kind)
+            else query.delete('kind')
+            location.replace('#/audit' + (query.size ? '?' + query : ''))
+          }}
+        />
         <div className="list-head">
           <h2 id="audit-title">변경 기록</h2>
-          <label className="head-filter">
-            <span className="visually-hidden">기록 종류</span>
-            <select
-              aria-label="기록 종류"
-              value={group}
-              onChange={(event) => {
-                const query = new URLSearchParams(params)
-                if (event.target.value) query.set('kind', event.target.value)
-                else query.delete('kind')
-                location.replace('#/audit' + (query.size ? '?' + query : ''))
-              }}
-            >
-              <option value="">전체</option>
-              {(groups.length ? groups : Object.keys(groupNames)).map((g) => (
-                <option key={g} value={g}>
-                  {groupNames[g] ?? g}
-                </option>
-              ))}
-            </select>
-          </label>
           {events && <small role="status">{events.length + '건' + (next ? ' 이상' : '')}</small>}
         </div>
         {error && (

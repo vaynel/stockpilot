@@ -911,12 +911,13 @@ test('관심 그룹은 직접 만들고 지우며 전략 배정의 대상이 된
   await page.goto('/#/assignment')
   await expect(page.getByLabel('대상 종목 그룹').getByRole('option')).toHaveText(['관심종목 (관심 그룹, 2종목)', '반도체 (관심 그룹, 2종목)', '보유 종목 (이 계좌가 보유한 종목)', '코스피 Top 30 (시가총액 상위 30종목)', '코스피 Top 100 (시가총액 상위 100종목)'])
   await page.goto('/#/watch')
-  // Delete sits on the row of each group, and adding a stock sits beside the name of the open group.
+  // Delete sits on the row of each group, and adding a stock sits at the right end of the row of the open group's name.
   await tabs.getByRole('button', { name: '관심종목 그룹 삭제' }).click()
   await expect(page.getByRole('status')).toContainText('전략 배정 1건이 관심종목 그룹을 쓰고 있어 삭제할 수 없습니다')
   const title = (await page.getByRole('heading', { level: 2, name: /^관심종목/ }).boundingBox())!
   const add = (await page.getByRole('button', { name: '종목 추가', exact: true }).boundingBox())!
-  expect(add.x - (title.x + title.width)).toBeLessThanOrEqual(24)
+  expect(add.x).toBeGreaterThan(title.x + title.width)
+  expect(Math.abs(add.y + add.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(2)
   await tabs.getByRole('button', { name: '반도체 그룹 삭제' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '그룹 삭제' }).click()
   await expect(page.getByRole('status')).toHaveText('반도체 그룹을 삭제했습니다.')
@@ -1072,7 +1073,7 @@ test('모델 점수는 팩터로 등록하고 학습 기준일을 남긴다', as
   await expect(page.getByRole('status').filter({ hasText: '매수' })).toContainText('다음 날 상승 점수 그룹 안 상위')
 })
 
-test('추가 버튼은 모든 목록에서 제목 바로 옆, 같은 줄에 있다', async ({ page }) => {
+test('추가 버튼은 모든 목록에서 제목과 같은 줄의 오른쪽 끝에 있다', async ({ page }) => {
   for (const route of ['factors', 'strategies', 'backtests', 'watch', 'assign', 'builder']) {
     await page.goto('/#/' + route)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -1081,8 +1082,9 @@ test('추가 버튼은 모든 목록에서 제목 바로 옆, 같은 줄에 있�
     for (const head of await heads.all()) {
       const title = (await head.locator('h2, h3').boundingBox())!
       const add = (await head.locator('button, a').first().boundingBox())!
-      // Beside the title: the gap is the row gap, and both share one centre line.
-      expect(add.x - (title.x + title.width), route).toBeLessThanOrEqual(16)
+      // A positive action sits at the right end of the title row, and both share one centre line.
+      const row = (await head.boundingBox())!
+      expect(Math.abs(add.x + add.width - (row.x + row.width)), route).toBeLessThanOrEqual(1)
       expect(Math.abs(add.y + add.height / 2 - (title.y + title.height / 2)), route).toBeLessThanOrEqual(2)
     }
   }

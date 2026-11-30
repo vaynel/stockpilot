@@ -77,7 +77,7 @@
 .backtest-form label.check input { width: 16px; height: 16px; margin: 0; }
 .backtest-form label.check small { color: var(--secondary); }
 .backtest-form input[type="text"], .backtest-form input[type="date"], .backtest-form select { height: 40px; line-height: 24px; }
-.backtest-submit { grid-column: 1 / -1; display: grid; gap: 8px; justify-items: start; }
+.backtest-submit { grid-column: 1 / -1; display: grid; gap: 8px; }
 .backtest-submit .field-error { margin: 0 !important; }
 .backtest-metrics { display: flex; flex-wrap: wrap; gap: 16px clamp(16px, 4vw, 48px); margin: 16px 0 0; }
 .backtest-metrics div { display: grid; gap: 2px; }
@@ -156,13 +156,21 @@ main[data-screen="login"] .notice { margin: 0 0 16px; }
 .strategy-card .work-actions .muted { margin: 0; font-size: 13px; }
 /* A filter that leaves one card must not stretch it across the page. */
 main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
-/* The filter of the list: one pressed button at a time, with the number of cards it would show. */
-.filter-tabs { display: flex; gap: 8px; }
-.filter-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-weight: 500; white-space: nowrap; }
-.filter-tabs button small { font-size: 12px; color: var(--secondary); }
-.filter-tabs button[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--card); font-weight: 700; }
-.filter-tabs button[aria-pressed="true"] small { color: inherit; opacity: .8; }
-.filter-tabs { margin-left: 12px; }
+/* A search bar with one condition: the field at the left, the note of an unapplied change after it, the search button at the right end. */
+.filterbar.one-filter { grid-template-columns: minmax(200px, 280px) minmax(0, 1fr) auto; }
+.filterbar.one-filter .query-hint { margin: 0 0 10px; }
+.card > .filterbar.one-filter + .list-head { margin-top: 24px; }
+main[data-screen="strategies"] > .search-card { margin-bottom: 24px; }
+@media (max-width: 620px) {
+  .filterbar.one-filter { grid-template-columns: minmax(0, 1fr) auto; }
+  .filterbar.one-filter .query-hint { grid-row: 2; grid-column: 1 / -1; margin: 0; }
+  .filterbar.one-filter .query-hint:empty { display: none; }
+}
+/* Positive actions sit at the right: the button that adds to a list at the right end of its title row, and the button that sends a form at the right end of the form. */
+.list-head > :is(button:not(.danger-fill), a.button-link) { order: 9; margin-left: auto; }
+.list-head > :is(button:not(.danger-fill), a.button-link) ~ :is(button:not(.danger-fill), a.button-link) { margin-left: 0; }
+.work-form .work-actions, form > .work-actions { justify-content: flex-end; }
+.backtest-submit { justify-items: end; }
 @media (max-width: 620px) { .filter-tabs button { height: 44px; min-height: 44px; } }
 main[data-screen="strategies"] > .list-head { margin-bottom: 16px; }
 /* Dashboard: the leading theme of a day sits under its number in the calendar, cut to the width of the cell. A phone has no room for it. */
