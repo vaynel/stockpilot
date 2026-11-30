@@ -286,3 +286,9 @@ class Kis:
         params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol, "FID_INPUT_HOUR_1": until, "FID_INPUT_DATE_1": day.strftime("%Y%m%d"), "FID_PW_DATA_INCU_YN": "N",
                   "FID_FAKE_TICK_INCU_YN": ""}
         return [b for b in self._bars(self._quote(token, "inquire-time-dailychartprice", "FHKST03010230", params).get("output2") or []) if b[0] == day.strftime("%Y%m%d")]
+
+    def trading_days(self, token: str, start: date) -> dict[date, bool]:
+        """Whether the market opens, for the days from `start` on that the broker lists (chk-holiday). KIS asks for one call a day."""
+        data = self._quote(token, "chk-holiday", "CTCA0903R", {"BASS_DT": start.strftime("%Y%m%d"), "CTX_AREA_NK": "", "CTX_AREA_FK": ""})
+        rows = data.get("output") or []
+        return {datetime.strptime(str(r["bass_dt"]), "%Y%m%d").date(): str(r.get("opnd_yn", "")).strip() == "Y" for r in rows if str(r.get("bass_dt", "")).strip()}

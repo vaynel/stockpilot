@@ -424,6 +424,8 @@ class TradePlan(Base):
     """One attempt to buy and sell one stock in one account. It sells only what it bought."""
 
     __tablename__ = "trade_plans"
+    # An assignment makes one plan for a stock on a day. Plans made by hand have no assignment and are not bound by this.
+    __table_args__ = (UniqueConstraint("assignment_id", "symbol", "trade_date", name="uq_trade_plans_assignment_symbol_day"),)
     plan_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
     assignment_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_assignments.assignment_id", ondelete="SET NULL"))
@@ -498,3 +500,12 @@ class OrderIntent(Base):
     cancel_requested_at: Mapped[datetime | None] = mapped_column(Time)
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(Time)
+
+
+class MarketDay(Base):
+    """Whether the market opens on a day, as the broker's calendar says. Days it has not listed are not here."""
+
+    __tablename__ = "market_days"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    is_open: Mapped[bool] = mapped_column()
+    checked_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())

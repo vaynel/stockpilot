@@ -11,8 +11,8 @@ from .. import audit, brokers
 from ..auth import current_user, now
 from ..db import get_db
 from ..errors import ApiError
-from ..models import Account, AccountStop, AccountTradingSetting, TradePlan, User
-from ..trading import executor
+from ..models import Account, AccountStop, AccountTradingSetting, Strategy, StrategyAssignment, StrategyVersion, TradePlan, User, WatchGroup
+from ..trading import executor, planner
 from .accounts import owned
 
 router = APIRouter()
@@ -103,3 +103,104 @@ def resolve_stop(account_id: str, stop_id: str, user: User = Depends(current_use
                      reason_code=stop.stop_type)
     db.commit()
     return account_body(db, account)
+
+
+def assignment_body(db: Session, a: StrategyAssignment) -> dict:
+    version = db.get(StrategyVersion, a.version_id)
+    strategy = db.get(Strategy, version.strategy_id)
+    group = db.get(WatchGroup, a.watch_group_id) if a.watch_group_id else None
+    account = db.get(Account, a.account_id)
+    today = [p.state for p in db.scalars(select(TradePlan).where(TradePlan.assignment_id == a.assignment_id, TradePlan.trade_date == executor.today()))]
+    return {"assignment_id": str(a.assignment_id), "account_id": str(a.account_id), "account_alias": account.account_alias, "version_id": str(version.version_id),
+            "strategy_name": strategy.name, "version_no": version.version_no, "version_status": version.status,
+            "watch_group_id": str(group.group_id) if group else None, "watch_group_name": group.name if group else None, "symbol_count": len(group.items) if group else 0,
+            "budget_krw": a.budget_krw, "max_positions": a.max_positions, "enabled": a.enabled, "created_at": a.created_at,
+            "plans_today": len(today), "plans_open": sum(state != "closed" for state in today)}
+
+
+def own_assignment(db: Session, user: User, assignment_id: str) -> StrategyAssignment:
+    found = db.get(StrategyAssignment, int(assignment_id)) if assignment_id.isdigit() else None
+    if not found or db.get(Account, found.account_id).user_id != user.user_id:
+        raise ApiError(404, "assignment_not_found", "assignment_id")
+    return found
+
+
+class AssignmentInput(BaseModel):
+    account_id: str
+    version_id: str
+    watch_group_id: str
+    budget_krw: Decimal = Field(gt=0, le=1_000_000_000)
+    max_positions: int = Field(ge=1, le=10)
+    enabled: bool = True
+
+
+def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, StrategyVersion, WatchGroup]:
+    account = owned(db, user, body.account_id)
+    version = db.get(StrategyVersion, int(body.version_id)) if body.version_id.isdigit() else None
+    if not version:
+        raise ApiError(404, "version_not_found", "version_id")
+    # The backtest is the gate: only a version whose formal backtest passed may trade.
+    if version.status != "passed":
+        raise ApiError(422, "version_not_passed", "version_id")
+    group = db.get(WatchGroup, int(body.watch_group_id)) if body.watch_group_id.isdigit() else None
+    if not group or group.user_id != user.user_id:
+        raise ApiError(404, "group_not_found", "watch_group_id")
+    if not group.items:
+        raise ApiError(422, "group_empty", "watch_group_id")
+    if len(group.items) > planner.GROUP_LIMIT:
+        raise ApiError(422, "group_too_large", "watch_group_id", detail=str(planner.GROUP_LIMIT))
+    return account, version, group
+
+
+@router.get("/assignments")
+def list_assignments(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    ids = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
+    found = db.scalars(select(StrategyAssignment).where(StrategyAssignment.account_id.in_(ids or [0])).order_by(StrategyAssignment.assignment_id)).all()
+    return {"assignments": [assignment_body(db, a) for a in found], "group_limit": planner.GROUP_LIMIT}
+
+
+@router.post("/assignments", status_code=201)
+def add_assignment(body: AssignmentInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account, version, group = checked(db, user, body)
+    twin = db.scalar(select(StrategyAssignment).where(StrategyAssignment.account_id == account.account_id, StrategyAssignment.version_id == version.version_id,
+                                                      StrategyAssignment.watch_group_id == group.group_id))
+    if twin:
+        raise ApiError(409, "assignment_exists", "watch_group_id")
+    made = StrategyAssignment(account_id=account.account_id, version_id=version.version_id, watch_group_id=group.group_id, budget_krw=body.budget_krw, max_positions=body.max_positions, enabled=body.enabled)
+    db.add(made)
+    db.flush()
+    audit.record(db, action="assignment.create", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=str(made.assignment_id), account_id=account.account_id,
+                 changes={"budget_krw": [None, str(body.budget_krw)], "max_positions": [None, body.max_positions], "version_id": [None, str(version.version_id)]})
+    db.commit()
+    return assignment_body(db, made)
+
+
+@router.put("/assignments/{assignment_id}")
+def change_assignment(assignment_id: str, body: AssignmentInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Changes the budget, the number of positions, the group or the switch. The account and the version stay: another version is another assignment."""
+    found = own_assignment(db, user, assignment_id)
+    if body.account_id != str(found.account_id) or body.version_id != str(found.version_id):
+        raise ApiError(422, "assignment_fixed", "version_id")
+    # Switching an assignment off must always work, whatever became of its version or group.
+    group_id = found.watch_group_id
+    if body.enabled:
+        group_id = checked(db, user, body)[2].group_id
+    audit.record(db, action="assignment.change", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=assignment_id, account_id=found.account_id,
+                 changes={"budget_krw": [str(found.budget_krw), str(body.budget_krw)], "max_positions": [found.max_positions, body.max_positions], "enabled": [found.enabled, body.enabled]})
+    found.budget_krw, found.max_positions, found.enabled, found.watch_group_id = body.budget_krw, body.max_positions, body.enabled, group_id
+    db.commit()
+    return assignment_body(db, found)
+
+
+@router.delete("/assignments/{assignment_id}", status_code=204)
+def remove_assignment(assignment_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    found = own_assignment(db, user, assignment_id)
+    busy = db.scalar(select(TradePlan.plan_id).where(TradePlan.assignment_id == found.assignment_id, TradePlan.state.in_(("entering", "holding", "exiting"))).limit(1))
+    if busy:
+        # Its plans still hold shares or orders. They need the budget of the assignment until they close.
+        raise ApiError(409, "assignment_busy", "assignment_id")
+    for plan in db.scalars(select(TradePlan).where(TradePlan.assignment_id == found.assignment_id, TradePlan.state == "waiting")):
+        executor.close(db, plan, "manual")
+    audit.record(db, action="assignment.delete", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=assignment_id, account_id=found.account_id)
+    db.delete(found)
+    db.commit()

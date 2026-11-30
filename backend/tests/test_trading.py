@@ -172,8 +172,8 @@ def test_limits_before_an_entry(desk, fake):
     db.add(assignment)
     db.flush()
 
-    def held_reason(symbol, quantity, price, **values):
-        plan = plan_of(db, account, symbol=symbol, assignment_id=assignment.assignment_id, **values)
+    def held_reason(symbol, quantity, price, by_hand=False, **values):
+        plan = plan_of(db, account, symbol=symbol, assignment_id=None if by_hand else assignment.assignment_id, **values)
         intent = executor.new_intent(db, plan, "entry", quantity, price)
         db.commit()
         status = executor.send(db, intent.intent_id)
@@ -185,7 +185,8 @@ def test_limits_before_an_entry(desk, fake):
     db.commit()
     assert held_reason("000660", 2, 100_000) == ("accepted", None, "entering")                    # 200,000 of the 300,000 budget
     assert held_reason("035420", 2, 100_000) == ("held", "over_budget", "waiting")                # 400,000 would be working
-    assert held_reason("000660", 1, 50_000) == ("cancelled", "duplicate_plan", "closed")          # the same stock twice
+    # The same stock twice. One assignment can not even store a second plan for it: this one was made by hand.
+    assert held_reason("000660", 1, 50_000, by_hand=True) == ("cancelled", "duplicate_plan", "closed")
     db.add(Stock(symbol="023440", name="거래정지 종목", market="KOSDAQ", trading_status="halted"))
     db.commit()
     assert held_reason("023440", 1, 500) == ("cancelled", "stock_restricted", "closed")

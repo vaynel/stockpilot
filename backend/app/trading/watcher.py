@@ -27,7 +27,7 @@ from ..market import bars, feed
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import supply_breakout as sb
-from . import executor
+from . import executor, planner
 from .ticks import floor_price
 
 # The watcher works from just before the open to just after the close. The collector covers the rest of the day.
@@ -187,6 +187,11 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
 
 def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     """One round: bars, the broker, then every open plan."""
+    local = moment.astimezone(KST)
+    if feed_.day != local.date():
+        feed_.day, feed_.today, feed_.past = local.date(), {}, {}
+    planner.close_stale(db, moment)
+    made = planner.plan_day(db, moment, feed_.history)
     plans = db.scalars(select(TradePlan).where(TradePlan.state.in_(executor.OPEN_STATES)).order_by(TradePlan.plan_id)).all()
     symbols = sorted({p.symbol for p in plans})
     feed_.refresh(symbols, moment, full=set(symbols))
@@ -201,7 +206,7 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     if not feed_.background_at or moment - feed_.background_at >= BACKGROUND_EVERY:
         feed_.refresh([s for s in feed.watch_symbols(db) if s not in symbols], moment)
         feed_.background_at = moment
-    return {"plans": len(plans), "symbols": len(symbols)}
+    return {"plans": len(plans), "symbols": len(symbols), "made": made["made"]}
 
 
 def open_at(moment: datetime) -> bool:
