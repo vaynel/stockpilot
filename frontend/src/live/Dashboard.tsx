@@ -107,7 +107,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
   const themesOf = new Map((board.themes ?? []).map((d) => [d.date, d.themes]))
   const total = [...byDate.values()].reduce((sum, d) => sum + Number(d.realized_pnl_krw ?? 0), 0)
   return (
-    <section className="card calendar-card" aria-labelledby="calendar-title">
+    <section className="card calendar-card live-calendar" aria-labelledby="calendar-title">
       <div className="section-head">
         <h2 id="calendar-title">월별 실현손익 캘린더</h2>
         <div className="month-nav">
@@ -150,19 +150,22 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                 const content = (
                   <>
                     <span className="day-number">{Number(date.slice(8))}</span>
-                    {profit !== undefined ? (
-                      <small className={profitClass(profit)}>
-                        <span className="calendar-exact">{signedWon(profit)}</span>
-                        <span className="calendar-compact">{compact}</span>
-                      </small>
-                    ) : (
-                      day && day.fill_count > 0 && <small>체결 {day.fill_count}건</small>
-                    )}
-                    {led.length > 0 && (
-                      <span className="calendar-theme" title={'09:30까지의 거래대금 순: ' + led.map((t) => t.name + ' ' + eok(t.turnover_krw)).join(', ')}>
-                        {led[0].name}
-                      </span>
-                    )}
+                    {/* The slots of a day are always there, so every cell is as tall as the others and its number, amount and theme sit on the same lines. */}
+                    <small className={'day-value ' + (profit !== undefined ? profitClass(profit) : '')}>
+                      {profit !== undefined ? (
+                        <>
+                          <span className="calendar-exact">{signedWon(profit)}</span>
+                          <span className="calendar-compact">{compact}</span>
+                        </>
+                      ) : day && day.fill_count > 0 ? (
+                        '체결 ' + day.fill_count + '건'
+                      ) : (
+                        ''
+                      )}
+                    </small>
+                    <span className="calendar-theme" title={led.length ? '09:30까지의 거래대금 순: ' + led.map((t) => t.name.replaceAll('_', ' ') + ' ' + eok(t.turnover_krw)).join(', ') : undefined}>
+                      {led.length ? led[0].name.replaceAll('_', ' ') : ''}
+                    </span>
                     {day?.journal && (
                       <span className="journal-marks" aria-hidden="true">
                         <span className={'journal-mark ' + day.journal} />
@@ -333,7 +336,7 @@ export function Dashboard() {
                   <ol>
                     {latestThemes.themes.map((t) => (
                       <li key={t.theme_code}>
-                        <strong>{t.name}</strong>
+                        <strong>{t.name.replaceAll('_', ' ')}</strong>
                         <span>{eok(t.turnover_krw)}</span>
                         <small>
                           등락률 <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>, {t.stock_count}종목 중 {t.rising_count}종목 상승
