@@ -152,7 +152,7 @@ main[data-screen="login"] .notice { margin: 0 0 16px; }
 .strategy-card .strategy-art { aspect-ratio: 272 / 112; }
 .strategy-card .strategy-check > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 20px; min-height: 40px; }
 .strategy-card .strategy-check .state-grid dt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strategy-card .work-actions { margin-top: auto; min-height: 40px; flex-wrap: nowrap; justify-content: flex-start; }
+.strategy-card .work-actions { margin-top: auto; height: 40px; min-height: 40px; padding: 0; border: 0; flex-wrap: nowrap; justify-content: flex-start; }
 .strategy-card .work-actions .muted { margin: 0; font-size: 13px; }
 /* A filter that leaves one card must not stretch it across the page. */
 main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
@@ -175,7 +175,7 @@ main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(a
 .strategy-card .strategy-check .state-grid dt { font-size: 12px; }
 .strategy-card .strategy-check .state-grid.plain dd { margin-top: 2px; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 /* A figure that is not there yet must not outweigh the ones that are. */
-.strategy-card .strategy-check .state-grid.plain dd.empty { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--secondary); }
+.strategy-card .strategy-check .state-grid.plain dd.no-figure { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--secondary); }
 .strategy-card .strategy-check > small { font-size: 12px; line-height: 18px; min-height: 36px; color: var(--secondary); }
 @media (max-width: 620px) { .filter-tabs { margin-left: 0; } .filter-tabs button { height: 40px; min-height: 40px; } }
 @media (max-width: 620px) {
