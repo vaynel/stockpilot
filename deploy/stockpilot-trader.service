@@ -1,0 +1,15 @@
+# The watcher of trade plans: once a minute it collects bars, applies fills and moves the plans on.
+# It sends an order only when the halt is lifted and the account is switched on (see backend/README.md).
+# Install: cp deploy/stockpilot-trader.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-trader
+[Unit]
+Description=StockPilot trade plan watcher
+After=network-online.target docker.service
+
+[Service]
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.trading.watcher
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

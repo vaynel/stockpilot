@@ -45,7 +45,7 @@ def read_trading(day: date | None = None, user: User = Depends(current_user), db
     db.commit()
     accounts = db.scalars(select(Account).where(Account.user_id == user.user_id).order_by(Account.account_id)).all()
     plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_([a.account_id for a in accounts] or [0]), TradePlan.trade_date == (day or executor.today())).order_by(TradePlan.plan_id.desc())).all()
-    return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p) for p in plans]}
+    return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p) for p in plans]}
 
 
 class ControlInput(BaseModel):

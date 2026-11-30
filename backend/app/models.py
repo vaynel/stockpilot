@@ -377,6 +377,8 @@ class TradingControl(Base):
     halted: Mapped[bool] = mapped_column(server_default="true")
     reason: Mapped[str | None] = mapped_column(Text)
     changed_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    # When the watcher last finished a round. Old means it is not running, whatever the switches say.
+    watcher_seen_at: Mapped[datetime | None] = mapped_column(Time)
 
 
 class AccountTradingSetting(Base):

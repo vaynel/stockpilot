@@ -11,6 +11,7 @@ from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealize
 
 HOSTS = {"real": "https://openapi.koreainvestment.com:9443", "paper": "https://openapivts.koreainvestment.com:29443"}
 TRADING = "/uapi/domestic-stock/v1/trading/"
+QUOTES = "/uapi/domestic-stock/v1/quotations/"
 BALANCE_TR = {"real": "TTTC8434R", "paper": "VTTC8434R"}
 BUYING_POWER_TR = {"real": "TTTC8908R", "paper": "VTTC8908R"}
 # Orders of the last three months. Older ones need another TR, which the sync does not use.
@@ -243,3 +244,45 @@ class Kis:
         body = {"KRX_FWDG_ORD_ORGNO": ref.get("KRX_FWDG_ORD_ORGNO", ""), "ORGN_ODNO": order_no, "ORD_DVSN": "00", "RVSE_CNCL_DVSN_CD": "02", "ORD_QTY": "0", "ORD_UNPR": "0",
                 "QTY_ALL_ORD_YN": "Y", "EXCG_ID_DVSN_CD": "KRX"}
         self._order_call(token, "order-rvsecncl", CANCEL_TR[self.environment], body)
+
+    # Quote calls are counted apart from the account ledger and take the documented 20 a second.
+    QUOTE_PAUSE = 0.07
+
+    def _quote(self, token: str, name: str, tr_id: str, params: dict) -> dict:
+        headers = {"content-type": "application/json; charset=utf-8", "authorization": "Bearer " + token, "appkey": self.secret.get("app_key", ""),
+                   "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P"}
+        for wait in (*self.BUSY_WAITS, None):
+            time.sleep(self.QUOTE_PAUSE)
+            response = self._send("GET", QUOTES + name, params=params, headers=headers, busy_ok=wait is not None)
+            if response.status_code < 500 or wait is None:
+                break
+            time.sleep(wait)
+        try:
+            data = response.json()
+        except ValueError:
+            raise BrokerError("broker_response_invalid", f"{name} did not return JSON") from None
+        if str(data.get("rt_cd")) != "0":
+            raise BrokerError("broker_unavailable", self._message(response), retryable=True)
+        return data
+
+    @staticmethod
+    def _bars(rows: list[dict]) -> list[tuple[str, str, float, float, float, float, int]]:
+        """(YYYYMMDD, HHMM, open, high, low, close, volume), oldest first. Rows without a price are left out."""
+        found = []
+        for row in rows:
+            clock, close = str(row.get("stck_cntg_hour", "")).strip(), str(row.get("stck_prpr", "")).strip()
+            if len(clock) < 4 or not close or float(close) <= 0:
+                continue
+            found.append((str(row.get("stck_bsop_date", "")).strip(), clock[:4], float(row["stck_oprc"]), float(row["stck_hgpr"]), float(row["stck_lwpr"]), float(close), int(float(row.get("cntg_vol") or 0))))
+        return sorted(found)
+
+    def minute_bars(self, token: str, symbol: str, until: str) -> list[tuple]:
+        """The 30 one-minute bars of today that end at or before `until` (HHMMSS). inquire-time-itemchartprice."""
+        params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol, "FID_INPUT_HOUR_1": until, "FID_PW_DATA_INCU_YN": "N", "FID_ETC_CLS_CODE": ""}
+        return self._bars(self._quote(token, "inquire-time-itemchartprice", "FHKST03010200", params).get("output2") or [])
+
+    def minute_bars_of(self, token: str, symbol: str, day: date, until: str) -> list[tuple]:
+        """Up to 120 one-minute bars of a past day that end at or before `until`. The broker keeps about a year. inquire-time-dailychartprice."""
+        params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol, "FID_INPUT_HOUR_1": until, "FID_INPUT_DATE_1": day.strftime("%Y%m%d"), "FID_PW_DATA_INCU_YN": "N",
+                  "FID_FAKE_TICK_INCU_YN": ""}
+        return [b for b in self._bars(self._quote(token, "inquire-time-dailychartprice", "FHKST03010230", params).get("output2") or []) if b[0] == day.strftime("%Y%m%d")]
