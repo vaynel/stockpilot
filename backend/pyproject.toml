@@ -13,6 +13,11 @@ dependencies = [
     "argon2-cffi>=23.1",
     "pydantic-settings>=2.4",
     "numpy>=2.0",
+    "pandas>=2.2",
+    # Backtests: vectorbt replays the orders and stops, QuantStats measures the result, TA-Lib computes the indicators.
+    "vectorbt>=1.2",
+    "quantstats>=0.0.80",
+    "TA-Lib>=0.6",
 ]
 
 [project.optional-dependencies]
