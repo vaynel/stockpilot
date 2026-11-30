@@ -165,10 +165,24 @@ main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(a
 .filter-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--secondary); font-weight: 500; white-space: nowrap; }
 .filter-tabs button small { font-size: 12px; font-variant-numeric: tabular-nums; }
 .filter-tabs button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
-/* Three groups down the page, verified first. The group title is a quiet label: the cards are the content. */
-.strategy-group + .strategy-group { margin-top: 40px; }
-.strategy-group > h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--secondary); }
-.strategy-group > h3 small { font-weight: 400; }
+/* A card is one link to the detail of its rule. It reads as a card, not as link text. */
+a.strategy-card { color: inherit; text-decoration: none; cursor: pointer; transition: box-shadow 160ms cubic-bezier(.23, 1, .32, 1); }
+a.strategy-card:hover { box-shadow: 0 0 0 1px var(--secondary); text-decoration: none; }
+a.strategy-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.strategy-badges { display: flex; gap: 6px; flex: none; }
+/* The detail opens with what the rule is: its picture beside its conditions and its returns. */
+.strategy-hero { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
+.strategy-hero .strategy-art { aspect-ratio: 272 / 112; }
+.strategy-hero-body { display: grid; gap: 16px; min-width: 0; }
+.strategy-hero .strategy-name h2 { margin: 0; }
+.strategy-hero .strategy-rules { margin: 0; }
+.strategy-hero .work-facts { margin: 0; }
+.strategy-hero-actions { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+.strategy-hero-actions label { display: grid; gap: 4px; font-size: 12px; color: var(--secondary); }
+.strategy-hero-actions select { height: 40px; min-height: 40px; min-width: 200px; }
+.strategy-hero-actions .button-link { height: 40px; min-height: 40px; }
+@media (max-width: 850px) { .strategy-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; } .strategy-hero-actions { flex-wrap: wrap; } }
+.filter-tabs button { font-variant-numeric: tabular-nums; }
 /* In a card the return is the figure to find. Its label and the line of its basis step back. */
 .strategy-card .strategy-check { padding: 16px; }
 .strategy-card .strategy-check .state-grid { padding-bottom: 12px; }

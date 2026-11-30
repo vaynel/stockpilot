@@ -10,7 +10,7 @@ Three rules hold everywhere in this module.
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from .. import brokers, notify, sync
@@ -69,13 +69,15 @@ def today() -> date:
 
 
 def day_pnl(db: Session, account_id: int) -> Decimal:
-    """Profit of today's plans of an account: what they sold, minus what they paid, plus what they still hold at its cost.
+    """Profit of an account today: today's plans, and the plans of earlier days that were sold out today.
 
-    Shares still held count at the price paid, so an open loss shows only once it is sold. The watcher marks them to
-    the market when it has prices.
+    A plan counts what it sold, minus what it paid, plus what it still holds at its cost. Shares still held count at
+    the price paid, so an open loss shows only once it is sold. A swing plan bought on an earlier day counts on the day
+    it closes, with all of its profit or loss: the loss limit of the day sees a swing position when it is sold.
     """
+    start = datetime.combine(today(), datetime.min.time(), tzinfo=KST)
     total = Decimal(0)
-    for plan in db.scalars(select(TradePlan).where(TradePlan.account_id == account_id, TradePlan.trade_date == today())):
+    for plan in db.scalars(select(TradePlan).where(TradePlan.account_id == account_id, or_(TradePlan.trade_date == today(), TradePlan.closed_at >= start))):
         total += plan.sold_krw - plan.bought_krw + (plan.avg_entry_krw or 0) * plan.held_qty
     return total
 
