@@ -5,7 +5,7 @@ Column names follow 테이블 정의서.md. Columns that document does not have 
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Date, DateTime, ForeignKey, Identity, LargeBinary, Numeric, Text, UniqueConstraint, func
+from sqlalchemy import BigInteger, CheckConstraint, Date, DateTime, ForeignKey, Identity, Index, LargeBinary, Numeric, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -640,3 +640,67 @@ class MyfinRule(Base):
     real_trades: Mapped[int] = mapped_column(server_default="0")
     real_net_pnl_krw: Mapped[Decimal | None] = mapped_column(Numeric)
     real_avg_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+
+
+class DailyBar(Base):
+    """One stock on one day, made from its minute bars of 09:00 to 15:30. What factors are computed from."""
+
+    __tablename__ = "daily_bars"
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    open_krw: Mapped[Decimal] = mapped_column(Numeric)
+    high_krw: Mapped[Decimal] = mapped_column(Numeric)
+    low_krw: Mapped[Decimal] = mapped_column(Numeric)
+    close_krw: Mapped[Decimal] = mapped_column(Numeric)
+    volume: Mapped[int] = mapped_column(BigInteger)
+    # The sum of close times volume of each minute: the money traded.
+    turnover_krw: Mapped[Decimal] = mapped_column(Numeric)
+
+
+class FactorStat(Base):
+    """How well a factor told stocks apart, measured on the research stocks. One row per factor: the newest measurement."""
+
+    __tablename__ = "factor_stats"
+    factor_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    computed_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    symbol_count: Mapped[int] = mapped_column()
+    day_count: Mapped[int] = mapped_column()
+    # Trading days a stock is held after the value is known: bought at the next open, sold at the close of the last day.
+    horizon_days: Mapped[int] = mapped_column()
+    # Mean over the days of the rank correlation between the value and the return after it.
+    ic: Mapped[float | None] = mapped_column()
+    # Mean IC over its standard deviation across the days: how steady it is.
+    ic_ir: Mapped[float | None] = mapped_column()
+    # Mean return after the value, in percent, of five groups of stocks from the smallest value to the largest.
+    fifths: Mapped[list | None] = mapped_column(JSONB)
+    # [{"month": "2026-05", "ic": 0.03}, ...], oldest first.
+    monthly: Mapped[list | None] = mapped_column(JSONB)
+    # Share of the top group that is replaced from one day to the next, in percent.
+    turnover_pct: Mapped[float | None] = mapped_column()
+
+
+class CashFlow(Base):
+    """Money that went into or out of an account without a trade: a transfer, a dividend, interest.
+
+    A transfer is not profit, so the return of a period leaves it out. Income is profit and stays in.
+    """
+
+    __tablename__ = "cash_flows"
+    __table_args__ = (UniqueConstraint("account_id", "source", "broker_ref", name="uq_cash_flows_broker_ref"), Index("ix_cash_flows_account_date", "account_id", "flow_date"),
+                      CheckConstraint("amount_krw > 0", name="ck_cash_flows_amount"), CheckConstraint("direction in ('in', 'out')", name="ck_cash_flows_direction"),
+                      CheckConstraint("category in ('transfer', 'income')", name="ck_cash_flows_category"))
+    flow_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"))
+    flow_date: Mapped[date] = mapped_column(Date)
+    direction: Mapped[str] = mapped_column(Text)  # in | out
+    # transfer: moved by the investor between this account and outside. income: paid by holdings or the broker.
+    category: Mapped[str] = mapped_column(Text)
+    amount_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # What the broker called it, or the investor's note of a row entered by hand.
+    remark: Mapped[str | None] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)  # kiwoom | manual
+    # The broker's own number of the row, so reading the same days again adds nothing. None for a row entered by hand.
+    broker_ref: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())

@@ -41,7 +41,7 @@ interface Board {
   themes?: { date: string; themes: Theme[] }[]
   today_realized_pnl_krw: string
   today_sell_count: number
-  week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null }[] }
+  week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null; net_transfer_krw?: string; profit_krw?: string | null }[] }
   month: string
   days: Day[]
   first_month: string
@@ -60,7 +60,7 @@ function WeekLine({ days }: { days: Board['week']['days'] }) {
   const y = (v: number) => 12 + ((high - v) / (high - low)) * 56
   const last = values.at(-1)!
   return (
-    <svg className="weekly-return" viewBox="0 0 400 80" role="img" aria-label={'이번 주 평가자산 변화율: ' + days.map((d) => short(d.date) + ' ' + (d.return_pct ?? 0).toFixed(2) + '%').join(', ')}>
+    <svg className="weekly-return" viewBox="0 0 400 80" role="img" aria-label={'이번 주 수익률: ' + days.map((d) => short(d.date) + ' ' + (d.return_pct ?? 0).toFixed(2) + '%').join(', ')}>
       <line x1="12" x2="388" y1={y(0)} y2={y(0)} stroke="var(--border)" strokeDasharray="4 4" />
       <polyline points={values.map((v, i) => x(i) + ',' + y(v)).join(' ')} fill="none" stroke={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} strokeWidth="2" />
       {values.map((v, i) => (
@@ -248,6 +248,8 @@ export function Dashboard() {
   }, [month])
   const week = board?.week.days ?? []
   const change = week.at(-1)?.return_pct ?? null
+  // Money the investor moved in or out this week. It is left out of the return.
+  const moved = Number(week.at(-1)?.net_transfer_krw ?? 0)
   const realized = board ? Math.round(Number(board.today_realized_pnl_krw)) : 0
   // The newest day of the shown month that has leading themes: today after the close, else the last trading day.
   const latestThemes = board?.themes?.filter((d) => d.date <= board.today).at(-1)
@@ -309,13 +311,13 @@ export function Dashboard() {
             </section>
             <section className="card kpi">
               <div className="section-head">
-                <h2>이번 주 평가자산 변화</h2>
+                <h2>이번 주 수익률</h2>
                 {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
               </div>
               {week.length && board.week.base_equity_krw ? <WeekLine days={week} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
               <div className="kpi-foot">
                 <small>{board.week.start === board.today ? short(board.today) : short(board.week.start) + ' ~ ' + short(board.today)}</small>
-                <small>지난주 말 대비, 입출금 포함</small>
+                <small>{moved ? '지난주 말 대비, ' + (moved > 0 ? '입금 ' : '출금 ') + won(Math.abs(moved)) + ' 제외' : '지난주 말 대비, 이체한 돈 제외'}</small>
               </div>
             </section>
           </div>

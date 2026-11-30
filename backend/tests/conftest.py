@@ -32,6 +32,7 @@ class FakeBrokers:
         # Kiwoom order rows by day (YYYYMMDD) and realized-profit rows, in the broker's own field names.
         self.orders: dict[str, list[dict]] = {}
         self.realized: list[dict] = []
+        self.cash_flows: list[dict] = []
         # KIS order rows by day (YYYYMMDD) and realized-profit rows, in the broker's own field names.
         self.kis_orders: dict[str, list[dict]] = {}
         self.kis_realized: list[dict] = []
@@ -92,6 +93,8 @@ class FakeBrokers:
         if api == "kt00007":
             rows = self.orders.get(data.get("ord_dt"), [])
             return httpx.Response(200, json={"acnt_ord_cntr_prps_dtl": rows, "return_code": 0})
+        if api == "kt00015":
+            return httpx.Response(200, json={"trst_ovrl_trde_prps_array": [r for r in self.cash_flows if data["strt_dt"] <= r["trde_dt"] <= data["end_dt"]], "return_code": 0})
         if api == "ka10073":
             return httpx.Response(200, json={"dt_stk_rlzt_pl": [r for r in self.realized if data["strt_dt"] <= r["dt"] <= data["end_dt"]], "return_code": 0})
         if api == "ka10099":

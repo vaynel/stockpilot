@@ -12,6 +12,8 @@ const paths = {
   next: ['M9 5l7 7l-7 7'],
   // A paper plane: send a test message now.
   send: ['M21 3L10 14', 'M21 3l-7 18l-4-7l-7-4z'],
+  // Two arrows, one up and one down: money in and money out.
+  transfer: ['M7 20V4', 'M3 8l4-4l4 4', 'M17 4v16', 'M13 16l4 4l4-4'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
 }
 export function Icon({ name }: { name: keyof typeof paths }) {

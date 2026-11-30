@@ -83,6 +83,17 @@ class BrokerOrder:
 
 
 @dataclass
+class BrokerCashFlow:
+    """Money that went into or out of the account without a trade, as the broker lists it."""
+
+    day: date
+    ref: str  # the broker's number of the row, unique within the day
+    direction: str  # in | out
+    amount_krw: Decimal
+    remark: str
+
+
+@dataclass
 class BrokerRealized:
     """Profit the broker reports for the shares of one stock sold on one day."""
 

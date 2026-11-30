@@ -33,6 +33,7 @@ import { Backtests as LiveBacktests } from './live/Backtests'
 import { Assign as LiveAssign, Monitor as LiveMonitor } from './live/Trading'
 import { Alerts as LiveAlerts } from './live/Alerts'
 import { AuditDetail as LiveAuditDetail, AuditLog as LiveAuditLog } from './live/Audit'
+import { FactorDetail as LiveFactorDetail, FactorList as LiveFactorList } from './live/Factors'
 import { StrategyDetail as LiveStrategyDetail, StrategyList as LiveStrategyList } from './live/Strategies'
 
 function subscribeToNavigation(update: () => void) {
@@ -45,8 +46,8 @@ const strategyScreens = {
   assign: demo ? AssignList : LiveAssign,
   assignment: AssignForm,
   strategies: demo ? StrategyList : LiveStrategyList,
-  factors: FactorList,
-  factor: FactorDetail,
+  factors: demo ? FactorList : LiveFactorList,
+  factor: demo ? FactorDetail : LiveFactorDetail,
   builder: Builder,
   strategy: demo ? StrategyDetail : LiveStrategyDetail,
   backtests: demo ? BacktestList : LiveBacktests,
@@ -72,7 +73,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

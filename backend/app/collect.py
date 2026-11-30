@@ -12,8 +12,8 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import notify, sync
-from .market import investors, themes
+from . import cashflow, notify, sync
+from .market import daily, investors, themes
 from .trading import executor
 from .auth import now
 from .brokers import BrokerError
@@ -93,6 +93,14 @@ def main() -> None:
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
             print("themes failed", type(error).__name__)
+        for name, job in (("daily bars", daily.collect_due), ("cash flows", cashflow.collect_due)):
+            try:
+                done = job(db, now())
+                if done:
+                    print(name, done)
+            except Exception as error:  # noqa: BLE001  one job must not fail the collection of accounts
+                db.rollback()
+                print(name, "failed", type(error).__name__)
         try:
             read = investors.collect_due(db, now())
             if read:

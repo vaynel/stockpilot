@@ -27,7 +27,7 @@ interface Page {
   groups: string[]
 }
 
-const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', notification: '알림 채널', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
+const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', cash_flow: '입출금 기록', notification: '알림 채널', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
 const actionNames: Record<string, string> = {
   'trading.halt': '전체 정지',
   'trading.resume': '전체 정지 풀기',
@@ -38,6 +38,8 @@ const actionNames: Record<string, string> = {
   'assignment.change': '배정 수정',
   'assignment.delete': '배정 삭제',
   'account.connect': '계좌 연결',
+  'cash_flow.add': '입출금 기록 추가',
+  'cash_flow.remove': '입출금 기록 삭제',
   'account.replace_key': '키 교체',
   'account.disconnect': '계좌 연결 해제',
   'account.remove': '계좌 삭제',
@@ -55,6 +57,9 @@ const fieldNames: Record<string, string> = {
   auto_enabled: '자동매매',
   max_order_krw: '주문 한 건의 최대 금액',
   daily_loss_limit_krw: '하루 손실 한도',
+  flow_date: '날짜',
+  direction: '구분',
+  amount_krw: '금액',
   budget_krw: '예산',
   max_positions: '동시 보유 종목 수',
   enabled: '사용',

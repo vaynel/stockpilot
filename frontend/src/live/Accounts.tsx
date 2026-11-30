@@ -4,6 +4,7 @@ import { Frame } from '../workspace/Frame'
 import { Badge } from '../strategy/Table'
 import { ApiError, api, brokerNames, explain, stamp } from './api'
 import type { AccountDetail, AccountSummary } from './api'
+import { CashFlowDialog } from './CashFlows'
 import { Icon } from './icons'
 
 const statusText = { connected: '연결됨', disconnected: '연결 해제됨', check_failed: '확인 실패' } as const
@@ -25,6 +26,8 @@ export function Accounts({ params }: { params: URLSearchParams }) {
   const [replacing, setReplacing] = useState<AccountSummary | null>(null)
   const [error, setError] = useState<{ field: Field | null; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const flowDialog = useRef<HTMLDialogElement>(null)
+  const [flowsOf, setFlowsOf] = useState<AccountSummary | null>(null)
   const remover = useRef<HTMLDialogElement>(null)
   const [removing, setRemoving] = useState<AccountSummary | null>(null)
   const inputs = { account_alias: useRef<HTMLInputElement>(null), account_number: useRef<HTMLInputElement>(null), app_key: useRef<HTMLInputElement>(null), app_secret: useRef<HTMLInputElement>(null) }
@@ -166,6 +169,18 @@ export function Accounts({ params }: { params: URLSearchParams }) {
                           <Icon name="check" />
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={'입출금 기록 ' + a.account_alias}
+                        title="입출금 기록"
+                        onClick={() => {
+                          setFlowsOf(a)
+                          flowDialog.current?.showModal()
+                        }}
+                      >
+                        <Icon name="transfer" />
+                      </button>
                       <button type="button" className="icon-button" disabled={!!working} aria-label={(connected ? '키 교체 ' : '키 다시 등록 ') + a.account_alias} title={connected ? '키 교체' : '키 다시 등록'} onClick={() => open(a)}>
                         <Icon name="key" />
                       </button>
@@ -282,6 +297,7 @@ export function Accounts({ params }: { params: URLSearchParams }) {
           </div>
         </form>
       </dialog>
+      <CashFlowDialog dialog={flowDialog} account={flowsOf} />
       <dialog ref={remover} aria-labelledby="account-remove-title">
         {removing && (
           <>

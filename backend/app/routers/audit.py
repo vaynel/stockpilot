@@ -10,7 +10,7 @@ from ..models import Account, AuditEvent, User
 
 router = APIRouter()
 # The first part of an action names its group: session.log_in belongs to session.
-GROUPS = ("trading", "assignment", "account", "notification", "session", "viewer", "user")
+GROUPS = ("trading", "assignment", "account", "cash_flow", "notification", "session", "viewer", "user")
 PAGE = 50
 
 

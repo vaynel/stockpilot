@@ -218,3 +218,14 @@ main[data-screen="strategies"] > .list-head { margin-bottom: 16px; }
 .theme-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: baseline; }
 .theme-list li small { grid-column: 1 / -1; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 main[data-screen="strategies"] > .help { margin-top: 24px !important; }
+/* Factor detail: every month of the measurement in one row of bars. A phone scrolls the row sideways. */
+.fifths.months.all-months { max-width: none; min-width: 560px; gap: 6px; }
+section:has(> .all-months) { overflow-x: auto; }
+/* The record of deposits and withdrawals of an account: a short form in one row, then the list. */
+.cash-flow-dialog { width: min(720px, calc(100vw - 32px)); }
+.cash-flow-form { display: grid; grid-template-columns: 150px 110px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; margin: 16px 0; }
+.cash-flow-form input, .cash-flow-form select { width: 100%; min-width: 0; height: 40px; min-height: 40px; }
+.cash-flow-form button { height: 40px; min-height: 40px; white-space: nowrap; }
+.cash-flow-dialog .data-table-wrap { max-height: 320px; overflow-y: auto; margin-top: 12px; }
+@media (max-width: 620px) { .cash-flow-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .cash-flow-form button { grid-column: 1 / -1; justify-self: end; } }
+main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .card-row + .card { margin-top: 24px; }

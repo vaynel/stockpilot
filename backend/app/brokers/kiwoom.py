@@ -8,7 +8,7 @@ from datetime import date, datetime
 
 import httpx
 
-from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, StockInfo, Token, digits, number
+from .base import BrokerCashFlow, KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, StockInfo, Token, digits, number
 
 HOSTS = {"real": "https://api.kiwoom.com", "paper": "https://mockapi.kiwoom.com"}
 MAX_PAGES = 20
@@ -99,6 +99,29 @@ class Kiwoom:
                     order_qty=int(number(row.get("ord_qty"), "ord_qty")), order_price_krw=abs(number(row.get("ord_uv"), "ord_uv")),
                     filled_qty=int(number(row.get("cntr_qty"), "cntr_qty")), fill_price_krw=abs(number(row.get("cntr_uv"), "cntr_uv")),
                     open_qty=int(number(row.get("ord_remnq") or 0, "ord_remnq")), cancelled="취소" in str(row.get("mdfy_cncl", "")), raw=row))
+        return found
+
+    def cash_flows(self, token: str, start: date, end: date) -> list[BrokerCashFlow]:
+        """Deposits and withdrawals of the days in the range (kt00015, kind 1). The range is one year at most.
+
+        Trades are not in this list. Dividends, interest and lending fees are, beside the investor's own transfers:
+        the remark tells them apart.
+        """
+        body = {"strt_dt": start.strftime("%Y%m%d"), "end_dt": end.strftime("%Y%m%d"), "tp": "1", "stk_cd": "", "crnc_cd": "", "gds_tp": "0", "frgn_stex_code": "", "dmst_stex_tp": "%"}
+        found = []
+        for page in self._call(token, "kt00015", body):
+            for row in page.get("trst_ovrl_trde_prps_array") or []:
+                kind = str(row.get("io_tp_nm", ""))
+                if not ("입금" in kind or "출금" in kind):
+                    continue
+                try:
+                    day = datetime.strptime(str(row.get("trde_dt", "")).strip(), "%Y%m%d").date()
+                except ValueError:
+                    raise BrokerError("broker_response_invalid", "kt00015 trde_dt is not a date") from None
+                amount = abs(number(row.get("exct_amt"), "exct_amt"))
+                if amount > 0:
+                    found.append(BrokerCashFlow(day=day, ref=day.strftime("%Y%m%d") + "-" + str(row.get("trde_no", "")).strip(), direction="in" if "입금" in kind else "out",
+                                                amount_krw=amount, remark=str(row.get("rmrk_nm", "")).strip()))
         return found
 
     def realized(self, token: str, start: date, end: date) -> list[BrokerRealized]:
