@@ -92,7 +92,7 @@ class Feed:
     def history(self, symbol: str) -> list[DayBars]:
         if symbol not in self.past:
             with httpx.Client(base_url=settings().elasticsearch_url, timeout=60) as client:
-                self.past[symbol] = bars.load(symbol, self.day - timedelta(days=60), self.day - timedelta(days=1), client)
+                self.past[symbol] = bars.load(symbol, self.day - timedelta(days=110), self.day - timedelta(days=1), client)
         return self.past[symbol]
 
 

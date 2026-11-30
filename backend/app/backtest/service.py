@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from ..auth import now
 from ..db import session_factory
 from ..models import BacktestRun, BacktestTrade, Strategy, StrategyVersion, SupplyLeader
-from ..strategy import prev_high_breakout
+from ..market import investors
+from ..strategy import foreign_buy, oversold_rebound, prev_high_breakout, trend_follow
 from ..strategy import supply_breakout as sb
 from . import engine
 
@@ -18,7 +19,7 @@ CRITERIA = {"min_trades": 30, "min_return_pct": 0.0, "min_profit_factor": 1.1, "
 # MyFin made the list of supply leaders at 09:30 each day. A signal may use it from the next minute.
 LEADERS_KNOWN_FROM = "09:31"
 # Every strategy is a module of app/strategy with KEY, NAME, DESCRIPTION, Params, history_days and find_entry.
-STRATEGIES = {module.KEY: module for module in (sb, prev_high_breakout)}
+STRATEGIES = {module.KEY: module for module in (sb, prev_high_breakout, trend_follow, oversold_rebound, foreign_buy)}
 
 
 def ensure_strategies(db: Session) -> None:
@@ -83,7 +84,7 @@ def execute(run_id: int) -> None:
                     run.progress_pct = percent
                     db.commit()
 
-            result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from)
+            result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from, flows=lambda symbol: investors.flows(db, symbol))
             run.metrics = result.metrics(account)
             run.verdict, run.verdict_detail = judge(run.metrics, run.criteria)
             run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, entry_price_krw=t.entry_price,

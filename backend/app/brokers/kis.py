@@ -300,6 +300,15 @@ class Kis:
                  "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn")}
                 for r in self._quote(token, "foreign-institution-total", "FHPTJ04400000", params).get("output") or [] if str(r.get("mksc_shrn_iscd", "")).strip()]
 
+    def investor_daily(self, token: str, symbol: str, until: date) -> list[dict]:
+        """Net buying of foreigners and institutions in one stock by day: the 30 trading days up to `until`, newest first. Amounts are in million won."""
+        params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol, "FID_INPUT_DATE_1": until.strftime("%Y%m%d"), "FID_ORG_ADJ_PRC": "", "FID_ETC_CLS_CODE": ""}
+        number = lambda row, key: int(float(str(row.get(key) or "0").strip() or 0))  # noqa: E731
+        return [{"trade_date": datetime.strptime(str(r["stck_bsop_date"]), "%Y%m%d").date(), "symbol": symbol, "close_krw": number(r, "stck_clpr"),
+                 "foreign_qty": number(r, "frgn_ntby_qty"), "institution_qty": number(r, "orgn_ntby_qty"),
+                 "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn")}
+                for r in self._quote(token, "investor-trade-by-stock-daily", "FHPTJ04160001", params).get("output2") or [] if str(r.get("stck_bsop_date", "")).strip()]
+
     def trading_days(self, token: str, start: date) -> dict[date, bool]:
         """Whether the market opens, for the days from `start` on that the broker lists (chk-holiday). KIS asks for one call a day."""
         data = self._quote(token, "chk-holiday", "CTCA0903R", {"BASS_DT": start.strftime("%Y%m%d"), "CTX_AREA_NK": "", "CTX_AREA_FK": ""})

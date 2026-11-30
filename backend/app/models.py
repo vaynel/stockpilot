@@ -572,3 +572,17 @@ class SupplySnapshot(Base):
     foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
     institution_mkrw: Mapped[int] = mapped_column(BigInteger)
     taken_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class InvestorDaily(Base):
+    """What foreigners and institutions net bought of a stock on a day, as the broker reports it after the close."""
+
+    __tablename__ = "investor_daily"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    close_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # Net bought shares, and net bought amount in million won. Negative: net sold.
+    foreign_qty: Mapped[int] = mapped_column(BigInteger)
+    institution_qty: Mapped[int] = mapped_column(BigInteger)
+    foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
+    institution_mkrw: Mapped[int] = mapped_column(BigInteger)

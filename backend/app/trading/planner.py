@@ -16,7 +16,7 @@ from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError
 from ..brokers.base import KST
-from ..market import feed
+from ..market import feed, investors
 from ..market.bars import slot_of
 from ..models import AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, WatchGroup
 from ..strategy import supply_breakout as sb
@@ -76,7 +76,13 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
         for item in sorted(group.items, key=lambda i: (i.sort_order, i.symbol))[:GROUP_LIMIT]:
             if item.symbol in have or restricted(db.get(Stock, item.symbol)):
                 continue
-            atr = sb.atr_pct(history(item.symbol), params.atr_days)
+            past = history(item.symbol)
+            # A strategy with `eligible` trades a stock only when its earlier days allow it, such as after foreigners bought.
+            if hasattr(module, "eligible"):
+                known = investors.flows(db, item.symbol)
+                if not module.eligible([known.get(d.day) for d in past[-module.flow_days(params):]], params):
+                    continue
+            atr = sb.atr_pct(past, params.atr_days)
             if atr is None:
                 continue  # Too little history to size a stop.
             plan = TradePlan(account_id=assignment.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id, trade_date=local.date(), symbol=item.symbol,
