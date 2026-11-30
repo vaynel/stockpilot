@@ -4,7 +4,9 @@
     ./run.sh python -m app.market.themes --close   # reads now as the close of today
 
 The leading themes of a day are the three with the most money traded in their stocks between the open and 09:30
-(`leading`). They are picked when the rows are read back, so the rule can change without collecting anything again.
+(`leading`), counted in won as it is: the money goes where it goes. A theme under the least amount
+(`LEADING_THEME_MIN_KRW`) does not lead, so a quiet day has fewer than three, or none. They are picked when the rows
+are read back, so the rule can change without collecting anything again.
 """
 import argparse
 from datetime import date, datetime
@@ -16,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from .. import brokers, sync
 from ..auth import now
+from ..config import settings
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
@@ -80,8 +83,12 @@ def collect_due(db: Session, moment: datetime) -> int:
 
 
 def leading(rows: list[ThemeDay], top: int = 3) -> list[dict]:
-    """The themes with the most money traded in the first half hour, most first. `rows` are the 0930 readings of one day."""
-    known = [r for r in rows if r.turnover_krw is not None and r.turnover_krw > 0]
+    """The themes with the most money traded in the first half hour, most first. `rows` are the 0930 readings of one day.
+
+    A theme that traded less than the least amount is left out, so the list can be shorter than `top` or empty.
+    """
+    least = settings().leading_theme_min_krw
+    known = [r for r in rows if r.turnover_krw is not None and r.turnover_krw > 0 and r.turnover_krw >= least]
     return [{"theme_code": r.theme_code, "name": r.name, "turnover_krw": r.turnover_krw, "change_pct": r.change_pct, "stock_count": r.stock_count, "rising_count": r.rising_count,
              "main_stocks": r.main_stocks} for r in sorted(known, key=lambda r: r.turnover_krw, reverse=True)[:top]]
 

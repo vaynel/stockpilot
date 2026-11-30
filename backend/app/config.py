@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     elasticsearch_url: str = "http://127.0.0.1:9200"
     # Bars read from Elasticsearch are kept here by symbol and month, so a second backtest does not read them again.
     bar_cache_dir: str = "/var/cache/stockpilot/bars"
+    # A theme leads a day only when at least this much was traded in its stocks by 09:30. 0 lets every theme through.
+    leading_theme_min_krw: int = 0
 
 
 @lru_cache
