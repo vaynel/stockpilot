@@ -17,7 +17,7 @@ MAX_SYMBOLS = 300
 
 
 def run_body(run: BacktestRun, version: StrategyVersion, strategy: Strategy, names: dict[str, str] | None = None) -> dict:
-    body = {"run_id": str(run.run_id), "strategy_name": strategy.name, "version_id": str(version.version_id), "version_no": version.version_no, "purpose": run.purpose,
+    body = {"run_id": str(run.run_id), "strategy_key": strategy.key, "strategy_name": strategy.name, "version_id": str(version.version_id), "version_no": version.version_no, "purpose": run.purpose,
             "status": run.status, "progress_pct": run.progress_pct, "error": run.error, "start_date": run.start_date, "end_date": run.end_date,
             "universe": {"kind": run.universe["kind"], "name": run.universe.get("name"), "symbol_count": len(run.universe["symbols"])}, "supply_filter": run.supply_filter,
             "account": run.account, "criteria": run.criteria, "metrics": run.metrics, "verdict": run.verdict, "verdict_detail": run.verdict_detail,

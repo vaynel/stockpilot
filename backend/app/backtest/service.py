@@ -9,13 +9,16 @@ from sqlalchemy.orm import Session
 from ..auth import now
 from ..db import session_factory
 from ..models import BacktestRun, BacktestTrade, Strategy, StrategyVersion, SupplyLeader
+from ..strategy import prev_high_breakout
 from ..strategy import supply_breakout as sb
 from . import engine
 
 # What a version has to show before it may trade. The investor can ask for stricter numbers on a run.
 CRITERIA = {"min_trades": 30, "min_return_pct": 0.0, "min_profit_factor": 1.1, "max_drawdown_pct": 10.0}
-STRATEGIES = {sb.KEY: {"name": "수급 돌파 단타", "params": sb.Params,
-                       "description": "시초 5분 고가를 거래량 급증과 함께 넘으면 사고, 손절과 추적 청산을 걸고, 15:20에 모두 판다."}}
+# MyFin made the list of supply leaders at 09:30 each day. A signal may use it from the next minute.
+LEADERS_KNOWN_FROM = "09:31"
+# Every strategy is a module of app/strategy with KEY, NAME, DESCRIPTION, Params, history_days and find_entry.
+STRATEGIES = {module.KEY: module for module in (sb, prev_high_breakout)}
 
 
 def ensure_strategies(db: Session) -> None:
@@ -23,15 +26,15 @@ def ensure_strategies(db: Session) -> None:
     for key, spec in STRATEGIES.items():
         strategy = db.scalar(select(Strategy).where(Strategy.key == key))
         if not strategy:
-            strategy = Strategy(key=key, name=spec["name"], description=spec["description"])
-            strategy.versions.append(StrategyVersion(version_no=1, params=spec["params"]().to_json(), note="MyFin 기록에서 옮긴 첫 버전"))
+            strategy = Strategy(key=key, name=spec.NAME, description=spec.DESCRIPTION)
+            strategy.versions.append(StrategyVersion(version_no=1, params=spec.Params().to_json(), note="기본값으로 만든 첫 버전"))
             db.add(strategy)
     db.commit()
 
 
 def clean_params(key: str, given: dict) -> dict:
     """The numbers of a new version: the defaults with the given ones laid over. Unknown names and wrong types raise ValueError."""
-    kind = STRATEGIES[key]["params"]
+    kind = STRATEGIES[key].Params
     known = {f.name: f.type for f in fields(kind)}
     extra = set(given) - set(known)
     if extra:
@@ -65,12 +68,14 @@ def execute(run_id: int) -> None:
         run.status = "running"
         db.commit()
         try:
-            params = STRATEGIES[strategy.key]["params"](**version.params)
+            module = STRATEGIES[strategy.key]
+            params = module.Params(**version.params)
             account = engine.Account(**run.account)
-            allowed = None
+            allowed, known_from = None, "09:00"
             if run.supply_filter:
                 leaders = set(db.execute(select(SupplyLeader.trade_date, SupplyLeader.symbol).where(SupplyLeader.trade_date.between(run.start_date, run.end_date))).all())
                 allowed = lambda day, symbol: (day, symbol) in leaders  # noqa: E731
+                known_from = LEADERS_KNOWN_FROM
 
             def progress(done: int, total: int) -> None:
                 percent = done * 100 // total
@@ -78,13 +83,13 @@ def execute(run_id: int) -> None:
                     run.progress_pct = percent
                     db.commit()
 
-            result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress)
+            result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from)
             run.metrics = result.metrics(account)
             run.verdict, run.verdict_detail = judge(run.metrics, run.criteria)
             run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, entry_price_krw=t.entry_price,
                                         exit_price_krw=t.exit_price, qty=t.qty, stop_pct=t.stop_pct, trail_pct=t.trail_pct, exit_reason=t.exit_reason, net_pnl_krw=t.net_pnl_krw,
                                         return_pct=t.return_pct) for n, t in enumerate(result.trades, 1)]
-            run.status, run.progress_pct = "succeeded", 100
+            run.status, run.progress_pct, run.error = "succeeded", 100, None
             if run.purpose == "formal":
                 version.status = run.verdict
         except Exception as error:  # noqa: BLE001  a broken run must not take the server down
