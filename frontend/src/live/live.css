@@ -84,3 +84,24 @@
 .backtest-metrics dt { font-size: 12px; color: var(--secondary); }
 .backtest-metrics dd { margin: 0; font-size: 20px; font-weight: 700; }
 .backtest-result .list-head h2 small { font-weight: 400; color: var(--secondary); }
+
+/* A field with the button that acts on it: one row, one height. */
+.backtest-form .with-action { display: flex; gap: 8px; align-items: end; }
+.backtest-form .with-action label { flex: 1; min-width: 0; }
+.backtest-form .with-action button { height: 40px; padding-block: 0; padding-inline: 14px; white-space: nowrap; }
+.backtest-made { grid-column: 1 / -1; margin: 0; color: var(--secondary); }
+dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: auto; }
+.version-dialog fieldset { border: 0; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; align-items: start; }
+.version-dialog legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
+.version-dialog label { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.version-field { display: grid; gap: 4px; align-content: start; }
+.version-field small { color: var(--secondary); }
+.version-dialog input, .version-dialog select { height: 40px; line-height: 24px; }
+.version-dialog .version-note { margin-top: 16px; }
+.version-dialog .field-error { margin: 12px 0 0 !important; }
+.version-values { margin-top: 16px; }
+.version-values summary { cursor: pointer; font-weight: 500; min-height: 32px; }
+.version-values dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 24px; margin: 8px 0 0; }
+.version-values div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--divider); padding: 4px 0; }
+.version-values dt { color: var(--secondary); }
+.version-values dd { margin: 0; font-weight: 500; text-align: right; }
