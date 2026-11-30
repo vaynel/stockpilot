@@ -3,8 +3,8 @@
     ./run.sh python -m app.market.themes           # reads the slot that is due now, if any
     ./run.sh python -m app.market.themes --close   # reads now as the close of today
 
-Which themes "led" a day is decided when the rows are read back (`leading`), by one rule for every day. The rule can
-change later without collecting anything again.
+The leading themes of a day are the three with the most money traded in their stocks between the open and 09:30
+(`leading`). They are picked when the rows are read back, so the rule can change without collecting anything again.
 """
 import argparse
 from datetime import date, datetime
@@ -25,9 +25,8 @@ from ..security import decrypt_json
 # 0930 is read from 09:30 for a quarter of an hour. close is read any time after the market has closed.
 EARLY = ("09:30", "09:45")
 CLOSE_FROM = "15:45"
-# A leading theme has at least this many stocks, and at least this share of them rose.
-MIN_STOCKS = 5
-MIN_RISING = 0.6
+# The reading that decides the leading themes of a day: the first half hour.
+LEADING_SLOT = "0930"
 
 
 def read(db: Session) -> list[dict]:
@@ -37,14 +36,22 @@ def read(db: Session) -> list[dict]:
         return []
     secret = decrypt_json(account.credential.secret_ciphertext)
     api = brokers.client("kiwoom", account.environment)
-    return api.themes(sync._token(db, account, secret, api))
+    token = sync._token(db, account, secret, api)
+    rows = api.themes(token)
+    for row in rows:
+        # One call a theme. A theme whose call fails keeps no turnover and can not lead that day.
+        try:
+            row["turnover_krw"] = api.theme_turnover(token, row["theme_code"])
+        except BrokerError:
+            row["turnover_krw"] = None
+    return rows
 
 
 def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "kiwoom") -> int:
     if rows:
         statement = insert(ThemeDay).values([{"trade_date": day, "slot": slot, "source": source, **row} for row in rows])
         db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "slot", "theme_code"], set_={
-            c: statement.excluded[c] for c in ("name", "stock_count", "rising_count", "falling_count", "change_pct", "period_return_pct", "main_stocks", "source")}))
+            c: statement.excluded[c] for c in ("name", "stock_count", "rising_count", "falling_count", "change_pct", "period_return_pct", "main_stocks", "turnover_krw", "source")}))
         db.commit()
     return len(rows)
 
@@ -73,19 +80,18 @@ def collect_due(db: Session, moment: datetime) -> int:
 
 
 def leading(rows: list[ThemeDay], top: int = 3) -> list[dict]:
-    """The themes that led: broad enough, most of their stocks up, ordered by how far they rose."""
-    good = [r for r in rows if r.stock_count >= MIN_STOCKS and r.rising_count >= r.stock_count * MIN_RISING and r.change_pct > 0]
-    return [{"theme_code": r.theme_code, "name": r.name, "change_pct": r.change_pct, "stock_count": r.stock_count, "rising_count": r.rising_count, "main_stocks": r.main_stocks}
-            for r in sorted(good, key=lambda r: r.change_pct, reverse=True)[:top]]
+    """The themes with the most money traded in the first half hour, most first. `rows` are the 0930 readings of one day."""
+    known = [r for r in rows if r.turnover_krw is not None and r.turnover_krw > 0]
+    return [{"theme_code": r.theme_code, "name": r.name, "turnover_krw": r.turnover_krw, "change_pct": r.change_pct, "stock_count": r.stock_count, "rising_count": r.rising_count,
+             "main_stocks": r.main_stocks} for r in sorted(known, key=lambda r: r.turnover_krw, reverse=True)[:top]]
 
 
 def leading_by_day(db: Session, start: date, end: date, top: int = 3) -> dict[date, list[dict]]:
-    """The leading themes of each day in the range, from the close of the day. A day without a close reading uses its 0930 one."""
-    by: dict[tuple[date, str], list[ThemeDay]] = {}
-    for row in db.scalars(select(ThemeDay).where(ThemeDay.trade_date >= start, ThemeDay.trade_date <= end)):
-        by.setdefault((row.trade_date, row.slot), []).append(row)
-    days = {day for day, _ in by}
-    return {day: leading(by.get((day, "close")) or by.get((day, "0930"), []), top) for day in days}
+    """The leading themes of each day in the range. A day without a 0930 reading has none: a later reading would be another rule."""
+    by: dict[date, list[ThemeDay]] = {}
+    for row in db.scalars(select(ThemeDay).where(ThemeDay.trade_date >= start, ThemeDay.trade_date <= end, ThemeDay.slot == LEADING_SLOT)):
+        by.setdefault(row.trade_date, []).append(row)
+    return {day: leading(rows, top) for day, rows in by.items()}
 
 
 def main() -> None:

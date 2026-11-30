@@ -145,6 +145,12 @@ class Kiwoom:
                  "period_return_pct": number(r.get("dt_prft_rt")), "main_stocks": str(r.get("main_stk", "")).strip()}
                 for page in self._call(token, "ka90001", body, "/api/dostk/thme") for r in page.get("thema_grp") or [] if str(r.get("thema_grp_cd", "")).strip()]
 
+    def theme_turnover(self, token: str, theme_code: str) -> int:
+        """What has been traded today in the stocks of one theme (ka90002): the price now times the volume so far, summed over its stocks."""
+        number = lambda value: abs(int(float(str(value or "0").replace("+", "").strip() or 0)))  # noqa: E731
+        body = {"date_tp": "1", "thema_grp_cd": theme_code, "stex_tp": "1"}
+        return sum(number(r.get("cur_prc")) * number(r.get("acc_trde_qty")) for page in self._call(token, "ka90002", body, "/api/dostk/thme") for r in page.get("thema_comp_stk") or [])
+
     def account_numbers(self, token: str) -> list[str]:
         raw = self._call(token, "ka00001", {})[0].get("acctNo")
         values = raw if isinstance(raw, list) else str(raw or "").replace(",", ";").split(";")

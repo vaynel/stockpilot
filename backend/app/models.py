@@ -609,6 +609,8 @@ class ThemeDay(Base):
     period_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
     # The stocks the broker names for the theme, as text.
     main_stocks: Mapped[str] = mapped_column(Text, server_default="")
+    # What was traded in the theme's stocks from the open to the reading: price times volume, summed. None when it was not read.
+    turnover_krw: Mapped[Decimal | None] = mapped_column(Numeric)
     source: Mapped[str] = mapped_column(Text)  # kiwoom | myfin
 
 

@@ -20,10 +20,14 @@ interface Theme {
   theme_code: string
   name: string
   change_pct: string
+  // Money traded in the theme's stocks from the open to 09:30.
+  turnover_krw: string
   stock_count: number
   rising_count: number
   main_stocks: string
 }
+// 614,866,000,000 becomes 6,149억.
+const eok = (krw: string) => Math.round(Number(krw) / 1e8).toLocaleString('ko-KR') + '억'
 interface Board {
   today: string
   has_accounts: boolean
@@ -155,7 +159,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                       day && day.fill_count > 0 && <small>체결 {day.fill_count}건</small>
                     )}
                     {led.length > 0 && (
-                      <span className="calendar-theme" title={led.map((t) => t.name + ' ' + (Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2) + '%').join(', ')}>
+                      <span className="calendar-theme" title={'09:30까지의 거래대금 순: ' + led.map((t) => t.name + ' ' + eok(t.turnover_krw)).join(', ')}>
                         {led[0].name}
                       </span>
                     )}
@@ -324,15 +328,16 @@ export function Dashboard() {
               {latestThemes && (
                 <div className="theme-list">
                   <h3>
-                    주도 테마 <small>{latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')}</small>
+                    주도 테마 <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지의 거래대금 순'}</small>
                   </h3>
                   <ol>
                     {latestThemes.themes.map((t) => (
                       <li key={t.theme_code}>
                         <strong>{t.name}</strong>
-                        <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>
+                        <span>{eok(t.turnover_krw)}</span>
                         <small>
-                          {t.stock_count}종목 중 {t.rising_count}종목 상승{t.main_stocks ? ', ' + t.main_stocks : ''}
+                          등락률 <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>, {t.stock_count}종목 중 {t.rising_count}종목 상승
+                          {t.main_stocks ? ', ' + t.main_stocks : ''}
                         </small>
                       </li>
                     ))}

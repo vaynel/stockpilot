@@ -22,7 +22,7 @@ RULES = """select m.scenario_id, coalesce(s.name, m.scenario_id) as name, s.time
            from auto_trading_scenario_validation_marks m left join scenarios s on s.scenario_id = m.scenario_id"""
 SLOTS = "select scenario_id, rule_type, slot_role, param_formula from scenario_rule_slots order by scenario_id, sort_order"
 REAL = "select scenario_id, count(*), sum(net_pnl), avg(return_pct) from auto_trading_realized_trade_metrics group by 1"
-THEMES = """select snapshot_date, source, theme_code, theme_name, stock_count, rising_count, falling_count, flu_rt, period_return, snapshot_meta->>'raw_main_stk'
+THEMES = """select snapshot_date, source, theme_code, theme_name, stock_count, rising_count, falling_count, flu_rt, period_return, snapshot_meta->>'raw_main_stk', (snapshot_meta->>'turnover')::numeric
             from theme_snapshots where source in ('KIWOOM', 'KIWOOM_0930') and theme_code is not null"""
 
 
@@ -51,13 +51,15 @@ def main() -> None:
                           "metrics": {**metrics, "benchmark": benchmark, "dsr_value": float(r["dsr"]) if r["dsr"] is not None else None},
                           "real_trades": count, "real_net_pnl_krw": pnl, "real_avg_return_pct": average})
         themes = [{"trade_date": day, "slot": "close" if kind == "KIWOOM" else "0930", "theme_code": code, "name": name, "stock_count": stocks or 0, "rising_count": rising or 0,
-                   "falling_count": falling or 0, "change_pct": change or 0, "period_return_pct": period, "main_stocks": main or "", "source": "myfin"}
-                  for day, kind, code, name, stocks, rising, falling, change, period, main in source.execute(text(THEMES))]
+                   "falling_count": falling or 0, "change_pct": change or 0, "period_return_pct": period, "main_stocks": main or "", "turnover_krw": turnover, "source": "myfin"}
+                  for day, kind, code, name, stocks, rising, falling, change, period, main, turnover in source.execute(text(THEMES))]
     with session_factory()() as db:
         db.query(MyfinRule).delete()
         db.execute(insert(MyfinRule).values(rules))
         for start in range(0, len(themes), 2000):
-            db.execute(insert(ThemeDay).values(themes[start:start + 2000]).on_conflict_do_nothing())
+            statement = insert(ThemeDay).values(themes[start:start + 2000])
+            # Rows copied before keep their place and take the turnover. Rows StockPilot read itself are left alone.
+            db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "slot", "theme_code"], set_={"turnover_krw": statement.excluded.turnover_krw}, where=ThemeDay.source == "myfin"))
         db.commit()
     print("rules", len(rules), "passed", sum(r["validation_status"] == "PASSED" for r in rules), "themes", len(themes), "days", len({t["trade_date"] for t in themes}))
 
