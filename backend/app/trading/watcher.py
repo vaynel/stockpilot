@@ -41,6 +41,9 @@ EXIT_WAIT = timedelta(seconds=60)
 EXIT_DISCOUNT = 0.02
 # Stocks of watch groups without an open plan are read this often. One read brings 30 minutes of bars.
 BACKGROUND_EVERY = timedelta(minutes=10)
+# Calendar days of daily bars read before today. A rule reads at most 121 trading days (periods of 120 days and the day
+# before), and the backtest reads twice that in calendar days plus two weeks. Fewer would leave a 120-day high unknown.
+HISTORY_CALENDAR_DAYS = 260
 ACTIVE_INTENTS = ("created", "held", "sending", "unknown", "accepted")
 
 
@@ -92,7 +95,7 @@ class Feed:
     def history(self, symbol: str) -> list[DayBars]:
         if symbol not in self.past:
             with httpx.Client(base_url=settings().elasticsearch_url, timeout=60) as client:
-                self.past[symbol] = bars.load(symbol, self.day - timedelta(days=110), self.day - timedelta(days=1), client)
+                self.past[symbol] = bars.load(symbol, self.day - timedelta(days=HISTORY_CALENDAR_DAYS), self.day - timedelta(days=1), client)
         return self.past[symbol]
 
 
