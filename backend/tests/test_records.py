@@ -43,7 +43,7 @@ def test_journal_draft_then_saved_keeps_imported_notes(signed_in):
     assert signed_in.delete(path).status_code == 204 and signed_in.get(path).json()["status"] == "none"
 
 
-def test_watch_groups(signed_in):
+def test_watch_groups(signed_in, fake):
     with session_factory()() as db:
         db.add_all([Stock(symbol="005930", name="삼성전자", market="KOSPI"), Stock(symbol="000660", name="SK하이닉스", market="KOSPI"), Stock(symbol="035420", name="NAVER", market="KOSPI")])
         db.commit()
@@ -58,7 +58,11 @@ def test_watch_groups(signed_in):
     by = {i["symbol"]: i for i in added["items"]}
     # A held stock shows the price of the balance and keeps it as the price on the day it was added.
     assert list(by) == ["005930", "035420"] and by["005930"]["held"] and Decimal(by["005930"]["price_krw"]) == 84500 and Decimal(by["005930"]["registered_price_krw"]) == 84500
-    assert by["035420"]["held"] is False and by["035420"]["price_krw"] is None
+    assert by["035420"]["held"] is False and by["035420"]["price_krw"] is None and by["005930"]["price_at"] is None
+    # A stock that is not held shows the close of its newest collected minute bar, and a stock added then keeps it.
+    fake.closes = {"035420": (164200.0, "2026-11-30T15:30:00+09:00"), "000660": (1238000.0, "2026-11-30T15:29:00+09:00"), "005930": (1.0, "2026-11-30T15:30:00+09:00")}
+    seen = {i["symbol"]: i for i in signed_in.get("/api/watch-groups").json()["groups"][0]["items"]}
+    assert (seen["035420"]["price_krw"], seen["035420"]["price_at"]) == (164200.0, "2026-11-30T15:30:00+09:00") and Decimal(seen["005930"]["price_krw"]) == 84500
     assert [i["symbol"] for i in signed_in.post(items, json={"symbols": ["005930", "000660"]}).json()["items"]] == ["005930", "035420", "000660"]
     assert [i["symbol"] for i in signed_in.delete(items + "/035420").json()["items"]] == ["005930", "000660"]
     assert [s["symbol"] for s in signed_in.get("/api/stocks", params={"q": "하이"}).json()["stocks"]] == ["000660"]

@@ -12,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import brokers, sync
+from app.market import bars
 from app.auth import throttle
 from app.db import Base, engine
 from app.main import app
@@ -38,6 +39,8 @@ class FakeBrokers:
         # The next this many KIS account calls are refused as "too many calls a second".
         self.kis_busy = 0
         # How KIS answers an order: accept, reject, lost (taken, but the answer never arrives), timeout (never taken).
+        # KIS supply ranking rows by (market code, who), in the broker's own field names.
+        self.supply: dict[tuple[str, str], list[dict]] = {}
         self.order_mode = "accept"
         self.order_day = ""  # YYYYMMDD the placed orders are listed under
         self.placed: list[dict] = []
@@ -106,6 +109,9 @@ class FakeBrokers:
             self.issued += 1
             return httpx.Response(200, json={"access_token": f"token-{self.issued}", "access_token_token_expired": "2099-12-31 23:59:59", "token_type": "Bearer", "expires_in": 86400})
         self.calls.append(("kis", request.headers.get("tr_id")))
+        if request.headers.get("tr_id") == "FHPTJ04400000" and self._token_ok(request):
+            key = (request.url.params["FID_INPUT_ISCD"], request.url.params["FID_ETC_CLS_CODE"])
+            return httpx.Response(200, json={"rt_cd": "0", "output": self.supply.get(key, [])})
         if not self._token_ok(request):
             return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."})
         if request.method == "GET" and request.url.params.get("CANO") not in self.kis_accounts:
@@ -157,8 +163,13 @@ def fake():
     brokers.Kis.PAUSE = {"real": 0, "paper": 0}
     brokers.Kis.BUSY_WAITS = (0, 0)
     sync.STOCK_LIST_MIN = 1
+    # Elasticsearch is answered here too: the newest bar of each symbol in fake.closes, as (close, time).
+    fake.closes = {}
+    bars.transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"aggregations": {"by": {"buckets": [
+        {"key": symbol, "last": {"hits": {"hits": [{"_source": {"close": close, "@timestamp": at}}]}}} for symbol, (close, at) in fake.closes.items()]}}}))
     yield fake
     brokers.transport = None
+    bars.transport = None
 
 
 @pytest.fixture

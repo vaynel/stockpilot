@@ -16,6 +16,7 @@ from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
+from ..market import bars
 from ..models import Account, Fill, JournalDay, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
 from .accounts import owned
 from .history import day_start, fill_row, realized_by_order, user_accounts
@@ -123,11 +124,19 @@ def held_symbols(db: Session, user: User) -> dict[str, Decimal]:
     return {p["symbol"]: p["price_krw"] for p in portfolio(account_ids=accounts, user=user, db=db)["positions"]} if accounts else {}
 
 
-def group_body(group: WatchGroup, held: dict[str, Decimal]) -> dict:
+def group_body(group: WatchGroup, held: dict[str, Decimal], closes: dict[str, tuple[float, str]] | None = None) -> dict:
+    """A held stock shows the price of the balance. Any other shows the close of its newest collected minute bar, with the time of that bar."""
     states = sync.stock_states(object_session(group), [i.symbol for i in group.items])
+    closes = closes or {}
     return {"group_id": str(group.group_id), "name": group.name,
             "items": [{"symbol": i.symbol, "name": i.name or i.symbol, "memo": i.memo, "registered_price_krw": i.registered_price_krw, "added_at": i.added_at,
-                       "held": i.symbol in held, "price_krw": held.get(i.symbol), **states[i.symbol]} for i in sorted(group.items, key=lambda i: (i.sort_order, i.added_at))]}
+                       "held": i.symbol in held, "price_krw": held.get(i.symbol) or (closes[i.symbol][0] if i.symbol in closes else None),
+                       "price_at": None if i.symbol in held or i.symbol not in closes else closes[i.symbol][1], **states[i.symbol]}
+                      for i in sorted(group.items, key=lambda i: (i.sort_order, i.added_at))]}
+
+
+def closes_of(group: WatchGroup, held: dict[str, Decimal], more: list[str] = ()) -> dict[str, tuple[float, str]]:
+    return bars.last_closes(sorted(({i.symbol for i in group.items} | set(more)) - set(held)), now().astimezone(KST).date())
 
 
 def own_group(db: Session, user: User, group_id: str) -> WatchGroup:
@@ -141,7 +150,8 @@ def own_group(db: Session, user: User, group_id: str) -> WatchGroup:
 def list_groups(user: User = Depends(current_user), db: Session = Depends(get_db)):
     groups = db.scalars(select(WatchGroup).where(WatchGroup.user_id == user.user_id).order_by(WatchGroup.sort_order, WatchGroup.group_id)).all()
     held = held_symbols(db, user)
-    return {"groups": [group_body(g, held) for g in groups], "limit": WATCH_LIMIT}
+    closes = bars.last_closes(sorted({i.symbol for g in groups for i in g.items} - set(held)), now().astimezone(KST).date())
+    return {"groups": [group_body(g, held, closes) for g in groups], "limit": WATCH_LIMIT}
 
 
 @router.post("/watch-groups", status_code=201)
@@ -178,11 +188,13 @@ def add_items(group_id: str, body: ItemsInput, user: User = Depends(current_user
         raise ApiError(422, "unknown_symbol", "symbols")
     held = held_symbols(db, user)
     order = max((i.sort_order for i in group.items), default=0)
+    closes = closes_of(group, held, wanted)
     for n, symbol in enumerate(wanted, 1):
-        # The price on the day it was added, when a balance knows it, to see how the stock moved since.
-        group.items.append(WatchItem(symbol=symbol, name=stocks[symbol].name, sort_order=order + n, registered_price_krw=held.get(symbol)))
+        # The price on the day it was added, from the balance or the newest bar, to see how the stock moved since.
+        price = held.get(symbol) or (closes[symbol][0] if symbol in closes else None)
+        group.items.append(WatchItem(symbol=symbol, name=stocks[symbol].name, sort_order=order + n, registered_price_krw=price))
     db.commit()
-    return group_body(group, held)
+    return group_body(group, held, closes_of(group, held))
 
 
 @router.delete("/watch-groups/{group_id}/items/{symbol}")
@@ -190,7 +202,8 @@ def remove_item(group_id: str, symbol: str, user: User = Depends(current_user), 
     group = own_group(db, user, group_id)
     group.items[:] = [i for i in group.items if i.symbol != symbol]
     db.commit()
-    return group_body(group, held_symbols(db, user))
+    held = held_symbols(db, user)
+    return group_body(group, held, closes_of(group, held))
 
 
 @router.get("/positions/{symbol}/history")

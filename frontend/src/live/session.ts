@@ -26,6 +26,13 @@ export function useSession() {
 }
 // True for a viewer. Screens use it to skip what they would otherwise send on their own, such as a balance refresh.
 export const readOnly = () => user?.role === 'viewer'
+// True once after a session ran out under the investor, so the login can say why it appeared.
+let ranOut = false
+export function takeRanOut() {
+  const was = ranOut
+  ranOut = false
+  return was
+}
 export const signedIn = (next: SessionUser) => set(next)
 export async function signOut() {
   leaving = true
@@ -39,7 +46,11 @@ export async function signOut() {
 }
 if (!demo) {
   api<SessionUser>('GET', '/sessions/current').then(set, () => set(null))
-  window.addEventListener('sessionexpired', () => set(null))
+  window.addEventListener('sessionexpired', () => {
+    // Only a session that was open can run out. The first check of a visitor who never logged in is not that.
+    if (user) ranOut = true
+    set(null)
+  })
 }
 
 // Where the visitor was going when the login got in the way. It is used once, right after the login.

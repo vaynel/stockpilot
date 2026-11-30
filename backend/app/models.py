@@ -551,3 +551,24 @@ class Notification(Base):
     attempts: Mapped[int] = mapped_column(server_default="0")
     sent_at: Mapped[datetime | None] = mapped_column(Time)
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class SupplySnapshot(Base):
+    """What foreigners and institutions had bought of a stock by a time of day, as the broker estimated it then.
+
+    Kept as it was read, several times a day, so a strategy can later be tested with what was known at each time.
+    """
+
+    __tablename__ = "supply_snapshots"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    # The time the reading was due, as HHMM: 0935, 1005, 1125, 1325, 1435, 1535.
+    slot: Mapped[str] = mapped_column(Text, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    name: Mapped[str] = mapped_column(Text, server_default="")
+    price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # Net bought shares, and net bought amount in million won. Negative: net sold.
+    foreign_qty: Mapped[int] = mapped_column(BigInteger)
+    institution_qty: Mapped[int] = mapped_column(BigInteger)
+    foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
+    institution_mkrw: Mapped[int] = mapped_column(BigInteger)
+    taken_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())

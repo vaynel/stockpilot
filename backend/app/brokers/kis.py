@@ -287,6 +287,19 @@ class Kis:
                   "FID_FAKE_TICK_INCU_YN": ""}
         return [b for b in self._bars(self._quote(token, "inquire-time-dailychartprice", "FHKST03010230", params).get("output2") or []) if b[0] == day.strftime("%Y%m%d")]
 
+    def supply_ranking(self, token: str, market: str, who: str) -> list[dict]:
+        """The broker's running estimate of what foreigners and institutions bought today: the 30 stocks they bought most, by amount.
+
+        market: "0001" KOSPI, "1001" KOSDAQ. who: "0" both together, "1" foreigners, "2" institutions.
+        The estimate is published a few times a day (about 09:30, 10:00, 11:20, 13:20, 14:30). Amounts are in million won.
+        """
+        params = {"FID_COND_MRKT_DIV_CODE": "V", "FID_COND_SCR_DIV_CODE": "16449", "FID_INPUT_ISCD": market, "FID_DIV_CLS_CODE": "1", "FID_RANK_SORT_CLS_CODE": "0", "FID_ETC_CLS_CODE": who}
+        number = lambda row, key: int(float(str(row.get(key) or "0").strip() or 0))  # noqa: E731
+        return [{"symbol": str(r["mksc_shrn_iscd"]).strip(), "name": str(r.get("hts_kor_isnm", "")).strip(), "price_krw": number(r, "stck_prpr"),
+                 "foreign_qty": number(r, "frgn_ntby_qty"), "institution_qty": number(r, "orgn_ntby_qty"),
+                 "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn")}
+                for r in self._quote(token, "foreign-institution-total", "FHPTJ04400000", params).get("output") or [] if str(r.get("mksc_shrn_iscd", "")).strip()]
+
     def trading_days(self, token: str, start: date) -> dict[date, bool]:
         """Whether the market opens, for the days from `start` on that the broker lists (chk-holiday). KIS asks for one call a day."""
         data = self._quote(token, "chk-holiday", "CTCA0903R", {"BASS_DT": start.strftime("%Y%m%d"), "CTX_AREA_NK": "", "CTX_AREA_FK": ""})

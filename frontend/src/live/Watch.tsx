@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
-import { ApiError, api, explain, noComposingEnter } from './api'
+import { ApiError, api, explain, noComposingEnter, stamp } from './api'
 import { Icon } from './icons'
 import { StockState } from './StockState'
 
@@ -14,6 +14,8 @@ interface Item {
   registered_price_krw: number | null
   held: boolean
   price_krw: number | null
+  // When the price is the close of a collected minute bar: the time of that bar. Null for a price from the balance.
+  price_at?: string | null
   trading_status?: 'normal' | 'halted' | 'delisted'
   is_managed?: boolean
   caution?: string | null
@@ -234,7 +236,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                           )}
                           <small>{item.symbol}</small> <StockState stock={item} />
                         </>,
-                        item.price_krw ? won(Math.round(item.price_krw)) : none,
+                        item.price_krw ? item.price_at ? <span title={stamp(item.price_at) + ' 분봉의 종가'}>{won(Math.round(item.price_krw))}</span> : won(Math.round(item.price_krw)) : none,
                         item.registered_price_krw ? won(Math.round(item.registered_price_krw)) : none,
                         move === null ? none : <span className={move > 0 ? 'buy' : move < 0 ? 'sell' : undefined}>{(move > 0 ? '+' : '') + move.toFixed(2) + '%'}</span>,
                         item.held ? <Badge tone="none">보유 중</Badge> : none,
@@ -249,6 +251,9 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 <div className="empty-state">
                   <p>이 그룹에 종목이 없습니다.</p>
                 </div>
+              )}
+              {current.items.some((item) => item.price_at) && (
+                <p className="help watch-note">보유하지 않은 종목의 현재가는 마지막으로 수집한 1분봉의 종가입니다. 가장 최근 분봉은 {stamp(current.items.map((item) => item.price_at ?? '').sort().at(-1)!)}입니다.</p>
               )}
             </section>
           )}

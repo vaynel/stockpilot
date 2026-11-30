@@ -132,3 +132,8 @@ main[data-screen="alerts"] .card > .help { margin-top: 12px !important; }
 main[data-screen="strategies"] > .help { margin-top: 16px !important; }
 /* A viewer's session: the header says that nothing can be changed. */
 .viewer-mark { padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #9a3412; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.backtest-form .with-action .icon-button { width: 40px; height: 40px; flex: none; }
+.backtest-form .with-action select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.watch-note { margin-top: 12px !important; }
+main[data-screen="login"] .notice { margin: 0 0 16px; }
+@media (max-width: 620px) { .backtest-form .with-action .icon-button { width: 44px; height: 44px; } }

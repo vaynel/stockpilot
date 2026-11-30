@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Frame } from '../workspace/Frame'
 import { ApiError, api, explain } from './api'
-import { signedIn } from './session'
+import { signedIn, takeRanOut } from './session'
 import type { SessionUser } from './session'
 
 // The first visit to a new server makes its first account. After that the same screen is the login.
@@ -10,6 +10,7 @@ export function Login({ params }: { params: URLSearchParams }) {
   const [open, setOpen] = useState<boolean | null>(null)
   const [mode, setMode] = useState<'login' | 'signup'>('login')
   const [username, setUsername] = useState('')
+  const [ranOut] = useState(takeRanOut)
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [error, setError] = useState<{ field: string | null; text: string } | null>(null)
@@ -70,6 +71,11 @@ export function Login({ params }: { params: URLSearchParams }) {
         <h2 id="login-title" className={signup ? undefined : 'visually-hidden'}>
           {signup ? '계정 만들기' : '로그인'}
         </h2>
+        {ranOut && !signup && (
+          <p className="notice" role="status">
+            로그인이 만료됐습니다. 다시 로그인하면 보던 화면으로 돌아갑니다.
+          </p>
+        )}
         {signup && <p>이 서버에는 아직 계정이 없습니다. 처음 만드는 계정이 이 서버의 사용자가 됩니다.</p>}
         <form className="work-form" noValidate onSubmit={submit}>
           <div className="field">

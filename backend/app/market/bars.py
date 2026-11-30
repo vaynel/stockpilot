@@ -3,7 +3,7 @@
 A day is five arrays of 391 slots, one per minute from 09:00 to 15:30. A minute without a trade has NaN prices and volume 0.
 """
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -61,6 +61,37 @@ def _fetch_month(client: httpx.Client, symbol: str, month: str) -> np.ndarray:
             break
         after = hits[-1]["sort"]
     return np.array(rows, dtype=np.float64).reshape(-1, 7)
+
+
+# Tests replace this to answer without Elasticsearch.
+transport = None
+
+
+def last_closes(symbols: list[str], today: date) -> dict[str, tuple[float, str]]:
+    """The close of the newest stored minute bar of each symbol within the last ten days, with the time of that bar.
+
+    One search for all the symbols. A symbol without a bar is left out. Without Elasticsearch the answer is empty:
+    a screen then shows no price, which is true.
+    """
+    if not symbols:
+        return {}
+    months = sorted({today.strftime("%Y%m"), (today - timedelta(days=10)).strftime("%Y%m")})
+    body = {"size": 0, "query": {"bool": {"filter": [{"terms": {"ticker": symbols}}, {"range": {"@timestamp": {"gte": (today - timedelta(days=10)).isoformat()}}}]}},
+            "aggs": {"by": {"terms": {"field": "ticker", "size": len(symbols)},
+                            "aggs": {"last": {"top_hits": {"size": 1, "sort": [{"@timestamp": "desc"}], "_source": ["close", "@timestamp"]}}}}}}
+    try:
+        with httpx.Client(base_url=settings().elasticsearch_url, timeout=10, transport=transport) as client:
+            response = client.post("/" + ",".join(f"myfin-ohlcv-min-{m}" for m in months) + "/_search", params={"ignore_unavailable": "true"}, json=body)
+            response.raise_for_status()
+            buckets = response.json().get("aggregations", {}).get("by", {}).get("buckets", [])
+    except (httpx.HTTPError, ValueError):
+        return {}
+    found = {}
+    for bucket in buckets:
+        hits = bucket["last"]["hits"]["hits"]
+        if hits:
+            found[bucket["key"]] = (float(hits[0]["_source"]["close"]), hits[0]["_source"]["@timestamp"])
+    return found
 
 
 def load(symbol: str, start: date, end: date, client: httpx.Client | None = None) -> list[DayBars]:

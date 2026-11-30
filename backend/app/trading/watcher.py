@@ -24,7 +24,7 @@ from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..config import settings
 from ..db import session_factory
-from ..market import bars, feed
+from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import supply_breakout as sb
@@ -207,6 +207,12 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
         notify.deliver(db)
     except Exception:  # noqa: BLE001  a message that can not be sent must not stop the round
         db.rollback()
+    # Readings that feed later research come after the plans: they must not delay a stop.
+    if planner.market_open(db, local.date()):
+        try:
+            supply.collect_due(db, moment)
+        except Exception:  # noqa: BLE001  a missed reading is a gap in research data, not a reason to stop watching
+            db.rollback()
     # The other stocks of the watch groups come last: about half a minute of reading must not delay a stop.
     if not feed_.background_at or moment - feed_.background_at >= BACKGROUND_EVERY:
         feed_.refresh([s for s in feed.watch_symbols(db) if s not in symbols], moment)
