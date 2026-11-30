@@ -282,3 +282,87 @@ class WatchItem(Base):
     # The price when the stock was added, to see how it moved since.
     registered_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
     added_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class Strategy(Base):
+    """A way of trading with a name, such as the supply breakout day trade. Its rules live in the code under app/strategy."""
+
+    __tablename__ = "strategies"
+    strategy_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    # Names the module of the rules: supply_breakout.
+    key: Mapped[str] = mapped_column(Text, unique=True)
+    name: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, server_default="")
+    versions: Mapped[list["StrategyVersion"]] = relationship(order_by="StrategyVersion.version_no", cascade="all, delete-orphan")
+
+
+class StrategyVersion(Base):
+    """The rules with every number fixed. A changed number is a new version, which has to pass its own backtest."""
+
+    __tablename__ = "strategy_versions"
+    __table_args__ = (UniqueConstraint("strategy_id", "version_no"),)
+    version_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    strategy_id: Mapped[int] = mapped_column(ForeignKey("strategies.strategy_id", ondelete="CASCADE"))
+    version_no: Mapped[int] = mapped_column()
+    params: Mapped[dict] = mapped_column(JSONB)
+    note: Mapped[str] = mapped_column(Text, server_default="")
+    # untested: no formal backtest yet. passed, failed: the verdict of the newest formal backtest.
+    status: Mapped[str] = mapped_column(Text, server_default="untested")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class BacktestRun(Base):
+    """One replay of a strategy version over a period, with the simulated account and the criteria it was judged by."""
+
+    __tablename__ = "backtest_runs"
+    run_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    version_id: Mapped[int] = mapped_column(ForeignKey("strategy_versions.version_id", ondelete="CASCADE"), index=True)
+    # research: to learn. formal: its verdict becomes the status of the version.
+    purpose: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="queued")  # queued | running | succeeded | failed
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    # {"kind": "watch_group", "group_id": "3", "name": ..., "symbols": [...]} or {"kind": "symbols", "symbols": [...]}. The symbols are fixed when the run starts.
+    universe: Mapped[dict] = mapped_column(JSONB)
+    # Only stocks the institutions and foreigners both bought that day. The record exists for part of the history.
+    supply_filter: Mapped[bool] = mapped_column(server_default="false")
+    account: Mapped[dict] = mapped_column(JSONB)
+    criteria: Mapped[dict] = mapped_column(JSONB)
+    metrics: Mapped[dict | None] = mapped_column(JSONB)
+    verdict: Mapped[str | None] = mapped_column(Text)  # passed | failed
+    # One row per criterion: {"name", "required", "measured", "passed"}.
+    verdict_detail: Mapped[list | None] = mapped_column(JSONB)
+    progress_pct: Mapped[int] = mapped_column(server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
+    trades: Mapped[list["BacktestTrade"]] = relationship(order_by="BacktestTrade.seq", cascade="all, delete-orphan")
+
+
+class BacktestTrade(Base):
+    __tablename__ = "backtest_trades"
+    run_id: Mapped[int] = mapped_column(ForeignKey("backtest_runs.run_id", ondelete="CASCADE"), primary_key=True)
+    seq: Mapped[int] = mapped_column(primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(Text)
+    signal_at: Mapped[str] = mapped_column(Text)  # HH:MM
+    entry_at: Mapped[str] = mapped_column(Text)
+    exit_at: Mapped[str] = mapped_column(Text)
+    entry_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    exit_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    qty: Mapped[int] = mapped_column(BigInteger)
+    stop_pct: Mapped[Decimal] = mapped_column(Numeric)
+    trail_pct: Mapped[Decimal] = mapped_column(Numeric)
+    exit_reason: Mapped[str] = mapped_column(Text)  # stop | trail | time
+    net_pnl_krw: Mapped[Decimal] = mapped_column(Numeric)
+    return_pct: Mapped[Decimal] = mapped_column(Numeric)
+
+
+class SupplyLeader(Base):
+    """A stock that institutions and foreigners both bought on a day, as recorded that morning."""
+
+    __tablename__ = "supply_leaders"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)

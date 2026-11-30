@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     session_hours: int = 12
     # Set true behind HTTPS so the browser sends the session cookie only over TLS.
     cookie_secure: bool = False
+    # Minute bars for backtests. The indices are named myfin-ohlcv-min-YYYYMM.
+    elasticsearch_url: str = "http://127.0.0.1:9200"
+    # Bars read from Elasticsearch are kept here by symbol and month, so a second backtest does not read them again.
+    bar_cache_dir: str = "/var/cache/stockpilot/bars"
 
 
 @lru_cache

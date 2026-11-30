@@ -12,6 +12,7 @@ dependencies = [
     "cryptography>=43",
     "argon2-cffi>=23.1",
     "pydantic-settings>=2.4",
+    "numpy>=2.0",
 ]
 
 [project.optional-dependencies]

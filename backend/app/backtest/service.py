@@ -1,0 +1,113 @@
+"""Stores backtests: the request, the progress, the trades, and the verdict against the criteria."""
+import threading
+from dataclasses import fields
+from datetime import date
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import now
+from ..db import session_factory
+from ..models import BacktestRun, BacktestTrade, Strategy, StrategyVersion, SupplyLeader
+from ..strategy import supply_breakout as sb
+from . import engine
+
+# What a version has to show before it may trade. The investor can ask for stricter numbers on a run.
+CRITERIA = {"min_trades": 30, "min_return_pct": 0.0, "min_profit_factor": 1.1, "max_drawdown_pct": 10.0}
+STRATEGIES = {sb.KEY: {"name": "수급 돌파 단타", "params": sb.Params,
+                       "description": "시초 5분 고가를 거래량 급증과 함께 넘으면 사고, 손절과 추적 청산을 걸고, 15:20에 모두 판다."}}
+
+
+def ensure_strategies(db: Session) -> None:
+    """Every strategy in the code has a row and a first version with the default numbers."""
+    for key, spec in STRATEGIES.items():
+        strategy = db.scalar(select(Strategy).where(Strategy.key == key))
+        if not strategy:
+            strategy = Strategy(key=key, name=spec["name"], description=spec["description"])
+            strategy.versions.append(StrategyVersion(version_no=1, params=spec["params"]().to_json(), note="MyFin 기록에서 옮긴 첫 버전"))
+            db.add(strategy)
+    db.commit()
+
+
+def clean_params(key: str, given: dict) -> dict:
+    """The numbers of a new version: the defaults with the given ones laid over. Unknown names and wrong types raise ValueError."""
+    kind = STRATEGIES[key]["params"]
+    known = {f.name: f.type for f in fields(kind)}
+    extra = set(given) - set(known)
+    if extra:
+        raise ValueError("unknown: " + ", ".join(sorted(extra)))
+    cast = {name: (str(value) if known[name] is str else known[name](value)) for name, value in given.items()}
+    params = kind(**cast)
+    params.check()
+    return params.to_json()
+
+
+def judge(metrics: dict, criteria: dict) -> tuple[str, list[dict]]:
+    factor = metrics.get("profit_factor")
+    rows = [
+        {"name": "min_trades", "required": criteria["min_trades"], "measured": metrics.get("trades", 0), "passed": metrics.get("trades", 0) >= criteria["min_trades"]},
+        {"name": "min_return_pct", "required": criteria["min_return_pct"], "measured": metrics.get("return_pct"), "passed": (metrics.get("return_pct") or -1e9) > criteria["min_return_pct"]},
+        # No losing trade at all leaves the factor undefined. That passes only with enough trades, which the first row checks.
+        {"name": "min_profit_factor", "required": criteria["min_profit_factor"], "measured": factor,
+         "passed": metrics.get("trades", 0) > 0 and (factor is None and (metrics.get("net_pnl_krw") or 0) > 0 or (factor or 0) >= criteria["min_profit_factor"])},
+        {"name": "max_drawdown_pct", "required": criteria["max_drawdown_pct"], "measured": metrics.get("max_drawdown_pct"),
+         "passed": metrics.get("trades", 0) > 0 and (metrics.get("max_drawdown_pct") or 0) <= criteria["max_drawdown_pct"]},
+    ]
+    return ("passed" if all(r["passed"] for r in rows) else "failed"), rows
+
+
+def execute(run_id: int) -> None:
+    """Runs one stored request to its end. A failure is stored on the run and does not raise."""
+    with session_factory()() as db:
+        run = db.get(BacktestRun, run_id)
+        version = db.get(StrategyVersion, run.version_id)
+        strategy = db.get(Strategy, version.strategy_id)
+        run.status = "running"
+        db.commit()
+        try:
+            params = STRATEGIES[strategy.key]["params"](**version.params)
+            account = engine.Account(**run.account)
+            allowed = None
+            if run.supply_filter:
+                leaders = set(db.execute(select(SupplyLeader.trade_date, SupplyLeader.symbol).where(SupplyLeader.trade_date.between(run.start_date, run.end_date))).all())
+                allowed = lambda day, symbol: (day, symbol) in leaders  # noqa: E731
+
+            def progress(done: int, total: int) -> None:
+                percent = done * 100 // total
+                if percent >= run.progress_pct + 5:
+                    run.progress_pct = percent
+                    db.commit()
+
+            result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress)
+            run.metrics = result.metrics(account)
+            run.verdict, run.verdict_detail = judge(run.metrics, run.criteria)
+            run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, entry_price_krw=t.entry_price,
+                                        exit_price_krw=t.exit_price, qty=t.qty, stop_pct=t.stop_pct, trail_pct=t.trail_pct, exit_reason=t.exit_reason, net_pnl_krw=t.net_pnl_krw,
+                                        return_pct=t.return_pct) for n, t in enumerate(result.trades, 1)]
+            run.status, run.progress_pct = "succeeded", 100
+            if run.purpose == "formal":
+                version.status = run.verdict
+        except Exception as error:  # noqa: BLE001  a broken run must not take the server down
+            db.rollback()
+            run = db.get(BacktestRun, run_id)
+            run.status, run.error = "failed", f"{type(error).__name__}: {error}"[:300]
+        run.finished_at = now()
+        db.commit()
+
+
+def start(run_id: int) -> None:
+    """Runs in a thread of the API process. A run takes about a minute per hundred stocks and year."""
+    threading.Thread(target=execute, args=(run_id,), daemon=True, name=f"backtest-{run_id}").start()
+
+
+def abandon_unfinished(db: Session) -> None:
+    """Runs that were going when the server stopped can not finish. They are marked failed at the next start."""
+    for run in db.scalars(select(BacktestRun).where(BacktestRun.status.in_(("queued", "running")))):
+        run.status, run.error, run.finished_at = "failed", "server restarted during the run", now()
+    db.commit()
+
+
+def leader_range(db: Session) -> tuple[date | None, date | None]:
+    from sqlalchemy import func
+
+    return db.execute(select(func.min(SupplyLeader.trade_date), func.max(SupplyLeader.trade_date))).one()
