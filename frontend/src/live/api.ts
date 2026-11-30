@@ -61,6 +61,14 @@ const messages: Record<string, string> = {
   invalid_account: '예산, 주문 한 건의 최대 금액, 동시 보유 종목 수를 다시 확인하세요.',
   version_not_found: '전략 버전을 찾을 수 없습니다.',
   backtest_not_found: '백테스트를 찾을 수 없습니다.',
+  version_not_passed: '정식 검증을 통과한 전략 버전만 배정할 수 있습니다.',
+  group_empty: '고른 관심 그룹에 종목이 없습니다.',
+  group_too_large: '배정할 관심 그룹은 30종목까지입니다.',
+  group_not_found: '관심 그룹을 찾을 수 없습니다.',
+  assignment_exists: '같은 계좌, 전략 버전, 관심 그룹의 배정이 이미 있습니다.',
+  assignment_busy: '이 배정의 계획이 주문이나 주식을 갖고 있어 삭제할 수 없습니다. 배정을 끄고 계획이 끝난 뒤에 삭제하세요.',
+  assignment_not_found: '배정을 찾을 수 없습니다.',
+  broker_orders_unsupported: '이 증권사 계좌는 아직 자동 주문을 지원하지 않습니다.',
   cross_site_request: '다른 주소에서 온 요청이라 처리하지 않았습니다. StockPilot 주소로 다시 접속하세요.',
 }
 // What to tell the user. A broker's own message follows when there is one, because it names the real cause.
