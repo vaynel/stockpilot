@@ -110,6 +110,32 @@ def last_closes(symbols: list[str], today: date) -> dict[str, tuple[float, str]]
     return found
 
 
+_symbols: dict[date, list[str]] = {}
+
+
+def symbols(today: date) -> list[str]:
+    """Every symbol that has a minute bar within the last forty days, sorted. Empty without Elasticsearch.
+
+    This is the widest universe a backtest can run on: what has no bars can not be simulated. The list is of today, so
+    a symbol that was delisted before is not in it.
+    """
+    if today in _symbols and transport is None:
+        return _symbols[today]
+    months = sorted({today.strftime("%Y%m"), (today - timedelta(days=40)).strftime("%Y%m")})
+    body = {"size": 0, "query": {"range": {"@timestamp": {"gte": (today - timedelta(days=40)).isoformat()}}}, "aggs": {"by": {"terms": {"field": "ticker", "size": 5000}}}}
+    try:
+        with httpx.Client(base_url=settings().elasticsearch_url, timeout=30, transport=transport) as client:
+            response = client.post("/" + ",".join(f"myfin-ohlcv-min-{m}" for m in months) + "/_search", params={"ignore_unavailable": "true"}, json=body)
+            response.raise_for_status()
+            found = sorted(bucket["key"] for bucket in response.json().get("aggregations", {}).get("by", {}).get("buckets", []))
+    except (httpx.HTTPError, ValueError):
+        return []
+    if found and transport is None:
+        _symbols.clear()
+        _symbols[today] = found
+    return found
+
+
 def load(symbol: str, start: date, end: date, client: httpx.Client | None = None) -> list[DayBars]:
     """The days of one symbol between two dates, oldest first. Days without a bar are left out."""
     own = client is None

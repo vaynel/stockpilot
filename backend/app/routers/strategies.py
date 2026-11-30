@@ -10,10 +10,13 @@ from ..auth import current_user
 from ..backtest import engine, service
 from ..db import get_db
 from ..errors import ApiError
-from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyVersion, TradePlan, User, WatchGroup
+from ..market import bars
+from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
 
 router = APIRouter()
 MAX_SYMBOLS = 300
+# The two wide universes are lists the server makes itself, so they may be longer than a list sent by hand.
+MAX_WIDE = 3000
 
 
 def run_body(run: BacktestRun, version: StrategyVersion, strategy: Strategy, names: dict[str, str] | None = None) -> dict:
@@ -79,7 +82,9 @@ def list_strategies(user: User = Depends(current_user), db: Session = Depends(ge
     return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "name": s.name, "description": s.description, **performance(db, user, s),
                             "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
                                          for v in s.versions]} for s in found],
-            "criteria": service.CRITERIA, "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last}
+            "criteria": service.CRITERIA, "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last,
+            # How many stocks have minute bars: the size of the widest universe of a backtest.
+            "bar_symbol_count": len(bars.symbols(date.today()))}
 
 
 class VersionInput(BaseModel):
@@ -108,7 +113,7 @@ def add_version(strategy_id: str, body: VersionInput, user: User = Depends(curre
 
 
 class Universe(BaseModel):
-    kind: str  # watch_group | symbols
+    kind: str  # watch_group | watch_all | bars_all | symbols
     group_id: str | None = None
     symbols: list[str] = []
 
@@ -138,11 +143,18 @@ def request_backtest(body: BacktestInput, user: User = Depends(current_user), db
         if not group or group.user_id != user.user_id:
             raise ApiError(404, "group_not_found", "universe")
         universe = {"kind": "watch_group", "group_id": str(group.group_id), "name": group.name, "symbols": sorted(i.symbol for i in group.items)}
+    elif body.universe.kind == "watch_all":
+        # Every stock of every watch group of the investor.
+        found = db.scalars(select(WatchItem.symbol).join(WatchGroup, WatchGroup.group_id == WatchItem.group_id).where(WatchGroup.user_id == user.user_id)).all()
+        universe = {"kind": "watch_all", "name": "관심종목 전체", "symbols": sorted(set(found))}
+    elif body.universe.kind == "bars_all":
+        # Every stock that has minute bars: the widest list a backtest can run on.
+        universe = {"kind": "bars_all", "name": "분봉이 있는 전체 종목", "symbols": bars.symbols(date.today())}
     elif body.universe.kind == "symbols":
         universe = {"kind": "symbols", "symbols": sorted(set(body.universe.symbols))}
     else:
         raise ApiError(422, "invalid_universe", "universe")
-    if not universe["symbols"] or len(universe["symbols"]) > MAX_SYMBOLS:
+    if not universe["symbols"] or len(universe["symbols"]) > (MAX_WIDE if universe["kind"] in ("watch_all", "bars_all") else MAX_SYMBOLS):
         raise ApiError(422, "universe_empty" if not universe["symbols"] else "universe_too_large", "universe")
     try:
         account = engine.Account(**{**engine.Account().__dict__, **{k: float(v) for k, v in body.account.items()}})
