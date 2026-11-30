@@ -11,8 +11,8 @@ export const strategySection: Section = {
   label: '전략',
   groups: [
     { label: '자동매매 운용', links: [['monitor', '오늘의 운용'], ['assign', '전략 배정']] },
-    // Research follows its objects in the order they are made: a factor, a strategy made of factors, a run of that strategy.
-    { label: '전략 연구', links: [['factors', '팩터'], ['strategies', '전략 목록'], ['backtests', '백테스트']] },
+    // The list of strategies comes first: it is where research starts and what it returns to. Then what a strategy is made of, then its runs.
+    { label: '전략 연구', links: [['strategies', '전략 목록'], ['factors', '팩터'], ['backtests', '백테스트']] },
   ],
 }
 export const settingsSection: Section = {
