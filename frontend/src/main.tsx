@@ -31,6 +31,9 @@ import { Journal as LiveJournal, liveJournalDate } from './live/Journal'
 import { Watch as LiveWatch } from './live/Watch'
 import { Backtests as LiveBacktests } from './live/Backtests'
 import { Assign as LiveAssign, Monitor as LiveMonitor } from './live/Trading'
+import { Alerts as LiveAlerts } from './live/Alerts'
+import { AuditDetail as LiveAuditDetail, AuditLog as LiveAuditLog } from './live/Audit'
+import { StrategyDetail as LiveStrategyDetail, StrategyList as LiveStrategyList } from './live/Strategies'
 
 function subscribeToNavigation(update: () => void) {
   window.addEventListener('hashchange', update)
@@ -41,11 +44,11 @@ const strategyScreens = {
   monitor: demo ? Monitor : LiveMonitor,
   assign: demo ? AssignList : LiveAssign,
   assignment: AssignForm,
-  strategies: StrategyList,
+  strategies: demo ? StrategyList : LiveStrategyList,
   factors: FactorList,
   factor: FactorDetail,
   builder: Builder,
-  strategy: StrategyDetail,
+  strategy: demo ? StrategyDetail : LiveStrategyDetail,
   backtests: demo ? BacktestList : LiveBacktests,
   bar: BarPage,
   research: Research,
@@ -55,21 +58,21 @@ const strategyScreens = {
   watch: demo ? Watch : LiveWatch,
   decision: Decision,
   log: SessionLog,
-  audit: AuditLog,
-  auditDetails: AuditDetail,
+  audit: demo ? AuditLog : LiveAuditLog,
+  auditDetails: demo ? AuditDetail : LiveAuditDetail,
   reports: ReportList,
   weekly: WeeklyReport,
   market: MarketReport,
   // With a server, the account connection and the login are the real ones.
   settings: demo ? AccountSettings : LiveAccounts,
-  alerts: AlertSettings,
+  alerts: demo ? AlertSettings : LiveAlerts,
   model: ModelSettings,
   goal: GoalSettings,
   login: demo ? Login : LiveLogin,
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'monitor', 'assign', 'settings', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

@@ -69,12 +69,18 @@ const messages: Record<string, string> = {
   assignment_busy: '이 배정의 계획이 주문이나 주식을 갖고 있어 삭제할 수 없습니다. 배정을 끄고 계획이 끝난 뒤에 삭제하세요.',
   assignment_not_found: '배정을 찾을 수 없습니다.',
   broker_orders_unsupported: '이 증권사 계좌는 아직 자동 주문을 지원하지 않습니다.',
+  invalid_webhook: 'Discord나 Slack의 웹훅 주소를 입력하세요. https://discord.com/api/webhooks/ 또는 https://hooks.slack.com/services/ 로 시작합니다.',
+  too_many_channels: '알림 채널은 5개까지 등록할 수 있습니다.',
+  channel_not_found: '알림 채널을 찾을 수 없습니다.',
+  notification_failed: '알림을 보내지 못했습니다. 웹훅 주소가 지워졌는지, 서버에서 외부로 나갈 수 있는지 확인하세요.',
+  audit_not_found: '기록을 찾을 수 없습니다.',
   cross_site_request: '다른 주소에서 온 요청이라 처리하지 않았습니다. StockPilot 주소로 다시 접속하세요.',
 }
 // What to tell the user. A broker's own message follows when there is one, because it names the real cause.
 export function explain(error: unknown) {
   if (!(error instanceof ApiError)) return messages.server_error
   const text = messages[error.code] ?? messages.server_error
+  if (error.detail && error.code === 'notification_failed') return text + ' 응답: ' + error.detail
   return error.detail && error.code.startsWith('broker_') ? text + ' 증권사 응답: ' + error.detail : text
 }
 

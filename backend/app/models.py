@@ -509,3 +509,41 @@ class MarketDay(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     is_open: Mapped[bool] = mapped_column()
     checked_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class NotificationChannel(Base):
+    """A Discord or Slack webhook an investor wants messages sent to. The address is a secret: whoever has it can post there."""
+
+    __tablename__ = "notification_channels"
+    channel_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    kind: Mapped[str] = mapped_column(Text)  # discord | slack
+    url_ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    # What the screens show instead of the address: its last four characters.
+    url_hint: Mapped[str] = mapped_column(Text)
+    # The kinds of notification this channel wants, from notify.KINDS.
+    events: Mapped[list] = mapped_column(JSONB)
+    enabled: Mapped[bool] = mapped_column(server_default="true")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    last_sent_at: Mapped[datetime | None] = mapped_column(Time)
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
+class Notification(Base):
+    """Something an investor should hear about. It is stored with the change that caused it and sent afterwards."""
+
+    __tablename__ = "notifications"
+    notification_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    # No foreign key: the record must outlive a deleted account.
+    account_id: Mapped[int | None] = mapped_column(BigInteger)
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    # Two notifications with the same key are one: the second is dropped.
+    dedupe_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    # pending | sent | failed | skipped (no channel wanted it)
+    status: Mapped[str] = mapped_column(Text, server_default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(server_default="0")
+    sent_at: Mapped[datetime | None] = mapped_column(Time)
+    error: Mapped[str | None] = mapped_column(Text)

@@ -10,6 +10,8 @@ const paths = {
   plus: ['M12 5v14', 'M5 12h14'],
   prev: ['M15 5l-7 7l7 7'],
   next: ['M9 5l7 7l-7 7'],
+  // A paper plane: send a test message now.
+  send: ['M21 3L10 14', 'M21 3l-7 18l-4-7l-7-4z'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
 }
 export function Icon({ name }: { name: keyof typeof paths }) {

@@ -78,14 +78,16 @@ def set_account_trading(account_id: str, body: SettingInput, user: User = Depend
     if body.auto_enabled and account.connection_status != "connected":
         raise ApiError(409, "account_disconnected", "account_id")
     setting = db.get(AccountTradingSetting, account.account_id)
-    before = {"auto_enabled": bool(setting and setting.auto_enabled), "max_order_krw": str(setting.max_order_krw) if setting else None}
+    before = {"auto_enabled": bool(setting and setting.auto_enabled), "max_order_krw": str(setting.max_order_krw) if setting else None,
+              "daily_loss_limit_krw": str(setting.daily_loss_limit_krw) if setting and setting.daily_loss_limit_krw is not None else None}
     if not setting:
         setting = AccountTradingSetting(account_id=account.account_id, max_order_krw=body.max_order_krw)
         db.add(setting)
     setting.auto_enabled, setting.max_order_krw, setting.daily_loss_limit_krw, setting.updated_at = body.auto_enabled, body.max_order_krw, body.daily_loss_limit_krw, now()
     audit.record(db, action="trading.account_on" if body.auto_enabled else "trading.account_off", outcome="succeeded", user_id=user.user_id, target_type="account",
                  target_id=str(account.account_id), account_id=account.account_id,
-                 changes={"auto_enabled": [before["auto_enabled"], body.auto_enabled], "max_order_krw": [before["max_order_krw"], str(body.max_order_krw)]})
+                 changes={"auto_enabled": [before["auto_enabled"], body.auto_enabled], "max_order_krw": [before["max_order_krw"], str(body.max_order_krw)],
+                          "daily_loss_limit_krw": [before["daily_loss_limit_krw"], str(body.daily_loss_limit_krw) if body.daily_loss_limit_krw is not None else None]})
     db.commit()
     return account_body(db, account)
 

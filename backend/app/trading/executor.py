@@ -13,7 +13,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import brokers, sync
+from .. import brokers, notify, sync
 from ..auth import now
 from ..brokers import BrokerError
 from ..brokers.base import KST
@@ -42,6 +42,17 @@ def control(db: Session) -> TradingControl:
 def event(db: Session, plan: TradePlan, kind: str, **detail) -> None:
     # Amounts arrive as Decimal, which JSON does not carry. They are stored as text, exactly.
     db.add(TradePlanEvent(plan_id=plan.plan_id, kind=kind, detail={k: str(v) if isinstance(v, Decimal) else v for k, v in detail.items()} or None))
+
+
+def tell(db: Session, account: Account, kind: str, plan: TradePlan | None, text: str) -> None:
+    """Stores a message to the owner of the account. It is sent after the commit that makes it true."""
+    subject = f"[{account.account_alias}] " + (f"{plan.name or plan.symbol} " if plan else "")
+    notify.emit(db, account.user_id, kind, subject + text, account_id=account.account_id)
+
+
+def stop_account(db: Session, account: Account, stop_type: str, reason: str, said: str) -> None:
+    db.add(AccountStop(account_id=account.account_id, stop_type=stop_type, reason=reason))
+    tell(db, account, "account_stopped", None, f"자동 중지: {said}. 새 진입이 멈췄습니다. 청산은 계속됩니다. 전략 배정 화면에서 사유를 확인하고 풀 수 있습니다.")
 
 
 def open_stop(db: Session, account_id: int) -> AccountStop | None:
@@ -98,7 +109,7 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
         if twin:
             return "close", "duplicate_plan"
         if setting.daily_loss_limit_krw is not None and day_pnl(db, account.account_id) <= -setting.daily_loss_limit_krw:
-            db.add(AccountStop(account_id=account.account_id, stop_type="daily_loss", reason=f"day profit reached -{setting.daily_loss_limit_krw}"))
+            stop_account(db, account, "daily_loss", f"day profit reached -{setting.daily_loss_limit_krw}", "하루 손실 한도 도달")
             return "hold", "account_stopped"
         if amount > setting.max_order_krw:
             return "hold", "over_max_order"
@@ -173,9 +184,11 @@ def send(db: Session, intent_id: int) -> str:
         if error.code == "order_unknown":
             intent.status = "unknown"
             event(db, plan, "order_unknown", purpose=intent.purpose, detail=str(error)[:200])
+            tell(db, account, "order_rejected", plan, f"{_side(intent)} 주문의 접수 여부를 확인하지 못했습니다. 다시 보내지 않고 증권사의 주문 목록과 대조합니다.")
         elif error.code == "order_rejected":
             intent.status, intent.hold_reason = "rejected", str(error)[:200]
             event(db, plan, "order_rejected", purpose=intent.purpose, detail=str(error)[:200])
+            tell(db, account, "order_rejected", plan, f"{_side(intent)} 주문 거절: {str(error)[:200]}")
             if intent.purpose == "entry":
                 close(db, plan, "refused")
             _count_failures(db, account)
@@ -211,13 +224,18 @@ def _accept(db: Session, intent: OrderIntent, plan: TradePlan, account: Account,
     elif plan.state == "holding" and intent.purpose == "exit":
         plan.state = "exiting"
     event(db, plan, "order_accepted", purpose=intent.purpose, order_no=order_no, qty=intent.qty, price=str(intent.limit_price_krw))
+    tell(db, account, "order_accepted", plan, f"{_side(intent)} 주문 접수: {intent.qty}주, 지정가 {int(intent.limit_price_krw):,}원")
+
+
+def _side(intent: OrderIntent) -> str:
+    return "진입 매수" if intent.purpose == "entry" else "청산 매도"
 
 
 def _count_failures(db: Session, account: Account) -> None:
     last = db.scalars(select(OrderIntent.status).where(OrderIntent.account_id == account.account_id, OrderIntent.status.in_(("accepted", "rejected")))
                       .order_by(OrderIntent.intent_id.desc()).limit(FAILURE_LIMIT)).all()
     if len(last) == FAILURE_LIMIT and all(status == "rejected" for status in last) and not open_stop(db, account.account_id):
-        db.add(AccountStop(account_id=account.account_id, stop_type="order_failures", reason=f"{FAILURE_LIMIT} orders refused in a row"))
+        stop_account(db, account, "order_failures", f"{FAILURE_LIMIT} orders refused in a row", f"주문 거절 {FAILURE_LIMIT}회 연속")
 
 
 def reconcile(db: Session, account: Account) -> None:
@@ -267,6 +285,8 @@ def apply_fills(db: Session, account: Account) -> None:
                 plan.sold_krw += amount
                 plan.held_qty -= delta
             event(db, plan, "filled", purpose=intent.purpose, qty=delta, price=str(round(amount / delta, 2)), held=plan.held_qty)
+            done = f", 계획 손익 {int(plan.sold_krw - plan.bought_krw):+,}원" if intent.purpose == "exit" and plan.held_qty == 0 else ""
+            tell(db, account, "filled", plan, f"{'매수' if intent.purpose == 'entry' else '매도'} 체결: {delta}주, {int(round(amount / delta)):,}원, 보유 {plan.held_qty}주{done}")
         finished = order.status in ("filled", "cancelled", "expired") or _left_open(order) == 0
         if intent.purpose == "entry" and plan.state == "holding" and not finished and order.status == "partially_filled" and not intent.cancel_requested_at:
             # Part of the entry filled. The plan holds that much and the rest is withdrawn.

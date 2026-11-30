@@ -17,6 +17,7 @@ import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from .. import notify
 from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError
@@ -202,6 +203,10 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
         advance(db, plan, feed_, moment)
     executor.control(db).watcher_seen_at = moment
     db.commit()
+    try:
+        notify.deliver(db)
+    except Exception:  # noqa: BLE001  a message that can not be sent must not stop the round
+        db.rollback()
     # The other stocks of the watch groups come last: about half a minute of reading must not delay a stop.
     if not feed_.background_at or moment - feed_.background_at >= BACKGROUND_EVERY:
         feed_.refresh([s for s in feed.watch_symbols(db) if s not in symbols], moment)

@@ -1,0 +1,266 @@
+import { useEffect, useState } from 'react'
+import { won } from '../orders'
+import { Badge, DataTable, none } from '../strategy/Table'
+import { Frame } from '../workspace/Frame'
+import { onward } from '../workspace/nav'
+import { api, explain, stamp } from './api'
+import { kindNames } from './Alerts'
+
+interface AuditEvent {
+  audit_id: string
+  occurred_at: string
+  action: string
+  outcome: 'succeeded' | 'failed'
+  target_type: string
+  target_id: string | null
+  account_id: string | null
+  account_alias: string | null
+  reason_code: string | null
+  changes: Record<string, [unknown, unknown]>
+}
+interface Page {
+  events: AuditEvent[]
+  next_before: string | null
+  groups: string[]
+}
+
+const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', notification: '알림 채널', session: '로그인', user: '계정' }
+const actionNames: Record<string, string> = {
+  'trading.halt': '전체 정지',
+  'trading.resume': '전체 정지 풀기',
+  'trading.account_on': '계좌 자동매매 켜기',
+  'trading.account_off': '계좌 자동매매 끄기',
+  'trading.stop_resolved': '자동 중지 풀기',
+  'assignment.create': '배정 추가',
+  'assignment.change': '배정 수정',
+  'assignment.delete': '배정 삭제',
+  'account.connect': '계좌 연결',
+  'account.replace_key': '키 교체',
+  'account.disconnect': '계좌 연결 해제',
+  'account.remove': '계좌 삭제',
+  'notification.channel_add': '알림 채널 추가',
+  'notification.channel_change': '알림 채널 수정',
+  'notification.channel_remove': '알림 채널 삭제',
+  'session.log_in': '로그인',
+  'session.log_out': '로그아웃',
+  'user.sign_up': '계정 만들기',
+}
+const fieldNames: Record<string, string> = {
+  halted: '전체 정지',
+  auto_enabled: '자동매매',
+  max_order_krw: '주문 한 건의 최대 금액',
+  daily_loss_limit_krw: '하루 손실 한도',
+  budget_krw: '예산',
+  max_positions: '동시 보유 종목 수',
+  enabled: '사용',
+  version_id: '전략 버전 번호',
+  events: '받을 알림',
+  kind: '채널 종류',
+  address: '웹훅 주소',
+  broker: '증권사',
+  masked_key: '앱 키의 끝자리',
+  environment: '실전과 모의 구분',
+}
+const reasonNames: Record<string, string> = {
+  authentication_failed: '아이디 또는 비밀번호가 맞지 않음',
+  broker_auth_failed: '증권사가 키를 받아들이지 않음',
+  account_mismatch: '키와 계좌번호가 맞지 않음',
+  broker_unavailable: '증권사 응답 없음',
+  daily_loss: '하루 손실 한도 도달',
+  order_failures: '주문 거절 3회 연속',
+}
+const same = (pair: [unknown, unknown]) => JSON.stringify(pair[0]) === JSON.stringify(pair[1])
+// Saving new limits leaves the switch where it was. That record is a change of limits, not a switching on or off.
+const actionOf = (e: AuditEvent) => (e.action.startsWith('trading.account_') && e.changes.auto_enabled && same(e.changes.auto_enabled) ? '계좌 한도 변경' : (actionNames[e.action] ?? e.action))
+function valueText(field: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return '없음'
+  if (typeof value === 'boolean') return field === 'halted' ? (value ? '정지' : '주문 가능') : value ? '켜짐' : '꺼짐'
+  if (Array.isArray(value)) return value.map((v) => kindNames[String(v)]?.[0] ?? String(v)).join(', ') || '없음'
+  if (field.endsWith('_krw')) return won(Number(value))
+  if (field === 'broker') return { kis: '한국투자증권', kiwoom: '키움증권' }[String(value)] ?? String(value)
+  if (field === 'environment') return { real: '실전', paper: '모의' }[String(value)] ?? String(value)
+  return String(value)
+}
+function summary(e: AuditEvent) {
+  // Values that stayed the same are left to the detail screen.
+  const fields = Object.keys(e.changes).filter((field) => !same(e.changes[field]))
+  if (!fields.length) return e.reason_code ? (reasonNames[e.reason_code] ?? e.reason_code) : ''
+  const [before, after] = e.changes[fields[0]]
+  return (fieldNames[fields[0]] ?? fields[0]) + ': ' + valueText(fields[0], before) + ' → ' + valueText(fields[0], after) + (fields.length > 1 ? ' 외 ' + (fields.length - 1) + '건' : '')
+}
+const outcome = (e: AuditEvent) => <Badge tone={e.outcome === 'succeeded' ? 'ok' : 'bad'}>{e.outcome === 'succeeded' ? '성공' : '실패'}</Badge>
+const accountOf = (e: AuditEvent) => (e.account_id ? (e.account_alias ?? '삭제한 계좌') : '')
+
+// What the investor changed and when: switches, limits, assignments, account connections, channels and logins.
+export function AuditLog({ params }: { params: URLSearchParams }) {
+  const group = params.get('kind') ?? ''
+  const [events, setEvents] = useState<AuditEvent[] | null>(null)
+  const [next, setNext] = useState<string | null>(null)
+  const [groups, setGroups] = useState<string[]>([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const read = (before?: string) => {
+    const query = new URLSearchParams()
+    if (group) query.set('group', group)
+    if (before) query.set('before', before)
+    setLoading(true)
+    return api<Page>('GET', '/audit' + (query.size ? '?' + query : ''))
+      .then(
+        (page) => {
+          setEvents((shown) => (before && shown ? [...shown, ...page.events] : page.events))
+          setNext(page.next_before)
+          setGroups(page.groups)
+          setError('')
+        },
+        (reason) => setError(explain(reason)),
+      )
+      .finally(() => setLoading(false))
+  }
+  useEffect(() => {
+    setEvents(null)
+    read()
+  }, [group])
+  return (
+    <Frame screen="audit" title="감사 로그" params={params} caption="">
+      <section className="card" aria-labelledby="audit-title">
+        <div className="list-head">
+          <h2 id="audit-title">변경 기록</h2>
+          <label className="head-filter">
+            <span className="visually-hidden">기록 종류</span>
+            <select
+              aria-label="기록 종류"
+              value={group}
+              onChange={(event) => {
+                const query = new URLSearchParams(params)
+                if (event.target.value) query.set('kind', event.target.value)
+                else query.delete('kind')
+                location.replace('#/audit' + (query.size ? '?' + query : ''))
+              }}
+            >
+              <option value="">전체</option>
+              {(groups.length ? groups : Object.keys(groupNames)).map((g) => (
+                <option key={g} value={g}>
+                  {groupNames[g] ?? g}
+                </option>
+              ))}
+            </select>
+          </label>
+          {events && <small role="status">{events.length + '건' + (next ? ' 이상' : '')}</small>}
+        </div>
+        {error && (
+          <div className="empty-state">
+            <p role="alert">{error}</p>
+            <button type="button" onClick={() => read()}>
+              다시 시도
+            </button>
+          </div>
+        )}
+        {events && !events.length && !error && (
+          <div className="empty-state">
+            <p>{group ? '이 종류의 기록이 없습니다.' : '기록이 없습니다.'}</p>
+          </div>
+        )}
+        {events && events.length > 0 && (
+          <>
+            <DataTable
+              grid
+              label="감사 로그"
+              title={1}
+              columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '결과' }, { label: '계좌', detail: true }, { label: '내용', detail: true, wide: true }]}
+              rows={events.map((e) => {
+                const href = onward('audit', 'auditDetails', params, { event: e.audit_id })
+                return {
+                  key: e.audit_id,
+                  href,
+                  cells: [
+                    stamp(e.occurred_at),
+                    <a className="text-link" href={href} aria-label={actionOf(e) + ' ' + stamp(e.occurred_at) + ' 상세'}>
+                      {actionOf(e)}
+                    </a>,
+                    outcome(e),
+                    accountOf(e) || none,
+                    summary(e) ? (
+                      <span className="clip" title={summary(e)}>
+                        {summary(e)}
+                      </span>
+                    ) : (
+                      none
+                    ),
+                  ],
+                }
+              })}
+            />
+            {next && (
+              <div className="work-actions">
+                <button type="button" disabled={loading} onClick={() => read(next)}>
+                  이전 기록 더 보기
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+    </Frame>
+  )
+}
+
+// One record with every value it changed, before and after.
+export function AuditDetail({ params }: { params: URLSearchParams }) {
+  const id = params.get('event')
+  const [entry, setEntry] = useState<AuditEvent | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setEntry(null)
+    if (id) api<AuditEvent>('GET', '/audit/' + id).then((found) => (setEntry(found), setError('')), (reason) => setError(explain(reason)))
+  }, [id])
+  const fields = entry ? Object.keys(entry.changes) : []
+  return (
+    <Frame screen="auditDetails" title="설정 변경 상세" params={params} caption="">
+      {(!id || error) && (
+        <section className="card">
+          <div className="empty-state">
+            <p role={error ? 'alert' : undefined}>{error || '기록을 고르지 않았습니다. 감사 로그에서 기록을 선택하세요.'}</p>
+            <a className="text-link" href="#/audit">
+              감사 로그
+            </a>
+          </div>
+        </section>
+      )}
+      {entry && (
+        <section className="card" aria-labelledby="audit-detail-title">
+          <div className="list-head">
+            <h2 id="audit-detail-title">{actionOf(entry)}</h2>
+            {outcome(entry)}
+          </div>
+          <dl className="work-facts">
+            <div>
+              <dt>발생 일시</dt>
+              <dd>{stamp(entry.occurred_at)}</dd>
+            </div>
+            <div>
+              <dt>계좌</dt>
+              <dd>{accountOf(entry) || '해당 없음'}</dd>
+            </div>
+            {entry.reason_code && (
+              <div>
+                <dt>사유</dt>
+                <dd>{reasonNames[entry.reason_code] ?? entry.reason_code}</dd>
+              </div>
+            )}
+          </dl>
+          {fields.length ? (
+            <DataTable
+              compact
+              grid
+              label="변경 전후 값"
+              columns={[{ label: '항목' }, { label: '변경 전' }, { label: '변경 후' }]}
+              rows={fields.map((field) => ({ key: field, cells: [fieldNames[field] ?? field, valueText(field, entry.changes[field][0]), same(entry.changes[field]) ? valueText(field, entry.changes[field][1]) : <strong>{valueText(field, entry.changes[field][1])}</strong>] }))}
+            />
+          ) : (
+            <p className="muted">이 작업은 바꾼 값이 없습니다.</p>
+          )}
+        </section>
+      )}
+    </Frame>
+  )
+}

@@ -1,0 +1,111 @@
+"""Where notifications go: the investor's Discord or Slack webhooks, and what was sent lately."""
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit, notify
+from ..auth import current_user, now
+from ..db import get_db
+from ..errors import ApiError
+from ..models import Notification, NotificationChannel, User
+
+router = APIRouter()
+# One investor needs a channel or two. The limit keeps one event from fanning out without end.
+CHANNEL_LIMIT = 5
+
+
+def channel_body(c: NotificationChannel) -> dict:
+    # The address itself never leaves the server again.
+    return {"channel_id": str(c.channel_id), "kind": c.kind, "url_hint": c.url_hint, "events": [k for k in notify.KINDS if k in c.events], "enabled": c.enabled,
+            "created_at": c.created_at, "last_sent_at": c.last_sent_at, "last_error": c.last_error}
+
+
+def own(db: Session, user: User, channel_id: str) -> NotificationChannel:
+    found = db.get(NotificationChannel, int(channel_id)) if channel_id.isdigit() else None
+    if not found or found.user_id != user.user_id:
+        raise ApiError(404, "channel_not_found", "channel_id")
+    return found
+
+
+def kinds(events: list[str]) -> list[str]:
+    if set(events) - set(notify.KINDS):
+        raise ApiError(422, "invalid_input", "events")
+    return [k for k in notify.KINDS if k in events]
+
+
+@router.get("/notifications")
+def read_notifications(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    channels = db.scalars(select(NotificationChannel).where(NotificationChannel.user_id == user.user_id).order_by(NotificationChannel.channel_id)).all()
+    recent = db.scalars(select(Notification).where(Notification.user_id == user.user_id).order_by(Notification.notification_id.desc()).limit(30)).all()
+    return {"channels": [channel_body(c) for c in channels], "kinds": list(notify.KINDS), "channel_limit": CHANNEL_LIMIT,
+            "recent": [{"notification_id": str(n.notification_id), "created_at": n.created_at, "kind": n.kind, "text": n.text, "status": n.status, "error": n.error} for n in recent]}
+
+
+class ChannelInput(BaseModel):
+    url: str = Field(max_length=500)
+    events: list[str]
+    enabled: bool = True
+
+
+@router.post("/notifications/channels", status_code=201)
+def add_channel(body: ChannelInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    kind = notify.kind_of(body.url)
+    if not kind:
+        raise ApiError(422, "invalid_webhook", "url")
+    if len(db.scalars(select(NotificationChannel.channel_id).where(NotificationChannel.user_id == user.user_id)).all()) >= CHANNEL_LIMIT:
+        raise ApiError(409, "too_many_channels", "url")
+    sealed, hint = notify.seal(body.url)
+    made = NotificationChannel(user_id=user.user_id, kind=kind, url_ciphertext=sealed, url_hint=hint, events=kinds(body.events), enabled=body.enabled)
+    db.add(made)
+    db.flush()
+    audit.record(db, action="notification.channel_add", outcome="succeeded", user_id=user.user_id, target_type="notification_channel", target_id=str(made.channel_id),
+                 changes={"kind": [None, kind], "events": [None, made.events]})
+    db.commit()
+    return channel_body(made)
+
+
+class ChannelChange(BaseModel):
+    # Left out, the address stays.
+    url: str | None = Field(default=None, max_length=500)
+    events: list[str]
+    enabled: bool
+
+
+@router.put("/notifications/channels/{channel_id}")
+def change_channel(channel_id: str, body: ChannelChange, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    found = own(db, user, channel_id)
+    changes = {"events": [found.events, kinds(body.events)], "enabled": [found.enabled, body.enabled]}
+    if body.url:
+        kind = notify.kind_of(body.url)
+        if not kind:
+            raise ApiError(422, "invalid_webhook", "url")
+        found.kind, (found.url_ciphertext, found.url_hint), found.last_error = kind, notify.seal(body.url), None
+        changes["address"] = ["이전 주소", "새 주소"]
+    found.events, found.enabled = kinds(body.events), body.enabled
+    audit.record(db, action="notification.channel_change", outcome="succeeded", user_id=user.user_id, target_type="notification_channel", target_id=channel_id, changes=changes)
+    db.commit()
+    return channel_body(found)
+
+
+@router.delete("/notifications/channels/{channel_id}", status_code=204)
+def remove_channel(channel_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    found = own(db, user, channel_id)
+    audit.record(db, action="notification.channel_remove", outcome="succeeded", user_id=user.user_id, target_type="notification_channel", target_id=channel_id)
+    db.delete(found)
+    db.commit()
+
+
+@router.post("/notifications/channels/{channel_id}/test")
+def test_channel(channel_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sends one message now, so the investor sees the channel work before an order depends on it."""
+    found = own(db, user, channel_id)
+    try:
+        notify.post(found, "StockPilot 시험 알림입니다. 이 메시지가 보이면 이 채널로 알림을 받을 수 있습니다.")
+    except notify.NotifyError as error:
+        found.last_error = str(error)
+        db.commit()
+        raise ApiError(502, "notification_failed", "channel_id", retryable=True, detail=str(error)) from None
+    found.last_sent_at, found.last_error = now(), None
+    db.commit()
+    return channel_body(found)
