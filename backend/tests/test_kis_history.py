@@ -76,3 +76,15 @@ def test_collector_reads_connected_accounts_and_leaves_fresh_and_refused_ones(si
 def test_collector_hours():
     at = lambda text: datetime.fromisoformat(text).replace(tzinfo=KST)  # noqa: E731
     assert [collect.open_at(at(t)) for t in ("2026-11-30T07:49", "2026-11-30T07:50", "2026-11-30T12:00", "2026-11-30T20:10", "2026-11-30T20:11", "2026-11-28T12:00")] == [False, True, True, True, False, False]
+
+
+def test_kis_too_many_calls_is_tried_again(signed_in, fake):
+    account = signed_in.post("/api/accounts", json=KIS).json()["account_id"]
+    path = f"/api/accounts/{account}/sync-runs"
+    # Two refusals in a row are waited out. The balance arrives on the third try.
+    fake.kis_busy = 2
+    assert signed_in.post(path).status_code == 200
+    # The broker keeps refusing: the sync gives up and says the broker is unavailable, which can be retried.
+    fake.kis_busy = 99
+    refused = signed_in.post(path)
+    assert refused.status_code == 503 and refused.json()["code"] == "broker_unavailable" and refused.json()["retryable"] is True

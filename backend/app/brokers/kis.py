@@ -32,7 +32,8 @@ class Kis:
         """Every KIS call needs the app key, the app secret and the account number. They are kept for the calls that follow."""
         self.secret = secret
 
-    def _send(self, method: str, path: str, **kwargs) -> httpx.Response:
+    def _send(self, method: str, path: str, busy_ok: bool = False, **kwargs) -> httpx.Response:
+        """`busy_ok` hands back a "too many calls a second" answer instead of raising, so the caller can wait and try again."""
         try:
             response = self.http.request(method, path, **kwargs)
         except httpx.HTTPError as error:
@@ -40,6 +41,8 @@ class Kis:
         # KIS answers an expired or revoked token with HTTP 500 and EGW00121 to EGW00123. That is a refusal, not an outage.
         if response.status_code in (401, 403) or (response.status_code >= 500 and "EGW0012" in self._message(response)):
             raise BrokerError("broker_auth_failed", f"HTTP {response.status_code} {self._message(response)}")
+        if busy_ok and response.status_code >= 500 and any(code in self._message(response) for code in ("EGW00201", "EGW00215")):
+            return response
         if response.status_code >= 500 or response.status_code == 429:
             raise BrokerError("broker_unavailable", f"HTTP {response.status_code} {self._message(response)}", retryable=True)
         return response
@@ -64,8 +67,11 @@ class Kis:
         # A KIS key can reach several accounts and no call lists them, so the user names the account.
         return []
 
-    # The real host allows 20 calls a second and the paper host 2.
-    PAUSE = {"real": 0.06, "paper": 0.55}
+    # The host allows 20 calls a second (paper: 2), but the ledger behind the account TRs refuses far fewer with EGW00215.
+    # Measured on a real account in November 2026: calls 0.06 seconds apart failed one time in four.
+    PAUSE = {"real": 0.35, "paper": 0.55}
+    # Waits before trying again after "too many calls a second" (EGW00201, EGW00215).
+    BUSY_WAITS = (1.0, 2.0)
 
     def _pages(self, token: str, name: str, tr_id: str, params: dict) -> list[dict]:
         """One trading TR for the account in use, following tr_cont until the last page."""
@@ -75,8 +81,12 @@ class Kis:
                    "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P", "tr_cont": ""}
         pages: list[dict] = []
         for _ in range(MAX_PAGES):
-            time.sleep(self.PAUSE[self.environment])
-            response = self._send("GET", TRADING + name, params=params, headers=headers)
+            for wait in (*self.BUSY_WAITS, None):
+                time.sleep(self.PAUSE[self.environment])
+                response = self._send("GET", TRADING + name, params=params, headers=headers, busy_ok=wait is not None)
+                if response.status_code < 500 or wait is None:
+                    break
+                time.sleep(wait)
             try:
                 data = response.json()
             except ValueError:

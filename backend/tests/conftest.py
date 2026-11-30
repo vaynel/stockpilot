@@ -35,6 +35,8 @@ class FakeBrokers:
         self.kis_orders: dict[str, list[dict]] = {}
         self.kis_realized: list[dict] = []
         self.kis_no_buying_power = False
+        # The next this many KIS account calls are refused as "too many calls a second".
+        self.kis_busy = 0
         # Kiwoom stock list rows (ka10099) by market code: "0" KOSPI, "10" KOSDAQ.
         self.stocks: dict[str, list[dict]] = {
             "0": [{"code": "005930", "name": "삼성전자", "auditInfo": "정상", "state": "증거금20%|담보대출|신용가능", "orderWarning": "0"},
@@ -104,6 +106,9 @@ class FakeBrokers:
             return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."})
         if request.url.params.get("CANO") not in self.kis_accounts:
             return httpx.Response(200, json={"rt_cd": "1", "msg_cd": "OPSQ2000", "msg1": "ERROR : INPUT INVALID_CHECK_ACNO"})
+        if self.kis_busy:
+            self.kis_busy -= 1
+            return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00215", "msg1": "원장에서 허용 가능한 초당 거래건수를 초과하였습니다."})
         tr, query = request.headers.get("tr_id"), request.url.params
         ok = {"rt_cd": "0", "msg_cd": "KIOK0510", "msg1": "조회가 완료되었습니다", "ctx_area_fk100": "", "ctx_area_nk100": ""}
         if tr in ("TTTC8908R", "VTTC8908R"):
@@ -127,6 +132,7 @@ def fake():
     brokers.transport = httpx.MockTransport(fake)
     brokers.Kiwoom.PAUSE = 0
     brokers.Kis.PAUSE = {"real": 0, "paper": 0}
+    brokers.Kis.BUSY_WAITS = (0, 0)
     sync.STOCK_LIST_MIN = 1
     yield fake
     brokers.transport = None

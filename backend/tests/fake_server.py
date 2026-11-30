@@ -39,6 +39,7 @@ if __name__ == "__main__":
         day -= timedelta(days=1)
     brokers.Kiwoom.PAUSE = 0
     brokers.Kis.PAUSE = {"real": 0, "paper": 0}
+    brokers.Kis.BUSY_WAITS = (0, 0)
     sync.STOCK_LIST_MIN = 1
     brokers.transport = httpx.MockTransport(fake)
     uvicorn.run(app, host="127.0.0.1", port=8001, log_level="warning")

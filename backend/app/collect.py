@@ -42,10 +42,11 @@ def collect(db: Session) -> dict[str, int]:
         try:
             sync.sync_account(db, account)
             count["read"] += 1
-        except BrokerError:
-            # sync_account already stored the failure on the account, where the screens show it.
+        except BrokerError as error:
+            # sync_account already stored the failure on the account, where the screens show it. The log names it too.
             db.rollback()
             count["failed"] += 1
+            print(f"failed account {account.account_id} {account.broker} {error.code}")
     return count
 
 
