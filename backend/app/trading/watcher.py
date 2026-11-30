@@ -119,7 +119,9 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > ENTRY_WAIT and not intent.cancel_requested_at:
             executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
-        _maybe_exit(db, plan, day, last, closing)
+        # A swing plan is kept until its last day. Before that only its stops can sell it.
+        last_day = planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
+        _maybe_exit(db, plan, day, last, closing if last_day else SLOTS + 1)
     elif plan.state == "exiting":
         intent = has_active(db, plan, "exit")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > EXIT_WAIT and not intent.cancel_requested_at:

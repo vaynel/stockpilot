@@ -25,11 +25,12 @@ def run_body(run: BacktestRun, version: StrategyVersion, strategy: Strategy, nam
     if names is not None:
         body["params"] = version.params
         body["trades"] = [{"seq": t.seq, "trade_date": t.trade_date, "symbol": t.symbol, "name": names.get(t.symbol, t.symbol), "signal_at": t.signal_at, "entry_at": t.entry_at,
-                           "exit_at": t.exit_at, "entry_price_krw": t.entry_price_krw, "exit_price_krw": t.exit_price_krw, "qty": t.qty, "stop_pct": t.stop_pct, "trail_pct": t.trail_pct,
+                           "exit_at": t.exit_at, "exit_date": t.exit_date or t.trade_date, "entry_price_krw": t.entry_price_krw, "exit_price_krw": t.exit_price_krw, "qty": t.qty, "stop_pct": t.stop_pct, "trail_pct": t.trail_pct,
                            "exit_reason": t.exit_reason, "net_pnl_krw": t.net_pnl_krw, "return_pct": t.return_pct} for t in run.trades]
         days: dict[date, float] = {}
         for t in run.trades:
-            days[t.trade_date] = days.get(t.trade_date, 0) + float(t.net_pnl_krw)
+            # A trade counts on the day it was sold.
+            days[t.exit_date or t.trade_date] = days.get(t.exit_date or t.trade_date, 0) + float(t.net_pnl_krw)
         total = 0.0
         body["daily"] = [{"date": d, "net_pnl_krw": round(days[d]), "cumulative_krw": round(total := total + days[d])} for d in sorted(days)]
     return body
@@ -61,7 +62,8 @@ def add_version(strategy_id: str, body: VersionInput, user: User = Depends(curre
         params = service.clean_params(strategy.key, body.params)
     except (ValueError, TypeError) as error:
         raise ApiError(422, "invalid_params", "params", detail=str(error)[:200]) from None
-    same = next((v for v in strategy.versions if v.params == params), None)
+    # An older version may lack a number that was added later. With the defaults laid under it, it is compared like the others.
+    same = next((v for v in strategy.versions if service.clean_params(strategy.key, v.params) == params), None)
     if same:
         raise ApiError(409, "version_exists", "params", detail=str(same.version_no))
     version = StrategyVersion(version_no=max(v.version_no for v in strategy.versions) + 1, params=params, note=body.note.strip())

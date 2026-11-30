@@ -32,7 +32,7 @@ def account_body(db: Session, account: Account) -> dict:
 def plan_body(plan: TradePlan) -> dict:
     return {"plan_id": str(plan.plan_id), "account_id": str(plan.account_id), "trade_date": plan.trade_date, "symbol": plan.symbol, "name": plan.name or plan.symbol,
             "state": plan.state, "close_reason": plan.close_reason, "held_qty": plan.held_qty, "avg_entry_krw": plan.avg_entry_krw, "bought_krw": plan.bought_krw, "sold_krw": plan.sold_krw,
-            "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "created_at": plan.created_at, "closed_at": plan.closed_at,
+            "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days, "created_at": plan.created_at, "closed_at": plan.closed_at,
             "orders": [{"intent_id": str(i.intent_id), "purpose": i.purpose, "side": i.side, "qty": i.qty, "limit_price_krw": i.limit_price_krw, "status": i.status,
                         "hold_reason": i.hold_reason, "reason": i.reason, "broker_order_no": i.broker_order_no, "filled_qty": i.applied_qty, "order_id": str(i.order_id) if i.order_id else None}
                        for i in plan.intents],
@@ -44,7 +44,10 @@ def read_trading(day: date | None = None, user: User = Depends(current_user), db
     control = executor.control(db)
     db.commit()
     accounts = db.scalars(select(Account).where(Account.user_id == user.user_id).order_by(Account.account_id)).all()
-    plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_([a.account_id for a in accounts] or [0]), TradePlan.trade_date == (day or executor.today())).order_by(TradePlan.plan_id.desc())).all()
+    shown = day or executor.today()
+    plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_([a.account_id for a in accounts] or [0]), 
+                                                # Plans of the day, and swing plans of earlier days that are still open.
+                                                (TradePlan.trade_date == shown) | ((TradePlan.trade_date < shown) & TradePlan.state.in_(executor.OPEN_STATES))).order_by(TradePlan.plan_id.desc())).all()
     return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p) for p in plans]}
 
 

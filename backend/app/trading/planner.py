@@ -16,7 +16,7 @@ from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError
 from ..brokers.base import KST
-from ..market import feed, investors
+from ..market import bars, feed, investors
 from ..market.bars import slot_of
 from ..models import AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, WatchGroup
 from ..strategy import supply_breakout as sb
@@ -73,6 +73,8 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
             continue
         count["assignments"] += 1
         have = set(db.scalars(select(TradePlan.symbol).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.trade_date == local.date())))
+        # A swing plan of an earlier day may still hold the stock. The account gets no second plan for it until that one ends.
+        have |= set(db.scalars(select(TradePlan.symbol).where(TradePlan.account_id == assignment.account_id, TradePlan.state.in_(executor.OPEN_STATES))))
         for item in sorted(group.items, key=lambda i: (i.sort_order, i.symbol))[:GROUP_LIMIT]:
             if item.symbol in have or restricted(db.get(Stock, item.symbol)):
                 continue
@@ -82,16 +84,29 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
                 known = investors.flows(db, item.symbol)
                 if not module.eligible([known.get(d.day) for d in past[-module.flow_days(params):]], params):
                     continue
+            if any(bars.breaks(past)[-module.history_days(params):]):
+                continue  # A split or a change of price basis in the days the rules read: its fall or rise is not real.
             atr = sb.atr_pct(past, params.atr_days)
             if atr is None:
                 continue  # Too little history to size a stop.
             plan = TradePlan(account_id=assignment.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id, trade_date=local.date(), symbol=item.symbol,
-                             name=item.name, budget_krw=assignment.budget_krw, stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time)
+                             name=item.name, budget_krw=assignment.budget_krw, stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time,
+                             hold_days=params.hold_days)
             db.add(plan)
             db.flush()
             executor.event(db, plan, "created", by="assignment", atr_pct=round(atr, 3))
             count["made"] += 1
         db.commit()
+    return count
+
+
+def sessions_since(db: Session, start: date, end: date) -> int:
+    """Trading days after `start` up to and including `end`. A day the calendar does not know counts when it is a weekday."""
+    known = dict(db.execute(select(MarketDay.day, MarketDay.is_open).where(MarketDay.day > start, MarketDay.day <= end)).all())
+    count, day = 0, start + timedelta(days=1)
+    while day <= end:
+        count += known.get(day, day.weekday() < 5)
+        day += timedelta(days=1)
     return count
 
 

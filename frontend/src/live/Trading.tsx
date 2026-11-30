@@ -43,6 +43,8 @@ interface Plan {
   stop_pct: string
   trail_pct: string
   exit_time: string
+  hold_days?: number
+  trade_date?: string
   orders: PlanOrder[]
   events: { at: string; kind: string; detail: Record<string, unknown> | null }[]
 }
@@ -272,7 +274,11 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               </div>
               <div>
                 <dt>시간 청산</dt>
-                <dd>{plan.exit_time}</dd>
+                <dd>{plan.hold_days ? '진입 ' + plan.hold_days + '거래일 뒤 ' + plan.exit_time : plan.exit_time}</dd>
+              </div>
+              <div>
+                <dt>진입일</dt>
+                <dd>{plan.trade_date?.replaceAll('-', '.') ?? '없음'}</dd>
               </div>
             </dl>
           </section>

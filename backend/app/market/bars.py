@@ -63,6 +63,22 @@ def _fetch_month(client: httpx.Client, symbol: str, month: str) -> np.ndarray:
     return np.array(rows, dtype=np.float64).reshape(-1, 7)
 
 
+# A stock moves 30% a day at most. A larger step from one day's close to the next day's open is not trading: the
+# shares were split or merged, or the two days were stored on different price bases.
+STEP_LIMIT = 0.31
+
+
+def breaks(history: list[DayBars]) -> list[bool]:
+    """For each day, whether its open is further from the close of the day before than a stock can move."""
+    out = [False] * len(history)
+    for i in range(1, len(history)):
+        before, day = history[i - 1], history[i]
+        if before.traded().any() and day.traded().any():
+            step = day.open[day.traded()][0] / before.close[before.traded()][-1] - 1
+            out[i] = bool(abs(step) > STEP_LIMIT)
+    return out
+
+
 # Tests replace this to answer without Elasticsearch.
 transport = None
 

@@ -353,6 +353,8 @@ class BacktestTrade(Base):
     signal_at: Mapped[str] = mapped_column(Text)  # HH:MM
     entry_at: Mapped[str] = mapped_column(Text)
     exit_at: Mapped[str] = mapped_column(Text)
+    # The day of the sale, when it is not the day of the entry: a swing trade.
+    exit_date: Mapped[date | None] = mapped_column(Date)
     entry_price_krw: Mapped[Decimal] = mapped_column(Numeric)
     exit_price_krw: Mapped[Decimal] = mapped_column(Numeric)
     qty: Mapped[int] = mapped_column(BigInteger)
@@ -449,6 +451,8 @@ class TradePlan(Base):
     stop_pct: Mapped[Decimal] = mapped_column(Numeric)
     trail_pct: Mapped[Decimal] = mapped_column(Numeric)
     exit_time: Mapped[str] = mapped_column(Text, server_default="15:20")  # HH:MM
+    # Trading days the position may be kept after trade_date. 0: sold the same day. The closing time applies on the last day.
+    hold_days: Mapped[int] = mapped_column(server_default="0")
     # What the plan holds now and what it paid for it on average. Both come from fills, never from the intention.
     held_qty: Mapped[int] = mapped_column(BigInteger, server_default="0")
     avg_entry_krw: Mapped[Decimal | None] = mapped_column(Numeric)

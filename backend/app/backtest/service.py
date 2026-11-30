@@ -87,7 +87,7 @@ def execute(run_id: int) -> None:
             result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from, flows=lambda symbol: investors.flows(db, symbol))
             run.metrics = result.metrics(account)
             run.verdict, run.verdict_detail = judge(run.metrics, run.criteria)
-            run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, entry_price_krw=t.entry_price,
+            run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, exit_date=t.exit_day if t.exit_day != t.day else None, entry_price_krw=t.entry_price,
                                         exit_price_krw=t.exit_price, qty=t.qty, stop_pct=t.stop_pct, trail_pct=t.trail_pct, exit_reason=t.exit_reason, net_pnl_krw=t.net_pnl_krw,
                                         return_pct=t.return_pct) for n, t in enumerate(result.trades, 1)]
             run.status, run.progress_pct, run.error = "succeeded", 100, None
