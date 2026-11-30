@@ -69,3 +69,18 @@
 .month-nav .icon-button:disabled { visibility: hidden; }
 .group-list .icon-button, main .group-list .icon-button { padding: 0; box-sizing: border-box; flex: 0 0 32px; }
 @media (max-width: 620px) { .group-list .icon-button, main .group-list .icon-button { flex-basis: 40px; } }
+
+/* Backtest: the request is a grid of labelled fields, two to a row on a wide screen. */
+.backtest-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end; }
+.backtest-form label { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.backtest-form label.check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; font-weight: 400; grid-column: 1 / -1; }
+.backtest-form label.check input { width: 16px; height: 16px; margin: 0; }
+.backtest-form label.check small { color: var(--secondary); }
+.backtest-form input[type="text"], .backtest-form input[type="date"], .backtest-form select { height: 40px; line-height: 24px; }
+.backtest-submit { grid-column: 1 / -1; display: grid; gap: 8px; justify-items: start; }
+.backtest-submit .field-error { margin: 0 !important; }
+.backtest-metrics { display: flex; flex-wrap: wrap; gap: 16px clamp(16px, 4vw, 48px); margin: 16px 0 0; }
+.backtest-metrics div { display: grid; gap: 2px; }
+.backtest-metrics dt { font-size: 12px; color: var(--secondary); }
+.backtest-metrics dd { margin: 0; font-size: 20px; font-weight: 700; }
+.backtest-result .list-head h2 small { font-weight: 400; color: var(--secondary); }

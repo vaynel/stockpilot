@@ -67,7 +67,7 @@ npm run test:e2e
 
 `backend`는 FastAPI 서버다. 실행과 설정은 [백엔드 README](backend/README.md)를 따른다. 서버 코드를 바꾸면 `backend`에서 `./run.sh pytest -q`를 실행한다. 테스트는 테스트 전용 데이터베이스와 가짜 증권사 응답을 쓰고 실제 증권사에 접속하지 않는다.
 
-웹은 두 가지로 뜬다. `VITE_DEMO=1`이면 서버 없이 예시 데이터 화면이 뜨고, [브라우저 테스트](frontend/e2e/workflows.spec.ts)가 이 화면을 검사한다. 이 값이 없으면 로그인, 설정의 계좌 연결, 포트폴리오가 서버의 실제 데이터를 쓴다. 이 세 화면의 코드는 `frontend/src/live`에 있고 [실제 화면 테스트](frontend/e2e/live.spec.ts)가 `/api` 응답을 흉내 내 검사한다. 예시 화면을 실제 데이터로 바꿀 때는 화면을 `live`로 옮기고 `main.tsx`의 `liveScreens`에 더한다.
+웹은 두 가지로 뜬다. `VITE_DEMO=1`이면 서버 없이 예시 데이터 화면이 뜨고, [브라우저 테스트](frontend/e2e/workflows.spec.ts)가 이 화면을 검사한다. 이 값이 없으면 `main.tsx`의 `liveScreens`에 있는 화면이 서버의 실제 데이터를 쓴다. 이 화면들의 코드는 `frontend/src/live`에 있고 [실제 화면 테스트](frontend/e2e/live.spec.ts)가 `/api` 응답을 흉내 내 검사한다. 예시 화면을 실제 데이터로 바꿀 때는 화면을 `live`로 옮기고 `main.tsx`의 `liveScreens`에 더한다.
 
 개발 서버의 웹은 nginx가 HTTPS로 제공하는 빌드 결과다. `frontend`나 `deploy`를 바꾼 뒤에는 `bash scripts/deploy-web.sh`를 실행해야 서버의 화면에 반영된다. Vite 개발 서버를 외부 주소로 띄우지 않는다.
 

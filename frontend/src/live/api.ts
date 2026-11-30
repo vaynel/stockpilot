@@ -54,6 +54,13 @@ const messages: Record<string, string> = {
   account_disconnected: '연결을 해제한 계좌입니다. 키를 다시 등록하세요.',
   account_still_connected: '연결을 먼저 해제해야 계좌를 삭제할 수 있습니다.',
   account_not_found: '계좌를 찾을 수 없습니다.',
+  backtest_running: '실행 중인 백테스트가 있습니다. 끝난 뒤 다시 실행하세요.',
+  universe_empty: '고른 관심 그룹에 종목이 없습니다.',
+  universe_too_large: '한 번에 300종목까지 백테스트할 수 있습니다.',
+  invalid_period: '기간을 다시 확인하세요. 종료일은 오늘까지 고를 수 있습니다.',
+  invalid_account: '예산, 주문 한 건의 최대 금액, 동시 보유 종목 수를 다시 확인하세요.',
+  version_not_found: '전략 버전을 찾을 수 없습니다.',
+  backtest_not_found: '백테스트를 찾을 수 없습니다.',
   cross_site_request: '다른 주소에서 온 요청이라 처리하지 않았습니다. StockPilot 주소로 다시 접속하세요.',
 }
 // What to tell the user. A broker's own message follows when there is one, because it names the real cause.

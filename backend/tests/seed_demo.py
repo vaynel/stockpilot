@@ -23,7 +23,9 @@ if __name__ == "__main__":
         http.post(f"/accounts/{account}/sync-runs").raise_for_status()
     today = datetime.now(KST).date()
     with session_factory()() as db:
-        db.add_all([Stock(symbol=s, name=n, market="KOSPI") for s, n in STOCKS])
+        # The first balance sync may already have listed some of these stocks.
+        for symbol, name in STOCKS:
+            db.merge(Stock(symbol=symbol, name=name, market="KOSPI"))
         for n in range(1, 60):
             day = today - timedelta(days=n)
             if day.weekday() >= 5:

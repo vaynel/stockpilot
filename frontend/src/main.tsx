@@ -29,6 +29,7 @@ import { Dashboard as LiveDashboard } from './live/Dashboard'
 import { Orders as LiveOrders } from './live/Orders'
 import { Journal as LiveJournal, liveJournalDate } from './live/Journal'
 import { Watch as LiveWatch } from './live/Watch'
+import { Backtests as LiveBacktests } from './live/Backtests'
 
 function subscribeToNavigation(update: () => void) {
   window.addEventListener('hashchange', update)
@@ -44,7 +45,7 @@ const strategyScreens = {
   factor: FactorDetail,
   builder: Builder,
   strategy: StrategyDetail,
-  backtests: BacktestList,
+  backtests: demo ? BacktestList : LiveBacktests,
   bar: BarPage,
   research: Research,
   result: Result,
@@ -67,7 +68,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'settings', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'settings', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
