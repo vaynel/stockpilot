@@ -71,6 +71,9 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
         params = module.Params(**version.params)
         if minute > slot_of(params.entry_until):
             continue
+        # A strategy with `market_ok` makes no plan on a day the market does not allow, as its backtest did.
+        if hasattr(module, "market_ok") and module.market_days(params) and not module.market_ok(history(module.MARKET_SYMBOL), params):
+            continue
         count["assignments"] += 1
         have = set(db.scalars(select(TradePlan.symbol).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.trade_date == local.date())))
         # A swing plan of an earlier day may still hold the stock. The account gets no second plan for it until that one ends.
