@@ -1,5 +1,5 @@
 """The switches of automatic trading and what the plans are doing."""
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from .. import audit, brokers
+from .. import audit, brokers, sync
 from ..auth import current_user, now
 from ..db import get_db
 from ..errors import ApiError
@@ -55,6 +55,62 @@ def read_trading(day: date | None = None, user: User = Depends(current_user), db
                                                 # Plans of the day, and swing plans of earlier days that are still open.
                                                 (TradePlan.trade_date == shown) | ((TradePlan.trade_date < shown) & TradePlan.state.in_(executor.OPEN_STATES))).order_by(TradePlan.plan_id.desc())).all()
     return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p) for p in plans]}
+
+
+class HoldingCheck(BaseModel):
+    symbol: str
+    name: str
+    plan_qty: int = Field(description="열려 있는 매매 계획이 보유한다고 적은 수량의 합")
+    broker_qty: int = Field(description="증권사 잔고의 보유 수량")
+    sellable_qty: int = Field(description="증권사가 팔 수 있다고 한 수량")
+    diff_qty: int = Field(description="증권사 수량에서 계획 수량을 뺀 값")
+    status: Literal["match", "broker_less", "broker_more", "outside"] = Field(description="match: 같다. broker_less: 증권사가 계획보다 적다. broker_more: 증권사가 계획보다 많다. outside: 계획 없이 증권사에만 있다")
+    plan_ids: list[str]
+
+
+class AccountCheck(BaseModel):
+    account_id: str
+    account_alias: str
+    broker: str
+    as_of: datetime | None = Field(description="견준 증권사 잔고를 읽은 시각. 읽은 적이 없으면 null")
+    sync_status: str | None
+    sync_error: str | None = Field(description="마지막 읽기가 실패했으면 그 오류. 그때 as_of는 마지막으로 성공한 읽기의 시각이다")
+    mismatched: int = Field(description="broker_less와 broker_more인 종목 수")
+    outside: int = Field(description="계획 없이 증권사에만 있는 종목 수")
+    holdings: list[HoldingCheck]
+
+
+class Reconciliation(BaseModel):
+    checked_at: datetime
+    mismatched: int
+    accounts: list[AccountCheck]
+
+
+def check_account(db: Session, account: Account) -> dict:
+    """What the open plans of the account say they hold next to the newest balance read from the broker. It reads only."""
+    snapshot = sync.latest_snapshot(db, account.account_id)
+    held = {p.symbol: p for p in snapshot.positions} if snapshot else {}
+    plans: dict[str, list[TradePlan]] = {}
+    for plan in db.scalars(select(TradePlan).where(TradePlan.account_id == account.account_id, TradePlan.state.in_(executor.OPEN_STATES), TradePlan.held_qty > 0).order_by(TradePlan.plan_id)):
+        plans.setdefault(plan.symbol, []).append(plan)
+    rows = []
+    for symbol in sorted(set(held) | set(plans)):
+        ours, theirs = sum(p.held_qty for p in plans.get(symbol, [])), held[symbol].position_qty if symbol in held else 0
+        status = "outside" if not ours else "match" if ours == theirs else "broker_less" if theirs < ours else "broker_more"
+        rows.append({"symbol": symbol, "name": held[symbol].name if symbol in held else plans[symbol][0].name or symbol, "plan_qty": ours, "broker_qty": theirs,
+                     "sellable_qty": held[symbol].sellable_qty if symbol in held else 0, "diff_qty": theirs - ours, "status": status, "plan_ids": [str(p.plan_id) for p in plans.get(symbol, [])]})
+    order = {"broker_less": 0, "broker_more": 1, "match": 2, "outside": 3}
+    rows.sort(key=lambda r: (order[r["status"]], r["symbol"]))
+    return {"account_id": str(account.account_id), "account_alias": account.account_alias, "broker": account.broker, "as_of": snapshot.as_of if snapshot else None,
+            "sync_status": account.sync_status, "sync_error": account.sync_error, "mismatched": sum(r["status"] in ("broker_less", "broker_more") for r in rows),
+            "outside": sum(r["status"] == "outside" for r in rows), "holdings": rows}
+
+
+@router.get("/trading/reconciliation", response_model=Reconciliation)
+def read_reconciliation(account_id: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    accounts = [owned(db, user, account_id)] if account_id else db.scalars(select(Account).where(Account.user_id == user.user_id).order_by(Account.account_id)).all()
+    checked = [check_account(db, a) for a in accounts]
+    return {"checked_at": now(), "mismatched": sum(a["mismatched"] for a in checked), "accounts": checked}
 
 
 class ControlInput(BaseModel):

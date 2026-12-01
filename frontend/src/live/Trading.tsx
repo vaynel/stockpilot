@@ -179,6 +179,72 @@ function Notices({ state }: { state: TradingState }) {
   )
 }
 
+interface HoldingCheck {
+  symbol: string
+  name: string
+  plan_qty: number
+  broker_qty: number
+  diff_qty: number
+  status: 'match' | 'broker_less' | 'broker_more' | 'outside'
+  plan_ids: string[]
+}
+interface Reconciliation {
+  mismatched: number
+  accounts: { account_id: string; account_alias: string; as_of: string | null; sync_error: string | null; mismatched: number; outside: number; holdings: HoldingCheck[] }[]
+}
+const checkNames = { match: '같음', broker_less: '증권사가 적음', broker_more: '증권사가 많음', outside: '직접 보유' } as const
+// What the open plans say they hold next to the balance read from the broker. It only shows: nothing here changes a plan or sends an order.
+function HoldingsCheck() {
+  const [data, setData] = useState<Reconciliation | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api<Reconciliation>('GET', '/trading/reconciliation').then(setData, (reason) => setError(explain(reason)))
+  }, [])
+  if (error) return null // The check is an extra: the plans above are shown whether or not it can be read.
+  if (!data) return null
+  // Stocks held without a plan are the investor's own and are only counted.
+  const rows = data.accounts.flatMap((a) => a.holdings.filter((h) => h.status !== 'outside').map((h) => ({ ...h, account: a.account_alias, account_id: a.account_id })))
+  const outside = data.accounts.reduce((sum, a) => sum + a.outside, 0)
+  const read = data.accounts.filter((a) => a.as_of).map((a) => a.account_alias + ' ' + kst(a.as_of!).time.slice(0, 5))
+  const failed = data.accounts.filter((a) => a.sync_error)
+  return (
+    <section className="card" aria-labelledby="holdings-check">
+      <div className="list-head">
+        <h2 id="holdings-check">증권사 잔고 대조</h2>
+        <Badge tone={data.mismatched ? 'bad' : 'ok'}>{data.mismatched ? '차이 ' + data.mismatched + '종목' : '차이 없음'}</Badge>
+      </div>
+      {failed.length > 0 && <p className="notice warn">{failed.map((a) => a.account_alias).join(', ')} 계좌의 마지막 잔고 읽기가 실패했습니다. 아래는 마지막으로 읽은 잔고와 견준 결과입니다.</p>}
+      {rows.length ? (
+        <DataTable
+          grid
+          label="계획의 보유와 증권사 잔고"
+          columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '계획 보유', numeric: true }, { label: '증권사 잔고', numeric: true }, { label: '차이', numeric: true }, { label: '결과' }]}
+          rows={rows.map((h) => ({
+            key: h.account_id + h.symbol,
+            href: h.plan_ids.length === 1 ? '#/monitor?plan=' + h.plan_ids[0] : undefined,
+            cells: [
+              <>
+                {h.name} <small>{h.symbol}</small>
+              </>,
+              h.account,
+              h.plan_qty + '주',
+              h.broker_qty + '주',
+              h.diff_qty ? (h.diff_qty > 0 ? '+' : '') + h.diff_qty + '주' : '0주',
+              <Badge tone={h.status === 'match' ? 'ok' : h.status === 'broker_less' ? 'bad' : 'none'}>{checkNames[h.status]}</Badge>,
+            ],
+          }))}
+        />
+      ) : (
+        <p className="muted">주식을 보유한 계획이 없습니다.</p>
+      )}
+      <p className="help">
+        열려 있는 계획이 보유한다고 적은 수량을 마지막으로 읽은 증권사 잔고와 견줍니다{read.length ? ' (' + read.join(', ') + ' 기준)' : ''}. 자동으로 고치지 않습니다.
+        {outside ? ' 계획 없이 계좌에만 있는 ' + outside + '종목은 직접 보유로 보고 차이로 세지 않습니다.' : ''}
+      </p>
+    </section>
+  )
+}
+
 // Today's trade plans: where each one stands, what its orders did, and why an order was held back.
 export function Monitor({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(15_000)
@@ -262,6 +328,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           )}
         </section>
       )}
+      {state && !plan && <HoldingsCheck />}
       {state && plan && (
         <>
           <section className="card" aria-labelledby="plan-title">
