@@ -229,7 +229,7 @@ def test_switches_over_the_api(signed_in, fake):
     state = signed_in.get("/api/trading").json()
     # Everything starts off: the halt is on and no account trades.
     assert state["halted"] is True and [(a["broker"], a["auto_enabled"], a["orders_supported"]) for a in state["accounts"]] == [("kis", False, True), ("kiwoom", False, False)]
-    assert signed_in.put(f"/api/accounts/{kiwoom}/trading", json={"auto_enabled": True, "max_order_krw": 150000}).json()["code"] == "broker_orders_unsupported"
+    assert signed_in.put(f"/api/accounts/{kiwoom}/trading", json={"auto_enabled": True, "max_order_krw": 150000}).json()["code"] == "kiwoom_orders_disabled"
     assert signed_in.put(f"/api/accounts/{kis}/trading", json={"auto_enabled": True, "max_order_krw": 0}).status_code == 422
     on = signed_in.put(f"/api/accounts/{kis}/trading", json={"auto_enabled": True, "max_order_krw": 150000, "daily_loss_limit_krw": 20000}).json()
     assert (on["auto_enabled"], Decimal(on["max_order_krw"]), Decimal(on["daily_loss_limit_krw"])) == (True, 150000, 20000)

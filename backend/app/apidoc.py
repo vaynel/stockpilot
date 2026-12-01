@@ -32,7 +32,7 @@ R = {
     "GET /accounts/{account_id}/cash-flows": ("계좌의 입출금 기록이다. 최근 200건이다.", "`collected`(증권사가 내역을 주는지), `cash_flows[]`: `flow_id`, `flow_date`, `direction`, `category`, `amount_krw`, `remark`, `source`", []),
     "POST /accounts/{account_id}/cash-flows": ("이체를 직접 적는다. 증권사가 입출금 내역을 주지 않는 계좌에 쓴다.", "만든 행", ["만든 행의 `category`는 항상 `transfer`이고 `source`는 `manual`이다.", "감사 로그에 남는다."]),
     "DELETE /accounts/{account_id}/cash-flows/{flow_id}": ("직접 적은 행을 지운다.", "본문 없음", ["증권사에서 읽은 행은 지울 수 없다 (`cash_flow_from_broker`). 다음에 읽으면 다시 생기기 때문이다."]),
-    "PUT /accounts/{account_id}/trading": ("계좌의 자동매매 스위치와 한도를 정한다.", "`GET /trading`의 `accounts[]` 항목과 같다", ["주문을 지원하지 않는 증권사의 계좌는 켤 수 없다.", "감사 로그에 전후 값이 남는다."]),
+    "PUT /accounts/{account_id}/trading": ("계좌의 자동매매 스위치와 한도를 정한다.", "`GET /trading`의 `accounts[]` 항목과 같다", ["주문을 지원하지 않는 증권사의 계좌는 켤 수 없다.", "키움 계좌는 서버의 키움 주문 스위치(`KIWOOM_ORDERS_ENABLED`)가 꺼져 있으면 `kiwoom_orders_disabled`로 거절한다. 기본은 꺼짐이다.","감사 로그에 전후 값이 남는다."]),
     "POST /accounts/{account_id}/trading/stops/{stop_id}/resolution": ("사용자가 자동 중지를 확인하고 계좌가 다시 매매하게 한다.", "`GET /trading`의 `accounts[]` 항목과 같다", []),
     "GET /portfolio": ("고른 계좌들의 보유 종목을 종목별로 합친다. `account_ids`가 없으면 모든 계좌다.", "`as_of`, `cash_krw`, `equity_krw`, `buying_power_krw`, `positions[]`(`symbol`, `name`, `position_qty`, `sellable_qty`, `cost_krw`, `avg_price_krw`, `price_krw`, `value_krw`, `valuation_pnl_krw`, `lots`, `trading_status`, `is_managed`, `caution`), `accounts[]`", []),
     "GET /positions/{symbol}/history": ("종목 한 개의 날마다의 보유와 평가손익이다.", "`symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`)", []),

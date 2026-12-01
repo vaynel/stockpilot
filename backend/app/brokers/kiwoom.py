@@ -1,6 +1,7 @@
-"""Kiwoom REST API: token, account number and balance.
+"""Kiwoom REST API: token, account number, balance and orders.
 
-Fields follow the Kiwoom REST API document (au10001, ka00001, kt00001, kt00018).
+Fields follow the Kiwoom REST API document (au10001, ka00001, kt00001, kt00018, kt10000, kt10001, kt10003).
+Orders leave only while the setting kiwoom_orders_enabled is true. It is off unless the server is told otherwise.
 A Kiwoom app key belongs to one account, so the key itself tells which account it is.
 """
 import time
@@ -8,7 +9,8 @@ from datetime import date, datetime
 
 import httpx
 
-from .base import BrokerCashFlow, KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, Position, StockInfo, Token, digits, number
+from ..config import settings
+from .base import BrokerCashFlow, KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, OrderReceipt, Position, StockInfo, Token, digits, number
 
 HOSTS = {"real": "https://api.kiwoom.com", "paper": "https://mockapi.kiwoom.com"}
 MAX_PAGES = 20
@@ -162,6 +164,71 @@ class Kiwoom:
                     filled_qty=int(number(row.get("cntr_qty"), "cntr_qty")), fill_price_krw=abs(number(row.get("cntr_uv"), "cntr_uv")),
                     open_qty=int(number(row.get("ord_remnq") or 0, "ord_remnq")), cancelled="취소" in str(row.get("mdfy_cncl", "")), raw=row))
         return found
+
+    AUTH_WORDS = ("토큰", "인증", "appkey", "secretkey", "8005", "8001", "8002", "8030", "8031")
+
+    def _order_call(self, token: str, api_id: str, body: dict) -> dict:
+        """One POST to the order desk (/api/dostk/ordr). The ways it can end are kept apart, because sending again is only safe in some.
+
+        Returns the answer when the broker took it. Raises kiwoom_orders_disabled before anything is sent while the switch is off,
+        order_rejected when the broker answered no, broker_unavailable or broker_auth_failed when the call never reached the
+        order desk, and order_unknown when nobody can tell.
+        """
+        if not settings().kiwoom_orders_enabled:
+            raise BrokerError("kiwoom_orders_disabled", "KIWOOM_ORDERS_ENABLED is off")
+        headers = {"content-type": "application/json;charset=UTF-8", "authorization": "Bearer " + token, "api-id": api_id, "cont-yn": "N", "next-key": ""}
+        for attempt in range(self.RETRIES):
+            wait = self.PAUSE - (time.monotonic() - self.last_call)
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                response = self.http.post("/api/dostk/ordr", json=body, headers=headers)
+            except (httpx.ConnectError, httpx.ConnectTimeout) as error:
+                raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
+            except httpx.HTTPError as error:
+                # The request left. Whether the order exists is not known until the broker's order list is read.
+                raise BrokerError("order_unknown", type(error).__name__) from None
+            finally:
+                self.last_call = time.monotonic()
+            # 429: refused for the number of calls a second, before the order desk. It may be tried again.
+            if response.status_code != 429 or attempt == self.RETRIES - 1:
+                break
+            time.sleep(self.PAUSE * 4 * (attempt + 1))
+        if response.status_code in (401, 403):
+            raise BrokerError("broker_auth_failed", f"HTTP {response.status_code}")
+        if response.status_code == 429:
+            raise BrokerError("broker_unavailable", "HTTP 429", retryable=True)
+        try:
+            data = response.json()
+        except ValueError:
+            raise BrokerError("order_unknown", f"HTTP {response.status_code} without JSON") from None
+        code, message = data.get("return_code"), str(data.get("return_msg", ""))[:200]
+        if response.status_code < 400 and code in (0, "0") and str(data.get("ord_no", "")).strip():
+            return data
+        if response.status_code < 500 and code not in (0, "0", None):
+            if any(word in message for word in self.AUTH_WORDS):
+                raise BrokerError("broker_auth_failed", message)
+            raise BrokerError("order_rejected", message)
+        raise BrokerError("order_unknown", f"HTTP {response.status_code} {message}")
+
+    def place_order(self, token: str, symbol: str, side: str, qty: int, limit_price: int) -> OrderReceipt:
+        """A limit order on KRX for cash: kt10000 buys, kt10001 sells. trde_tp 0 is an ordinary limit order."""
+        body = {"dmst_stex_tp": "KRX", "stk_cd": symbol, "ord_qty": str(qty), "ord_uv": str(limit_price), "trde_tp": "0", "cond_uv": ""}
+        data = self._order_call(token, "kt10000" if side == "buy" else "kt10001", body)
+        return OrderReceipt(order_no=str(data["ord_no"]).strip(), ref={"stk_cd": symbol})
+
+    @staticmethod
+    def order_ref(order: BrokerOrder) -> dict:
+        """What a later cancel needs, taken from the broker's own row of an order whose receipt was lost."""
+        return {"stk_cd": order.symbol}
+
+    def cancel_order(self, token: str, order_no: str, ref: dict) -> None:
+        """Cancels all that is left of an order (kt10003, cncl_qty 0). What already filled stays filled."""
+        self._order_call(token, "kt10003", {"dmst_stex_tp": "KRX", "orig_ord_no": order_no, "stk_cd": ref.get("stk_cd", ""), "cncl_qty": "0"})
+
+    def buying_power(self, token: str):
+        """Cash that can be ordered with now (kt00001, ord_alow_amt)."""
+        return number(self._call(token, "kt00001", {"qry_tp": "3"})[0].get("ord_alow_amt"), "ord_alow_amt")
 
     def cash_flows(self, token: str, start: date, end: date) -> list[BrokerCashFlow]:
         """Deposits and withdrawals of the days in the range (kt00015, kind 1). The range is one year at most.

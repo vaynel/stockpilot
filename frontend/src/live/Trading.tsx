@@ -102,6 +102,7 @@ const holdNames: Record<string, string> = {
   account_stopped: '계좌가 자동 중지됨',
   account_disconnected: '계좌 연결이 끊김',
   broker_orders_unsupported: '이 증권사는 주문을 지원하지 않음',
+  kiwoom_orders_disabled: '서버에서 키움 주문을 꺼 둠',
   awaiting_reconcile: '접수를 확인 중인 주문이 있음',
   stock_restricted: '거래정지나 관리종목',
   duplicate_plan: '같은 종목의 계획이 이미 있음',
@@ -570,7 +571,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                         {a.auto_enabled ? '켜짐' : '꺼짐'}
                       </button>
                     ) : (
-                      <span className="muted">주문 미지원</span>
+                      <span className="muted">{a.broker === 'kiwoom' ? '키움 주문 꺼 둠' : '주문 미지원'}</span>
                     ),
                     a.max_order_krw ? won(Number(a.max_order_krw)) : none,
                     a.daily_loss_limit_krw ? won(Number(a.daily_loss_limit_krw)) : none,
