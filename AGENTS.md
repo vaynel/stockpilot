@@ -6,6 +6,16 @@ StockPilot 작업에서 작성하거나 수정하는 모든 텍스트에는 가�
 
 문장에서는 단어 사이의 관계에 맞는 조사나 접속어를 쓴다. 화면에서 의미가 다른 값은 각각 이름을 붙여 표시한다. 예를 들어 주문 이력의 조회일, 주문 출처, 체결 건수는 별도 항목으로 표시한다.
 
+## 스킬 사용 규칙
+
+모든 작업은 [스킬 정의서](<스킬 정의서.md>)에서 스킬을 골라 읽고 시작한다. 사용자는 설치된 스킬을 모른다. 스킬을 고르는 일은 작업하는 쪽이 한다.
+
+1. 지시를 받으면 스킬 정의서의 두 표에서 해당하는 스킬을 찾는다. 첫 표는 고치는 파일로, 둘째 표는 지시의 낱말로 찾는다.
+2. 파일을 고치기 전에 그 스킬을 Skill 도구로 읽는다. 목록에 없는 스킬(`technical-writing`, `unslop`)은 `SKILL.md`를 직접 읽는다.
+3. 보고에 읽은 스킬과 그 스킬로 정한 것을 적는다. 읽지 않은 스킬은 적지 않는다.
+
+Claude Code에서는 [프로젝트 설정](.claude/settings.json)의 훅이 이 규칙을 강제한다. 문서, 화면 코드, API 경로, 테이블 파일은 필요한 스킬을 읽기 전에는 고칠 수 없다. 훅이 수정을 거절하면 알려 준 스킬을 읽고 다시 한다. Bash로 파일을 써서 훅을 피하지 않는다. 규칙을 바꾸려면 `scripts/skills/rules.json`을 고치고 스킬 정의서를 다시 만든다.
+
 ## 문서 작성 방법
 
 이 저장소에서 문서를 새로 쓰거나 수정하거나 검토할 때는 매번 `technical-writing`을 적용한다. 작업 전에 설치된 스킬의 `SKILL.md`를 읽고, 문장을 마무리할 때는 스킬이 지정한 `unslop`으로 표현을 검토한다. 로컬 스킬을 찾을 수 있으면 해당 설치본을 사용하고, 다른 환경에서는 아래의 고정된 원문을 읽는다. [technical-writing](https://github.com/cursor/plugins/blob/eb4db2b55b2b7dec3d9282754cddf0a56bf4ff10/pstack/skills/technical-writing/SKILL.md)과 [unslop](https://github.com/cursor/plugins/blob/eb4db2b55b2b7dec3d9282754cddf0a56bf4ff10/pstack/skills/unslop/SKILL.md)

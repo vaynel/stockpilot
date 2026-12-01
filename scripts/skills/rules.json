@@ -1,0 +1,72 @@
+{
+  "edit": [
+    {
+      "name": "문서",
+      "paths": ["*.md", "backend/README.md", "scripts/docgen/*.md"],
+      "skip": ["API 정의서.md", "데이터 설계서.md"],
+      "all": ["technical-writing", "unslop"],
+      "why": "문장을 쓰는 기준과 마지막 표현 검토"
+    },
+    {
+      "name": "화면 코드",
+      "paths": ["frontend/src/*.tsx", "frontend/src/*.css", "frontend/src/**/*.tsx", "frontend/src/**/*.css"],
+      "all": ["interface-design"],
+      "any": ["data-display-and-selection", "form-design", "visual-emphasis-and-hierarchy", "information-architecture", "ui-context-and-scope", "modal-and-overlay-patterns", "responsive-paradigms", "ui-density", "repeated-component-alignment", "notifications-and-recovery", "status-colors-and-errors", "gestalt-ui-organisation", "component-family-consistency", "button-states", "loading-states-and-perceived-performance", "nielsen-usability-heuristics", "wcag-accessibility", "tab-navigation", "app-shell", "scroll-areas", "sticky-and-fixed-elements", "dataviz", "impeccable", "ui-ux-pro-max"],
+      "why": "정보의 우선순위와 상태 표시, 그리고 이번 작업의 동작을 다루는 전문 스킬 하나"
+    },
+    {
+      "name": "차트",
+      "paths": ["frontend/src/**/*Chart*.tsx"],
+      "all": ["dataviz"],
+      "why": "차트의 모양, 색, 표시, 손을 댔을 때의 값"
+    },
+    {
+      "name": "API 경로",
+      "paths": ["backend/app/routers/*.py", "backend/app/apidoc.py"],
+      "all": ["api-design-principles"],
+      "why": "경로의 이름, 방법, 상태 코드, 오류의 모양"
+    },
+    {
+      "name": "테이블",
+      "paths": ["backend/app/models.py", "backend/alembic/versions/*.py"],
+      "all": ["postgresql-table-design"],
+      "why": "열의 형식, 키, 제약, 인덱스"
+    },
+    {
+      "name": "장애 대응 문서",
+      "paths": ["운영*장애 복구서.md"],
+      "all": ["incident-runbook-templates"],
+      "why": "감지, 확인, 복구 순서"
+    },
+    {
+      "name": "화면 설계 문서",
+      "paths": ["화면 정의서.md", "UI 디자인 가이드.md"],
+      "all": ["interface-design"],
+      "why": "화면의 구성과 부품 규격"
+    }
+  ],
+  "prompt": [
+    {"words": ["화면", "디자인", "UI", "페이지", "레이아웃"], "skills": ["interface-design"], "judge": "무엇이 먼저 읽히는지, 상태를 어떻게 보이는지"},
+    {"words": ["표", "테이블", "그리드", "목록", "리스트", "정렬", "필터", "검색"], "skills": ["data-display-and-selection", "ui-density"], "judge": "행에 남길 열, 정렬과 필터의 자리, 빈 결과"},
+    {"words": ["차트", "그래프", "시각화", "추이"], "skills": ["dataviz"], "judge": "차트의 종류, 색, 표시, 손을 댔을 때의 값"},
+    {"words": ["입력", "폼", "저장", "날짜", "선택", "설정"], "skills": ["form-design"], "judge": "입력칸의 이름, 검증, 저장과 취소"},
+    {"words": ["달력", "모달", "대화상자", "드롭다운", "팝업", "열리"], "skills": ["modal-and-overlay-patterns"], "judge": "어디에서 열리고 닫은 뒤 어디로 돌아가는지"},
+    {"words": ["메뉴", "이동", "뒤로", "복귀", "경로", "구조", "상세"], "skills": ["information-architecture", "ui-context-and-scope"], "judge": "메뉴 이름과 도착 화면, 돌아갈 곳"},
+    {"words": ["모바일", "휴대폰", "핸드폰", "반응형", "태블릿", "잘림", "잘려", "좁"], "skills": ["responsive-paradigms", "ui-density"], "judge": "기기마다 남길 것과 잘리는 자리"},
+    {"words": ["버튼", "강조", "눈에", "위계", "중복", "두 번", "2개"], "skills": ["visual-emphasis-and-hierarchy", "button-states"], "judge": "한 화면의 주된 동작 하나, 겹치는 정보"},
+    {"words": ["카드", "높이", "줄 맞", "간격", "정렬이"], "skills": ["repeated-component-alignment"], "judge": "반복되는 부품의 끝선과 간격"},
+    {"words": ["알림", "오류", "에러", "실패", "토스트", "경고"], "skills": ["notifications-and-recovery", "status-colors-and-errors"], "judge": "무엇이 잘못됐고 다음에 무엇을 할 수 있는지"},
+    {"words": ["로딩", "느려", "기다"], "skills": ["loading-states-and-perceived-performance"], "judge": "기다리는 동안 보일 것"},
+    {"words": ["접근성", "키보드", "포커스", "스크린 리더"], "skills": ["wcag-accessibility"], "judge": "키보드 조작과 대비"},
+    {"words": ["검수", "리뷰", "점검", "사용성", "불편"], "skills": ["nielsen-usability-heuristics", "impeccable"], "judge": "동선을 따라가며 막히는 곳"},
+    {"words": ["문서", "정의서", "설계서", "README", "가이드", "TODO"], "skills": ["technical-writing", "unslop"], "judge": "문장의 기준과 표현 검토"},
+    {"words": ["API", "엔드포인트", "swagger", "Swagger", "라우트", "응답"], "skills": ["api-design-principles"], "judge": "경로와 오류의 모양"},
+    {"words": ["컬럼", "마이그레이션", "DB", "스키마", "인덱스", "테이블 설계"], "skills": ["postgresql-table-design"], "judge": "열의 형식과 키"},
+    {"words": ["장애", "런북", "복구 절차", "백업"], "skills": ["incident-runbook-templates"], "judge": "감지, 확인, 복구 순서"},
+    {"words": ["인수 기준", "완료 기준", "끝났다고"], "skills": ["wicked-garden-product-acceptance-criteria"], "judge": "시작 조건, 동작, 기대 결과"},
+    {"words": ["테스트", "회귀", "e2e", "브라우저", "캡처", "스크린샷"], "skills": ["playwright-cli"], "judge": "실제 브라우저에서 동선 재생"},
+    {"words": ["AI", "Claude", "Anthropic", "모델", "프롬프트", "LLM"], "skills": ["claude-api"], "judge": "모델 호출의 방법"},
+    {"words": ["Figma", "피그마", "시안", "프레임"], "skills": ["figma-use", "figma-designer"], "judge": "토큰과 부품으로 조립"},
+    {"words": ["와이어프레임", "스케치"], "skills": ["wireframe"], "judge": "저해상도 시안"}
+  ]
+}
