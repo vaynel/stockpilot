@@ -4,9 +4,9 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.7 |
+| 문서 버전 | 1.8 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `4706258` |
+| 기준 커밋 | `22b5807` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 76개 |
 | 서버 | FastAPI |
@@ -999,10 +999,11 @@
 
 ### GET /api/settings/service-keys
 
-증권사가 아닌 바깥 서비스와 그 키의 상태, 그리고 고른 AI다. 자료 서비스는 DART, Tavily, Finnhub이고 AI는 Anthropic, OpenAI, Google이다.
+증권사가 아닌 바깥 서비스와 그 키의 상태, 그리고 고른 AI다. 자료 서비스는 DART, Tavily, Finnhub이고 AI는 Anthropic, OpenAI, Google, 그리고 서버에 로그인된 코딩 에이전트인 Claude Code와 Codex다.
 
-- **응답** `200` (성공): `services[]`(`provider`, `name`, `category`, `purpose`, `configured`, `key_hint`, `verified_at`), `ai`(`provider`, `model`)
+- **응답** `200` (성공): `services[]`(`provider`, `access`, `installed`, `name`, `category`, `purpose`, `configured`, `key_hint`, `verified_at`), `ai`(`provider`, `model`)
 - 키는 응답에 나오지 않는다. 가려진 키만 나온다.
+- 에이전트(`access`가 `agent`)는 키가 없다. `installed`는 서버에 프로그램이 있는지이고, `configured`는 연결 확인에 한 번 답했는지다. 에이전트의 로그인은 서버의 계정에 있어서 이 서버의 모든 사용자가 같은 로그인을 쓴다.
 
 ### PUT /api/settings/service-keys/{provider}
 
@@ -1014,7 +1015,7 @@
 | `api_key` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 200 |
 
 - **응답** `200` (성공): 서비스 한 개
-- **오류**: `404 service_not_found`
+- **오류**: `422 no_key_needed`, `404 service_not_found`
 - 키의 모양이 틀리면 `key_format`, 서비스가 키를 거절하면 `key_refused`다. `detail`에 서비스의 답이 온다.
 - 서비스가 답하지 않거나 하루 호출 수를 넘겼으면 `503`이고 저장하지 않는다. 저장해 둔 키는 그대로 남는다.
 - 감사 로그에 남는다. 키는 기록하지 않는다.
@@ -1039,7 +1040,9 @@
 | `provider` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): 서비스 한 개
-- **오류**: `404 service_key_not_found`
+- **오류**: `404 service_not_found`, `404 service_key_not_found`
+- 에이전트는 한 낱말을 답하게 해 본다. 답하면 그때부터 연결된 것으로 본다.
+- 에이전트가 서버에 없으면 `agent_not_installed`, 로그인이 안 됐거나 답하지 못하면 `agent_failed`, 2분 안에 답이 없으면 `agent_timeout`이다.
 
 ### GET /api/settings/service-keys/{provider}/models
 
@@ -1050,7 +1053,7 @@
 | `provider` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): `models[]`: `id`, `name`
-- **오류**: `422 not_a_language_model`, `404 service_key_not_found`
+- **오류**: `422 not_a_language_model`, `404 service_not_found`, `404 service_key_not_found`
 - AI 서비스에만 쓴다. 자료 서비스에 물으면 `not_a_language_model`이다.
 
 ### PUT /api/settings/ai
@@ -1063,8 +1066,9 @@
 | `model` | 본문 | string | 선택 |  |
 
 - **응답** `200` (성공): `provider`, `model`
-- **오류**: `422 invalid_input`, `422 not_a_language_model`, `404 service_not_found`, `404 service_key_not_found`
-- 키를 저장한 서비스만 고를 수 있다 (`service_key_not_found`).
+- **오류**: `422 invalid_input`, `422 not_a_language_model`, `404 service_key_not_found`, `404 service_not_found`
+- 키를 저장한 서비스와 연결 확인에 답한 에이전트만 고를 수 있다 (`service_key_not_found`).
+- 고르면 주간 리포트의 제목을 그 AI가 쓴다. AI에는 수익률, 건수, 이름만 보내고 금액은 보내지 않는다. OpenAI와 Gemini는 고를 수 있지만 아직 부르지 않아 서버의 규칙이 쓴다.
 - 둘 다 비워 보내면 고른 것을 없앤다.
 - 고른 서비스의 키를 지우면 고른 것도 없어진다.
 
@@ -1099,3 +1103,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.5 | 2026-12-01 | 매매일지의 차트(`GET /journal/days/{day}/chart`)를 더했다. |
 | 1.6 | 2026-12-01 | 리포트의 경로 4개(`GET`, `POST /reports`, `GET`, `DELETE /reports/{report_id}`)를 더했다. |
 | 1.7 | 2026-12-01 | `POST /reports`가 포트폴리오 리포트(`portfolio`)를 받는다. 그 `facts`와 `body`의 항목을 적었다. |
+| 1.8 | 2026-12-01 | 키 없이 쓰는 AI(`claude_code`, `codex`)를 더했다. 서비스에 `access`와 `installed`가 생겼고, 주간 리포트의 `facts`에 테마 순위와 보유 종목의 주간 등락이 생겼다. |
