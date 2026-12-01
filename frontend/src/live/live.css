@@ -170,6 +170,29 @@ a.strategy-card { color: inherit; text-decoration: none; cursor: pointer; transi
 a.strategy-card:hover { box-shadow: 0 0 0 1px var(--secondary); text-decoration: none; }
 a.strategy-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .strategy-badges { display: flex; gap: 6px; flex: none; }
+/* The tick that puts a finished run into a comparison. The label is the target, so a finger does not have to hit the box. */
+.pick-run { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -4px 0; cursor: pointer; }
+.pick-run input { width: 18px; height: 18px; min-height: 0 !important; margin: 0; cursor: inherit; }
+.pick-run:has(input:disabled) { cursor: not-allowed; }
+@media (max-width: 620px) { .pick-run { width: 40px; height: 44px; margin: -8px 0 -8px -8px; } }
+/* The two runs of a comparison, named A and B once above the tables that use the letters as column heads. */
+.compare-runs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; margin: 0 0 12px; }
+.compare-runs > div { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: start; gap: 8px; }
+.compare-runs dt { width: 24px; height: 24px; border-radius: 6px; background: var(--divider); font-size: 13px; font-weight: 700; line-height: 24px; text-align: center; }
+.compare-runs dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin: 0; }
+.compare-runs dd small { color: var(--secondary); }
+.backtest-compare > .muted { margin: 0; font-size: 13px; }
+@media (max-width: 620px) { .compare-runs { grid-template-columns: minmax(0, 1fr); } }
+/* On a phone the four columns of a comparison share the width by fixed parts, so the difference is never pushed off the screen. A long name is cut, a number is not. */
+@media (max-width: 620px) {
+  .compare-table .data-table-wrap.grid .data-table { table-layout: fixed; width: 100%; }
+  .compare-table .data-table-wrap.grid .data-table td { max-width: none; }
+  .compare-table .data-table th:not(.col-detail) { width: 25%; }
+  .compare-table .data-table th.title, .compare-table .data-table th:first-child:not(.col-detail) { width: 23%; }
+  .compare-table .data-table th:last-child { width: 27%; }
+  .compare-settings .data-table th.title { width: 44%; }
+  .compare-settings .data-table th:not(.col-detail, .title) { width: 28%; }
+}
 /* The badges of a strategy and, for one the investor built, the button that deletes it: one group at the end of the name's row. */
 .strategy-name-tools { display: flex; align-items: center; gap: 12px; flex: none; }
 dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight: 500; }

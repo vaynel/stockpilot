@@ -73,7 +73,7 @@ export function useStacked(wrap: RefObject<HTMLDivElement | null>) {
 // `grid` keeps one line per record on a phone: records that are compared row by row, such as fills and holdings.
 export function DataTable({ label, columns, rows, title = 0, compact, grid }: { label: string; columns: Column[]; rows: Row[]; title?: number; compact?: boolean; grid?: boolean }) {
   function open(event: MouseEvent<HTMLTableRowElement>, href: string) {
-    if ((event.target as HTMLElement).closest('a, button, input, select')) return
+    if ((event.target as HTMLElement).closest('a, button, input, select, label')) return
     if (getSelection()?.toString()) return
     // A stacked block is tall and easy to hit while scrolling, so only its link navigates.
     if (getComputedStyle(event.currentTarget).display !== 'table-row') return
