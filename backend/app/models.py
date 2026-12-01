@@ -889,6 +889,51 @@ class Report(Base):
     finished_at: Mapped[datetime | None] = mapped_column(Time)
 
 
+class ReportCheck(Base):
+    """One condition a stock report left to be judged later from the daily bars. The rule writes it; nothing rewrites it after.
+
+    The day counted is a trading day of the stock: the check is judged on the `horizon_days`th daily bar after `made_on`.
+    """
+
+    __tablename__ = "report_checks"
+    __table_args__ = (
+        UniqueConstraint("report_id", "key"),
+        CheckConstraint("kind IN ('close_above', 'above_ma', 'beats_index')", name="ck_report_checks_kind"),
+        CheckConstraint("status IN ('pending', 'met', 'missed', 'void')", name="ck_report_checks_status"),
+        CheckConstraint("horizon_days > 0", name="ck_report_checks_horizon"),
+        # The collector asks for the checks that are due and still open.
+        Index("ix_report_checks_pending_due", "due_on", postgresql_where="status = 'pending'"),
+    )
+    check_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("reports.report_id", ondelete="CASCADE"))
+    # The name of the condition within its report: ma20_5d, close_20d, kospi_20d.
+    key: Mapped[str] = mapped_column(Text)
+    symbol: Mapped[str] = mapped_column(Text)
+    # close_above: the close is over threshold_krw. above_ma: the close is over its ma_days average. beats_index: the stock's return since made_on is over the index's.
+    kind: Mapped[str] = mapped_column(Text)
+    threshold_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    ma_days: Mapped[int | None] = mapped_column()
+    index_name: Mapped[str | None] = mapped_column(Text)
+    horizon_days: Mapped[int] = mapped_column()
+    # The day of the daily bar the report was written from, its close, and the index's close on that day.
+    made_on: Mapped[date] = mapped_column(Date)
+    base_close_krw: Mapped[Decimal] = mapped_column(Numeric)
+    base_index: Mapped[Decimal | None] = mapped_column(Numeric)
+    # The day the check is expected to be judged, counted in weekdays. A holiday moves the judging later, never earlier.
+    due_on: Mapped[date] = mapped_column(Date)
+    # The condition as the rule wrote it, and the sentence a language model added to explain it.
+    label: Mapped[str] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    # pending | met | missed | void (the bars or the index needed to judge never came)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")
+    judged_on: Mapped[date | None] = mapped_column(Date)
+    judged_at: Mapped[datetime | None] = mapped_column(Time)
+    # What was seen on the judging day: the close, and what it was held against (the average, or the index's return in percent).
+    observed_close_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    observed_value: Mapped[Decimal | None] = mapped_column(Numeric)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class MarketQuote(Base):
     """One day's close of something the whole market is read by: an index, the exchange rate, a bond yield, the night futures."""
 

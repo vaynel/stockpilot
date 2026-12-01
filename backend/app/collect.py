@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from . import cashflow, notify, sync
 from .market import daily, disclosures, investors, themes, series
+from .reports import checks
 from .trading import executor
 from .auth import now
 from .brokers import BrokerError
@@ -108,6 +109,13 @@ def main() -> None:
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
             print("disclosures failed", type(error).__name__)
+        try:  # conditions of stock reports whose day has come. On a database without the table yet this fails and the run goes on.
+            judged = checks.judge_due(db)
+            if judged:
+                print("report checks", judged)
+        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
+            db.rollback()
+            print("report checks failed", type(error).__name__)
         try:
             read = investors.collect_due(db, now())
             if read:
