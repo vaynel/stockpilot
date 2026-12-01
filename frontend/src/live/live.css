@@ -170,6 +170,9 @@ a.strategy-card { color: inherit; text-decoration: none; cursor: pointer; transi
 a.strategy-card:hover { box-shadow: 0 0 0 1px var(--secondary); text-decoration: none; }
 a.strategy-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .strategy-badges { display: flex; gap: 6px; flex: none; }
+/* The badges of a strategy and, for one the investor built, the button that deletes it: one group at the end of the name's row. */
+.strategy-name-tools { display: flex; align-items: center; gap: 12px; flex: none; }
+dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight: 500; }
 /* The detail opens with what the rule is: its picture beside its conditions and its returns. */
 .strategy-hero { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 32px; align-items: start; }
 .strategy-hero .strategy-art { aspect-ratio: 272 / 112; }

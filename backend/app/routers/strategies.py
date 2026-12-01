@@ -170,16 +170,28 @@ def build_strategy(body: BuildInput, user: User = Depends(current_user), db: Ses
 
 @router.delete("/strategies/{strategy_id}", status_code=204)
 def delete_strategy(strategy_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Removes a strategy the investor put together, as long as nothing was run or assigned with it."""
+    """Removes a strategy the investor put together, with its versions and their backtest runs.
+
+    A strategy that trades or has traded stays: an assignment would lose its rule, and a plan would lose the version it
+    was made from. A strategy of the code belongs to everyone and is never removed.
+    """
     strategy = db.get(Strategy, int(strategy_id)) if strategy_id.isdigit() else None
-    if not strategy or strategy.owner_user_id != user.user_id:
+    if not strategy or strategy.owner_user_id not in (None, user.user_id):
         raise ApiError(404, "strategy_not_found", "strategy_id")
+    if strategy.owner_user_id is None:
+        raise ApiError(409, "strategy_built_in", "strategy_id")
     ids = [v.version_id for v in strategy.versions] or [0]
-    used = db.scalar(select(BacktestRun.run_id).where(BacktestRun.version_id.in_(ids)).limit(1)) or db.scalar(select(StrategyAssignment.assignment_id).where(StrategyAssignment.version_id.in_(ids)).limit(1)) \
-        or db.scalar(select(TradePlan.plan_id).where(TradePlan.version_id.in_(ids)).limit(1))
-    if used:
-        raise ApiError(409, "strategy_in_use", "strategy_id")
-    audit.record(db, action="strategy.delete", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=strategy_id, changes={"name": [strategy.name, None]})
+    if db.scalar(select(StrategyAssignment.assignment_id).where(StrategyAssignment.version_id.in_(ids)).limit(1)):
+        raise ApiError(409, "strategy_assigned", "strategy_id")
+    if db.scalar(select(TradePlan.plan_id).where(TradePlan.version_id.in_(ids)).limit(1)):
+        raise ApiError(409, "strategy_has_plans", "strategy_id")
+    # A run that is still going writes its trades and its verdict when it ends. It has to end first.
+    if db.scalar(select(BacktestRun.run_id).where(BacktestRun.version_id.in_(ids), BacktestRun.status.in_(("queued", "running"))).limit(1)):
+        raise ApiError(409, "backtest_running", "strategy_id", retryable=True)
+    runs = db.scalar(select(func.count()).select_from(BacktestRun).where(BacktestRun.version_id.in_(ids)))
+    audit.record(db, action="strategy.delete", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=strategy_id,
+                 changes={"name": [strategy.name, None], "versions": [len(strategy.versions), 0], "backtest_runs": [runs, 0]})
+    # The runs and their trades go with the versions: the database removes them (ON DELETE CASCADE).
     db.delete(strategy)
     db.commit()
     return Response(status_code=204)
