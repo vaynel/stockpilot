@@ -4,9 +4,9 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.6 |
+| 문서 버전 | 1.7 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `c19a0a8` |
+| 기준 커밋 | `e9265c4` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 76개 |
 | 서버 | FastAPI |
@@ -474,8 +474,9 @@
 
 - **응답** `202` (받음, 뒤에서 실행): 리포트 한 편. `status`가 `writing`이다
 - **오류**: `422 report_kind_not_ready`, `422 week_not_started`
-- 지금은 `weekly`만 된다. 다른 종류는 `report_kind_not_ready`다.
+- `weekly`와 `portfolio`가 된다. `stock`은 `report_kind_not_ready`다.
 - 주간 리포트는 사용자와 주마다 하나다. 같은 주를 다시 요청하면 같은 리포트를 다시 쓴다.
+- 포트폴리오 리포트는 사용자와 날마다 하나다. `week`은 쓰지 않는다. 리밸런싱 제안은 글과 표이고 주문을 내지 않는다.
 - 숫자는 서버가 계산한다. 지금은 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.
 - 지수, 시장 전체의 순매수, 환율, 금리, 미국 지수, 야간선물은 연결된 한국투자 계좌로 읽는다. 읽지 못한 자료와 아직 읽지 않는 뉴스는 `facts`에서 `null`이고 그 이름이 `warnings`에 온다.
 - 감사 로그에 남는다.
@@ -492,6 +493,8 @@
 - **오류**: `404 report_not_found`
 - 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
 - `body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다.
+- 포트폴리오 리포트의 `facts`에는 `totals`, `holdings`, `versus`, `risk`, `risks`, `correlation`, `liquidity`, `specific`, `equity_days`, `limits`, `rebalance`, `thresholds`가 있다. 테마와 공시는 아직 읽지 않아 `themes`와 `disclosures`가 `null`이다.
+- 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
 
 ### DELETE /api/reports/{report_id}
 
@@ -1094,3 +1097,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.4 | 2026-12-01 | 외부 서비스에 Tavily, Finnhub, Anthropic, OpenAI, Google을 더했다. 모델 목록(`GET /settings/service-keys/{provider}/models`)과 사용할 AI(`PUT /settings/ai`)를 더했다. |
 | 1.5 | 2026-12-01 | 매매일지의 차트(`GET /journal/days/{day}/chart`)를 더했다. |
 | 1.6 | 2026-12-01 | 리포트의 경로 4개(`GET`, `POST /reports`, `GET`, `DELETE /reports/{report_id}`)를 더했다. |
+| 1.7 | 2026-12-01 | `POST /reports`가 포트폴리오 리포트(`portfolio`)를 받는다. 그 `facts`와 `body`의 항목을 적었다. |
