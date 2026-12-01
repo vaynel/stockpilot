@@ -54,17 +54,25 @@ def restricted(stock: Stock | None) -> bool:
     return bool(stock and (stock.trading_status != "normal" or stock.is_managed or stock.caution == "정리매매"))
 
 
+_risk_check_failed: list[str] = []
+
+
 def risk_disclosed(db: Session, account_id: int, symbol: str, today: date) -> bool:
     """Whether the stock has a risk disclosure in the last 30 days, for an investor who chose to keep such stocks out.
 
     The switch is off unless the investor turned it on, and then nothing is looked up. Only stored disclosures are
     read: a stock whose filings were never collected passes.
     """
-    account = db.get(Account, account_id)
-    setting = db.get(UserSetting, account.user_id) if account else None
-    if not setting or not setting.exclude_risk_disclosures:
+    try:
+        # In a savepoint: this check is an extra, and a failure here, such as a database that has not been migrated yet, must leave the plans as they were.
+        with db.begin_nested():
+            chosen = db.scalar(select(UserSetting.exclude_risk_disclosures).join(Account, Account.user_id == UserSetting.user_id).where(Account.account_id == account_id))
+            return bool(chosen) and bool(disclosures.between(db, [symbol], today - timedelta(days=disclosures.RISK_DAYS), today, risk_only=True, limit=1))
+    except Exception:  # noqa: BLE001
+        if not _risk_check_failed:  # once a process: the planner asks for every candidate every minute
+            log.exception("risk disclosures could not be read: no stock is kept out for them")
+            _risk_check_failed.append(symbol)
         return False
-    return bool(disclosures.between(db, [symbol], today - timedelta(days=disclosures.RISK_DAYS), today, risk_only=True, limit=1))
 
 
 def last_session(db: Session, today: date) -> date:

@@ -255,7 +255,8 @@ def test_a_swing_plan_sold_today_counts_in_the_loss_of_the_day(desk, fake):
     swing.trade_date, swing.closed_at = executor.today() - timedelta(days=3), now()
     # A swing plan that closed on an earlier day does not count, and neither does one that is still held at its cost.
     old = plan_of(db, account, symbol="051910", state="closed", bought_krw=900_000, sold_krw=100_000)
-    old.trade_date, old.closed_at = executor.today() - timedelta(days=5), now() - timedelta(days=2)
+    # Counted from the test's own Monday: two days before the real clock is that Monday itself from 2026-12-02 on.
+    old.trade_date, old.closed_at = executor.today() - timedelta(days=5), MONDAY - timedelta(days=2)
     kept = plan_of(db, account, symbol="005930", state="holding", held_qty=10, avg_entry_krw=84_000, bought_krw=840_000)
     kept.trade_date = executor.today() - timedelta(days=1)
     db.commit()

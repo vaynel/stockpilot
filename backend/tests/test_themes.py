@@ -80,3 +80,16 @@ def test_the_portfolio_report_weighs_holdings_by_theme(signed_in, fake, monkeypa
     reb = report["facts"]["rebalance"]
     assert [(t["symbol"], t["sell_qty"]) for t in reb["trades"]] == [("AAA", 3)] and reb["after"]["top_theme_pct"] == 36.0
     assert "가장 큰 테마의 비중은 36.0%가 된다." in report["body"]["chapters"]["rebalance"] and "반도체 장비 테마의 보유 종목이 함께 10% 내리면 60,000원을 잃는다." in report["body"]["chapters"]["market"]
+
+
+def test_the_readings_of_the_day_are_stored_even_when_the_stocks_of_the_themes_can_not_be(signed_in, fake, monkeypatch):
+    assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
+    fake.themes = {"100": ("반도체_장비", 2.5, [("005930", "삼성전자", 80_000, 100)])}
+
+    def broken(db, day, rows):
+        db.execute(__import__("sqlalchemy").text("SELECT * FROM a_table_that_is_not_there"))
+
+    monkeypatch.setattr(themes, "store_members", broken)
+    with session_factory()() as db:
+        assert themes.store(db, now().astimezone(KST).date(), "close", themes.read(db)) == 1
+        assert [t.theme_code for t in db.scalars(select(ThemeDay))] == ["100"] and members(db) == {}

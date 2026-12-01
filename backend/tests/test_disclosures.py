@@ -219,6 +219,15 @@ def test_a_risk_disclosure_keeps_a_stock_out_of_the_plans_only_when_the_investor
         db.commit()
         assert planner.risk_disclosed(db, account_id, "005930", today) is True and planner.risk_disclosed(db, account_id, "000660", today) is False
 
+        # A lookup that fails, as on a database that was not migrated, keeps no stock out: the plans are made as before.
+        def broken(*args, **kwargs):
+            db.execute(__import__("sqlalchemy").text("SELECT * FROM a_table_that_is_not_there"))
+
+        monkeypatch.setattr(disclosures, "between", broken)
+        assert planner.risk_disclosed(db, account_id, "005930", today) is False
+        assert db.scalar(select(TradePlan.plan_id).limit(1)) is not None  # the session still works after the failed statement
+        monkeypatch.undo()
+
         # With the switch on, the collector also reads today's candidates of the investor's assignments.
         assignment = db.scalar(select(StrategyAssignment))
         db.add(TradeCandidate(assignment_id=assignment.assignment_id, trade_date=date.today(), symbol="035720", line_krw=50_000))

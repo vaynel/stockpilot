@@ -9,6 +9,7 @@ The leading themes of a day are the three with the most money traded in their st
 are read back, so the rule can change without collecting anything again.
 """
 import argparse
+import logging
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -25,6 +26,7 @@ from ..db import session_factory
 from ..models import Account, MarketDay, ThemeDay, ThemeStock
 from ..security import decrypt_json
 
+log = logging.getLogger(__name__)
 # 0930 is read from 09:30 for a quarter of an hour. close is read any time after the market has closed.
 EARLY = ("09:30", "09:45")
 CLOSE_FROM = "15:45"
@@ -81,7 +83,11 @@ def members_as_of(db: Session) -> date | None:
 
 def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "kiwoom") -> int:
     if rows:
-        store_members(db, day, rows)
+        try:  # which stocks the themes hold is an extra: the readings of the day are stored whether or not it can be
+            with db.begin_nested():
+                store_members(db, day, rows)
+        except Exception:  # noqa: BLE001
+            log.exception("the stocks of the themes were not stored")
         rows = [{name: value for name, value in row.items() if name != "members"} for row in rows]
         statement = insert(ThemeDay).values([{"trade_date": day, "slot": slot, "source": source, **row} for row in rows])
         db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "slot", "theme_code"], set_={
