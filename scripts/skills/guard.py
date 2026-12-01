@@ -25,7 +25,7 @@ ROOT = HERE.parent.parent
 RULES = json.loads((HERE / "rules.json").read_text(encoding="utf-8"))
 SKILL_FILE = re.compile(r"([A-Za-z0-9_-]+)/SKILL\.md")
 HOMES = [ROOT / ".claude" / "skills", Path.home() / ".claude" / "skills", Path.home() / ".claude" / "plugins"]
-BUNDLED = {"dataviz", "claude-api"}
+BUNDLED = {"dataviz", "claude-api", "code-review", "simplify", "security-review", "run"}
 
 
 def plain(name: str) -> str:
@@ -163,14 +163,42 @@ def names() -> list[str]:
     return sorted(set(found))
 
 
+def listed() -> list[str]:
+    return [name for group in RULES["catalog"] for name, _ in group["skills"]]
+
+
 def check() -> int:
-    missing = [s for s in names() if s not in BUNDLED and not where(s)]
-    print("없는 스킬: " + (", ".join(missing) if missing else "없음"))
-    return 1 if missing else 0
+    """Every rule skill is installed and listed, and every skill installed for this project is listed."""
+    catalog = listed()
+    missing = [s for s in sorted(set(names() + catalog)) if s not in BUNDLED and not where(s)]
+    unlisted = sorted(set(names()) - set(catalog))
+    home = ROOT / ".claude" / "skills"
+    unlisted += sorted(d.name for d in home.iterdir() if (d / "SKILL.md").exists() and d.name not in catalog) if home.exists() else []
+    twice = sorted({s for s in catalog if catalog.count(s) > 1})
+    print("설치되지 않은 스킬: " + (", ".join(missing) or "없음"))
+    print("목록에 없는 스킬: " + (", ".join(unlisted) or "없음"))
+    print("두 번 적힌 스킬: " + (", ".join(twice) or "없음"))
+    return 1 if missing or unlisted or twice else 0
+
+
+def catalog_section() -> list[str]:
+    forced = {s for rule in RULES["edit"] for s in rule.get("all", [])}
+    one_of = {s for rule in RULES["edit"] for s in rule.get("any", [])}
+    hinted = {s for rule in RULES["prompt"] for s in rule["skills"]}
+    total = len(listed())
+    out = ["## 스킬 목록", "", f"쓸 수 있는 스킬 {total}개를 일의 종류로 나눴다. 마지막 열은 훅이 그 스킬을 어떻게 다루는지다.", ""]
+    out += ["| 표시 | 뜻 |", "| --- | --- |", "| 강제 | 해당 파일을 고치기 전에 반드시 읽는다. |", "| 택일 | 화면 코드를 고치기 전에 이 표시가 붙은 스킬 가운데 하나 이상을 읽는다. |", "| 알림 | 지시에 해당 낱말이 있으면 훅이 알려 준다. |", "| 필요할 때 | 훅이 다루지 않는다. 작업에 맞으면 골라 읽는다. |", ""]
+    for group in RULES["catalog"]:
+        out += [f"### {group['group']}", "", f"쓰는 때: {group['when']}.", "", "| 스킬 | 다루는 것 | 훅 |", "| --- | --- | --- |"]
+        for name, use in group["skills"]:
+            marks = [m for m, s in (("강제", forced), ("택일", one_of), ("알림", hinted)) if name in s]
+            out.append(f"| `{name}` | {use} | {', '.join(marks) or '필요할 때'} |")
+        out.append("")
+    return out
 
 
 def doc() -> None:
-    out = [(HERE / "head.md").read_text(encoding="utf-8").rstrip(), "", "## 파일을 고치기 전에 읽어야 하는 스킬", ""]
+    out = [(HERE / "head.md").read_text(encoding="utf-8").rstrip(), ""] + catalog_section() + ["## 파일을 고치기 전에 읽어야 하는 스킬", ""]
     out += ["아래 파일을 Edit나 Write로 고치려 하면 훅이 이 세션의 기록을 확인한다. 스킬을 읽지 않았으면 수정을 거절하고 읽을 스킬을 알려 준다.", ""]
     out += ["| 작업 | 고치는 파일 | 반드시 읽을 스킬 | 그 스킬로 정하는 것 |", "| --- | --- | --- | --- |"]
     for rule in RULES["edit"]:

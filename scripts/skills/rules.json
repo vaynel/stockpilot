@@ -2,71 +2,797 @@
   "edit": [
     {
       "name": "문서",
-      "paths": ["*.md", "backend/README.md", "scripts/docgen/*.md"],
-      "skip": ["API 정의서.md", "데이터 설계서.md"],
-      "all": ["technical-writing", "unslop"],
+      "paths": [
+        "*.md",
+        "backend/README.md",
+        "scripts/docgen/*.md"
+      ],
+      "skip": [
+        "API 정의서.md",
+        "데이터 설계서.md"
+      ],
+      "all": [
+        "technical-writing",
+        "unslop"
+      ],
       "why": "문장을 쓰는 기준과 마지막 표현 검토"
     },
     {
       "name": "화면 코드",
-      "paths": ["frontend/src/*.tsx", "frontend/src/*.css", "frontend/src/**/*.tsx", "frontend/src/**/*.css"],
-      "all": ["interface-design"],
-      "any": ["data-display-and-selection", "form-design", "visual-emphasis-and-hierarchy", "information-architecture", "ui-context-and-scope", "modal-and-overlay-patterns", "responsive-paradigms", "ui-density", "repeated-component-alignment", "notifications-and-recovery", "status-colors-and-errors", "gestalt-ui-organisation", "component-family-consistency", "button-states", "loading-states-and-perceived-performance", "nielsen-usability-heuristics", "wcag-accessibility", "tab-navigation", "app-shell", "scroll-areas", "sticky-and-fixed-elements", "dataviz", "impeccable", "ui-ux-pro-max"],
+      "paths": [
+        "frontend/src/*.tsx",
+        "frontend/src/*.css",
+        "frontend/src/**/*.tsx",
+        "frontend/src/**/*.css"
+      ],
+      "all": [
+        "interface-design"
+      ],
+      "any": [
+        "data-display-and-selection",
+        "form-design",
+        "visual-emphasis-and-hierarchy",
+        "information-architecture",
+        "ui-context-and-scope",
+        "modal-and-overlay-patterns",
+        "responsive-paradigms",
+        "ui-density",
+        "repeated-component-alignment",
+        "notifications-and-recovery",
+        "status-colors-and-errors",
+        "gestalt-ui-organisation",
+        "component-family-consistency",
+        "button-states",
+        "loading-states-and-perceived-performance",
+        "nielsen-usability-heuristics",
+        "wcag-accessibility",
+        "tab-navigation",
+        "app-shell",
+        "scroll-areas",
+        "sticky-and-fixed-elements",
+        "dataviz",
+        "impeccable",
+        "ui-ux-pro-max"
+      ],
       "why": "정보의 우선순위와 상태 표시, 그리고 이번 작업의 동작을 다루는 전문 스킬 하나"
     },
     {
       "name": "차트",
-      "paths": ["frontend/src/**/*Chart*.tsx"],
-      "all": ["dataviz"],
+      "paths": [
+        "frontend/src/**/*Chart*.tsx"
+      ],
+      "all": [
+        "dataviz"
+      ],
       "why": "차트의 모양, 색, 표시, 손을 댔을 때의 값"
     },
     {
       "name": "API 경로",
-      "paths": ["backend/app/routers/*.py", "backend/app/apidoc.py"],
-      "all": ["api-design-principles"],
+      "paths": [
+        "backend/app/routers/*.py",
+        "backend/app/apidoc.py"
+      ],
+      "all": [
+        "api-design-principles"
+      ],
       "why": "경로의 이름, 방법, 상태 코드, 오류의 모양"
     },
     {
       "name": "테이블",
-      "paths": ["backend/app/models.py", "backend/alembic/versions/*.py"],
-      "all": ["postgresql-table-design"],
+      "paths": [
+        "backend/app/models.py",
+        "backend/alembic/versions/*.py"
+      ],
+      "all": [
+        "postgresql-table-design"
+      ],
       "why": "열의 형식, 키, 제약, 인덱스"
     },
     {
       "name": "장애 대응 문서",
-      "paths": ["운영*장애 복구서.md"],
-      "all": ["incident-runbook-templates"],
+      "paths": [
+        "운영*장애 복구서.md"
+      ],
+      "all": [
+        "incident-runbook-templates"
+      ],
       "why": "감지, 확인, 복구 순서"
     },
     {
       "name": "화면 설계 문서",
-      "paths": ["화면 정의서.md", "UI 디자인 가이드.md"],
-      "all": ["interface-design"],
+      "paths": [
+        "화면 정의서.md",
+        "UI 디자인 가이드.md"
+      ],
+      "all": [
+        "interface-design"
+      ],
       "why": "화면의 구성과 부품 규격"
     }
   ],
   "prompt": [
-    {"words": ["화면", "디자인", "UI", "페이지", "레이아웃"], "skills": ["interface-design"], "judge": "무엇이 먼저 읽히는지, 상태를 어떻게 보이는지"},
-    {"words": ["표", "테이블", "그리드", "목록", "리스트", "정렬", "필터", "검색"], "skills": ["data-display-and-selection", "ui-density"], "judge": "행에 남길 열, 정렬과 필터의 자리, 빈 결과"},
-    {"words": ["차트", "그래프", "시각화", "추이"], "skills": ["dataviz"], "judge": "차트의 종류, 색, 표시, 손을 댔을 때의 값"},
-    {"words": ["입력", "폼", "저장", "날짜", "선택", "설정"], "skills": ["form-design"], "judge": "입력칸의 이름, 검증, 저장과 취소"},
-    {"words": ["달력", "모달", "대화상자", "드롭다운", "팝업", "열리"], "skills": ["modal-and-overlay-patterns"], "judge": "어디에서 열리고 닫은 뒤 어디로 돌아가는지"},
-    {"words": ["메뉴", "이동", "뒤로", "복귀", "경로", "구조", "상세"], "skills": ["information-architecture", "ui-context-and-scope"], "judge": "메뉴 이름과 도착 화면, 돌아갈 곳"},
-    {"words": ["모바일", "휴대폰", "핸드폰", "반응형", "태블릿", "잘림", "잘려", "좁"], "skills": ["responsive-paradigms", "ui-density"], "judge": "기기마다 남길 것과 잘리는 자리"},
-    {"words": ["버튼", "강조", "눈에", "위계", "중복", "두 번", "2개"], "skills": ["visual-emphasis-and-hierarchy", "button-states"], "judge": "한 화면의 주된 동작 하나, 겹치는 정보"},
-    {"words": ["카드", "높이", "줄 맞", "간격", "정렬이"], "skills": ["repeated-component-alignment"], "judge": "반복되는 부품의 끝선과 간격"},
-    {"words": ["알림", "오류", "에러", "실패", "토스트", "경고"], "skills": ["notifications-and-recovery", "status-colors-and-errors"], "judge": "무엇이 잘못됐고 다음에 무엇을 할 수 있는지"},
-    {"words": ["로딩", "느려", "기다"], "skills": ["loading-states-and-perceived-performance"], "judge": "기다리는 동안 보일 것"},
-    {"words": ["접근성", "키보드", "포커스", "스크린 리더"], "skills": ["wcag-accessibility"], "judge": "키보드 조작과 대비"},
-    {"words": ["검수", "리뷰", "점검", "사용성", "불편"], "skills": ["nielsen-usability-heuristics", "impeccable"], "judge": "동선을 따라가며 막히는 곳"},
-    {"words": ["문서", "정의서", "설계서", "README", "가이드", "TODO"], "skills": ["technical-writing", "unslop"], "judge": "문장의 기준과 표현 검토"},
-    {"words": ["API", "엔드포인트", "swagger", "Swagger", "라우트", "응답"], "skills": ["api-design-principles"], "judge": "경로와 오류의 모양"},
-    {"words": ["컬럼", "마이그레이션", "DB", "스키마", "인덱스", "테이블 설계"], "skills": ["postgresql-table-design"], "judge": "열의 형식과 키"},
-    {"words": ["장애", "런북", "복구 절차", "백업"], "skills": ["incident-runbook-templates"], "judge": "감지, 확인, 복구 순서"},
-    {"words": ["인수 기준", "완료 기준", "끝났다고"], "skills": ["wicked-garden-product-acceptance-criteria"], "judge": "시작 조건, 동작, 기대 결과"},
-    {"words": ["테스트", "회귀", "e2e", "브라우저", "캡처", "스크린샷"], "skills": ["playwright-cli"], "judge": "실제 브라우저에서 동선 재생"},
-    {"words": ["AI", "Claude", "Anthropic", "모델", "프롬프트", "LLM"], "skills": ["claude-api"], "judge": "모델 호출의 방법"},
-    {"words": ["Figma", "피그마", "시안", "프레임"], "skills": ["figma-use", "figma-designer"], "judge": "토큰과 부품으로 조립"},
-    {"words": ["와이어프레임", "스케치"], "skills": ["wireframe"], "judge": "저해상도 시안"}
+    {
+      "words": [
+        "화면",
+        "디자인",
+        "UI",
+        "페이지",
+        "레이아웃"
+      ],
+      "skills": [
+        "interface-design"
+      ],
+      "judge": "무엇이 먼저 읽히는지, 상태를 어떻게 보이는지"
+    },
+    {
+      "words": [
+        "표",
+        "테이블",
+        "그리드",
+        "목록",
+        "리스트",
+        "정렬",
+        "필터",
+        "검색"
+      ],
+      "skills": [
+        "data-display-and-selection",
+        "ui-density"
+      ],
+      "judge": "행에 남길 열, 정렬과 필터의 자리, 빈 결과"
+    },
+    {
+      "words": [
+        "차트",
+        "그래프",
+        "시각화",
+        "추이"
+      ],
+      "skills": [
+        "dataviz"
+      ],
+      "judge": "차트의 종류, 색, 표시, 손을 댔을 때의 값"
+    },
+    {
+      "words": [
+        "입력",
+        "폼",
+        "저장",
+        "날짜",
+        "선택",
+        "설정"
+      ],
+      "skills": [
+        "form-design"
+      ],
+      "judge": "입력칸의 이름, 검증, 저장과 취소"
+    },
+    {
+      "words": [
+        "달력",
+        "모달",
+        "대화상자",
+        "드롭다운",
+        "팝업",
+        "열리"
+      ],
+      "skills": [
+        "modal-and-overlay-patterns"
+      ],
+      "judge": "어디에서 열리고 닫은 뒤 어디로 돌아가는지"
+    },
+    {
+      "words": [
+        "메뉴",
+        "이동",
+        "뒤로",
+        "복귀",
+        "경로",
+        "구조",
+        "상세"
+      ],
+      "skills": [
+        "information-architecture",
+        "ui-context-and-scope"
+      ],
+      "judge": "메뉴 이름과 도착 화면, 돌아갈 곳"
+    },
+    {
+      "words": [
+        "모바일",
+        "휴대폰",
+        "핸드폰",
+        "반응형",
+        "태블릿",
+        "잘림",
+        "잘려",
+        "좁"
+      ],
+      "skills": [
+        "responsive-paradigms",
+        "ui-density"
+      ],
+      "judge": "기기마다 남길 것과 잘리는 자리"
+    },
+    {
+      "words": [
+        "버튼",
+        "강조",
+        "눈에",
+        "위계",
+        "중복",
+        "두 번",
+        "2개"
+      ],
+      "skills": [
+        "visual-emphasis-and-hierarchy",
+        "button-states"
+      ],
+      "judge": "한 화면의 주된 동작 하나, 겹치는 정보"
+    },
+    {
+      "words": [
+        "카드",
+        "높이",
+        "줄 맞",
+        "간격",
+        "정렬이"
+      ],
+      "skills": [
+        "repeated-component-alignment"
+      ],
+      "judge": "반복되는 부품의 끝선과 간격"
+    },
+    {
+      "words": [
+        "알림",
+        "오류",
+        "에러",
+        "실패",
+        "토스트",
+        "경고"
+      ],
+      "skills": [
+        "notifications-and-recovery",
+        "status-colors-and-errors"
+      ],
+      "judge": "무엇이 잘못됐고 다음에 무엇을 할 수 있는지"
+    },
+    {
+      "words": [
+        "로딩",
+        "느려",
+        "기다"
+      ],
+      "skills": [
+        "loading-states-and-perceived-performance"
+      ],
+      "judge": "기다리는 동안 보일 것"
+    },
+    {
+      "words": [
+        "접근성",
+        "키보드",
+        "포커스",
+        "스크린 리더"
+      ],
+      "skills": [
+        "wcag-accessibility"
+      ],
+      "judge": "키보드 조작과 대비"
+    },
+    {
+      "words": [
+        "검수",
+        "리뷰",
+        "점검",
+        "사용성",
+        "불편"
+      ],
+      "skills": [
+        "nielsen-usability-heuristics",
+        "impeccable"
+      ],
+      "judge": "동선을 따라가며 막히는 곳"
+    },
+    {
+      "words": [
+        "문서",
+        "정의서",
+        "설계서",
+        "README",
+        "가이드",
+        "TODO"
+      ],
+      "skills": [
+        "technical-writing",
+        "unslop"
+      ],
+      "judge": "문장의 기준과 표현 검토"
+    },
+    {
+      "words": [
+        "API",
+        "엔드포인트",
+        "swagger",
+        "Swagger",
+        "라우트",
+        "응답"
+      ],
+      "skills": [
+        "api-design-principles"
+      ],
+      "judge": "경로와 오류의 모양"
+    },
+    {
+      "words": [
+        "컬럼",
+        "마이그레이션",
+        "DB",
+        "스키마",
+        "인덱스",
+        "테이블 설계"
+      ],
+      "skills": [
+        "postgresql-table-design"
+      ],
+      "judge": "열의 형식과 키"
+    },
+    {
+      "words": [
+        "장애",
+        "런북",
+        "복구 절차",
+        "백업"
+      ],
+      "skills": [
+        "incident-runbook-templates"
+      ],
+      "judge": "감지, 확인, 복구 순서"
+    },
+    {
+      "words": [
+        "인수 기준",
+        "완료 기준",
+        "끝났다고"
+      ],
+      "skills": [
+        "wicked-garden-product-acceptance-criteria"
+      ],
+      "judge": "시작 조건, 동작, 기대 결과"
+    },
+    {
+      "words": [
+        "테스트",
+        "회귀",
+        "e2e",
+        "브라우저",
+        "캡처",
+        "스크린샷"
+      ],
+      "skills": [
+        "playwright-cli"
+      ],
+      "judge": "실제 브라우저에서 동선 재생"
+    },
+    {
+      "words": [
+        "AI",
+        "Claude",
+        "Anthropic",
+        "모델",
+        "프롬프트",
+        "LLM"
+      ],
+      "skills": [
+        "claude-api"
+      ],
+      "judge": "모델 호출의 방법"
+    },
+    {
+      "words": [
+        "Figma",
+        "피그마",
+        "시안",
+        "프레임"
+      ],
+      "skills": [
+        "figma-use",
+        "figma-designer"
+      ],
+      "judge": "토큰과 부품으로 조립"
+    },
+    {
+      "words": [
+        "와이어프레임",
+        "스케치"
+      ],
+      "skills": [
+        "wireframe"
+      ],
+      "judge": "저해상도 시안"
+    }
+  ],
+  "catalog": [
+    {
+      "group": "화면 설계의 기본",
+      "when": "화면을 새로 만들거나 구성을 바꿀 때",
+      "skills": [
+        [
+          "interface-design",
+          "정보의 우선순위, 위계, 토큰, 상태 표시. 화면 작업의 기본이다"
+        ],
+        [
+          "ui-ux-pro-max",
+          "UX 지침, 글꼴 조합, 색, 차트 종류를 찾아보는 자료집"
+        ],
+        [
+          "dembrandt",
+          "배치와 조작을 함께 바꿀 때 어떤 전문 스킬을 거칠지 정한다"
+        ],
+        [
+          "impeccable",
+          "화면을 다듬고 비평한다. 시각 검토의 기준"
+        ],
+        [
+          "information-architecture",
+          "메뉴와 이름, 자료 구조를 닮은 화면, 되돌릴 수 없는 일의 확인"
+        ],
+        [
+          "ui-context-and-scope",
+          "지금 어디에 있고 동작이 무엇에 닿는지 보인다. 복귀 경로"
+        ],
+        [
+          "layout-paradigms-and-consistency",
+          "목록, 표, 대시보드 같은 배치 방식을 고르고 화면마다 같게 쓴다"
+        ],
+        [
+          "user-flows-and-guided-paths",
+          "여러 단계의 동선과 마법사"
+        ],
+        [
+          "app-shell",
+          "상단 바, 옆 메뉴, 환경 표시 같은 고정된 틀"
+        ],
+        [
+          "tab-navigation",
+          "한 맥락 아래에서 화면을 바꾸는 탭"
+        ],
+        [
+          "operational-expert-tool-ui",
+          "하루 종일 쓰는 전문가용 도구의 빽빽하고 상태가 한눈에 보이는 화면"
+        ],
+        [
+          "domain-expert-configuration",
+          "개발자가 아닌 전문가가 쓰는 설정. 업무 용어와 기본값"
+        ],
+        [
+          "real-world-metaphors",
+          "카드, 서랍처럼 현실에서 빌린 패턴"
+        ]
+      ]
+    },
+    {
+      "group": "자료를 보여 주는 화면",
+      "when": "표, 목록, 차트, 대시보드를 다룰 때",
+      "skills": [
+        [
+          "data-display-and-selection",
+          "표와 목록의 열, 정렬, 필터, 검색, 선택, 빈 결과"
+        ],
+        [
+          "dataviz",
+          "차트의 종류, 색, 표시, 손을 댔을 때의 값"
+        ],
+        [
+          "coordinated-data-views",
+          "표와 차트를 함께 놓고 선택을 맞춘다"
+        ],
+        [
+          "ui-density",
+          "기기와 사용자에 맞는 정보의 밀도"
+        ],
+        [
+          "repeated-component-alignment",
+          "카드와 행처럼 반복되는 부품의 끝선과 간격"
+        ],
+        [
+          "scroll-areas",
+          "화면 안의 스크롤 영역을 피하거나 한 방향으로만 둔다"
+        ],
+        [
+          "sticky-and-fixed-elements",
+          "스크롤해도 남는 머리글과 버튼"
+        ]
+      ]
+    },
+    {
+      "group": "입력과 반응",
+      "when": "폼, 대화상자, 알림, 오류, 기다림을 다룰 때",
+      "skills": [
+        [
+          "form-design",
+          "입력칸의 이름과 도움말, 검증, 저장과 취소"
+        ],
+        [
+          "modal-and-overlay-patterns",
+          "대화상자, 서랍, 드롭다운이 열리고 닫히는 방식"
+        ],
+        [
+          "notifications-and-recovery",
+          "토스트, 줄 안의 오류, 실패한 뒤의 다음 행동"
+        ],
+        [
+          "status-colors-and-errors",
+          "뜻이 하나인 상태 색과 길을 알려 주는 오류"
+        ],
+        [
+          "loading-states-and-perceived-performance",
+          "기다리는 동안 보일 것"
+        ],
+        [
+          "button-states",
+          "버튼의 기본, 올림, 누름, 포커스, 비활성, 진행 중 상태"
+        ],
+        [
+          "micro-interactions",
+          "토글이나 성공 표시 같은 작은 움직임"
+        ],
+        [
+          "motion-and-storytelling",
+          "화면 전환의 움직임"
+        ],
+        [
+          "global-toolbar-controls",
+          "언어, 통화, 단위처럼 서비스 전체에 걸리는 선택"
+        ]
+      ]
+    },
+    {
+      "group": "시각 체계",
+      "when": "색, 글자 크기, 간격, 부품의 모양을 정할 때",
+      "skills": [
+        [
+          "visual-emphasis-and-hierarchy",
+          "크기, 색, 굵기, 자리로 가장 중요한 것을 드러낸다"
+        ],
+        [
+          "gestalt-ui-organisation",
+          "함께 쓰는 조작을 한 묶음으로 보이게 한다"
+        ],
+        [
+          "component-family-consistency",
+          "버튼, 입력칸, 뱃지가 같은 모서리와 색 규칙을 쓴다"
+        ],
+        [
+          "surface-separation",
+          "테두리, 그림자, 채움 가운데 하나로 면을 나눈다"
+        ],
+        [
+          "elevation-and-depth",
+          "떠 있는 요소의 그림자와 층"
+        ],
+        [
+          "modular-scale-typography",
+          "비율로 정한 글자 크기 단계"
+        ],
+        [
+          "sizing-units",
+          "rem과 px을 값의 종류에 맞게 쓴다"
+        ],
+        [
+          "algorithmic-color-palette",
+          "대표 색 한두 개에서 전체 색을 만든다"
+        ],
+        [
+          "color-mode-and-theme",
+          "밝은 화면과 어두운 화면"
+        ],
+        [
+          "brand-visual-language",
+          "글꼴, 모서리, 아이콘의 모양이 주는 인상"
+        ],
+        [
+          "design-system-starter",
+          "토큰과 부품 규격을 만들고 문서로 남긴다"
+        ]
+      ]
+    },
+    {
+      "group": "기기, 접근성, 속도",
+      "when": "휴대폰에서 잘리거나, 키보드와 대비, 화면 속도를 볼 때",
+      "skills": [
+        [
+          "responsive-paradigms",
+          "휴대폰, 태블릿, 데스크톱마다 남길 것을 따로 정한다"
+        ],
+        [
+          "wcag-accessibility",
+          "WCAG 2.2 AA 기준. 대비, 키보드, 이름"
+        ],
+        [
+          "accessibility-review",
+          "Figma나 화면 코드를 접근성 기준으로 검토한다. Figma 쪽은 전용 서버가 필요하다"
+        ],
+        [
+          "semantic-html-and-seo",
+          "뜻에 맞는 HTML 요소와 대체 글"
+        ],
+        [
+          "performance-and-web-vitals",
+          "화면이 뜨는 속도와 밀림, 입력 지연"
+        ]
+      ]
+    },
+    {
+      "group": "화면 검수",
+      "when": "만든 화면을 점검하거나 사용자가 불편을 알릴 때",
+      "skills": [
+        [
+          "nielsen-usability-heuristics",
+          "사용성 원칙 열 가지로 동선을 따라가며 막히는 곳을 찾는다"
+        ],
+        [
+          "web-design-guidelines",
+          "화면 코드를 웹 인터페이스 지침에 견준다. 거래 표의 가독성 검토에 쓴다"
+        ],
+        [
+          "playwright-cli",
+          "실제 브라우저를 조작하고 캡처한다. 회귀 테스트"
+        ],
+        [
+          "grade-generation",
+          "만든 화면을 처음의 요청과 견줘 따로 채점한다"
+        ],
+        [
+          "design-code-parity",
+          "Figma의 부품과 코드의 부품이 같은지 견준다"
+        ]
+      ]
+    },
+    {
+      "group": "Figma와 시안",
+      "when": "Figma 파일을 읽거나 쓰고, 시안을 그릴 때. Figma 서버를 연결해야 한다",
+      "skills": [
+        [
+          "figma-use",
+          "Figma 파일을 고치기 전에 반드시 읽는다"
+        ],
+        [
+          "figma-designer",
+          "변수, 글자 스타일, 자동 배치, 부품으로 Figma 화면을 만든다"
+        ],
+        [
+          "figma-generate-design",
+          "코드의 화면을 Figma로 옮긴다"
+        ],
+        [
+          "figma-generate-library",
+          "코드에서 Figma의 토큰과 부품 라이브러리를 만든다"
+        ],
+        [
+          "figma-spec",
+          "Figma의 명세 문서를 쓰고 읽는다"
+        ],
+        [
+          "figma-design-to-code",
+          "Figma 시안을 코드로 옮기기 전에 반드시 읽는다"
+        ],
+        [
+          "wireframe",
+          "흑백의 낮은 해상도 시안을 SVG로 그린다"
+        ]
+      ]
+    },
+    {
+      "group": "서버와 코드",
+      "when": "API, 테이블, AI 호출을 만들거나 코드를 검토할 때",
+      "skills": [
+        [
+          "api-design-principles",
+          "경로의 이름, 방법, 상태 코드, 오류의 모양"
+        ],
+        [
+          "postgresql-table-design",
+          "열의 형식, 키, 제약, 인덱스"
+        ],
+        [
+          "claude-api",
+          "Claude 모델을 부르는 코드. 모델 이름과 호출 방식"
+        ],
+        [
+          "typescript-best-practices",
+          "TypeScript 파일을 읽고 고칠 때의 기준"
+        ],
+        [
+          "architect",
+          "코드를 쓰기 전에 형식과 모듈 구조를 먼저 그린다"
+        ],
+        [
+          "how",
+          "기존 코드가 어떻게 도는지 따라가 본다. 고치기 전의 조사"
+        ],
+        [
+          "why",
+          "왜 이렇게 만들어졌는지 근거를 찾는다"
+        ],
+        [
+          "arena",
+          "같은 일을 여러 안으로 만들어 견주고 가장 나은 것을 고른다"
+        ],
+        [
+          "blast-radius",
+          "바꾼 것이 다른 곳을 깨뜨리는지 찾는다"
+        ],
+        [
+          "tdd",
+          "실패하는 테스트를 먼저 쓴다. 회귀 테스트"
+        ],
+        [
+          "code-review",
+          "바뀐 코드에서 버그를 찾는다"
+        ],
+        [
+          "simplify",
+          "바뀐 코드를 줄이고 다시 쓸 수 있는 것을 찾는다"
+        ],
+        [
+          "security-review",
+          "바뀐 코드의 보안을 검토한다"
+        ],
+        [
+          "run",
+          "앱을 띄워 바꾼 것이 실제로 도는지 본다"
+        ]
+      ]
+    },
+    {
+      "group": "문서와 기획",
+      "when": "문서를 쓰거나 고치고, 완료 기준과 장애 대응을 정할 때",
+      "skills": [
+        [
+          "technical-writing",
+          "문서의 종류를 정하고 한 번에 읽히는 문장을 쓴다"
+        ],
+        [
+          "unslop",
+          "글에서 기계가 쓴 티가 나는 표현을 걷어 낸다"
+        ],
+        [
+          "wicked-garden-product-acceptance-criteria",
+          "시작 조건, 동작, 기대 결과로 완료 기준을 쓴다"
+        ],
+        [
+          "incident-runbook-templates",
+          "장애의 감지, 확인, 복구 순서를 적는다"
+        ]
+      ]
+    },
+    {
+      "group": "이 프로젝트에서 쓸 일이 드문 것",
+      "when": "홍보 페이지나 다른 사이트를 본뜨는 일. StockPilot은 제품 화면만 만든다",
+      "skills": [
+        [
+          "clone-website",
+          "있는 웹 페이지를 재서 똑같이 다시 만든다"
+        ],
+        [
+          "extract-design",
+          "있는 사이트에서 색, 글꼴, 간격의 토큰을 뽑는다"
+        ],
+        [
+          "generate-ui-from-brand",
+          "브랜드 자료에서 토큰과 화면 명세를 만든다"
+        ],
+        [
+          "authentic-product-representation",
+          "홍보 화면에 실제 제품과 실제 자료를 보인다"
+        ],
+        [
+          "marketing-vs-product-system",
+          "홍보 사이트와 제품이 토큰을 함께 쓴다"
+        ]
+      ]
+    }
   ]
 }

@@ -15,6 +15,7 @@ python3 scripts/skills/guard.py check
 | `edit[].skip` | 규칙에서 빼는 파일이다. |
 | `prompt[].words` | 지시에서 찾는 낱말이다. 하나라도 있으면 맞는다. |
 | `prompt[].skills` | 알려 줄 스킬이다. |
+| `catalog[]` | 스킬 목록이다. 묶음의 이름, 쓰는 때, 스킬마다의 이름과 다루는 것을 적는다. 스킬을 새로 설치하면 여기에 더한다. 빠지면 `check`가 알려 준다. |
 
 ## 한계
 
