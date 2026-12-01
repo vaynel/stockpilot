@@ -782,3 +782,27 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
     finished_at: Mapped[datetime | None] = mapped_column(Time)
 
+
+class MarketQuote(Base):
+    """One day's close of something the whole market is read by: an index, the exchange rate, a bond yield, the night futures."""
+
+    __tablename__ = "market_quotes"
+    # kospi, kosdaq, nasdaq, sox, spx, usdkrw, us10y, kr3y, night_futures
+    series: Mapped[str] = mapped_column(Text, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    close: Mapped[Decimal] = mapped_column(Numeric)
+    # Only the night futures carry it: the last price against the day session's close, in percent.
+    change_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    read_at: Mapped[datetime] = mapped_column(Time, server_default=func.now(), onupdate=func.now())
+
+
+class MarketInvestorDay(Base):
+    """What foreigners, institutions and individuals bought of a whole market on one day, net, in million won."""
+
+    __tablename__ = "market_investor_days"
+    market: Mapped[str] = mapped_column(Text, primary_key=True)  # kospi | kosdaq
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
+    institution_mkrw: Mapped[int] = mapped_column(BigInteger)
+    individual_mkrw: Mapped[int] = mapped_column(BigInteger)
+

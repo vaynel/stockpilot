@@ -45,6 +45,9 @@ class FakeBrokers:
         # How KIS answers an order: accept, reject, lost (taken, but the answer never arrives), timeout (never taken).
         # KIS supply ranking rows by (market code, who), in the broker's own field names.
         self.supply: dict[tuple[str, str], list[dict]] = {}
+        self.market: dict[str, list[tuple[str, float]]] = {}
+        self.market_investors: dict[str, list[tuple[str, int, int]]] = {}
+        self.night: tuple[str, float, float] | None = None
         self.order_mode = "accept"
         self.order_day = ""  # YYYYMMDD the placed orders are listed under
         self.placed: list[dict] = []
@@ -127,6 +130,18 @@ class FakeBrokers:
         if request.headers.get("tr_id") == "FHPTJ04400000" and self._token_ok(request):
             key = (request.url.params["FID_INPUT_ISCD"], request.url.params["FID_ETC_CLS_CODE"])
             return httpx.Response(200, json={"rt_cd": "0", "output": self.supply.get(key, [])})
+        tr_id, asked = request.headers.get("tr_id"), request.url.params
+        # Market series: `self.market[code]` holds (YYYYMMDD, close) pairs, `self.market_investors[code]` rows of net buying, `self.night` the night futures.
+        if tr_id in ("FHKUP03500100", "FHKST03030100") and self._token_ok(request):
+            field = "bstp_nmix_prpr" if tr_id == "FHKUP03500100" else "ovrs_nmix_prpr"
+            rows = [{"stck_bsop_date": d, field: str(c)} for d, c in self.market.get(asked["FID_INPUT_ISCD"], []) if asked["FID_INPUT_DATE_1"] <= d <= asked["FID_INPUT_DATE_2"]]
+            return httpx.Response(200, json={"rt_cd": "0", "output1": {}, "output2": sorted(rows, key=lambda r: r["stck_bsop_date"], reverse=True)})
+        if tr_id == "FHKIF03020100" and self._token_ok(request):
+            day, price, change = self.night or ("", "", "")
+            return httpx.Response(200, json={"rt_cd": "0", "output1": {"futs_prpr": str(price), "futs_prdy_ctrt": str(change)}, "output2": [{"stck_bsop_date": day}] if day else []})
+        if tr_id == "FHPTJ04040000" and self._token_ok(request):
+            return httpx.Response(200, json={"rt_cd": "0", "output": [{"stck_bsop_date": d, "frgn_ntby_tr_pbmn": str(f), "orgn_ntby_tr_pbmn": str(o), "prsn_ntby_tr_pbmn": str(-f - o)}
+                                                                      for d, f, o in self.market_investors.get(asked["FID_INPUT_ISCD"], [])]})
         if request.headers.get("tr_id") == "FHKST11300006" and self._token_ok(request):
             asked = [value for key, value in request.url.params.items() if key.startswith("FID_INPUT_ISCD_")]
             return httpx.Response(200, json={"rt_cd": "0", "output": [{"inter_shrn_iscd": s, "inter_kor_isnm": "종목" + s, "inter2_prpr": str(self.prices[s][0]), "inter2_hgpr": str(self.prices[s][1])}

@@ -11,8 +11,8 @@ from sqlalchemy.orm import Session
 
 from .. import performance
 from ..brokers.base import KST
-from ..market import themes
-from ..models import Account, AccountStop, JournalDay, Notification, RealizedMatch, Stock, ThemeDay, TradePlan, User, UserSetting
+from ..market import series, themes
+from ..models import Account, AccountStop, JournalDay, MarketInvestorDay, MarketQuote, Notification, RealizedMatch, Stock, ThemeDay, TradePlan, User, UserSetting
 
 WEEKS = 8
 # How a plan that bought nothing ended, as the report groups it.
@@ -125,6 +125,36 @@ def movers_of(db: Session, monday: date, friday: date, trades: dict) -> list[dic
     return found
 
 
+# The six tiles of the market card: the series, whether its level or its change is the headline, and the unit of the change.
+TILES = (("usdkrw", "close", "%"), ("us10y", "close", "%p"), ("kr3y", "close", "%p"), ("nasdaq", "change", "%"), ("sox", "change", "%"))
+
+
+def _week_change(rows: list[tuple[date, float]], monday: date, unit: str) -> dict | None:
+    """The last close of the week against the last close before it. None without both."""
+    before = [c for d, c in rows if d < monday]
+    inside = [(d, c) for d, c in rows if d >= monday]
+    if not before or not inside:
+        return None
+    base, (day, last) = before[-1], inside[-1]
+    change = round(last - base, 3) if unit == "%p" else round((last / base - 1) * 100, 2)
+    return {"close": last, "change": change, "unit": unit, "as_of": day, "spark": [base] + [c for _, c in inside]}
+
+
+def market_of(db: Session, monday: date, until: date) -> dict:
+    """Indices, who bought, and the tiles. Each is None when its series has no stored days for the week."""
+    read = lambda name: series.closes(db, name, monday - timedelta(days=10), until)  # noqa: E731
+    indices = [{"key": key, "name": series.NAMES[key], **change} for key in series.INDICES if (change := _week_change(read(key), monday, "%"))]
+    tiles = [{"key": key, "name": series.NAMES[key], "show": show, **change} for key, show, unit in TILES if (change := _week_change(read(key), monday, unit))]
+    night = db.scalar(select(MarketQuote).where(MarketQuote.series == series.NIGHT, MarketQuote.trade_date >= monday, MarketQuote.trade_date <= until).order_by(MarketQuote.trade_date.desc()).limit(1))
+    if night and night.change_pct is not None:
+        tiles.append({"key": series.NIGHT, "name": series.NAMES[series.NIGHT], "show": "change", "close": float(night.close), "change": float(night.change_pct), "unit": "%", "as_of": night.trade_date, "spark": []})
+    bought = db.execute(select(func.sum(MarketInvestorDay.foreign_mkrw), func.sum(MarketInvestorDay.institution_mkrw), func.count()).where(
+        MarketInvestorDay.trade_date >= monday, MarketInvestorDay.trade_date <= until)).one()
+    # Million won to hundred million won (억).
+    investors = {"foreign_100m": round(int(bought[0]) / 100), "institution_100m": round(int(bought[1]) / 100)} if bought[2] else None
+    return {"indices": indices or None, "investors": investors, "tiles": tiles or None, "night_futures_pct": float(night.change_pct) if night and night.change_pct is not None else None}
+
+
 def facts(db: Session, user: User, monday: date, today: date) -> dict:
     friday = monday + timedelta(days=4)
     until = min(friday, today)
@@ -153,6 +183,7 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
     led = themes.leading_by_day(db, monday, until, top=1)
     journals = db.scalars(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date >= monday, JournalDay.trade_date <= until).order_by(JournalDay.trade_date)).all()
     next_monday = monday + timedelta(days=7)
+    market = market_of(db, monday, until)
     return {
         "week": {"start": monday, "end": friday, "until": until, "label": label(monday), "complete": today > friday or (today == friday and bool(last) and last["date"] == friday)},
         "goal": {
@@ -166,15 +197,13 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
                   "reached": None if goal_pct is None else sum(1 for w in measured if w["return_pct"] >= goal_pct)},
         "market": {
             "themes": [{"date": monday + timedelta(days=n), "name": plain((led.get(monday + timedelta(days=n)) or [{}])[0].get("name"))} for n in range(5)],
-            # Index returns, the week's net buying by foreigners and institutions, and the six tiles (exchange rate, yields,
-            # US indices, night futures) are not read yet.
-            "indices": None, "investors": None, "tiles": None,
+            "indices": market["indices"], "investors": market["investors"], "tiles": market["tiles"],
         },
         "movers": movers_of(db, monday, until, trades),
         "trades": trades,
         "plans": plans_of(db, every, user.user_id, monday, until),
         "journal": [{"date": j.trade_date, "next_action": str(j.content.get("next_action") or "").strip()} for j in journals if str(j.content.get("next_action") or "").strip()],
-        "next": {"start": next_monday, "schedule": expiry_days(next_monday, next_monday + timedelta(days=4)), "night_futures_pct": None},
+        "next": {"start": next_monday, "schedule": expiry_days(next_monday, next_monday + timedelta(days=4)), "night_futures_pct": market["night_futures_pct"]},
     }
 
 
@@ -200,7 +229,8 @@ def titles(f: dict) -> dict:
     second = f"{weeks['measured']}주 가운데 {weeks['positive']}주가 플러스" if weeks["measured"] else "지난 주들의 자산 기록이 없습니다"
     led = [t["name"] for t in f["market"]["themes"] if t["name"]]
     top = max(set(led), key=led.count) if led else None
-    third = f"주도 테마는 {led.count(top)}일 동안 {top}" if top else "이번 주의 주도 테마 기록이 없습니다"
+    moved = ", ".join(f"{i['name']} {_signed(i['change'], 1)}%" for i in f["market"]["indices"] or [])
+    third = ", ".join(filter(None, [moved, f"주도 테마는 {led.count(top)}일 동안 {top}" if top else None])) or "이번 주의 증시 기록이 없습니다"
     movers = f["movers"]
     up = next((m for m in movers if m["change_pct"] > 0), None)
     down = next((m for m in movers if m["change_pct"] < 0), None)
@@ -215,5 +245,6 @@ def titles(f: dict) -> dict:
         elif plans["total"]:
             fifth += f", 자동매매 계획 {plans['total']}건 가운데 {plans['bought']}건 매수"
     days = [f"{WEEKDAYS[s['date'].weekday()]}요일 {s['label']}" for s in nxt["schedule"]]
-    sixth = ", ".join(days) if days else "다음 주에 정해진 만기일이 없습니다"
+    night = nxt["night_futures_pct"]
+    sixth = ", ".join(([f"야간선물 {_signed(night, 2)}%"] if night is not None else []) + days) or "다음 주에 정해진 만기일이 없습니다"
     return {"goal": first, "weeks": second, "market": third, "movers": fourth, "trades": fifth, "next": sixth}

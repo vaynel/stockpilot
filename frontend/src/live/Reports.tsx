@@ -26,6 +26,17 @@ interface Mover {
   mine: 'holding' | 'traded' | null
   why: string | null
 }
+// One market series over the week: its last close, and the change from the close before the week.
+interface Tile {
+  key: string
+  name: string
+  show?: 'close' | 'change'
+  close: number
+  change: number
+  unit: '%' | '%p'
+  as_of: string
+  spark: number[]
+}
 interface Trade {
   name: string
   return_pct: number | null
@@ -44,7 +55,12 @@ interface WeeklyFacts {
     days: { date: string; profit_krw: number | null }[]
   }
   weeks: { rows: { start: string; label: string; return_pct: number | null }[]; measured: number; positive: number; reached: number | null }
-  market: { themes: { date: string; name: string | null }[]; indices: unknown; investors: unknown; tiles: unknown }
+  market: {
+    themes: { date: string; name: string | null }[]
+    indices: Tile[] | null
+    investors: { foreign_100m: number; institution_100m: number } | null
+    tiles: Tile[] | null
+  }
   movers: Mover[]
   trades: {
     count: number
@@ -265,6 +281,67 @@ function WeeksChart({ rows, goal }: { rows: WeeklyFacts['weeks']['rows']; goal: 
   )
 }
 
+const changeText = (tile: Tile) => (tile.change > 0 ? '+' : tile.change < 0 ? '−' : '') + Math.abs(tile.change).toFixed(tile.unit === '%p' ? 2 : 1) + tile.unit
+const closeText = (tile: Tile) => (tile.unit === '%p' ? tile.close.toFixed(2) + '%' : tile.close.toLocaleString('ko-KR', { maximumFractionDigits: 1 }))
+const hundredMillion = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '억'
+
+// My week beside the indices: bars from a shared zero.
+function CompareBars({ mine, indices }: { mine: number | null; indices: Tile[] }) {
+  const rows = [...(mine === null ? [] : [{ name: '나', value: mine, own: true }]), ...indices.map((i) => ({ name: i.name, value: i.change, own: false }))]
+  // One scale for both sides. The left keeps room for the row's name and a falling figure, the right for a rising figure.
+  const rise = Math.max(...rows.map((r) => r.value), 0.1)
+  const fall = Math.max(...rows.map((r) => -r.value), 0)
+  const zero = fall ? 150 : 64
+  const scale = Math.min((330 - zero - 50) / rise, fall ? (zero - 86) / fall : Infinity)
+  return (
+    <svg className="wr-chart" viewBox={'0 0 330 ' + rows.length * 22} role="img" aria-label={rows.map((r) => r.name + ' ' + pct(r.value)).join(', ')}>
+      <line x1={zero} x2={zero} y1="0" y2={rows.length * 22} className="wr-axis" />
+      {rows.map((r, i) => {
+        const width = Math.max(Math.abs(r.value) * scale, 1)
+        const x = r.value >= 0 ? zero : zero - width
+        return (
+          <g key={r.name}>
+            <text x="0" y={i * 22 + 14} className="wr-rowname">
+              {r.name}
+            </text>
+            <rect x={x} y={i * 22 + 3} width={width} height="14" rx="3" className={(r.value >= 0 ? 'wr-up' : 'wr-down') + (r.own ? '' : ' wr-past')} />
+            <text x={r.value >= 0 ? x + width + 5 : x - 5} y={i * 22 + 14} textAnchor={r.value >= 0 ? 'start' : 'end'} className={'wr-value ' + (r.value >= 0 ? 'wr-uptext' : 'wr-downtext')}>
+              {pct(r.value)}
+            </text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
+
+function Spark({ values, up }: { values: number[]; up: boolean }) {
+  if (values.length < 2) return <svg className="wr-spark" viewBox="0 0 80 16" aria-hidden="true" />
+  const low = Math.min(...values)
+  const span = Math.max(...values) - low || 1
+  const points = values.map((v, i) => ((i / (values.length - 1)) * 80).toFixed(1) + ',' + (14 - ((v - low) / span) * 12).toFixed(1)).join(' ')
+  return (
+    <svg className="wr-spark" viewBox="0 0 80 16" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points={points} className={up ? 'wr-upline' : 'wr-downline'} />
+    </svg>
+  )
+}
+
+function Tiles({ tiles }: { tiles: Tile[] }) {
+  return (
+    <ul className="wr-tiles">
+      {tiles.map((tile) => (
+        <li key={tile.key}>
+          <small>{tile.name}</small>
+          <strong className={tile.show === 'change' ? tone(tile.change) : undefined}>{tile.show === 'change' ? changeText(tile) : closeText(tile)}</strong>
+          <b className={tone(tile.change)}>{tile.show === 'change' ? (tile.key === 'night_futures' ? short(tile.as_of) + ' 밤' : '주간') : changeText(tile)}</b>
+          <Spark values={tile.spark} up={tile.change >= 0} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function PlanBar({ plans }: { plans: WeeklyFacts['plans'] }) {
   const parts = [
     ['매수', plans.bought, 'wr-part-a'],
@@ -331,7 +408,8 @@ function Weekly({ report }: { report: ReportDetail }) {
         )}
       </Card>
 
-      <Card id="wr-market" no={3} name="이번 주 증시" title={t.market}>
+      <Card id="wr-market" no={3} name="이번 주 증시" side={f.market.indices ? '내 수익률과 견줌' : undefined} title={t.market}>
+        {f.market.indices && <CompareBars mine={goal.return_pct} indices={f.market.indices} />}
         <h3 className="wr-sub">요일별 주도 테마</h3>
         <ol className="wr-chips">
           {f.market.themes.map((d) => (
@@ -341,7 +419,24 @@ function Weekly({ report }: { report: ReportDetail }) {
             </li>
           ))}
         </ol>
-        <Unread>지수, 외국인과 기관의 순매수, 환율, 금리, 미국 증시, 야간선물은 아직 읽지 못합니다. 자료를 붙이는 대로 이 카드에 나옵니다.</Unread>
+        {f.market.investors && (
+          <dl className="wr-stats">
+            <Stat label="외국인 (주간)" value={hundredMillion(f.market.investors.foreign_100m)} cls={tone(f.market.investors.foreign_100m)} />
+            <Stat label="기관 (주간)" value={hundredMillion(f.market.investors.institution_100m)} cls={tone(f.market.investors.institution_100m)} />
+          </dl>
+        )}
+        {f.market.tiles && (
+          <>
+            <h3 className="wr-sub">환율, 금리, 미국 증시, 야간선물 (주간 변화)</h3>
+            <Tiles tiles={f.market.tiles} />
+          </>
+        )}
+        {(!f.market.indices || !f.market.investors || !f.market.tiles) && (
+          <Unread>
+            {[!f.market.indices && '지수', !f.market.investors && '외국인과 기관의 순매수', !f.market.tiles && '환율, 금리, 미국 증시, 야간선물'].filter(Boolean).join(', ')}
+            은 읽지 못했습니다. 한국투자 계좌가 연결돼 있어야 읽습니다.
+          </Unread>
+        )}
       </Card>
 
       <Card id="wr-movers" no={4} name="이번 주에 움직인 것" title={t.movers}>
@@ -425,7 +520,13 @@ function Weekly({ report }: { report: ReportDetail }) {
         ) : (
           <p className="muted">다음 주에는 선물이나 옵션의 만기일이 없습니다.</p>
         )}
-        <Unread>야간선물과 경제 지표 발표 일정은 아직 읽지 못합니다.</Unread>
+        {f.next.night_futures_pct !== null && (
+          <p className="wr-night">
+            금요일 밤 야간선물 <b className={tone(f.next.night_futures_pct)}>{pct(f.next.night_futures_pct, 2)}</b>
+            <small>코스피200 선물의 야간 종가를 그날 주간 종가와 견준 값입니다.</small>
+          </p>
+        )}
+        <Unread>{f.next.night_futures_pct === null ? '야간선물과 ' : ''}경제 지표 발표 일정은 아직 읽지 못합니다.</Unread>
       </Card>
       <p className="wr-foot muted">
         {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : report.writer + '가'} 썼습니다. 작성 {stamp(report.finished_at)}.

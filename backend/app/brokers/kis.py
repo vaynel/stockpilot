@@ -12,6 +12,8 @@ from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealize
 HOSTS = {"real": "https://openapi.koreainvestment.com:9443", "paper": "https://openapivts.koreainvestment.com:29443"}
 TRADING = "/uapi/domestic-stock/v1/trading/"
 QUOTES = "/uapi/domestic-stock/v1/quotations/"
+WORLD_QUOTES = "/uapi/overseas-price/v1/quotations/"
+FUTURES_QUOTES = "/uapi/domestic-futureoption/v1/quotations/"
 BALANCE_TR = {"real": "TTTC8434R", "paper": "VTTC8434R"}
 BUYING_POWER_TR = {"real": "TTTC8908R", "paper": "VTTC8908R"}
 # Orders of the last three months. Older ones need another TR, which the sync does not use.
@@ -248,12 +250,12 @@ class Kis:
     # Quote calls are counted apart from the account ledger and take the documented 20 a second.
     QUOTE_PAUSE = 0.07
 
-    def _quote(self, token: str, name: str, tr_id: str, params: dict) -> dict:
+    def _quote(self, token: str, name: str, tr_id: str, params: dict, base: str = QUOTES) -> dict:
         headers = {"content-type": "application/json; charset=utf-8", "authorization": "Bearer " + token, "appkey": self.secret.get("app_key", ""),
                    "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P"}
         for wait in (*self.BUSY_WAITS, None):
             time.sleep(self.QUOTE_PAUSE)
-            response = self._send("GET", QUOTES + name, params=params, headers=headers, busy_ok=wait is not None)
+            response = self._send("GET", base + name, params=params, headers=headers, busy_ok=wait is not None)
             if response.status_code < 500 or wait is None:
                 break
             time.sleep(wait)
@@ -327,6 +329,50 @@ class Kis:
                  "foreign_qty": number(r, "frgn_ntby_qty"), "institution_qty": number(r, "orgn_ntby_qty"),
                  "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn")}
                 for r in self._quote(token, "investor-trade-by-stock-daily", "FHPTJ04160001", params).get("output2") or [] if str(r.get("stck_bsop_date", "")).strip()]
+
+    @staticmethod
+    def _closes(rows: list[dict], field: str) -> list[tuple[date, float]]:
+        found = []
+        for row in rows:
+            day, value = str(row.get("stck_bsop_date", "")).strip(), str(row.get(field, "")).strip()
+            if day and value:
+                found.append((datetime.strptime(day, "%Y%m%d").date(), float(value)))
+        return sorted(found)
+
+    def index_days(self, token: str, code: str, start: date, end: date) -> list[tuple[date, float]]:
+        """Daily closes of a Korean index, oldest first. code: "0001" KOSPI, "1001" KOSDAQ."""
+        params = {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": start.strftime("%Y%m%d"), "FID_INPUT_DATE_2": end.strftime("%Y%m%d"), "FID_PERIOD_DIV_CODE": "D"}
+        return self._closes(self._quote(token, "inquire-daily-indexchartprice", "FHKUP03500100", params).get("output2") or [], "bstp_nmix_prpr")
+
+    def world_days(self, token: str, kind: str, code: str, start: date, end: date) -> list[tuple[date, float]]:
+        """Daily closes of something quoted outside the Korean stock market, oldest first.
+
+        kind "N" is a foreign index (COMP, SPX, SOX), "X" an exchange rate (FX@KRW), "I" a bond yield (Y0202 US 10 years, Y0101 Korea 3 years).
+        """
+        params = {"FID_COND_MRKT_DIV_CODE": kind, "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": start.strftime("%Y%m%d"), "FID_INPUT_DATE_2": end.strftime("%Y%m%d"), "FID_PERIOD_DIV_CODE": "D"}
+        return self._closes(self._quote(token, "inquire-daily-chartprice", "FHKST03030100", params, WORLD_QUOTES).get("output2") or [], "ovrs_nmix_prpr")
+
+    def night_futures(self, token: str) -> dict | None:
+        """The KOSPI 200 futures of the night session: its last price and how far that is from the day session's close, in percent.
+
+        The broker answers the newest session only. `date` is the trading day the session follows.
+        """
+        params = {"FID_COND_MRKT_DIV_CODE": "CM", "FID_INPUT_ISCD": "101000", "FID_INPUT_DATE_1": "", "FID_INPUT_DATE_2": "", "FID_PERIOD_DIV_CODE": "D"}
+        data = self._quote(token, "inquire-daily-fuopchartprice", "FHKIF03020100", params, FUTURES_QUOTES)
+        rows, head = data.get("output2") or [], data.get("output1") or {}
+        day, price, change = str((rows[0] if rows else {}).get("stck_bsop_date", "")).strip(), str(head.get("futs_prpr", "")).strip(), str(head.get("futs_prdy_ctrt", "")).strip()
+        if not (day and price and change):
+            return None
+        return {"date": datetime.strptime(day, "%Y%m%d").date(), "close": float(price), "change_pct": float(change)}
+
+    def market_investors(self, token: str, market: str, until: date) -> list[dict]:
+        """Net buying of a whole market by day, newest first. market: "0001" KOSPI, "1001" KOSDAQ. Amounts are in million won."""
+        params = {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": market, "FID_INPUT_DATE_1": until.strftime("%Y%m%d"), "FID_INPUT_ISCD_1": "KSP" if market == "0001" else "KSQ",
+                  "FID_INPUT_DATE_2": until.strftime("%Y%m%d"), "FID_INPUT_ISCD_2": market}
+        number = lambda row, key: int(float(str(row.get(key) or "0").strip() or 0))  # noqa: E731
+        return [{"trade_date": datetime.strptime(str(r["stck_bsop_date"]), "%Y%m%d").date(), "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn"),
+                 "individual_mkrw": number(r, "prsn_ntby_tr_pbmn")}
+                for r in self._quote(token, "inquire-investor-daily-by-market", "FHPTJ04040000", params).get("output") or [] if str(r.get("stck_bsop_date", "")).strip()]
 
     def trading_days(self, token: str, start: date) -> dict[date, bool]:
         """Whether the market opens, for the days from `start` on that the broker lists (chk-holiday). KIS asks for one call a day."""

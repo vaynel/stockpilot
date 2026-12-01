@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from ..auth import now
 from ..brokers.base import KST
 from ..db import session_factory
+from ..market import series
 from ..models import Report, User
 from . import weekly
 
@@ -44,6 +45,10 @@ def write(db: Session, report: Report) -> None:
         if report.kind != "weekly":
             raise ValueError(f"unknown report kind {report.kind}")
         today = now().astimezone(KST).date()
+        try:  # the market card reads what is stored: bring it up to date first, and go on with what there is if the broker fails
+            series.refresh(db, report.period_start - timedelta(days=14), min(today, report.period_end + timedelta(days=1)))
+        except Exception:  # noqa: BLE001
+            db.rollback()
         found = weekly.facts(db, user, report.period_start, today)
         titles = weekly.titles(found)
         report.facts, report.body = jsonable_encoder(found), {"titles": titles}

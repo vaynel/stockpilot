@@ -73,7 +73,7 @@ def test_weekly_facts_follow_the_stored_week(signed_in, fake):
     assert facts["plans"] | {"exits": None} == {"total": 3, "bought": 1, "open": 0, "missed_line": 1, "chased": 1, "other": 0, "exits": None, "account_stops": 0, "watcher_stalls": 0}
     assert facts["plans"]["exits"] == {"trail": 1}
     assert [t["name"] for t in facts["market"]["themes"]] == ["반도체", "반도체", "2차전지", "조선", "반도체"]
-    assert facts["market"]["indices"] is None and facts["market"]["tiles"] is None
+    assert facts["market"]["indices"] is None and facts["market"]["tiles"] is None and facts["market"]["investors"] is None
     assert [(m["kind"], m["name"], m["change_pct"]) for m in facts["movers"]] == [("theme", "반도체 생산", 4.2), ("theme", "2차전지", -3.0), ("stock", "삼성전자", 4.1)]
     assert facts["journal"] == [{"date": monday, "next_action": "10시 전에는 직접 사지 않는다"}]
     assert weekly.titles(facts) | {"next": None} == {
@@ -145,3 +145,33 @@ def test_an_empty_week_still_makes_a_report(signed_in, fake, monkeypatch):
     report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly"}).json()["report_id"]).json()
     assert report["status"] == "done" and report["facts"]["goal"]["return_pct"] is None and report["facts"]["trades"]["count"] == 0
     assert report["title"] == "이번 주의 자산 기록이 아직 없습니다" and report["body"]["titles"]["trades"] == "이번 주에 청산한 매매가 없습니다"
+
+
+def test_the_market_card_reads_indices_rates_and_the_night_futures_through_the_broker(signed_in, fake, monkeypatch):
+    account, monday = connect(signed_in), last_monday()
+    seed_week(account, monday)
+    day = lambda n: (monday + timedelta(days=n)).strftime("%Y%m%d")  # noqa: E731
+    fake.market = {
+        "0001": [(day(-3), 5000), (day(0), 5010), (day(4), 5055)], "1001": [(day(-3), 800), (day(4), 793.6)],
+        "COMP": [(day(-3), 20000), (day(4), 20360)], "SOX": [(day(-3), 9000), (day(4), 9306)], "SPX": [(day(-3), 7000), (day(4), 7070)],
+        "FX@KRW": [(day(-3), 1400), (day(1), 1395), (day(4), 1387.4)], "Y0202": [(day(-3), 4.2), (day(4), 4.12)], "Y0101": [(day(-3), 2.69), (day(4), 2.71)],
+    }
+    fake.night = (day(4), 823.4, 0.6)
+    fake.market_investors = {"0001": [(day(0), 300_000, -100_000), (day(4), 100_000, -50_000), (day(-30), 999, 999)], "1001": [(day(2), 20_000, -40_000)]}
+    monkeypatch.setattr(service, "start", service.execute)
+    report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
+    market = report["facts"]["market"]
+    assert [(i["name"], i["change"]) for i in market["indices"]] == [("코스피", 1.1), ("코스닥", -0.8)]
+    assert market["indices"][0]["spark"] == [5000.0, 5010.0, 5055.0]
+    tiles = {t["key"]: t for t in market["tiles"]}
+    assert list(tiles) == ["usdkrw", "us10y", "kr3y", "nasdaq", "sox", "night_futures"]
+    assert (tiles["usdkrw"]["close"], tiles["usdkrw"]["change"], tiles["usdkrw"]["show"]) == (1387.4, -0.9, "close")
+    # A yield moves in percentage points, not percent.
+    assert (tiles["us10y"]["change"], tiles["us10y"]["unit"], tiles["kr3y"]["change"]) == (-0.08, "%p", 0.02)
+    assert (tiles["nasdaq"]["change"], tiles["sox"]["change"], tiles["night_futures"]["change"]) == (1.8, 3.4, 0.6)
+    # 400,000 and 20,000 million won bought by foreigners in the week: 4,200 hundred million.
+    assert market["investors"] == {"foreign_100m": 4200, "institution_100m": -1900}
+    assert report["facts"]["next"]["night_futures_pct"] == 0.6
+    assert report["body"]["titles"]["market"] == "코스피 +1.1%, 코스닥 -0.8%, 주도 테마는 3일 동안 반도체"
+    assert report["body"]["titles"]["next"].startswith("야간선물 +0.6%")
+    assert report["warnings"] == ["news"]

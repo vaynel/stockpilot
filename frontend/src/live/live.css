@@ -316,3 +316,18 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .wr-schedule li:first-child { border-top: 0; }
 .wr-schedule b { flex: none; width: 56px; font-weight: 600; }
 .wr-foot { margin: 0; font-size: 12px; }
+.wr-chart text.wr-rowname { font-size: 11px; }
+.wr-chart text.wr-value { font-size: 11px; font-weight: 600; }
+.wr-uptext { fill: var(--up) !important; }
+.wr-downtext { fill: var(--down) !important; }
+.wr-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wr-tiles li { min-width: 0; padding: 7px 8px; border-radius: 8px; background: var(--divider); }
+.wr-tiles small { display: block; font-size: 11px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wr-tiles strong { display: block; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wr-tiles b { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wr-spark { display: block; width: 100%; height: 16px; margin-top: 3px; }
+.wr-spark polyline { fill: none; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.wr-upline { stroke: var(--up); }
+.wr-downline { stroke: var(--down); }
+.wr-night { margin: 10px 0 0; font-size: 13px; }
+.wr-night small { display: block; color: var(--secondary); font-size: 12px; }
