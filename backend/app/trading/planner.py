@@ -19,9 +19,9 @@ from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError
 from ..brokers.base import KST
-from ..market import bars, feed, investors
+from ..market import bars, disclosures, feed, investors
 from ..market.bars import slot_of
-from ..models import AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, WatchGroup
+from ..models import Account, AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, UserSetting, WatchGroup
 from ..strategy import supply_breakout as sb
 from . import executor, screen
 
@@ -52,6 +52,19 @@ def market_open(db: Session, day: date) -> bool:
 
 def restricted(stock: Stock | None) -> bool:
     return bool(stock and (stock.trading_status != "normal" or stock.is_managed or stock.caution == "정리매매"))
+
+
+def risk_disclosed(db: Session, account_id: int, symbol: str, today: date) -> bool:
+    """Whether the stock has a risk disclosure in the last 30 days, for an investor who chose to keep such stocks out.
+
+    The switch is off unless the investor turned it on, and then nothing is looked up. Only stored disclosures are
+    read: a stock whose filings were never collected passes.
+    """
+    account = db.get(Account, account_id)
+    setting = db.get(UserSetting, account.user_id) if account else None
+    if not setting or not setting.exclude_risk_disclosures:
+        return False
+    return bool(disclosures.between(db, [symbol], today - timedelta(days=disclosures.RISK_DAYS), today, risk_only=True, limit=1))
 
 
 def last_session(db: Session, today: date) -> date:
@@ -136,6 +149,8 @@ def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, 
     """
     if restricted(db.get(Stock, symbol)):
         return "restricted"
+    if risk_disclosed(db, assignment.account_id, symbol, today):
+        return "risk_disclosure"
     past = history(symbol)
     # A strategy with `eligible` trades a stock only when its earlier days allow it, such as after foreigners bought.
     if hasattr(module, "eligible"):

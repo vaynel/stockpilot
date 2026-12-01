@@ -26,7 +26,8 @@ from .. import external
 from ..auth import now
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import RISK_WORDS, Account, AccountSnapshot, DartCorp, Disclosure, PositionSnapshot, ServiceKey, User, WatchGroup, WatchItem
+from ..models import (RISK_WORDS, Account, AccountSnapshot, DartCorp, Disclosure, PositionSnapshot, ServiceKey, StrategyAssignment, TradeCandidate, User, UserSetting, WatchGroup,
+                      WatchItem)
 
 # How far back a stock's filings are read, and how long a risk disclosure counts.
 RISK_DAYS = 30
@@ -166,6 +167,13 @@ def followed(db: Session, user_id: int | None = None) -> list[str]:
     return sorted({s for s, users in held.items() if user_id is None or user_id in users} | set(db.scalars(watched)))
 
 
+def candidates(db: Session, today: date) -> set[str]:
+    """Today's candidates of the wide assignments of investors who keep risk disclosure stocks out. Empty while nobody turned that on."""
+    return set(db.scalars(select(TradeCandidate.symbol).join(StrategyAssignment, StrategyAssignment.assignment_id == TradeCandidate.assignment_id)
+                          .join(Account, Account.account_id == StrategyAssignment.account_id).join(UserSetting, UserSetting.user_id == Account.user_id)
+                          .where(TradeCandidate.trade_date == today, StrategyAssignment.enabled, UserSetting.exclude_risk_disclosures)))
+
+
 def any_key(db: Session) -> str | None:
     """A DART key of any investor with data of their own, for the collector."""
     user_id = db.scalar(select(ServiceKey.user_id).join(User, User.user_id == ServiceKey.user_id).where(ServiceKey.provider == "dart", User.views_user_id.is_(None)).order_by(ServiceKey.user_id).limit(1))
@@ -173,12 +181,13 @@ def any_key(db: Session) -> str | None:
 
 
 def collect_due(db: Session, moment: datetime, force: bool = False) -> dict | None:
-    """Reads the held and watched stocks that are due. None without a DART key."""
+    """Reads the held and watched stocks that are due, and the day's candidates of investors who keep risk disclosure stocks out. None without a DART key."""
     key = any_key(db)
     if not key:
         return None
     listed = refresh_corps(db, key)
-    found = read(db, key, followed(db), moment.astimezone(KST).date(), every=timedelta(0) if force else EVERY, limit=None if force else PER_RUN)
+    today = moment.astimezone(KST).date()
+    found = read(db, key, sorted(set(followed(db)) | candidates(db, today)), today, every=timedelta(0) if force else EVERY, limit=None if force else PER_RUN)
     return {**found, "listed": listed}
 
 

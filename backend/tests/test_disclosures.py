@@ -158,3 +158,72 @@ def test_the_portfolio_report_lists_filings_and_keeps_a_risk_disclosure_stock_ou
         db.commit()
     again = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "portfolio"}).json()["report_id"]).json()
     assert again["status"] == "done" and again["warnings"] == ["themes", "disclosures:service_unavailable", "kospi"] and again["facts"]["disclosures"]["recent_count"] == 2
+
+
+def test_a_risk_disclosure_keeps_a_stock_out_of_the_plans_only_when_the_investor_turned_that_on(signed_in, fake, dart, monkeypatch):
+    from datetime import date
+
+    from app.models import AuditEvent, MarketDay, StrategyAssignment, TradeCandidate, TradePlan, TradePlanSkip, User, UserSetting
+    from app.trading import planner
+    from tests.test_backtest import history
+    from tests.test_planner import assign
+    from tests.test_trading import KIS, MONDAY
+    from tests.test_watcher import at
+
+    account_id = int(signed_in.post("/api/accounts", json=KIS).json()["account_id"])
+    signed_in.put(f"/api/accounts/{account_id}/trading", json={"auto_enabled": True, "max_order_krw": 500_000})
+    signed_in.put("/api/trading/control", json={"halted": False})
+    made, _ = assign(signed_in, account_id, symbols=("005930", "000660"))
+    assert made.status_code == 201
+    today = MONDAY.date()
+    past = lambda symbol: history(end=today)  # noqa: E731
+    planned = lambda db: sorted(db.scalars(select(TradePlan.symbol).where(TradePlan.trade_date == today)))  # noqa: E731
+    with session_factory()() as db:
+        db.add(MarketDay(day=today, is_open=True))
+        # 삼성전자 filed a rights offering ten days before, and something harmless since.
+        db.add(Disclosure(rcept_no="20261120000001", rcept_dt=today - timedelta(days=10), symbol="005930", corp_name="삼성전자", report_nm="주요사항보고서(유상증자결정)", is_risk=True, risk_words="유상증자"))
+        db.add(Disclosure(rcept_no="20261127000002", rcept_dt=today - timedelta(days=3), symbol="000660", corp_name="SK하이닉스", report_nm="분기보고서", is_risk=False))
+        db.commit()
+
+    # The switch is off unless the investor turns it on, and it can not be turned on without a DART key.
+    assert signed_in.get("/api/settings/entry-filters").json() == {"exclude_risk_disclosures": False, "risk_words": list(disclosures.RISK_WORDS), "risk_days": 30, "dart_key": False}
+    refused = signed_in.put("/api/settings/entry-filters", json={"exclude_risk_disclosures": True})
+    assert (refused.status_code, refused.json()["code"]) == (409, "dart_key_required")
+    assert signed_in.put("/api/settings/entry-filters", json={"exclude_risk_disclosures": False}).status_code == 200
+    signed_in.put("/api/settings/service-keys/dart", json={"api_key": GOOD})
+    on = signed_in.put("/api/settings/entry-filters", json={"exclude_risk_disclosures": True})
+    assert on.status_code == 200 and on.json()["exclude_risk_disclosures"] is True and on.json()["dart_key"] is True
+
+    with session_factory()() as db:
+        # On: the stock with the risk disclosure gets no plan, and the record says why. The other stock is planned as always.
+        assert planner.plan_day(db, at("09:00"), past) == {"made": 1, "assignments": 1}
+        assert planned(db) == ["000660"]
+        assert dict(db.execute(select(TradePlanSkip.symbol, TradePlanSkip.reason)).all()) == {"005930": "risk_disclosure"}
+    listed = signed_in.get("/api/trading/skipped-candidates", params={"start": today.isoformat(), "end": today.isoformat()}).json()
+    assert listed["counts"] == {"risk_disclosure": 1} and listed["skips"][0]["symbol"] == "005930"
+    assert signed_in.get("/api/trading/skipped-candidates", params={"reason": "risk_disclosure", "start": today.isoformat(), "end": today.isoformat()}).json()["total"] == 1
+
+    # Off again: the next round plans the stock, and its row goes.
+    assert signed_in.put("/api/settings/entry-filters", json={"exclude_risk_disclosures": False}).json()["exclude_risk_disclosures"] is False
+    with session_factory()() as db:
+        assert planner.plan_day(db, at("09:01"), past) == {"made": 1, "assignments": 1}
+        assert planned(db) == ["000660", "005930"] and db.scalars(select(TradePlanSkip)).all() == []
+        assert [e.changes for e in db.scalars(select(AuditEvent).where(AuditEvent.action == "user.entry_filters").order_by(AuditEvent.audit_id))] == [
+            {"exclude_risk_disclosures": [False, False]}, {"exclude_risk_disclosures": [False, True]}, {"exclude_risk_disclosures": [True, False]}]
+        # A disclosure older than 30 days does not count, even with the switch on.
+        db.get(Disclosure, "20261120000001").rcept_dt = today - timedelta(days=31)
+        db.get(UserSetting, db.scalar(select(User.user_id))).exclude_risk_disclosures = True
+        db.commit()
+        assert planner.risk_disclosed(db, account_id, "005930", today) is False
+        db.get(Disclosure, "20261120000001").rcept_dt = today - timedelta(days=30)
+        db.commit()
+        assert planner.risk_disclosed(db, account_id, "005930", today) is True and planner.risk_disclosed(db, account_id, "000660", today) is False
+
+        # With the switch on, the collector also reads today's candidates of the investor's assignments.
+        assignment = db.scalar(select(StrategyAssignment))
+        db.add(TradeCandidate(assignment_id=assignment.assignment_id, trade_date=date.today(), symbol="035720", line_krw=50_000))
+        db.commit()
+        assert disclosures.candidates(db, date.today()) == {"035720"}
+        db.get(UserSetting, db.scalar(select(User.user_id))).exclude_risk_disclosures = False
+        db.commit()
+        assert disclosures.candidates(db, date.today()) == set()

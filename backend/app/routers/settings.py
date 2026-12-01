@@ -7,7 +7,9 @@ from .. import audit
 from ..auth import current_user
 from ..backtest import service
 from ..db import get_db
-from ..models import User, UserSetting
+from ..errors import ApiError
+from ..market import disclosures
+from ..models import ServiceKey, User, UserSetting
 
 router = APIRouter()
 
@@ -66,6 +68,42 @@ def save_goal(body: Goal, user: User = Depends(current_user), db: Session = Depe
                  changes={"weekly_goal_pct": [float(before) if before is not None else None, body.weekly_goal_pct]})
     db.commit()
     return {"weekly_goal_pct": found.weekly_goal_pct}
+
+
+class EntryFilters(BaseModel):
+    exclude_risk_disclosures: bool = Field(description="최근 30일 안에 위험 공시가 난 종목에 매매 계획을 만들지 않을지. 기본은 `false`다.")
+
+
+class EntryFiltersAnswer(EntryFilters):
+    risk_words: list[str] = Field(description="위험 공시로 보는 낱말. 보고서 이름에 이 낱말이 있으면 위험 공시다.")
+    risk_days: int = Field(description="위험 공시를 며칠 동안 보는지")
+    dart_key: bool = Field(description="DART 키를 저장했는지. 키가 없으면 이 조건을 켤 수 없다.")
+
+
+def filters_answer(db: Session, user: User) -> dict:
+    found = db.get(UserSetting, user.user_id)
+    return {"exclude_risk_disclosures": bool(found and found.exclude_risk_disclosures), "risk_words": list(disclosures.RISK_WORDS), "risk_days": disclosures.RISK_DAYS,
+            "dart_key": db.get(ServiceKey, (user.user_id, "dart")) is not None}
+
+
+@router.get("/settings/entry-filters", response_model=EntryFiltersAnswer)
+def read_entry_filters(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return filters_answer(db, user)
+
+
+@router.put("/settings/entry-filters", response_model=EntryFiltersAnswer)
+def save_entry_filters(body: EntryFilters, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """What keeps a stock from getting a trade plan, beyond the strategy's own rules. It makes no order and closes no plan."""
+    if body.exclude_risk_disclosures and not db.get(ServiceKey, (user.user_id, "dart")):
+        # Without a key nobody reads this investor's candidates, and the switch would promise what it can not do.
+        raise ApiError(409, "dart_key_required", "exclude_risk_disclosures")
+    found = setting_of(db, user)
+    before = found.exclude_risk_disclosures
+    found.exclude_risk_disclosures = body.exclude_risk_disclosures
+    audit.record(db, action="user.entry_filters", outcome="succeeded", user_id=user.user_id, target_type="user", target_id=str(user.user_id),
+                 changes={"exclude_risk_disclosures": [bool(before), body.exclude_risk_disclosures]})
+    db.commit()
+    return filters_answer(db, user)
 
 
 @router.get("/settings/criteria", response_model=CriteriaAnswer)

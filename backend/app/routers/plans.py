@@ -160,9 +160,9 @@ def list_plans(start: date | None = None, end: date | None = None, account_id: s
     return {"start": start, "end": end, "plans": [row(db, p) for p in plans]}
 
 
-SkipReason = Literal["restricted", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote"]
+SkipReason = Literal["restricted", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote"]
 # A candidate whose price never came near its line is the usual case of a wide assignment, so it is listed last.
-SKIP_ORDER = ("restricted", "not_eligible", "price_break", "no_history", "held", "over_limit", "no_quote", "not_near")
+SKIP_ORDER = ("restricted", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "no_quote", "not_near")
 assert set(SKIP_ORDER) == set(SKIP_REASONS)
 
 

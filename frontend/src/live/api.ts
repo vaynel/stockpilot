@@ -76,6 +76,7 @@ const messages: Record<string, string> = {
   service_unavailable: '서비스가 답하지 않습니다. 잠시 뒤에 다시 시도하세요.',
   not_a_language_model: '이 서비스는 AI가 아니라 모델이 없습니다.',
   service_key_not_found: '저장한 키가 없습니다.',
+  dart_key_required: 'DART 키가 없어 켤 수 없습니다. 외부 서비스 연동에서 DART 키를 먼저 등록하세요.',
   strategy_name_taken: '같은 이름의 전략이 이미 있습니다.',
   invalid_rules: '조건을 읽을 수 없습니다. 조건 팩터는 그대로, 값 팩터는 기준값과 함께 고르세요.',
   strategy_not_found: '전략을 찾을 수 없습니다.',

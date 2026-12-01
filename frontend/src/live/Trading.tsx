@@ -338,6 +338,73 @@ export function Monitor({ params }: { params: URLSearchParams }) {
 }
 
 // The switches of automatic trading and the assignments of strategies to accounts.
+interface EntryFilters {
+  exclude_risk_disclosures: boolean
+  risk_words: string[]
+  risk_days: number
+  dart_key: boolean
+}
+// A condition that keeps a stock from getting a trade plan whatever its strategy says. It is off unless the investor turns it on.
+function EntryFilterCard() {
+  const [data, setData] = useState<EntryFilters | null>(null)
+  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<EntryFilters>('GET', '/settings/entry-filters')
+      .then(setData)
+      .catch((reason) => setNote({ text: explain(reason), bad: true }))
+  }, [])
+  async function toggle() {
+    if (!data || busy) return
+    setBusy(true)
+    try {
+      const saved = await api<EntryFilters>('PUT', '/settings/entry-filters', { exclude_risk_disclosures: !data.exclude_risk_disclosures })
+      setData(saved)
+      setNote({ text: saved.exclude_risk_disclosures ? '위험 공시 종목 제외를 켰습니다. 다음 매매 계획부터 적용합니다.' : '위험 공시 종목 제외를 껐습니다.', bad: false })
+    } catch (reason) {
+      setNote({ text: explain(reason), bad: true })
+    }
+    setBusy(false)
+  }
+  const on = !!data?.exclude_risk_disclosures
+  // Turning it off is always possible. Turning it on needs the key that reads the disclosures.
+  const blocked = !!data && !data.dart_key && !on
+  return (
+    <section className="card" aria-labelledby="entry-filter-title">
+      <div className="list-head">
+        <h2 id="entry-filter-title">위험 공시 종목 제외</h2>
+        {data && (
+          <button type="button" role="switch" aria-checked={on} aria-label="위험 공시 종목 제외" aria-describedby="entry-filter-help" className="switch" disabled={busy || blocked} onClick={toggle}>
+            <span aria-hidden="true" />
+            {on ? '켜짐' : '꺼짐'}
+          </button>
+        )}
+      </div>
+      <p id="entry-filter-help" className="muted">
+        켜면 최근 {data?.risk_days ?? 30}일 안에 위험 공시가 난 종목에는 새 매매 계획을 만들지 않습니다. 이미 보유한 종목과 열려 있는 계획은 그대로 둡니다. 위험 공시는 보고서 이름에{' '}
+        {(data?.risk_words ?? []).join(', ')}
+        {data ? ' 가운데 하나가' : ' 위험 낱말이'} 든 공시입니다.
+      </p>
+      <p className="muted">
+        수집해 둔 공시만 봅니다. 공시를 아직 읽지 못한 종목은 막지 않습니다. 제외한 종목과 사유는{' '}
+        <a className="text-link" href="#/log">
+          회차 실행 이력의 계획이 되지 않은 후보
+        </a>
+        에 남습니다.
+      </p>
+      {blocked && (
+        <p className="muted">
+          DART 키가 없어 켤 수 없습니다.{' '}
+          <a className="text-link" href="#/services">
+            외부 서비스 연동에서 DART 키 등록
+          </a>
+        </p>
+      )}
+      {note && <p role={note.bad ? 'alert' : 'status'}>{note.text}</p>}
+    </section>
+  )
+}
+
 export function Assign({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(30_000)
   const [assignments, setAssignments] = useState<Assignment[]>([])
@@ -548,6 +615,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
               </div>
             )}
           </section>
+          <EntryFilterCard />
           <section className="card" aria-labelledby="assign-title">
             <div className="list-head">
               <h2 id="assign-title">배정</h2>

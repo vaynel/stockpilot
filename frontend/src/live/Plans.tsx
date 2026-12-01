@@ -333,6 +333,7 @@ interface SkipList {
 // The name of each reason for a row, and the sentence that says what it means.
 const skipNames: Record<string, [string, string]> = {
   restricted: ['거래 제한 종목', '거래정지, 관리종목, 정리매매 종목에는 계획을 만들지 않습니다.'],
+  risk_disclosure: ['위험 공시 종목', '최근 30일 안에 위험 공시가 난 종목입니다. 전략 배정에서 위험 공시 종목 제외를 켜 두어 회차를 만들지 않았습니다.'],
   not_eligible: ['전략 조건 미충족', '전략이 종목의 지난 날에 거는 조건에 맞지 않았습니다. 외국인 연속 순매수가 그런 조건입니다.'],
   price_break: ['가격 기준 변경', '전략이 읽는 기간에 액면분할처럼 가격 기준이 바뀐 날이 있어 지난 가격과 견줄 수 없었습니다.'],
   no_history: ['일봉 부족', '일봉이 모자라 손절 폭을 정하지 못했습니다.'],

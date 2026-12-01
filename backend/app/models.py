@@ -39,6 +39,8 @@ class UserSetting(Base):
     # The language model reports and decisions use: the service (anthropic, openai, google) and its model. None: not chosen.
     ai_provider: Mapped[str | None] = mapped_column(Text)
     ai_model: Mapped[str | None] = mapped_column(Text)
+    # When on, the planner makes no trade plan for a stock with a risk disclosure in the last 30 days. Off unless the investor turns it on.
+    exclude_risk_disclosures: Mapped[bool] = mapped_column(server_default="false")
     updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now(), onupdate=func.now())
 
 
@@ -484,7 +486,7 @@ class TradeCandidate(Base):
     line_krw: Mapped[Decimal] = mapped_column(Numeric)
 
 
-SKIP_REASONS = ("restricted", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
+SKIP_REASONS = ("restricted", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
 
 
 class TradePlanSkip(Base):
@@ -496,7 +498,7 @@ class TradePlanSkip(Base):
 
     __tablename__ = "trade_plan_skips"
     __table_args__ = (UniqueConstraint("assignment_id", "symbol", "trade_date", name="uq_trade_plan_skips_assignment_symbol_day"),
-                      CheckConstraint("reason IN ('restricted', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
+                      CheckConstraint("reason IN ('restricted', 'risk_disclosure', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
                       Index("ix_trade_plan_skips_account_day", "account_id", "trade_date"))
     skip_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"))
@@ -506,6 +508,7 @@ class TradePlanSkip(Base):
     trade_date: Mapped[date] = mapped_column(Date)
     symbol: Mapped[str] = mapped_column(Text)
     name: Mapped[str | None] = mapped_column(Text)
+    # risk_disclosure: a risk disclosure in the last 30 days, for an investor who turned that exclusion on.
     # restricted: halted, managed or in liquidation trading. not_eligible: the strategy's own condition on the stock's earlier days.
     # price_break: a split or a change of price basis in the days the rules read. no_history: too few daily bars for a stop.
     # held: an open plan of the account already has the stock. over_limit: beyond the number of stocks or plans the assignment may watch.
