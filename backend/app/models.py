@@ -322,6 +322,8 @@ class Strategy(Base):
     key: Mapped[str] = mapped_column(Text, unique=True)
     name: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text, server_default="")
+    # The investor who put the strategy together from factors. None for a strategy of the code, which everyone has.
+    owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
     versions: Mapped[list["StrategyVersion"]] = relationship(order_by="StrategyVersion.version_no", cascade="all, delete-orphan")
 
 

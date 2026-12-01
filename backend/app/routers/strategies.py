@@ -1,17 +1,21 @@
 """Strategies, their versions and backtests."""
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .. import audit
 from ..auth import current_user
 from ..backtest import engine, service
 from ..db import get_db
 from ..errors import ApiError
 from ..market import bars
-from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
+from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
+from ..strategy import composed
 from . import settings
 
 router = APIRouter()
@@ -79,13 +83,106 @@ def myfin_rules(user: User = Depends(current_user), db: Session = Depends(get_db
 def list_strategies(user: User = Depends(current_user), db: Session = Depends(get_db)):
     service.ensure_strategies(db)
     first, last = service.leader_range(db)
-    found = db.scalars(select(Strategy).order_by(Strategy.strategy_id)).all()
-    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "name": s.name, "description": s.description, **performance(db, user, s),
+    found = db.scalars(select(Strategy).where(Strategy.owner_user_id.is_(None) | (Strategy.owner_user_id == user.user_id)).order_by(Strategy.strategy_id)).all()
+    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "built": s.owner_user_id is not None, "name": s.name, "description": s.description, **performance(db, user, s),
                             "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
                                          for v in s.versions]} for s in found],
             "criteria": settings.criteria_of(db, user), "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last,
             # How many stocks have minute bars: the size of the widest universe of a backtest.
             "bar_symbol_count": len(bars.symbols(date.today()))}
+
+
+class BuilderFactor(BaseModel):
+    key: str
+    name: str
+    group: str = Field(description="가격, 거래량, 모멘텀, 변동성, 추세 가운데 하나")
+    kind: str = Field(description="`condition`은 성립하거나 아니거나다. `value`는 기준값과 견준다.")
+    formula: str
+    unit: str
+
+
+class BuilderOptions(BaseModel):
+    factors: list[BuilderFactor] = Field(description="조건으로 쓸 수 있는 팩터. 종목의 일봉만으로 계산되는 것들이다.")
+    max_rules: int
+    defaults: dict = Field(description="조립 전략의 기본 숫자")
+
+
+class RuleInput(BaseModel):
+    factor: str = Field(description="팩터의 키")
+    op: Literal[">=", "<="] | None = Field(default=None, description="값 팩터에만 쓴다. 조건 팩터에는 보내지 않는다.")
+    value: float | None = Field(default=None, description="값 팩터의 기준값")
+
+
+class BuildInput(BaseModel):
+    name: str = Field(min_length=1, max_length=40, description="전략의 이름")
+    rules: list[RuleInput] = Field(min_length=1, max_length=composed.MAX_RULES, description="전날까지 모두 만족해야 하는 조건")
+    high_days: int = Field(default=20, ge=1, le=120, description="넘어야 할 선: 이만큼의 날의 최고가")
+    hold_days: int = Field(default=0, ge=0, le=20, description="0이면 단타, 그보다 크면 그 거래일만큼 들고 가는 스윙")
+
+
+class Built(BaseModel):
+    strategy_id: str
+    key: str
+    name: str
+    description: str
+    version_id: str
+
+
+def describe_rules(rules: list[tuple[str, str | None, float | None]], high_days: int) -> str:
+    known = composed.usable()
+    parts = [known[key].name + ("" if op is None else (" " + f"{value:g}" + known[key].unit + (" 이상" if op == ">=" else " 이하"))) for key, op, value in rules]
+    line = "전날 고가" if high_days == 1 else f"{high_days}일 최고가"
+    return "전날까지 " + ", ".join(parts) + "을(를) 모두 만족한 종목이 " + line + "를 넘으면 산다."
+
+
+@router.get("/strategies/builder", response_model=BuilderOptions)
+def builder_options(user: User = Depends(current_user)):
+    return {"factors": [{"key": f.key, "name": f.name, "group": f.group, "kind": f.kind, "formula": f.formula, "unit": f.unit} for f in composed.usable().values()],
+            "max_rules": composed.MAX_RULES, "defaults": composed.Params().to_json()}
+
+
+@router.post("/strategies", status_code=201, response_model=Built)
+def build_strategy(body: BuildInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """A strategy of the investor's own, put together from factors. It starts with one untested version."""
+    name = body.name.strip()
+    if not name:
+        raise ApiError(422, "invalid_input", "name")
+    if db.scalar(select(Strategy).where(Strategy.name == name, Strategy.owner_user_id.is_(None) | (Strategy.owner_user_id == user.user_id))):
+        raise ApiError(409, "strategy_name_taken", "name")
+    try:
+        text = ";".join(composed.rule_text(r.factor, r.op, r.value if r.op else None) for r in body.rules)
+        params = composed.Params(rules=text, high_days=body.high_days, hold_days=body.hold_days)
+        params.check()
+    except ValueError as error:
+        raise ApiError(422, "invalid_rules", "rules", detail=str(error)) from None
+    # The key carries the number of the row, which is known only after the row is there.
+    made = Strategy(key=f"{composed.KEY}:new:{user.user_id}", name=name, description=describe_rules(composed.parse(text), body.high_days), owner_user_id=user.user_id)
+    db.add(made)
+    db.flush()
+    made.key = f"{composed.KEY}:{made.strategy_id}"
+    version = StrategyVersion(version_no=1, params=params.to_json(), note="처음 만든 조합")
+    made.versions.append(version)
+    db.flush()
+    audit.record(db, action="strategy.build", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=str(made.strategy_id), changes={"name": [None, name], "rules": [None, text]})
+    db.commit()
+    return {"strategy_id": str(made.strategy_id), "key": made.key, "name": made.name, "description": made.description, "version_id": str(version.version_id)}
+
+
+@router.delete("/strategies/{strategy_id}", status_code=204)
+def delete_strategy(strategy_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Removes a strategy the investor put together, as long as nothing was run or assigned with it."""
+    strategy = db.get(Strategy, int(strategy_id)) if strategy_id.isdigit() else None
+    if not strategy or strategy.owner_user_id != user.user_id:
+        raise ApiError(404, "strategy_not_found", "strategy_id")
+    ids = [v.version_id for v in strategy.versions] or [0]
+    used = db.scalar(select(BacktestRun.run_id).where(BacktestRun.version_id.in_(ids)).limit(1)) or db.scalar(select(StrategyAssignment.assignment_id).where(StrategyAssignment.version_id.in_(ids)).limit(1)) \
+        or db.scalar(select(TradePlan.plan_id).where(TradePlan.version_id.in_(ids)).limit(1))
+    if used:
+        raise ApiError(409, "strategy_in_use", "strategy_id")
+    audit.record(db, action="strategy.delete", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=strategy_id, changes={"name": [strategy.name, None]})
+    db.delete(strategy)
+    db.commit()
+    return Response(status_code=204)
 
 
 class VersionInput(BaseModel):

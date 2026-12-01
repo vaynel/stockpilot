@@ -236,3 +236,8 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 
 /* The pass criteria: a sentence under each number says what it measures. */
 .criteria-fields label > small { display: block; margin-top: 4px; font-weight: 400; line-height: 18px; }
+
+/* A rule of the builder: the factor, its bound when it has one, and the formula under it. */
+.cond-row.live-cond { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 40px; }
+.cond-row.live-cond .cond-holds { grid-column: span 2; }
+.cond-row.live-cond .cond-formula { grid-column: 1 / -1; color: var(--secondary); line-height: 18px; }

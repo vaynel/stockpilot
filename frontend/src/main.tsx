@@ -10,6 +10,7 @@ import { Crumb } from './workspace/Frame'
 import { backLink, logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
 import { PlanCompare as LivePlanCompare, PlanDecision as LivePlanDecision, PlanLog as LivePlanLog, PlanReplay as LivePlanReplay } from './live/Plans'
+import { Builder as LiveBuilder } from './live/Builder'
 import { CriteriaPage as LiveCriteria, Goal as LiveGoal, Services as LiveServices } from './live/Preferences'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
@@ -43,19 +44,25 @@ function subscribeToNavigation(update: () => void) {
   return () => window.removeEventListener('hashchange', update)
 }
 
+// An example screen that a real screen has replaced: its address leads to the real one.
+const moved = (to: string) =>
+  function Moved() {
+    useEffect(() => location.replace('#/' + to), [])
+    return null
+  }
 const strategyScreens = {
   monitor: demo ? Monitor : LiveMonitor,
   assign: demo ? AssignList : LiveAssign,
-  assignment: AssignForm,
+  assignment: demo ? AssignForm : moved('assign'),
   strategies: demo ? StrategyList : LiveStrategyList,
   factors: demo ? FactorList : LiveFactorList,
   factor: demo ? FactorDetail : LiveFactorDetail,
-  builder: Builder,
+  builder: demo ? Builder : LiveBuilder,
   strategy: demo ? StrategyDetail : LiveStrategyDetail,
   backtests: demo ? BacktestList : LiveBacktests,
   bar: demo ? BarPage : LiveCriteria,
-  research: Research,
-  result: Result,
+  research: demo ? Research : moved('backtests'),
+  result: demo ? Result : moved('backtests'),
   replay: demo ? Replay : LivePlanReplay,
   compare: demo ? Compare : LivePlanCompare,
   watch: demo ? Watch : LiveWatch,
@@ -76,7 +83,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'log', 'decision', 'replay', 'compare', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'log', 'decision', 'replay', 'compare', 'builder', 'research', 'result', 'assignment', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
