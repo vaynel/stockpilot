@@ -5,11 +5,11 @@ backtest engine over the plan's stock and day with the plan's version and budget
 beside what really happened.
 """
 from datetime import date, datetime, timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from ..auth import current_user
@@ -18,7 +18,7 @@ from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..market import investors
-from ..models import Account, AccountTradingSetting, Strategy, StrategyVersion, TradeCandidate, TradePlan, User
+from ..models import SKIP_REASONS, Account, AccountTradingSetting, Strategy, StrategyVersion, TradeCandidate, TradePlan, TradePlanSkip, User
 from ..trading import executor
 
 router = APIRouter()
@@ -158,6 +158,71 @@ def list_plans(start: date | None = None, end: date | None = None, account_id: s
         accounts = [int(account_id)]
     plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_(accounts or [0]), TradePlan.trade_date >= start, TradePlan.trade_date <= end).order_by(TradePlan.trade_date.desc(), TradePlan.plan_id.desc())).all()
     return {"start": start, "end": end, "plans": [row(db, p) for p in plans]}
+
+
+SkipReason = Literal["restricted", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote"]
+# A candidate whose price never came near its line is the usual case of a wide assignment, so it is listed last.
+SKIP_ORDER = ("restricted", "not_eligible", "price_break", "no_history", "held", "over_limit", "no_quote", "not_near")
+assert set(SKIP_ORDER) == set(SKIP_REASONS)
+
+
+class SkipQuery(BaseModel):
+    start: date | None = Field(default=None, description="첫 날. 주지 않으면 `end`의 6일 전이다.")
+    end: date | None = Field(default=None, description="마지막 날. 주지 않으면 오늘이다.")
+    account_id: str | None = Field(default=None, description="이 계좌의 후보만 본다.")
+    reason: SkipReason | None = Field(default=None, description="이 사유의 후보만 본다.")
+    limit: int = Field(default=500, ge=1, le=2000, description="한 번에 받는 줄 수")
+
+
+class SkipRow(BaseModel):
+    skip_id: str
+    trade_date: date
+    account_id: str
+    account_alias: str
+    assignment_id: str | None = Field(description="후보를 본 배정. 배정을 삭제했으면 `null`이다.")
+    symbol: str
+    name: str
+    strategy_name: str
+    version_no: int
+    reason: SkipReason = Field(description="계획이 되지 않은 까닭. 그날 마지막으로 본 때의 것이다.")
+    line_krw: float | None = Field(description="넘어야 했던 선. 넓은 대상 배정의 후보에만 있다.")
+    limit: int | None = Field(description="`over_limit`일 때 배정이 볼 수 있는 종목이나 계획의 수")
+    noted_at: datetime = Field(description="이 사유를 적은 시각")
+
+
+class SkipList(BaseModel):
+    start: date
+    end: date
+    total: int = Field(description="조건에 맞는 후보의 수. `skips`가 `limit`에서 잘렸는지 알 수 있다.")
+    counts: dict[str, int] = Field(description="사유마다의 수. `reason`으로 좁히기 전의 값이다.")
+    skips: list[SkipRow]
+
+
+@router.get("/trading/skipped-candidates", response_model=SkipList)
+def list_skipped(query: Annotated[SkipQuery, Query()], user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Candidates that did not become a plan, by day, newest first. Within a day the rarer reasons come first."""
+    end = query.end or executor.today()
+    start = query.start or end - timedelta(days=6)
+    if start > end or (end - start).days > MAX_DAYS:
+        raise ApiError(422, "invalid_period", "start")
+    accounts = dict(db.execute(select(Account.account_id, Account.account_alias).where(Account.user_id == user.user_id)).all())
+    chosen = list(accounts)
+    if query.account_id:
+        if not query.account_id.isdigit() or int(query.account_id) not in accounts:
+            raise ApiError(404, "account_not_found", "account_id")
+        chosen = [int(query.account_id)]
+    within = [TradePlanSkip.account_id.in_(chosen or [0]), TradePlanSkip.trade_date >= start, TradePlanSkip.trade_date <= end]
+    counts = dict(db.execute(select(TradePlanSkip.reason, func.count()).where(*within).group_by(TradePlanSkip.reason)).all())
+    if query.reason:
+        within.append(TradePlanSkip.reason == query.reason)
+    order = case({reason: place for place, reason in enumerate(SKIP_ORDER)}, value=TradePlanSkip.reason)
+    found = db.execute(select(TradePlanSkip, StrategyVersion.version_no, Strategy.name).join(StrategyVersion, StrategyVersion.version_id == TradePlanSkip.version_id)
+                       .join(Strategy, Strategy.strategy_id == StrategyVersion.strategy_id).where(*within)
+                       .order_by(TradePlanSkip.trade_date.desc(), order, TradePlanSkip.symbol, TradePlanSkip.skip_id).limit(query.limit)).all()
+    return {"start": start, "end": end, "total": counts.get(query.reason, 0) if query.reason else sum(counts.values()), "counts": {reason: counts[reason] for reason in SKIP_ORDER if reason in counts},
+            "skips": [{"skip_id": str(s.skip_id), "trade_date": s.trade_date, "account_id": str(s.account_id), "account_alias": accounts[s.account_id], "assignment_id": str(s.assignment_id) if s.assignment_id else None,
+                       "symbol": s.symbol, "name": s.name or s.symbol, "strategy_name": strategy_name, "version_no": version_no, "reason": s.reason,
+                       "line_krw": (s.detail or {}).get("line_krw"), "limit": (s.detail or {}).get("limit"), "noted_at": s.updated_at} for s, version_no, strategy_name in found]}
 
 
 @router.get("/trading/plans/{plan_id}", response_model=PlanRecord)

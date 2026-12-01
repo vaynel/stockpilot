@@ -8,9 +8,10 @@ The watcher then waits for the entry signal of each plan.
 The planner is called every round and makes only what is missing, so a stock added to the group at noon gets its plan
 a minute later, and a restart makes nothing twice.
 """
+import logging
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -20,9 +21,11 @@ from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..market import bars, feed, investors
 from ..market.bars import slot_of
-from ..models import AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, WatchGroup
+from ..models import AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, WatchGroup
 from ..strategy import supply_breakout as sb
 from . import executor, screen
+
+log = logging.getLogger(__name__)
 
 # An assignment of a watch group watches this many stocks at most: every waiting plan costs a quote call a minute.
 GROUP_LIMIT = 30
@@ -88,35 +91,69 @@ def working(db: Session, moment: datetime, history, universe: str):
         yield assignment, version, module, params
 
 
+def planned_and_held(db: Session, assignment: StrategyAssignment, today: date) -> tuple[set[str], set[str]]:
+    """Stocks the assignment planned today, and stocks an open plan of the account holds."""
+    planned = set(db.scalars(select(TradePlan.symbol).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.trade_date == today)))
+    # A swing plan of an earlier day may still hold the stock. The account gets no second plan for it until that one ends.
+    return planned, set(db.scalars(select(TradePlan.symbol).where(TradePlan.account_id == assignment.account_id, TradePlan.state.in_(executor.OPEN_STATES))))
+
+
 def taken(db: Session, assignment: StrategyAssignment, today: date) -> set[str]:
     """Stocks the assignment may not plan again today: planned already, or held by an open plan of the account."""
-    have = set(db.scalars(select(TradePlan.symbol).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.trade_date == today)))
-    # A swing plan of an earlier day may still hold the stock. The account gets no second plan for it until that one ends.
-    return have | set(db.scalars(select(TradePlan.symbol).where(TradePlan.account_id == assignment.account_id, TradePlan.state.in_(executor.OPEN_STATES))))
+    planned, held = planned_and_held(db, assignment, today)
+    return planned | held
 
 
-def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, module, params, symbol: str, name: str, history, today: date) -> bool:
-    """One waiting plan for one stock, unless the stock or its history rules it out."""
+def note_skips(db: Session, assignment: StrategyAssignment, version: StrategyVersion, today: date, skipped: dict[str, tuple[str, str | None, dict | None]]) -> None:
+    """Keeps the record of the candidates that did not become a plan: for each stock the newest (reason, name, detail).
+
+    It only records. It is called after the plans of the round are committed, and a failure here is put aside, so the
+    record can never keep a plan from being made. A reason is written when it is new or has changed, and the row of a
+    stock that got its plan after all is removed.
+    """
+    try:
+        planned, _ = planned_and_held(db, assignment, today)
+        known = dict(db.execute(select(TradePlanSkip.symbol, TradePlanSkip.reason).where(TradePlanSkip.assignment_id == assignment.assignment_id, TradePlanSkip.trade_date == today)).all())
+        gone = [symbol for symbol in known if symbol in planned]
+        if gone:
+            db.execute(delete(TradePlanSkip).where(TradePlanSkip.assignment_id == assignment.assignment_id, TradePlanSkip.trade_date == today, TradePlanSkip.symbol.in_(gone)))
+        rows = [{"account_id": assignment.account_id, "assignment_id": assignment.assignment_id, "version_id": version.version_id, "trade_date": today, "symbol": symbol, "name": name, "reason": reason, "detail": detail}
+                for symbol, (reason, name, detail) in skipped.items() if symbol not in planned and known.get(symbol) != reason]
+        for start in range(0, len(rows), 1000):
+            statement = insert(TradePlanSkip).values(rows[start: start + 1000])
+            db.execute(statement.on_conflict_do_update(constraint="uq_trade_plan_skips_assignment_symbol_day",
+                                                       set_={"reason": statement.excluded.reason, "detail": statement.excluded.detail, "name": statement.excluded.name, "updated_at": func.now()}))
+        db.commit()
+    except Exception:  # noqa: BLE001  the record is for reading later, and the round of the open plans must go on without it
+        db.rollback()
+        log.exception("skipped candidates of assignment %s were not recorded", assignment.assignment_id)
+
+
+def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, module, params, symbol: str, name: str, history, today: date) -> str | None:
+    """One waiting plan for one stock, unless the stock or its history rules it out.
+
+    Returns nothing when the plan was made, and otherwise the reason it was not (one of models.SKIP_REASONS).
+    """
     if restricted(db.get(Stock, symbol)):
-        return False
+        return "restricted"
     past = history(symbol)
     # A strategy with `eligible` trades a stock only when its earlier days allow it, such as after foreigners bought.
     if hasattr(module, "eligible"):
         known = investors.flows(db, symbol)
         if not module.eligible([known.get(d.day) for d in past[-module.flow_days(params):]], params):
-            return False
+            return "not_eligible"
     if any(bars.breaks(past)[-module.history_days(params):]):
-        return False  # A split or a change of price basis in the days the rules read: its fall or rise is not real.
+        return "price_break"  # A split or a change of price basis in the days the rules read: its fall or rise is not real.
     atr = sb.atr_pct(past, params.atr_days)
     if atr is None:
-        return False  # Too little history to size a stop.
+        return "no_history"  # Too little history to size a stop.
     plan = TradePlan(account_id=assignment.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id, trade_date=today, symbol=symbol,
                      name=name, budget_krw=assignment.budget_krw, stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time,
                      hold_days=params.hold_days)
     db.add(plan)
     db.flush()
     executor.event(db, plan, "created", by="assignment", atr_pct=round(atr, 3))
-    return True
+    return None
 
 
 def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
@@ -131,11 +168,23 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
         if not group:
             continue
         count["assignments"] += 1
-        have = taken(db, assignment, today)
-        for item in sorted(group.items, key=lambda i: (i.sort_order, i.symbol))[:GROUP_LIMIT]:
-            if item.symbol not in have:
-                count["made"] += make(db, assignment, version, module, params, item.symbol, item.name, history, today)
+        planned, held = planned_and_held(db, assignment, today)
+        skipped: dict[str, tuple[str, str | None, dict | None]] = {}
+        for place, item in enumerate(sorted(group.items, key=lambda i: (i.sort_order, i.symbol))):
+            if item.symbol in planned:
+                continue
+            if place >= GROUP_LIMIT:
+                skipped[item.symbol] = ("over_limit", item.name, {"limit": GROUP_LIMIT})
+            elif item.symbol in held:
+                skipped[item.symbol] = ("held", item.name, None)
+            else:
+                reason = make(db, assignment, version, module, params, item.symbol, item.name, history, today)
+                if reason:
+                    skipped[item.symbol] = (reason, item.name, None)
+                else:
+                    count["made"] += 1
         db.commit()
+        note_skips(db, assignment, version, today, skipped)
     return count
 
 
@@ -160,22 +209,39 @@ def plan_wide(db: Session, moment: datetime, history, prices, chosen: dict) -> d
             chosen[key] = found or screen.lines(db, assignment.assignment_id, today)
         lines = chosen[key]
         count["candidates"] += len(lines)
-        have = taken(db, assignment, today)
+        planned, held = planned_and_held(db, assignment, today)
+        have = planned | held
         room = screen.PLAN_LIMIT - db.scalar(select(func.count()).select_from(TradePlan).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.state.in_(executor.OPEN_STATES)))
         todo = [symbol for symbol in lines if symbol not in have]
+        names = dict(db.execute(select(Stock.symbol, Stock.name).where(Stock.symbol.in_([s for s in lines if s not in planned] or [""]))).all())
+        # A candidate the account already holds is passed over whatever its price does.
+        skipped: dict[str, tuple[str, str | None, dict | None]] = {symbol: ("held", names.get(symbol), {"line_krw": lines[symbol]}) for symbol in lines if symbol in held and symbol not in planned}
         if room <= 0 or not todo:
+            # No price was read this round, so the other candidates keep the reason they had.
+            note_skips(db, assignment, version, today, skipped)
             continue
         quotes = prices(todo)
         reach = {symbol: quotes[symbol]["high"] / lines[symbol] for symbol in todo if symbol in quotes}
+        for symbol in todo:
+            if symbol not in reach:
+                skipped[symbol] = ("no_quote", names.get(symbol), {"line_krw": lines[symbol]})
+            elif reach[symbol] < 1 - screen.NEAR_PCT / 100:
+                skipped[symbol] = ("not_near", names.get(symbol) or quotes[symbol].get("name"), {"line_krw": lines[symbol], "near_pct": screen.NEAR_PCT})
         # The closest to its line first, when more came close than the assignment may watch.
         for symbol in sorted((s for s in reach if reach[s] >= 1 - screen.NEAR_PCT / 100), key=lambda s: -reach[s]):
+            name = names.get(symbol) or quotes[symbol].get("name")
             if room <= 0:
-                break
+                skipped[symbol] = ("over_limit", name, {"line_krw": lines[symbol], "limit": screen.PLAN_LIMIT})
+                continue
             stock = db.get(Stock, symbol)
-            if make(db, assignment, version, module, params, symbol, stock.name if stock else quotes[symbol]["name"], history, today):
+            reason = make(db, assignment, version, module, params, symbol, stock.name if stock else quotes[symbol]["name"], history, today)
+            if reason:
+                skipped[symbol] = (reason, name, {"line_krw": lines[symbol]})
+            else:
                 count["made"] += 1
                 room -= 1
         db.commit()
+        note_skips(db, assignment, version, today, skipped)
     return count
 
 

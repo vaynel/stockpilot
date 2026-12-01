@@ -468,6 +468,39 @@ class TradeCandidate(Base):
     line_krw: Mapped[Decimal] = mapped_column(Numeric)
 
 
+SKIP_REASONS = ("restricted", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
+
+
+class TradePlanSkip(Base):
+    """A stock an assignment could have planned on a day and did not, with the newest reason why.
+
+    The planner writes a row when it passes a stock over and removes it when the stock gets its plan after all, so a
+    day ends with one row for each candidate that never became a plan. The row outlives its assignment, as a plan does.
+    """
+
+    __tablename__ = "trade_plan_skips"
+    __table_args__ = (UniqueConstraint("assignment_id", "symbol", "trade_date", name="uq_trade_plan_skips_assignment_symbol_day"),
+                      CheckConstraint("reason IN ('restricted', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
+                      Index("ix_trade_plan_skips_account_day", "account_id", "trade_date"))
+    skip_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"))
+    assignment_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_assignments.assignment_id", ondelete="SET NULL"))
+    # The rows of a version go with it when a strategy the investor built is deleted.
+    version_id: Mapped[int] = mapped_column(ForeignKey("strategy_versions.version_id", ondelete="CASCADE"), index=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)
+    # restricted: halted, managed or in liquidation trading. not_eligible: the strategy's own condition on the stock's earlier days.
+    # price_break: a split or a change of price basis in the days the rules read. no_history: too few daily bars for a stop.
+    # held: an open plan of the account already has the stock. over_limit: beyond the number of stocks or plans the assignment may watch.
+    # not_near: a wide candidate whose price did not come close to its line. no_quote: its price could not be read.
+    reason: Mapped[str] = mapped_column(Text)
+    # What the reason was measured against, such as {"line_krw": 12300} or {"limit": 30}.
+    detail: Mapped[dict | None] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class TradePlan(Base):
     """One attempt to buy and sell one stock in one account. It sells only what it bought."""
 

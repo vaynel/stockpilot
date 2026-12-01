@@ -121,10 +121,12 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
   const days = periods.some(([key]) => key === params.get('days')) ? params.get('days')! : '7'
   const [plans, setPlans] = useState<PlanRow[] | null>(null)
   const [error, setError] = useState('')
+  // The days of the period. Both lists of the screen, the rounds and the candidates that never became one, read the same days.
+  const end = kst(new Date().toISOString()).date
+  const range = { start: new Date(Date.parse(end + 'T00:00:00Z') - (Number(days) - 1) * 86_400_000).toISOString().slice(0, 10), end }
   useEffect(() => {
     setPlans(null)
-    const end = kst(new Date().toISOString()).date
-    const start = new Date(Date.parse(end + 'T00:00:00Z') - (Number(days) - 1) * 86_400_000).toISOString().slice(0, 10)
+    const { start, end } = range
     api<{ plans: PlanRow[] }>('GET', '/trading/plans?start=' + start + '&end=' + end).then(
       (r) => (setPlans(r.plans), setError('')),
       (reason) => (setPlans([]), setError(explain(reason))),
@@ -180,7 +182,125 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
           />
         )}
       </section>
+      <SkippedCandidates start={range.start} end={range.end} />
     </Frame>
+  )
+}
+
+// A stock an assignment could have planned on a day and did not, with the reason the planner recorded.
+interface Skip {
+  skip_id: string
+  trade_date: string
+  account_alias: string
+  symbol: string
+  name: string
+  strategy_name: string
+  version_no: number
+  reason: string
+  line_krw: number | null
+  limit: number | null
+}
+interface SkipList {
+  total: number
+  counts: Record<string, number>
+  skips: Skip[]
+}
+// The name of each reason for a row, and the sentence that says what it means.
+const skipNames: Record<string, [string, string]> = {
+  restricted: ['거래 제한 종목', '거래정지, 관리종목, 정리매매 종목에는 계획을 만들지 않습니다.'],
+  not_eligible: ['전략 조건 미충족', '전략이 종목의 지난 날에 거는 조건에 맞지 않았습니다. 외국인 연속 순매수가 그런 조건입니다.'],
+  price_break: ['가격 기준 변경', '전략이 읽는 기간에 액면분할처럼 가격 기준이 바뀐 날이 있어 지난 가격과 견줄 수 없었습니다.'],
+  no_history: ['일봉 부족', '일봉이 모자라 손절 폭을 정하지 못했습니다.'],
+  held: ['이미 보유 중', '계좌의 열린 회차가 이미 그 종목을 갖고 있어 두 번째 회차를 만들지 않았습니다.'],
+  over_limit: ['감시 한도 초과', '배정이 한 번에 볼 수 있는 종목이나 회차의 수를 넘었습니다. 선에 더 가까운 종목이 먼저 회차가 됩니다.'],
+  not_near: ['선 근처에 오지 않음', '넓은 대상 배정의 후보입니다. 그날 고가가 넘어야 할 선의 3% 안에 오지 않아 회차를 만들지 않았습니다.'],
+  no_quote: ['시세 없음', '그날 시세를 읽지 못해 선까지의 거리를 알 수 없었습니다.'],
+}
+const skipName = (reason: string) => skipNames[reason]?.[0] ?? reason
+// The server lists up to this many rows of a period. The screen shows them a page at a time.
+const skipLimit = 2000
+const skipPage = 50
+
+// The other half of the log: candidates that never became a round. It follows the period of the rounds above.
+function SkippedCandidates({ start, end }: { start: string; end: string }) {
+  const [list, setList] = useState<SkipList | null>(null)
+  const [error, setError] = useState('')
+  const [reason, setReason] = useState('')
+  const [shown, setShown] = useState(skipPage)
+  useEffect(() => {
+    setList(null)
+    setReason('')
+    setShown(skipPage)
+    let current = true
+    api<SkipList>('GET', '/trading/skipped-candidates?start=' + start + '&end=' + end + '&limit=' + skipLimit).then(
+      (next) => current && (setList(next), setError('')),
+      (failed) => current && (setList({ total: 0, counts: {}, skips: [] }), setError(explain(failed))),
+    )
+    return () => {
+      current = false
+    }
+  }, [start, end])
+  const rows = (list?.skips ?? []).filter((s) => !reason || s.reason === reason)
+  const reasons = Object.entries(list?.counts ?? {})
+  return (
+    <section className="card" aria-labelledby="skip-title">
+      <div className="list-head">
+        <h2 id="skip-title">계획이 되지 않은 후보</h2>
+        <small>{list === null ? '불러오는 중' : list.total.toLocaleString('ko-KR') + '종목'}</small>
+        {/* The reason narrows rows that are already here, so it sits on the list and applies at once. */}
+        {reasons.length > 1 && (
+          <div className="filter-tabs skip-reasons" role="group" aria-label="사유">
+            <button type="button" aria-pressed={!reason} onClick={() => (setReason(''), setShown(skipPage))}>
+              전체 <small>{list!.total.toLocaleString('ko-KR')}</small>
+            </button>
+            {reasons.map(([key, count]) => (
+              <button type="button" key={key} aria-pressed={reason === key} onClick={() => (setReason(key), setShown(skipPage))}>
+                {skipName(key)} <small>{count.toLocaleString('ko-KR')}</small>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {list !== null && !list.total && !error && <p className="muted">이 기간에 계획이 되지 않은 후보가 없습니다. 배정이 돈 날에 넘긴 종목과 그 사유가 여기에 남습니다.</p>}
+      {reason && <p className="muted skip-meaning">{skipNames[reason]?.[1]}</p>}
+      {list !== null && list.total > list.skips.length && (
+        <p className="muted skip-meaning">최근 {list.skips.length.toLocaleString('ko-KR')}종목만 불러왔습니다. 기간을 줄이면 나머지를 볼 수 있습니다.</p>
+      )}
+      {!!rows.length && (
+        <>
+          <DataTable
+            grid
+            label="계획이 되지 않은 후보"
+            columns={[{ label: '날짜' }, { label: '종목' }, { label: '사유' }, { label: '넘어야 한 선', numeric: true, detail: true }, { label: '전략', detail: true }, { label: '계좌', detail: true }]}
+            rows={rows.slice(0, shown).map((s) => ({
+              key: s.skip_id,
+              cells: [
+                day(s.trade_date),
+                <>
+                  <strong>{s.name}</strong> <small className="muted">{s.symbol}</small>
+                </>,
+                <span title={skipNames[s.reason]?.[1]}>{skipName(s.reason) + (s.reason === 'over_limit' && s.limit && s.line_krw === null ? ' (' + s.limit + '종목)' : '')}</span>,
+                money(s.line_krw),
+                s.strategy_name + ' v' + s.version_no,
+                s.account_alias,
+              ],
+            }))}
+          />
+          {rows.length > shown && (
+            <div className="work-actions">
+              <button type="button" onClick={() => setShown(shown + skipPage)}>
+                후보 더 보기 ({(rows.length - shown).toLocaleString('ko-KR')}종목 남음)
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
