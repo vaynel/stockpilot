@@ -4,6 +4,7 @@ import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { ApiError, api, explain, stamp } from './api'
+import { grouped, ungrouped } from './number'
 import { Icon } from './icons'
 import { readOnly } from './session'
 
@@ -59,11 +60,11 @@ export function Goal({ params }: { params: URLSearchParams }) {
               type="text"
               inputMode="decimal"
               placeholder="3.00"
-              value={target}
+              value={grouped(target)}
               disabled={saved === undefined}
               aria-invalid={!!error}
               aria-describedby={(error ? 'goal-error ' : '') + 'goal-help'}
-              onChange={(e) => (setTarget(e.target.value), setError(''), setMessage(''))}
+              onChange={(e) => (setTarget(ungrouped(e.target.value)), setError(''), setMessage(''))}
             />
           </label>
           {error && (
@@ -173,11 +174,11 @@ export function CriteriaPage({ params }: { params: URLSearchParams }) {
                   name={key}
                   type="text"
                   inputMode="decimal"
-                  value={draft?.[key] ?? ''}
+                  value={grouped(draft?.[key])}
                   disabled={!draft}
                   aria-invalid={error?.field === key || undefined}
                   aria-describedby={'criteria-help-' + key + (error?.field === key ? ' criteria-error' : '')}
-                  onChange={(e) => (setDraft({ ...draft!, [key]: e.target.value }), setError(null), setMessage(''))}
+                  onChange={(e) => (setDraft({ ...draft!, [key]: ungrouped(e.target.value) }), setError(null), setMessage(''))}
                 />
                 <small id={'criteria-help-' + key}>
                   {help} 기본값 {data ? data.defaults[key] : ''}

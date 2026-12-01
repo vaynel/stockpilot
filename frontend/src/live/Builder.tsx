@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Sheet } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { api, explain } from './api'
+import { grouped, ungrouped } from './number'
 
 interface BuilderFactor {
   key: string
@@ -116,7 +117,7 @@ export function Builder({ params }: { params: URLSearchParams }) {
                     <>
                       <label>
                         <span className="visually-hidden">조건 {i + 1} 기준값{f.unit ? ' (' + f.unit + ')' : ''}</span>
-                        <input name={'value-' + i} type="text" inputMode="decimal" placeholder={'기준값' + (f.unit ? ' (' + f.unit + ')' : '')} value={r.value} onChange={(e) => change(i, { value: e.target.value })} {...invalid('value-' + i)} />
+                        <input name={'value-' + i} type="text" inputMode="decimal" placeholder={'기준값' + (f.unit ? ' (' + f.unit + ')' : '')} value={grouped(r.value)} onChange={(e) => change(i, { value: ungrouped(e.target.value) })} {...invalid('value-' + i)} />
                       </label>
                       <label>
                         <span className="visually-hidden">조건 {i + 1} 견주는 방법</span>
@@ -141,11 +142,11 @@ export function Builder({ params }: { params: URLSearchParams }) {
           <div className="run-fields">
             <label>
               돌파할 고가의 기간 (일)
-              <input name="high_days" type="text" inputMode="numeric" value={highDays} onChange={(e) => (setHighDays(e.target.value), setError(null))} {...invalid('high_days')} />
+              <input name="high_days" type="text" inputMode="numeric" value={grouped(highDays)} onChange={(e) => (setHighDays(ungrouped(e.target.value)), setError(null))} {...invalid('high_days')} />
             </label>
             <label>
               보유 거래일 (0은 단타)
-              <input name="hold_days" type="text" inputMode="numeric" value={hold} onChange={(e) => (setHold(e.target.value), setError(null))} {...invalid('hold_days')} />
+              <input name="hold_days" type="text" inputMode="numeric" value={grouped(hold)} onChange={(e) => (setHold(ungrouped(e.target.value)), setError(null))} {...invalid('hold_days')} />
             </label>
           </div>
           <p className="help">손절 폭과 추적 폭은 ATR로 정하고 15:20에 청산합니다. 이 숫자들은 만든 뒤 백테스트 화면에서 새 버전으로 바꿉니다. 만든 전략은 검증 전 상태로 목록에 나오고, 정식 검증을 통과해야 계좌에 배정할 수 있습니다.</p>

@@ -3,6 +3,7 @@ import type { FormEvent, RefObject } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { api, explain, todayKst } from './api'
+import { grouped, ungrouped } from './number'
 import type { AccountSummary } from './api'
 import { Icon } from './icons'
 import { readOnly } from './session'
@@ -90,7 +91,7 @@ export function CashFlowDialog({ dialog, account }: { dialog: RefObject<HTMLDial
           </label>
           <label>
             금액 (원)
-            <input type="text" name="amount" inputMode="numeric" placeholder="1000000" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+            <input type="text" name="amount" inputMode="numeric" placeholder="1,000,000" value={grouped(form.amount)} onChange={(e) => setForm({ ...form, amount: ungrouped(e.target.value) })} />
           </label>
           <label>
             메모

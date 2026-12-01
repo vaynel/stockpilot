@@ -4,6 +4,7 @@ import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { ApiError, api, explain, kst } from './api'
+import { grouped, ungrouped } from './number'
 import { Icon } from './icons'
 
 interface TradingAccount {
@@ -623,11 +624,11 @@ export function Assign({ params }: { params: URLSearchParams }) {
           {setting.on && <p className="notice warn">켜면 이 계좌의 배정이 실제 주문을 냅니다. 전체 정지가 풀려 있어야 주문이 나갑니다.</p>}
           <label>
             주문 한 건의 최대 금액 (원)
-            <input name="order" type="text" inputMode="numeric" value={setting.order} onChange={(event) => (setSetting({ ...setting, order: event.target.value }), setFormError(null))} {...invalid('order')} />
+            <input name="order" type="text" inputMode="numeric" value={grouped(setting.order)} onChange={(event) => (setSetting({ ...setting, order: ungrouped(event.target.value) }), setFormError(null))} {...invalid('order')} />
           </label>
           <label>
             하루 손실 한도 (원) <span className="optional">(선택)</span>
-            <input name="loss" type="text" inputMode="numeric" value={setting.loss} onChange={(event) => (setSetting({ ...setting, loss: event.target.value }), setFormError(null))} {...invalid('loss')} />
+            <input name="loss" type="text" inputMode="numeric" value={grouped(setting.loss)} onChange={(event) => (setSetting({ ...setting, loss: ungrouped(event.target.value) }), setFormError(null))} {...invalid('loss')} />
           </label>
           <p className="help">오늘의 자동매매 손익이 이 금액만큼 손실이면 그 계좌의 새 진입을 멈춥니다. 보유분의 청산은 계속합니다.</p>
           {problem}
@@ -685,11 +686,11 @@ export function Assign({ params }: { params: URLSearchParams }) {
           </label>
           <label>
             예산 (원)
-            <input name="budget" type="text" inputMode="numeric" value={draft.budget} onChange={(event) => (setDraft({ ...draft, budget: event.target.value }), setFormError(null))} {...invalid('budget')} />
+            <input name="budget" type="text" inputMode="numeric" value={grouped(draft.budget)} onChange={(event) => (setDraft({ ...draft, budget: ungrouped(event.target.value) }), setFormError(null))} {...invalid('budget')} />
           </label>
           <label>
             동시 보유 종목 수
-            <input name="positions" type="text" inputMode="numeric" value={draft.positions} onChange={(event) => (setDraft({ ...draft, positions: event.target.value }), setFormError(null))} {...invalid('positions')} />
+            <input name="positions" type="text" inputMode="numeric" value={grouped(draft.positions)} onChange={(event) => (setDraft({ ...draft, positions: ungrouped(event.target.value) }), setFormError(null))} {...invalid('positions')} />
           </label>
           {problem}
           <div className="work-actions">
