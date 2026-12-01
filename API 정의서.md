@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 2.0 |
-| 작성일 | 2026-12-01 |
-| 기준 커밋 | `bb78893` |
+| 문서 버전 | 2.1 |
+| 작성일 | 2026-12-02 |
+| 기준 커밋 | `40333f4` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 81개 |
+| 경로의 수 | 84개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -107,6 +107,7 @@
 | DELETE | [`/api/watch-groups/{group_id}`](#delete-apiwatch-groupsgroup_id) | 관심 그룹을 지운다 |
 | POST | [`/api/watch-groups/{group_id}/items`](#post-apiwatch-groupsgroup_iditems) | 그룹에 종목을 넣는다 |
 | DELETE | [`/api/watch-groups/{group_id}/items/{symbol}`](#delete-apiwatch-groupsgroup_iditemssymbol) | 그룹에서 종목을 뺀다 |
+| GET | [`/api/disclosures`](#get-apidisclosures) | 보유 종목과 관심 종목의 공시다 |
 | GET | [`/api/factors`](#get-apifactors) | 팩터 목록과 팩터마다의 가장 최근 측정이다 |
 | GET | [`/api/factors/{key}`](#get-apifactorskey) | 팩터 한 개다 |
 | GET | [`/api/myfin-rules`](#get-apimyfin-rules) | 참고용으로 옮긴 예전 룰이다 |
@@ -141,6 +142,8 @@
 | POST | [`/api/notifications/{notification_id}/deliveries`](#post-apinotificationsnotification_iddeliveries) | 전송에 실패한 알림 한 건을 지금 다시 보낸다 |
 | GET | [`/api/settings/goal`](#get-apisettingsgoal) | 주간 목표 수익률이다 |
 | PUT | [`/api/settings/goal`](#put-apisettingsgoal) | 주간 목표 수익률을 정한다 |
+| GET | [`/api/settings/entry-filters`](#get-apisettingsentry-filters) | 자동매매가 매매 계획을 만들지 않을 조건이다 |
+| PUT | [`/api/settings/entry-filters`](#put-apisettingsentry-filters) | 위험 공시 종목 제외를 켜거나 끈다 |
 | GET | [`/api/settings/criteria`](#get-apisettingscriteria) | 백테스트의 통과 기준이다 |
 | PUT | [`/api/settings/criteria`](#put-apisettingscriteria) | 백테스트의 통과 기준을 저장한다 |
 | DELETE | [`/api/settings/criteria`](#delete-apisettingscriteria) | 통과 기준을 코드의 기본값으로 되돌린다 |
@@ -512,8 +515,10 @@
 - `weekly`와 `portfolio`가 된다. `stock`은 `report_kind_not_ready`다.
 - 주간 리포트는 사용자와 주마다 하나다. 같은 주를 다시 요청하면 같은 리포트를 다시 쓴다.
 - 포트폴리오 리포트는 사용자와 날마다 하나다. `week`은 쓰지 않는다. 리밸런싱 제안은 글과 표이고 주문을 내지 않는다.
-- 숫자는 서버가 계산한다. 지금은 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.
-- 지수, 시장 전체의 순매수, 환율, 금리, 미국 지수, 야간선물은 연결된 한국투자 계좌로 읽는다. 읽지 못한 자료와 아직 읽지 않는 뉴스는 `facts`에서 `null`이고 그 이름이 `warnings`에 온다.
+- 숫자는 서버가 계산한다. AI를 고르지 않았으면 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.
+- 지수, 시장 전체의 순매수, 환율, 금리, 미국 지수, 야간선물은 연결된 한국투자 계좌로 읽는다. 읽지 못한 자료는 `facts`에서 `null`이고 그 이름이 `warnings`에 온다.
+- Tavily 키가 있으면 주간 리포트가 그 주의 뉴스를 일곱 번까지 검색한다. 많이 움직인 테마와 보유 종목의 이름이 검색어로 나간다. 키가 없으면 검색하지 않고 `warnings`에 `news`가 온다.
+- DART 키가 있으면 포트폴리오 리포트가 보유 종목의 공시를 다시 읽는다. 키가 없고 수집해 둔 공시도 없으면 `warnings`에 `disclosures`가 온다.
 - 감사 로그에 남는다.
 
 ### GET /api/reports/{report_id}
@@ -529,7 +534,14 @@
 - 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `holdings`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
 - `market.theme_ranks`는 주간 등락이 큰 테마, `market.investor_days`는 요일별 순매수, `holdings`는 보유 종목의 주간 등락, `trades.rows`는 청산한 매매 한 건씩, `next.carry`는 주말의 현금 비중이다. 이 항목들이 생기기 전에 쓴 리포트에는 없다.
 - `body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다.
-- 포트폴리오 리포트의 `facts`에는 `totals`, `holdings`, `versus`, `risk`, `risks`, `correlation`, `liquidity`, `specific`, `equity_days`, `limits`, `rebalance`, `thresholds`가 있다. 테마와 공시는 아직 읽지 않아 `themes`와 `disclosures`가 `null`이다.
+- 포트폴리오 리포트의 `facts`에는 `totals`, `holdings`, `versus`, `risk`, `risks`, `correlation`, `liquidity`, `specific`, `equity_days`, `limits`, `rebalance`, `thresholds`, `themes`, `disclosures`가 있다.
+- `themes`는 보유 종목의 비중을 테마별로 더한 것이다 (`as_of`, `count`, `rows[]`, `top`, `unmapped`). `rows[]`는 큰 테마부터 12개이고 항목은 `theme_code`, `name`, `weight_pct`, `value_krw`, `stocks[]`다. 한 종목이 여러 테마에 든다. 테마의 구성 종목을 한 번도 읽지 않았으면 `null`이다.
+- `disclosures`는 보유 종목의 공시다 (`as_of`, `recent_days`, `risk_days`, `risk_words`, `checked[]`, `unchecked[]`, `recent_count`, `recent[]`, `risk[]`, `by_stock[]`). `recent[]`는 최근 7일의 공시 60건까지, `risk[]`는 최근 30일의 위험 공시다. 항목은 `rcept_no`, `date`, `symbol`, `name`, `report_nm`, `filer_name`, `is_risk`, `risk_words`, `url`이다. 공시를 읽은 보유 종목이 없으면 `null`이다.
+- `risk.top_theme_pct`, `risk.top_theme`, `risk.top_theme_drop_krw`는 가장 큰 테마의 비중, 이름, 그 테마가 10% 내릴 때의 손실이다. `specific[]`에는 위험 공시가 난 종목도 들고, 항목에 `states`(거래 상태)와 `risk_disclosures`가 있다.
+- 주간 리포트는 Tavily 키가 있을 때 `why`(`note`, `searched[]`, `explained`)와 `next.news_schedule`(`label`, `note`, `news`, `items[]`)이 생기고, `market.theme_ranks`의 테마와 `holdings`의 종목마다 `why`와 `why_sources[]`가 붙는다. `why`는 두 줄까지의 글이고 줄바꿈으로 나뉜다. 까닭을 쓰지 못한 항목은 `null`이다.
+- `next.news_schedule.items[]`는 기사에 날짜가 적힌 다음 주 일정이다 (`date`, `label`, `source`). 서버가 계산한 만기일인 `next.schedule`과 따로 둔다. 공식 일정표가 아니다.
+- `sources[]`는 읽은 공시와 뉴스다. 공시는 `kind`가 `disclosure`이고 `title`, `url`, `date`, `source`, `symbol`이 있다. 뉴스는 `kind`가 `news`이고 `title`, `url`, `date`, `source`, `about`(무엇을 찾다가 읽었는지), `used`(글의 근거로 쓰였는지)가 있다. 날짜를 읽지 못한 뉴스는 `date`가 `null`이다.
+- `warnings`의 `news:`와 `disclosures:` 뒤에는 서비스가 답하지 못한 까닭(`key_refused`, `service_busy`, `service_unavailable`, `empty`)이 온다. `why:no_ai`는 뉴스는 읽었지만 고른 AI가 없어 까닭을 쓰지 못한 것이다. `ai_number:why:이름`은 AI가 받지 않은 숫자를 써서 버린 줄이다.
 - 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
 
 ### DELETE /api/reports/{report_id}
@@ -612,6 +624,24 @@
 
 - **응답** `200` (성공): 바뀐 그룹
 - **오류**: `404 group_not_found`
+
+### GET /api/disclosures
+
+보유 종목과 관심 종목의 공시다. 수집해 둔 것을 접수일이 최근인 것부터 준다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 쿼리 | string | 선택 | |
+| `days` | 쿼리 | integer | 선택 | |
+| `risk_only` | 쿼리 | boolean | 선택 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `start`, `end`, `total`, `risk_words`, `coverage`, `disclosures[]`
+- **오류**: `404 symbol_not_found`
+- DART에 묻지 않는다. 자동 수집이 종목마다 6시간에 한 번 읽어 둔 것을 준다. 수집은 30일 전의 접수일까지 한다.
+- 위험 공시는 보고서 이름에 `risk_words`의 낱말이 든 공시다. `risk_only`로 위험 공시만 본다.
+- `symbol`을 주면 그 종목만 본다. DART에 회사 코드가 없고 보유하거나 관심 그룹에 넣지도 않은 종목이면 `404 symbol_not_found`다.
+- `coverage.unknown`의 종목은 DART에 회사 코드가 없어 읽지 않는다. ETF가 그렇다. DART 키를 저장한 사용자가 없으면 수집하지 않아 목록이 빈다.
 
 ## 전략과 백테스트
 
@@ -779,7 +809,7 @@
 - **응답** `200` (성공): `start`, `end`, `total`, `counts`, `skips[]`
 - **오류**: `422 invalid_period`, `404 account_not_found`
 - 날짜를 주지 않으면 최근 7일이다. 한 번에 92일까지 묻는다 (`invalid_period`).
-- 사유는 여덟 가지다. `restricted`(거래정지, 관리종목, 정리매매), `not_eligible`(전략이 종목의 지난 날에 거는 조건에 맞지 않음), `price_break`(액면분할처럼 가격 기준이 바뀜), `no_history`(일봉이 모자라 손절 폭을 정하지 못함), `held`(계좌의 열린 계획이 이미 그 종목을 가짐), `over_limit`(배정이 볼 수 있는 종목이나 계획의 수를 넘음), `not_near`(넓은 대상의 후보가 선의 3% 안에 오지 않음), `no_quote`(시세를 읽지 못함).
+- 사유는 아홉 가지다. `restricted`(거래정지, 관리종목, 정리매매), `risk_disclosure`(최근 30일 안에 위험 공시가 났고 사용자가 위험 공시 종목 제외를 켰음),`not_eligible`(전략이 종목의 지난 날에 거는 조건에 맞지 않음), `price_break`(액면분할처럼 가격 기준이 바뀜), `no_history`(일봉이 모자라 손절 폭을 정하지 못함), `held`(계좌의 열린 계획이 이미 그 종목을 가짐), `over_limit`(배정이 볼 수 있는 종목이나 계획의 수를 넘음), `not_near`(넓은 대상의 후보가 선의 3% 안에 오지 않음), `no_quote`(시세를 읽지 못함).
 - 한 종목에 그날 마지막으로 본 때의 사유 하나가 남는다. 나중에 계획이 생긴 종목은 목록에서 빠진다.
 - 하루 안에서는 드문 사유가 먼저 오고 `not_near`가 마지막이다. `counts`는 `reason`으로 좁히기 전의 수다.
 - 배정이 돌지 않은 날은 줄이 없다. 전체 정지, 꺼진 계좌, 휴장일, 진입 마감 뒤, 전략의 시장 조건에 맞지 않은 날이 그렇다.
@@ -1062,6 +1092,29 @@
 - 대시보드의 이번 주 수익률이 이 값과 비교해 보여 준다.
 - 감사 로그에 전후 값이 남는다.
 
+### GET /api/settings/entry-filters
+
+자동매매가 매매 계획을 만들지 않을 조건이다. 지금은 위험 공시 종목 제외 하나다.
+
+- **응답** `200` (성공): `exclude_risk_disclosures`, `risk_words`, `risk_days`, `dart_key`
+- 저장한 적이 없으면 `exclude_risk_disclosures`는 `false`다.
+
+### PUT /api/settings/entry-filters
+
+위험 공시 종목 제외를 켜거나 끈다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `exclude_risk_disclosures` | 본문 | boolean | 필수 |  |
+
+- **응답** `200` (성공): `GET /settings/entry-filters`와 같다
+- **오류**: `409 dart_key_required`
+- 켜면 이 사용자의 배정은 최근 30일 안에 위험 공시가 난 종목에 매매 계획을 만들지 않는다. 그 종목은 `GET /trading/skipped-candidates`에 `risk_disclosure`로 남는다.
+- 새 계획에만 걸린다. 이미 있는 계획과 보유 종목은 그대로이고, 주문을 내거나 취소하지 않는다.
+- 수집해 둔 공시만 본다. 공시를 아직 읽지 못한 종목은 막지 않는다. 넓은 대상 배정의 후보는 그날 아침에 고른 뒤부터 5분마다 150종목씩 읽는다.
+- DART 키를 저장하지 않았으면 켤 수 없다 (`409 dart_key_required`). 끄는 것은 언제나 된다.
+- 감사 로그에 전후 값이 남는다.
+
 ### GET /api/settings/criteria
 
 백테스트의 통과 기준이다.
@@ -1161,7 +1214,7 @@
 - **응답** `200` (성공): `provider`, `model`
 - **오류**: `422 invalid_input`, `422 not_a_language_model`, `404 service_key_not_found`, `404 service_not_found`
 - 키를 저장한 서비스와 연결 확인에 답한 에이전트만 고를 수 있다 (`service_key_not_found`).
-- 고르면 주간 리포트의 제목을 그 AI가 쓴다. AI에는 수익률, 건수, 이름만 보내고 금액은 보내지 않는다. OpenAI와 Gemini는 고를 수 있지만 아직 부르지 않아 서버의 규칙이 쓴다.
+- 고르면 주간 리포트의 제목과 움직인 까닭을 그 AI가 쓴다. AI에는 수익률, 건수, 이름, 뉴스의 제목과 요약만 보내고 금액은 보내지 않는다.OpenAI와 Gemini는 고를 수 있지만 아직 부르지 않아 서버의 규칙이 쓴다.
 - 둘 다 비워 보내면 고른 것을 없앤다.
 - 고른 서비스의 키를 지우면 고른 것도 없어진다.
 
@@ -1199,3 +1252,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.8 | 2026-12-01 | 키 없이 쓰는 AI(`claude_code`, `codex`)를 더했다. 서비스에 `access`와 `installed`가 생겼고, 주간 리포트의 `facts`에 테마 순위와 보유 종목의 주간 등락이 생겼다. |
 | 1.9 | 2026-12-01 | 계획이 되지 않은 후보와 사유(`GET /trading/skipped-candidates`)를 더했다. `DELETE /strategies/{strategy_id}`가 백테스트 실행을 함께 지우고, 오류가 `strategy_assigned`, `strategy_has_plans`, `strategy_built_in`, `backtest_running`으로 나뉘었다. |
 | 2.0 | 2026-12-01 | 실패한 알림 다시 보내기(`POST /notifications/{notification_id}/deliveries`), 사후 복기(`POST /journal/days/{day}/reviews`, `DELETE /journal/days/{day}/reviews/{review_id}`), 체결 가격 차이(`GET /trading/execution-prices`)를 더했다. 알림의 종류에 `order_sent`와 `order_cancelled`가 생겼다. 일지의 응답에 `reviews`가 생겼고, 복기가 붙은 일지의 `PUT`은 `journal_reviewed`로 거절한다. |
+| 2.1 | 2026-12-02 | 공시 목록(`GET /disclosures`)과 위험 공시 종목 제외(`GET`, `PUT /settings/entry-filters`)를 더했다. 계획이 되지 않은 후보의 사유에 `risk_disclosure`, 알림의 종류에 `risk_disclosure`가 생겼다. 리포트의 `facts`에 테마별 비중, 공시, 움직인 까닭, 뉴스에서 찾은 다음 주 일정이 생겼고 `sources`에 읽은 공시와 뉴스가 온다. |
