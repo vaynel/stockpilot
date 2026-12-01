@@ -433,6 +433,43 @@ class ComboTrial(Base):
     finished_at: Mapped[datetime | None] = mapped_column(Time)
 
 
+class ResearchCandidate(Base):
+    """A rule the investor is looking into before it is a strategy: where it came from and what was changed for this market."""
+
+    __tablename__ = "research_candidates"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_research_candidates_user_name"),
+                      CheckConstraint("status IN ('open', 'adopted', 'rejected')", name="ck_research_candidates_status"))
+    candidate_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    # Where the rule was found (a repository, a paper, a book) and which revision of it was read.
+    source: Mapped[str] = mapped_column(Text)
+    revision: Mapped[str | None] = mapped_column(Text)
+    original_rule: Mapped[str] = mapped_column(Text)
+    # What was changed to use it on Korean stocks.
+    local_changes: Mapped[str | None] = mapped_column(Text)
+    hypothesis: Mapped[str | None] = mapped_column(Text)
+    # open: still being looked into. adopted or rejected: the investor's decision, with the time it was made.
+    status: Mapped[str] = mapped_column(Text, server_default="open")
+    decided_at: Mapped[datetime | None] = mapped_column(Time)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    validations: Mapped[list["CandidateValidation"]] = relationship(order_by="CandidateValidation.validation_id", cascade="all, delete-orphan")
+
+
+class CandidateValidation(Base):
+    """One row of a candidate's validation table: a backtest of it, a backtest to compare with over the same period, and a case where it failed."""
+
+    __tablename__ = "candidate_validations"
+    validation_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("research_candidates.candidate_id", ondelete="CASCADE"), index=True)
+    # The runs go when their strategy is deleted. The row then keeps its words and loses its numbers.
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("backtest_runs.run_id", ondelete="SET NULL"), index=True)
+    compare_run_id: Mapped[int | None] = mapped_column(ForeignKey("backtest_runs.run_id", ondelete="SET NULL"), index=True)
+    counter_example: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class SupplyLeader(Base):
     """A stock that institutions and foreigners both bought on a day, as recorded that morning."""
 

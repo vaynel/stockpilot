@@ -11,7 +11,7 @@ import re
 
 GROUPS = [
     ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]), ("리포트", ["/reports"]),
-    ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/combination-trials", "/myfin-rules", "/factors"]),
+    ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/combination-trials", "/research-candidates", "/myfin-rules", "/factors"]),
     ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
 # (what it does, what it answers with, notes)
@@ -78,6 +78,18 @@ R = {
     "POST /combination-trials/{trial_id}/strategies": ("사유가 없는 조합을 내 전략으로 등록한다. 검증 전인 첫 버전이 함께 생긴다.", "`strategy_id`, `key`, `name`, `description`, `version_id`",
                                                        ["사유가 있는 조합은 등록할 수 없다 (`combination_not_passed`). `detail`에 사유가 온다.", "한 조합은 한 번만 등록한다 (`combination_registered`). 이름이 겹치면 `strategy_name_taken`이다.",
                                                         "등록한 전략은 `POST /strategies`로 만든 전략과 같다. 배정하려면 정식 백테스트를 통과해야 한다.", "감사 로그에 남는다."]),
+    "GET /research-candidates": ("내 연구 후보의 목록이다. 후보는 전략이 되기 전에 살펴보는 규칙이고, 출처와 국내 적용 변경점을 적는다.", "`candidates[]`: 후보 한 건과 같다", ["최근에 만든 것부터 200건이다. 운용 전략이 없어도 후보를 만들 수 있다."]),
+    "POST /research-candidates": ("연구 후보를 만든다.", "만든 후보", ["이름, 출처, 원본 규칙은 꼭 적는다. 이름이 내 후보와 겹치면 `candidate_name_taken`이다.", "새 후보의 상태는 `open`이다.", "감사 로그에 남는다."]),
+    "GET /research-candidates/{candidate_id}": ("연구 후보 한 건과 그 검증표다.", "`candidate_id`, `name`, `source`, `revision`, `original_rule`, `local_changes`, `hypothesis`, `status`, `decided_at`, `created_at`, `validations[]`(`validation_id`, `run`, `compare`, `counter_example`, `note`, `created_at`)",
+                                                ["`run`과 `compare`는 백테스트 실행의 요약이다. 수익률은 수수료, 세금, 미끄러짐을 뺀 값이고 최대 낙폭이 함께 온다.", "실행이 지워진 줄은 `run`이 `null`이고 적어 둔 글만 남는다."]),
+    "PUT /research-candidates/{candidate_id}": ("연구 후보에 적은 내용을 고치거나, 채택이나 기각을 기록한다.", "바뀐 후보",
+                                                ["`status`를 `adopted`나 `rejected`로 보내면 결정한 시각이 남는다. `open`으로 되돌리면 지워진다.", "검증표에 줄이 없는 후보는 채택할 수 없다 (`candidate_not_validated`).",
+                                                 "채택해도 전략이 생기거나 배정되지 않는다. 기록일 뿐이다.", "상태가 바뀌면 감사 로그에 남는다."]),
+    "DELETE /research-candidates/{candidate_id}": ("연구 후보와 그 검증표를 지운다.", "본문 없음", ["백테스트 실행은 지워지지 않는다.", "감사 로그에 남는다."]),
+    "POST /research-candidates/{candidate_id}/validations": ("검증표에 줄을 더한다. 후보를 돌린 백테스트 실행과, 같은 기간의 비교 전략 실행, 가설이 성립하지 않은 사례를 붙인다.", "줄이 더해진 후보",
+                                                             ["두 실행 모두 내 것이고 끝난 실행이어야 한다 (`backtest_not_found`, `backtest_not_finished`).", "비교 실행은 평가 기간이 후보의 실행과 같아야 한다 (`periods_differ`). 같은 실행을 두 번 붙일 수 없다.",
+                                                              "AI가 반례를 찾거나 표를 쓰지 않는다. 사람이 적는다."]),
+    "DELETE /research-candidates/{candidate_id}/validations/{validation_id}": ("검증표의 줄을 지운다.", "본문 없음", []),
     "GET /myfin-rules": ("참고용으로 옮긴 예전 룰이다. 통과한 것부터 나온다.", "`rules[]`: `rule_key`, `name`, `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자", []),
     "GET /factors": ("팩터 목록과 팩터마다의 가장 최근 측정이다.", "`factors[]`: `key`, `name`, `group`, `source`, `formula`, `unit`, `kind`(`value` 또는 `condition`), `period`, `available`, `strategies[]`, `custom`, `definition_version`, `created_at`, `stat`. 그리고 `templates[]`(`formula`, `name`, `group`, `unit`, `description`), `period_min`, `period_max`, `custom_limit`",
                      ["`stat`은 재지 않은 팩터에서 `null`이다.", "측정은 연구용 종목에서만 한다.", "기본 팩터 뒤에 내가 등록한 팩터가 온다. 등록한 팩터는 `custom`이 `true`이고 `stat`이 없다. `templates[]`는 등록할 때 고르는 계산식이다."]),
