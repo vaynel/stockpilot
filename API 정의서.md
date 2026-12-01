@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.2 |
+| 문서 버전 | 1.3 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `b793841` |
+| 기준 커밋 | `6b15ed4` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 54개 |
+| 경로의 수 | 69개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -19,7 +19,7 @@
 
 - 모든 경로는 `/api`로 시작한다. 웹과 같은 주소에서 nginx가 서버로 넘긴다.
 - 요청과 응답의 본문은 JSON이다.
-- 금액과 가격은 정밀도를 잃지 않게 문자열로 온다 (`"4428000"`). 화면이 숫자로 바꿔 쓴다. 수익률과 개수는 숫자다.
+- 금액과 가격, 수익률, 개수는 JSON 숫자로 온다 (`4428000`). 원 단위의 정수는 정수로, 소수가 있는 값은 실수로 온다.
 - 날짜는 `YYYY-MM-DD`, 시각은 시간대가 붙은 ISO 8601이다. 장중 시각은 `HH:MM`이다.
 - 번호(`account_id`, `run_id` 등)는 문자열로 온다.
 - API에 버전 표시가 없다. 화면과 서버를 함께 배포하므로 호환을 깨는 변경도 같은 배포에 넣는다.
@@ -104,10 +104,16 @@
 | GET | [`/api/factors/{key}`](#get-apifactorskey) | 팩터 한 개다 |
 | GET | [`/api/myfin-rules`](#get-apimyfin-rules) | 참고용으로 옮긴 예전 룰이다 |
 | GET | [`/api/strategies`](#get-apistrategies) | 전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다 |
+| POST | [`/api/strategies`](#post-apistrategies) | 팩터 조건을 묶어 내 전략을 만든다 |
+| GET | [`/api/strategies/builder`](#get-apistrategiesbuilder) | 전략을 조립할 때 고를 수 있는 팩터와 기본 숫자다 |
+| DELETE | [`/api/strategies/{strategy_id}`](#delete-apistrategiesstrategy_id) | 내가 만든 전략을 지운다 |
 | POST | [`/api/strategies/{strategy_id}/versions`](#post-apistrategiesstrategy_idversions) | 숫자를 바꾼 새 버전을 만든다 |
 | POST | [`/api/backtests`](#post-apibacktests) | 백테스트를 요청한다 |
 | GET | [`/api/backtests`](#get-apibacktests) | 백테스트 실행의 목록이다 |
 | GET | [`/api/backtests/{run_id}`](#get-apibacktestsrun_id) | 백테스트 실행 한 건과 그 거래다 |
+| GET | [`/api/trading/plans`](#get-apitradingplans) | 매매 계획의 기록이다 |
+| GET | [`/api/trading/plans/{plan_id}`](#get-apitradingplansplan_id) | 계획 한 건의 판단 기록이다 |
+| POST | [`/api/trading/plans/{plan_id}/replays`](#post-apitradingplansplan_idreplays) | 계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다 |
 | GET | [`/api/trading`](#get-apitrading) | 자동매매의 상태다 |
 | PUT | [`/api/trading/control`](#put-apitradingcontrol) | 모든 자동 주문을 멈추거나, 멈춤을 푼다 |
 | PUT | [`/api/accounts/{account_id}/trading`](#put-apiaccountsaccount_idtrading) | 계좌의 자동매매 스위치와 한도를 정한다 |
@@ -123,6 +129,15 @@
 | PUT | [`/api/notifications/channels/{channel_id}`](#put-apinotificationschannelschannel_id) | 채널의 알림 종류와 스위치, 주소를 바꾼다 |
 | DELETE | [`/api/notifications/channels/{channel_id}`](#delete-apinotificationschannelschannel_id) | 채널을 지운다 |
 | POST | [`/api/notifications/channels/{channel_id}/test`](#post-apinotificationschannelschannel_idtest) | 지금 시험 글을 한 번 보낸다 |
+| GET | [`/api/settings/goal`](#get-apisettingsgoal) | 주간 목표 수익률이다 |
+| PUT | [`/api/settings/goal`](#put-apisettingsgoal) | 주간 목표 수익률을 정한다 |
+| GET | [`/api/settings/criteria`](#get-apisettingscriteria) | 백테스트의 통과 기준이다 |
+| PUT | [`/api/settings/criteria`](#put-apisettingscriteria) | 백테스트의 통과 기준을 저장한다 |
+| DELETE | [`/api/settings/criteria`](#delete-apisettingscriteria) | 통과 기준을 코드의 기본값으로 되돌린다 |
+| GET | [`/api/settings/service-keys`](#get-apisettingsservice-keys) | 증권사가 아닌 바깥 서비스와 그 키의 상태다 |
+| PUT | [`/api/settings/service-keys/{provider}`](#put-apisettingsservice-keysprovider) | 서비스의 키를 저장한다 |
+| DELETE | [`/api/settings/service-keys/{provider}`](#delete-apisettingsservice-keysprovider) | 저장한 키를 지운다 |
+| POST | [`/api/settings/service-keys/{provider}/checks`](#post-apisettingsservice-keysproviderchecks) | 저장한 키로 서비스에 다시 물어 확인한다 |
 | GET | [`/api/health`](#get-apihealth) | 서버가 살아 있는지 묻는다 |
 
 ## 접속
@@ -517,6 +532,44 @@
 - `backtest`는 버전마다 가장 최근에 끝난 실행 가운데 수익률이 가장 높은 것이다. 정식 검증이 연구 실행보다 먼저다.
 - `real`은 그 전략의 버전이 만든 닫힌 계획의 합이다. 수수료와 세금을 빼기 전이다.
 
+### POST /api/strategies
+
+팩터 조건을 묶어 내 전략을 만든다. 검증 전인 첫 버전이 함께 생긴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `name` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 40 |
+| `rules` | 본문 | array | 필수 |  |
+| `high_days` | 본문 | integer | 선택 | 이상 1.0, 이하 120.0, 기본값 `20` |
+| `hold_days` | 본문 | integer | 선택 | 이상 0.0, 이하 20.0, 기본값 `0` |
+
+- **응답** `201` (만듦): `strategy_id`, `key`, `name`, `description`, `version_id`
+- **오류**: `422 invalid_input`, `409 strategy_name_taken`, `422 invalid_rules`
+- 고른 조건을 전날까지 모두 만족한 종목이 최근 고가를 넘으면 사는 전략이 된다. 손절과 청산은 다른 전략과 같다.
+- 조건 팩터는 `factor`만 보내고, 값 팩터는 `op`와 `value`를 함께 보낸다. 어긋나면 `invalid_rules`이고 `detail`에 까닭이 온다.
+- 만든 전략도 정식 검증을 통과해야 배정할 수 있다.
+- 같은 이름의 전략이 있으면 `strategy_name_taken`이다.
+
+### GET /api/strategies/builder
+
+전략을 조립할 때 고를 수 있는 팩터와 기본 숫자다.
+
+- **응답** `200` (성공): `factors[]`(`key`, `name`, `group`, `kind`, `formula`, `unit`), `max_rules`, `defaults`
+- 시장 지수가 필요한 팩터는 나오지 않는다. 종목의 일봉만으로 계산되는 팩터만 조건으로 쓸 수 있다.
+
+### DELETE /api/strategies/{strategy_id}
+
+내가 만든 전략을 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `strategy_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 strategy_not_found`, `409 strategy_in_use`
+- 백테스트를 돌렸거나 배정했거나 계획이 생긴 전략은 지울 수 없다 (`strategy_in_use`).
+- 코드에 있는 전략은 지울 수 없다 (`strategy_not_found`).
+
 ### POST /api/strategies/{strategy_id}/versions
 
 숫자를 바꾼 새 버전을 만든다. 새 버전은 `untested`로 시작한다.
@@ -576,6 +629,48 @@
 - 진행 중이면 `progress_pct`를 보고 다시 묻는다.
 
 ## 자동매매
+
+### GET /api/trading/plans
+
+매매 계획의 기록이다. 계획은 전략이 하루에 한 종목을 사고파는 시도 한 번이고, 화면에서는 회차라고 부른다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `start` | 쿼리 | string | 선택 | |
+| `end` | 쿼리 | string | 선택 | |
+| `account_id` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `start`, `end`, `plans[]`
+- **오류**: `422 invalid_period`, `404 account_not_found`
+- 날짜를 주지 않으면 최근 7일이다. 한 번에 92일까지 묻는다 (`invalid_period`).
+- `account_id`로 계좌를 좁힌다.
+
+### GET /api/trading/plans/{plan_id}
+
+계획 한 건의 판단 기록이다. 넘어야 했던 선, 손절과 추적 폭, 주문과 사건을 준다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `plan_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 계획 한 건
+- **오류**: `404 plan_not_found`
+- `candidate_line_krw`는 넓은 대상 배정이 아침에 고른 선이다. 관심 그룹의 계획에는 없다.
+
+### POST /api/trading/plans/{plan_id}/replays
+
+계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다. 주문을 보내지 않고 아무것도 저장하지 않는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `plan_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `ready`, `missing`, `traded`, `skipped`, `rows[]`(`label`, `actual`, `replayed`, `verdict`), `first_difference`
+- **오류**: `404 plan_not_found`
+- 백테스트 엔진을 그 종목과 그 날에 계획의 버전과 예산으로 돌린다.
+- 가격은 0.5% 안이면 같다고 본다. 재생은 분봉의 시가에 체결하고 실제는 호가에 체결하기 때문이다.
+- 손익은 견주지 않는다. 실제 값은 수수료와 세금을 빼기 전이고 재생 값은 뺀 뒤다.
+- 직접 만든 계획은 버전이 없어 재생하지 못한다 (`missing`이 `no_version`).
 
 ### GET /api/trading
 
@@ -773,6 +868,98 @@
 - **오류**: `502 notification_failed`, `404 channel_not_found`
 - 전송이 실패하면 `502 notification_failed`이고 `detail`에 사유가 있다.
 
+## 설정
+
+### GET /api/settings/goal
+
+주간 목표 수익률이다.
+
+- **응답** `200` (성공): `weekly_goal_pct`. 목표가 없으면 `null`이다.
+
+### PUT /api/settings/goal
+
+주간 목표 수익률을 정한다. 비워 보내면 목표를 없앤다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `weekly_goal_pct` | 본문 | number | 선택 |  |
+
+- **응답** `200` (성공): 저장한 값
+- 대시보드의 이번 주 수익률이 이 값과 비교해 보여 준다.
+- 감사 로그에 전후 값이 남는다.
+
+### GET /api/settings/criteria
+
+백테스트의 통과 기준이다.
+
+- **응답** `200` (성공): `criteria`(지금 적용되는 기준), `defaults`(저장한 기준이 없을 때의 값), `custom`(저장한 기준이 있는지)
+
+### PUT /api/settings/criteria
+
+백테스트의 통과 기준을 저장한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `min_trades` | 본문 | integer | 필수 | 이상 1.0, 이하 10000.0 |
+| `min_return_pct` | 본문 | number | 필수 | 이상 -100.0, 이하 1000.0 |
+| `min_profit_factor` | 본문 | number | 필수 | 이상 0.0, 이하 100.0 |
+| `max_drawdown_pct` | 본문 | number | 필수 | 초과 0.0, 이하 100.0 |
+
+- **응답** `200` (성공): `GET /settings/criteria`와 같다
+- 저장한 뒤에 시작하는 백테스트부터 적용한다. 이미 난 판정은 바뀌지 않는다.
+- 실행마다 보낸 기준이 있으면 그 항목은 실행의 값이 이긴다.
+- 감사 로그에 바뀐 항목이 남는다.
+
+### DELETE /api/settings/criteria
+
+통과 기준을 코드의 기본값으로 되돌린다.
+
+- **응답** `200` (성공): `GET /settings/criteria`와 같다
+
+### GET /api/settings/service-keys
+
+증권사가 아닌 바깥 서비스와 그 키의 상태다. 지금은 DART 전자공시뿐이다.
+
+- **응답** `200` (성공): `services[]`: `provider`, `name`, `purpose`, `configured`, `key_hint`, `verified_at`
+- 키는 응답에 나오지 않는다. 가려진 키만 나온다.
+
+### PUT /api/settings/service-keys/{provider}
+
+서비스의 키를 저장한다. 그 서비스에 한 번 물어 키가 맞을 때만 저장한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `provider` | 경로 | string | 필수 | |
+| `api_key` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 200 |
+
+- **응답** `200` (성공): 서비스 한 개
+- **오류**: `404 service_not_found`
+- 키의 모양이 틀리면 `key_format`, 서비스가 키를 거절하면 `key_refused`다. `detail`에 서비스의 답이 온다.
+- 서비스가 답하지 않거나 하루 호출 수를 넘겼으면 `503`이고 저장하지 않는다. 저장해 둔 키는 그대로 남는다.
+- 감사 로그에 남는다. 키는 기록하지 않는다.
+
+### DELETE /api/settings/service-keys/{provider}
+
+저장한 키를 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `provider` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 service_not_found`
+
+### POST /api/settings/service-keys/{provider}/checks
+
+저장한 키로 서비스에 다시 물어 확인한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `provider` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 서비스 한 개
+- **오류**: `404 service_key_not_found`, `404 service_not_found`
+
 ## 상태
 
 ### GET /api/health
@@ -799,3 +986,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.0 | 2026-12-01 | 처음 작성. 경로 54개. |
 | 1.1 | 2026-12-01 | 배정의 대상에 넓은 대상을 더했다. `universe`, `candidates_today`, `candidates_ready`, `wide_symbol_count`, `wide_strategy_keys`, 오류 `wide_not_supported`. |
 | 1.2 | 2026-12-01 | Swagger 화면을 열었다. 경로의 글을 `backend/app/apidoc.py`로 옮겨 OpenAPI 문서와 함께 쓴다. 같은 파일의 도우미가 내는 오류도 경로의 오류에 적는다. |
+| 1.3 | 2026-12-01 | 설정(주간 목표, 통과 기준, 외부 서비스 키), 회차 기록과 재생, 전략 만들기의 경로 15개를 더했다. 금액이 문자열로 온다는 설명을 숫자로 고쳤다. |
