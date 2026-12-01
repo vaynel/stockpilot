@@ -75,7 +75,7 @@ def test_a_chosen_model_rewrites_and_a_sentence_with_its_own_number_is_thrown_aw
     plan = traded(db, account)
     sent = []
     model(monkeypatch, signed_in, ["삼성전자는 9시 31분에 84,000원 선을 넘어 신호가 났다.", "평균 84,400원에 사서 85,100원에 팔아 0.83% 수익이었다.", "내일은 5% 더 오를 것이다.",
-                                    "매수 가능액이 모자라 주문이 한 번 보류됐다·그 뒤 체결됐다."], sent)
+                                    "매수 가능액이 모자라 주문이 한 번 보류됐다" + chr(0xB7) + "그 뒤 체결됐다."], sent)  # the middle dot is written as a number
     note = signed_in.post(f"/api/trading/plans/{plan.plan_id}/explanations").json()
     assert (note["writer"], note["ai_provider"], note["ai_model"]) == ("ai", "claude_code", "claude-sonnet-5-5")
     assert note["lines"] == ["삼성전자는 9시 31분에 84,000원 선을 넘어 신호가 났다.", "평균 84,400원에 사서 85,100원에 팔아 0.83% 수익이었다.", "매수 가능액이 모자라 주문이 한 번 보류됐다, 그 뒤 체결됐다."]

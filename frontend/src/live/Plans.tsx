@@ -6,6 +6,7 @@ import { Frame } from '../workspace/Frame'
 import { backLink, onward } from '../workspace/nav'
 import { api, explain, kst } from './api'
 import { FilterBar } from './FilterBar'
+import { NoteCard } from './Notes'
 import { closeNames, detailText, eventNames, stateNames } from './Trading'
 
 // One plan is one attempt of a strategy at one stock on one day. The screens call it a round.
@@ -182,9 +183,38 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
           />
         )}
       </section>
+      <DayNote key={range.start + range.end} start={range.start} end={range.end} />
       <ExecutionPrices start={range.start} end={range.end} params={params} />
       <SkippedCandidates start={range.start} end={range.end} />
     </Frame>
+  )
+}
+
+// One day of the period put into a few sentences: the rounds that were made and the candidates that got none.
+// The day is chosen beside the button, newest first, and both sit at the right end of the card's head.
+function DayNote({ start, end }: { start: string; end: string }) {
+  const days: string[] = []
+  for (let at = Date.parse(end + 'T00:00:00Z'); at >= Date.parse(start + 'T00:00:00Z') && days.length < 92; at -= 86_400_000) days.push(new Date(at).toISOString().slice(0, 10))
+  const [chosen, setChosen] = useState(end)
+  return (
+    <NoteCard
+      id="day-note-title"
+      title="하루 설명"
+      path={'/trading/days/' + chosen + '/explanations'}
+      make="설명 만들기"
+      empty="고른 날에 만든 회차와 그 결과, 계획이 되지 않은 후보와 사유를 몇 문장으로 풉니다. 설명은 글일 뿐이고 주문과 계획을 바꾸지 않습니다."
+      control={
+        days.length > 1 ? (
+          <select aria-label="설명할 날" value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            {days.map((d) => (
+              <option key={d} value={d}>
+                {day(d)}
+              </option>
+            ))}
+          </select>
+        ) : undefined
+      }
+    />
   )
 }
 
@@ -477,6 +507,13 @@ export function PlanDecision({ params }: { params: URLSearchParams }) {
           </div>
         </section>
       </div>
+      <NoteCard
+        id="plan-note-title"
+        title="회차 설명"
+        path={'/trading/plans/' + encodeURIComponent(id) + '/explanations'}
+        make="설명 만들기"
+        empty="이 회차를 무엇 때문에 계획했고 왜 사거나 사지 않았는지를 몇 문장으로 풉니다. 설명은 글일 뿐이고 주문과 계획을 바꾸지 않습니다."
+      />
       <section className="card" aria-labelledby="plan-events-title">
         <h2 id="plan-events-title">일어난 일</h2>
         <DataTable

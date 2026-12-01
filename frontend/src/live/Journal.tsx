@@ -7,6 +7,7 @@ import { BackLink, Crumb } from '../workspace/Frame'
 import { ApiError, api, explain, noComposingEnter, stamp, tableFill, todayKst } from './api'
 import type { FillRow } from './api'
 import { Icon } from './icons'
+import { NoteCard } from './Notes'
 import { TradeChart } from './TradeChart'
 import type { ChartBar, ChartFill } from './TradeChart'
 
@@ -395,6 +396,17 @@ export function Journal({ date }: { date: string }) {
             </p>
           </form>
         </section>
+      )}
+      {day && (day.fills.length > 0 || day.status !== 'none') && (
+        <NoteCard
+          id="journal-questions-title"
+          title="복기 질문"
+          path={'/journal/days/' + date + '/questions'}
+          make="복기 질문 만들기"
+          numbered
+          empty="그날의 체결과 메모에서 스스로 답해 볼 질문 서너 개를 만듭니다. 금액과 계좌는 AI에 보내지 않습니다."
+          footer={<p className="help">{day.status === 'saved' ? '답은 아래 사후 복기에 남깁니다.' : '일지를 저장하면 사후 복기에 답을 남길 수 있습니다.'}</p>}
+        />
       )}
       {day && day.status === 'saved' && (
         <section className="card" aria-labelledby="journal-review-title">

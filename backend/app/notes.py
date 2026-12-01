@@ -148,7 +148,8 @@ def plan_facts(db: Session, plan: TradePlan) -> dict:
     return {
         "date": str(plan.trade_date), "name": plan.name or plan.symbol, "strategy": strategy, "version_no": version_no, "made_by": "assignment" if plan.assignment_id or plan.version_id else "hand",
         "state": STATES.get(plan.state, plan.state), "closed": plan.state == "closed", "close_reason": CLOSES.get(plan.close_reason or "", plan.close_reason),
-        "stop_pct": float(plan.stop_pct), "trail_pct": float(plan.trail_pct), "exit_time": plan.exit_time, "hold_days": plan.hold_days, "atr_pct": (created or {}).get("atr_pct"),
+        "stop_pct": float(plan.stop_pct), "trail_pct": float(plan.trail_pct), "atr_pct": (created or {}).get("atr_pct"),
+        # The plan's closing time and holding days are left out: a model read the closing time as the time of the sale.
         "signal_at": (signal or {}).get("minute"), "line_price": price((signal or {}).get("line") or plan.line_price_krw), "signal_price": price((signal or skipped or {}).get("price")),
         "signal_not_bought": {"chase": "가격이 추격 상한을 넘음", "size": "예산으로 한 주도 살 수 없음"}.get((skipped or {}).get("reason"), (skipped or {}).get("reason")) if skipped else None,
         "bought": bought > 0, "avg_entry_price": entry if bought else None, "avg_exit_price": leave, "exit_reason": CLOSES.get(exit_order.reason or "", exit_order.reason) if exit_order else None,
