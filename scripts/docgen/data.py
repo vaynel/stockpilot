@@ -4,7 +4,7 @@ from datetime import date
 from app.models import Base
 
 GROUPS = [
-    ("사용자와 접속", "로그인하는 사람, 그 로그인의 유효 기간, 설정을 바꾼 기록이다.", ["users", "login_sessions", "audit_events"]),
+    ("사용자와 접속", "로그인하는 사람, 그 로그인의 유효 기간, 설정을 바꾼 기록이다.", ["users", "login_sessions", "user_settings", "service_keys", "audit_events"]),
     ("계좌와 잔고", "연결한 증권사 계좌와 그 키, 읽어 온 잔고, 하루 끝의 자산, 입출금이다.", ["accounts", "account_credentials", "broker_tokens", "account_snapshots", "position_snapshots", "account_daily", "position_daily", "cash_flows"]),
     ("주문과 체결 기록", "증권사에 있는 주문과 체결을 그대로 옮긴 기록, 매수와 매도를 짝지은 실현손익, 매매일지다.", ["orders", "fills", "realized_matches", "journal_days"]),
     ("종목과 관심종목", "상장 종목의 이름과 상태, 휴장일, 사용자가 묶어 둔 관심 그룹이다.", ["stocks", "market_days", "watch_groups", "watch_items"]),
@@ -33,6 +33,8 @@ TABLES = {
     "market_days": ("개장일", "증권사의 달력이 알려 준 날의 개장 여부다. 달력에 없는 날은 행이 없고, 그런 날은 평일이면 여는 날로 본다.", []),
     "watch_groups": ("관심 그룹", "사용자가 이름을 붙여 묶은 종목 목록이다. 백테스트와 배정의 대상이 된다.", ["한 사용자 안에서 이름이 유일하다."]),
     "watch_items": ("관심 종목", "관심 그룹에 든 종목이다.", []),
+    "user_settings": ("사용자 설정", "사용자 한 명이 서비스 전체에 정한 값이다. 주간 목표와 백테스트의 통과 기준이 있다.", ["행은 처음 저장할 때 생긴다. 행이 없으면 목표가 없고 기준은 코드의 기본값이다."]),
+    "service_keys": ("외부 서비스 키", "증권사가 아닌 서비스의 키다. 지금은 DART 전자공시의 인증키뿐이다.", ["키는 암호화해 저장하고 `key_hint`에 마지막 네 글자만 둔다.", "서비스가 키를 받아 준 뒤에만 저장한다."]),
     "strategies": ("전략", "이름이 있는 매매 방식이다. 규칙은 코드(`app/strategy`)에 있고 이 표에는 이름과 설명만 있다.", ["`key`가 코드의 모듈과 이어진다."]),
     "strategy_versions": ("전략 버전", "전략의 숫자를 모두 고정한 것이다. 숫자를 바꾸면 새 버전이고, 새 버전은 자기 검증을 통과해야 한다.", ["`status`는 가장 최근 정식 검증의 판정이다. `passed`인 버전만 배정할 수 있다.", "`params`의 항목은 전략마다 다르다. 코드의 `Params`가 정한다."]),
     "backtest_runs": ("백테스트 실행", "전략 버전을 한 기간에 다시 돌린 한 번이다. 대상 종목, 가상 계좌의 조건, 판정 기준을 함께 남긴다.", ["`purpose`가 `formal`인 실행이 끝나면 그 판정이 버전의 `status`가 된다.", "`universe`에 종목 목록 전체가 들어 있어, 나중에 그룹이 바뀌어도 무엇으로 돌렸는지 남는다."]),
@@ -115,7 +117,7 @@ T = {  # texts of one table's column
     "trading_control.watcher_seen_at": "감시 프로세스가 마지막으로 돈 시각",
     "account_trading_settings.auto_enabled": "이 계좌의 자동매매를 켰는지", "account_trading_settings.max_order_krw": "주문 한 건의 최대 금액", "account_trading_settings.daily_loss_limit_krw": "하루 손실 한도. 비어 있으면 한도가 없다",
     "account_stops.stop_id": "중지 번호", "account_stops.stop_type": "`daily_loss`(하루 손실 한도) 또는 `order_failures`(주문 거절 3회 연속)", "account_stops.occurred_at": "멈춘 시각", "account_stops.resolved_at": "사용자가 푼 시각",
-    "strategy_assignments.assignment_id": "배정 번호", "strategy_assignments.universe": "`watch_group`, `bars_all`", "trade_candidates.assignment_id": "후보를 고른 배정", "trade_candidates.trade_date": "후보인 날", "trade_candidates.symbol": "종목 코드", "trade_candidates.line_krw": "넘어야 하는 선의 가격", "strategy_assignments.watch_group_id": "대상 관심 그룹", "strategy_assignments.budget_krw": "이 배정이 쓸 수 있는 돈", "strategy_assignments.max_positions": "동시에 들 수 있는 종목 수",
+    "strategy_assignments.assignment_id": "배정 번호", "user_settings.user_id": "설정의 주인", "user_settings.weekly_goal_pct": "주간 목표 수익률 (%). 비어 있으면 목표가 없다", "user_settings.criteria": "저장한 통과 기준. 비어 있으면 코드의 기본값을 쓴다", "user_settings.updated_at": "마지막으로 바꾼 시각", "service_keys.user_id": "키의 주인", "service_keys.provider": "서비스의 이름표. `dart`", "service_keys.secret_ciphertext": "암호화한 키", "service_keys.key_hint": "가려진 키", "service_keys.verified_at": "서비스가 키를 마지막으로 받아 준 시각", "service_keys.created_at": "처음 저장한 시각", "strategies.owner_user_id": "팩터로 조립해 만든 사용자. 코드에 있는 전략은 비어 있다", "strategy_assignments.universe": "`watch_group`, `bars_all`", "trade_candidates.assignment_id": "후보를 고른 배정", "trade_candidates.trade_date": "후보인 날", "trade_candidates.symbol": "종목 코드", "trade_candidates.line_krw": "넘어야 하는 선의 가격", "strategy_assignments.watch_group_id": "대상 관심 그룹", "strategy_assignments.budget_krw": "이 배정이 쓸 수 있는 돈", "strategy_assignments.max_positions": "동시에 들 수 있는 종목 수",
     "trade_plans.assignment_id": "계획을 만든 배정", "trade_plans.state": "`waiting`, `entering`, `holding`, `exiting`, `closed`", "trade_plans.close_reason": "끝난 사유", "trade_plans.budget_krw": "계획을 만들 때의 배정 예산",
     "trade_plans.line_price_krw": "넘어야 하는 선의 가격", "trade_plans.chase_limit_krw": "이 가격을 넘으면 사지 않는다", "trade_plans.exit_time": "마지막 날에 모두 파는 시각", "trade_plans.held_qty": "지금 들고 있는 수량",
     "trade_plans.avg_entry_krw": "평균 매수가", "trade_plans.highest_krw": "산 뒤의 최고가. 추적 청산의 기준", "trade_plans.bought_krw": "산 금액의 합", "trade_plans.sold_krw": "판 금액의 합", "trade_plans.closed_at": "끝난 시각",
@@ -151,7 +153,7 @@ def main(commit, head, out):
     listed = [n for _, _, names in GROUPS for n in names]
     assert sorted(listed) == sorted(tables), set(tables) ^ set(listed)
     lines = ["# 데이터 설계서", "", "StockPilot 서버가 저장하는 자료의 구조다. 표와 열, 표 사이의 관계, 표 밖에 있는 자료를 적는다. 열을 찾아볼 때 쓰는 문서다.", "",
-             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.1 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
+             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.2 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
              f"| 표의 수 | {len(tables)}개 |", "| 데이터베이스 | PostgreSQL |", "",
              "이 문서는 코드의 모델(`backend/app/models.py`)에서 만든다. 표나 열을 바꾸면 마이그레이션을 만든 뒤 이 문서를 다시 만든다. 설계 단계의 계획은 [테이블 정의서](<테이블 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다.", "",
              "## 공통 규칙", "",
