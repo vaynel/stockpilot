@@ -1,12 +1,17 @@
 """Minute bars from the broker into Elasticsearch, in the documents the backtest reads.
 
     ./run.sh python -m app.market.feed --backfill 5     # the last 5 days of every stock in a watch group
+    ./run.sh python -m app.market.feed --wide           # today, for every other stock that has bars
+    ./run.sh python -m app.market.feed --wide 2026-11-27 2026-11-30
 
-The running day is collected by the watcher (app/trading/watcher.py). This command fills days it missed.
+The running day of the watch groups is collected by the watcher (app/trading/watcher.py). `--backfill` fills days it
+missed. The other stocks, about nine hundred, are read once a day after the close by `--wide`
+(deploy/stockpilot-widefill.timer): the wide backtests and the wide assignments need their daily bars the next morning.
 """
 import argparse
 import json
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import httpx
 from sqlalchemy import select
@@ -19,6 +24,7 @@ from ..config import settings
 from ..db import session_factory
 from ..models import Account, WatchItem
 from ..security import decrypt_json
+from . import bars, daily
 
 Bar = tuple  # (YYYYMMDD, HHMM, open, high, low, close, volume)
 
@@ -99,11 +105,51 @@ def backfill(db: Session, days: int) -> dict[str, int]:
     return count
 
 
+def forget_cached(symbol: str, days: list[date]) -> None:
+    """Removes the cached months of a symbol that just got new bars. A finished month is cached once and never read again otherwise."""
+    for month in {day.strftime("%Y%m") for day in days}:
+        (Path(settings().bar_cache_dir) / month / f"{symbol}.npy").unlink(missing_ok=True)
+
+
+def fill_wide(db: Session, days: list[date]) -> dict[str, int]:
+    """Reads the given days for every stock that has bars and is in no watch group, then builds their daily bars."""
+    quotes = quote_api(db)
+    if not quotes:
+        raise SystemExit("no connected KIS account to read quotes with")
+    api, token = quotes
+    watched = set(watch_symbols(db))
+    count = {"symbols": 0, "bars": 0, "failed": 0}
+    with httpx.Client(base_url=settings().elasticsearch_url, timeout=60, transport=bars.transport) as client:
+        for symbol in bars.symbols(datetime.now(KST).date()):
+            if symbol in watched:
+                continue
+            try:
+                rows = [bar for day in days for bar in day_of(api, token, symbol, day)]
+            except BrokerError:
+                count["failed"] += 1
+                continue
+            count["bars"] += store({symbol: rows}, client)
+            count["symbols"] += 1
+            forget_cached(symbol, days)
+    count["daily_rows"] = daily.build(db, min(days), max(days))["rows"]
+    return count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--backfill", type=int, required=True, help="how many calendar days back from today")
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--backfill", type=int, help="how many calendar days back from today, for the stocks of the watch groups")
+    group.add_argument("--wide", nargs="*", type=date.fromisoformat, metavar="DAY", help="the days to read for every other stock; without a day, today")
+    args = parser.parse_args()
     with session_factory()() as db:
-        print("backfill", backfill(db, parser.parse_args().backfill))
+        if args.wide is not None:
+            today = datetime.now(KST).date()
+            if not args.wide and today.weekday() >= 5:
+                print("wide: no market today")
+                return
+            print("wide", fill_wide(db, args.wide or [today]))
+        else:
+            print("backfill", backfill(db, args.backfill))
 
 
 if __name__ == "__main__":

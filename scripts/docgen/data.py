@@ -9,7 +9,7 @@ GROUPS = [
     ("주문과 체결 기록", "증권사에 있는 주문과 체결을 그대로 옮긴 기록, 매수와 매도를 짝지은 실현손익, 매매일지다.", ["orders", "fills", "realized_matches", "journal_days"]),
     ("종목과 관심종목", "상장 종목의 이름과 상태, 휴장일, 사용자가 묶어 둔 관심 그룹이다.", ["stocks", "market_days", "watch_groups", "watch_items"]),
     ("전략과 백테스트", "전략과 숫자를 고정한 버전, 백테스트 실행과 그 거래, 참고용으로 옮긴 예전 룰이다.", ["strategies", "strategy_versions", "backtest_runs", "backtest_trades", "myfin_rules"]),
-    ("자동매매", "스위치와 한도, 전략을 계좌에 건 배정, 매매 계획과 그 계획이 내려는 주문, 계획에 일어난 일이다.", ["trading_control", "account_trading_settings", "account_stops", "strategy_assignments", "trade_plans", "order_intents", "trade_plan_events"]),
+    ("자동매매", "스위치와 한도, 전략을 계좌에 건 배정, 매매 계획과 그 계획이 내려는 주문, 계획에 일어난 일이다.", ["trading_control", "account_trading_settings", "account_stops", "strategy_assignments", "trade_candidates", "trade_plans", "order_intents", "trade_plan_events"]),
     ("알림", "알림을 보낼 주소와, 보내려고 쌓아 둔 알림이다.", ["notification_channels", "notifications"]),
     ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마다. 사용자와 계좌에 묶이지 않는다.", ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "supply_leaders", "theme_days"]),
 ]
@@ -41,7 +41,8 @@ TABLES = {
     "trading_control": ("전체 정지", "모든 자동 주문 위의 스위치다. 행은 하나다. 정지 중에는 어느 계좌에서도 주문이 나가지 않는다.", ["`watcher_seen_at`은 감시 프로세스가 마지막으로 돈 시각이다. 3분 넘게 멈추면 화면과 알림이 경고한다."]),
     "account_trading_settings": ("계좌의 자동매매 설정", "자동매매가 한 계좌에서 할 수 있는 일이다. 행이 없으면 그 계좌는 아무것도 매매하지 않는다.", []),
     "account_stops": ("계좌의 자동 중지", "계좌 하나가 자동으로 멈춘 한 번이다. 사용자가 확인하고 풀 때까지 새 진입을 거절한다.", ["`resolved_at`이 비어 있으면 아직 멈춰 있다."]),
-    "strategy_assignments": ("전략 배정", "전략 버전을 계좌에 건 것이다. 예산, 고를 수 있는 종목, 동시에 들 수 있는 종목 수를 정한다.", ["관심 그룹을 지우면 `watch_group_id`가 비고, 그 배정은 계획을 만들지 않는다."]),
+    "strategy_assignments": ("전략 배정", "전략 버전을 계좌에 건 것이다. 예산, 고를 수 있는 종목, 동시에 들 수 있는 종목 수를 정한다.", ["`universe`가 `watch_group`이면 `watch_group_id`의 관심 그룹이 대상이고, `bars_all`이면 분봉이 있는 모든 종목이 대상이다.", "관심 그룹을 지우면 `watch_group_id`가 비고, 그 배정은 계획을 만들지 않는다."]),
+    "trade_candidates": ("오늘의 후보", "넓은 대상을 건 배정이 오늘 살 수 있는 종목과, 그 종목이 넘어야 할 가격이다. 아침에 일봉으로 한 번 고른다.", ["후보가 선의 3% 안으로 다가오면 `trade_plans`에 계획이 생긴다. 후보로 남은 종목은 주문을 내지 않는다.", "배정을 지우면 함께 지워진다."]),
     "trade_plans": ("매매 계획", "한 계좌에서 한 종목을 사고파는 시도 한 번이다. 계획은 자기가 산 것만 판다.", ["`(assignment_id, symbol, trade_date)`가 유일하다. 하루에 같은 배정이 같은 종목의 계획을 둘 만들지 않는다.", "`state`는 `waiting`, `entering`, `holding`, `exiting`, `closed` 순으로 간다. 사지 못한 계획은 `waiting`에서 바로 `closed`가 된다.", "계획의 수량과 금액은 증권사가 알려 준 체결로만 바뀐다."]),
     "order_intents": ("주문 의도", "계획이 내려는 주문 한 건이다. 보내기 전에 저장하고, 한 번만 보낸다.", ["`(plan_id, purpose, sequence)`가 유일하다.", "응답 없이 끝난 주문은 다시 보내지 않는다. 증권사의 주문 내역과 대조해 정한다."]),
     "trade_plan_events": ("계획의 사건", "계획에 일어난 일이다. 상태 변화, 보류된 주문과 그 사유, 체결을 시간순으로 남긴다.", []),
@@ -114,7 +115,7 @@ T = {  # texts of one table's column
     "trading_control.watcher_seen_at": "감시 프로세스가 마지막으로 돈 시각",
     "account_trading_settings.auto_enabled": "이 계좌의 자동매매를 켰는지", "account_trading_settings.max_order_krw": "주문 한 건의 최대 금액", "account_trading_settings.daily_loss_limit_krw": "하루 손실 한도. 비어 있으면 한도가 없다",
     "account_stops.stop_id": "중지 번호", "account_stops.stop_type": "`daily_loss`(하루 손실 한도) 또는 `order_failures`(주문 거절 3회 연속)", "account_stops.occurred_at": "멈춘 시각", "account_stops.resolved_at": "사용자가 푼 시각",
-    "strategy_assignments.assignment_id": "배정 번호", "strategy_assignments.watch_group_id": "대상 관심 그룹", "strategy_assignments.budget_krw": "이 배정이 쓸 수 있는 돈", "strategy_assignments.max_positions": "동시에 들 수 있는 종목 수",
+    "strategy_assignments.assignment_id": "배정 번호", "strategy_assignments.universe": "`watch_group`, `bars_all`", "trade_candidates.assignment_id": "후보를 고른 배정", "trade_candidates.trade_date": "후보인 날", "trade_candidates.symbol": "종목 코드", "trade_candidates.line_krw": "넘어야 하는 선의 가격", "strategy_assignments.watch_group_id": "대상 관심 그룹", "strategy_assignments.budget_krw": "이 배정이 쓸 수 있는 돈", "strategy_assignments.max_positions": "동시에 들 수 있는 종목 수",
     "trade_plans.assignment_id": "계획을 만든 배정", "trade_plans.state": "`waiting`, `entering`, `holding`, `exiting`, `closed`", "trade_plans.close_reason": "끝난 사유", "trade_plans.budget_krw": "계획을 만들 때의 배정 예산",
     "trade_plans.line_price_krw": "넘어야 하는 선의 가격", "trade_plans.chase_limit_krw": "이 가격을 넘으면 사지 않는다", "trade_plans.exit_time": "마지막 날에 모두 파는 시각", "trade_plans.held_qty": "지금 들고 있는 수량",
     "trade_plans.avg_entry_krw": "평균 매수가", "trade_plans.highest_krw": "산 뒤의 최고가. 추적 청산의 기준", "trade_plans.bought_krw": "산 금액의 합", "trade_plans.sold_krw": "판 금액의 합", "trade_plans.closed_at": "끝난 시각",
@@ -150,7 +151,7 @@ def main(commit, head, out):
     listed = [n for _, _, names in GROUPS for n in names]
     assert sorted(listed) == sorted(tables), set(tables) ^ set(listed)
     lines = ["# 데이터 설계서", "", "StockPilot 서버가 저장하는 자료의 구조다. 표와 열, 표 사이의 관계, 표 밖에 있는 자료를 적는다. 열을 찾아볼 때 쓰는 문서다.", "",
-             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.0 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
+             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.1 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
              f"| 표의 수 | {len(tables)}개 |", "| 데이터베이스 | PostgreSQL |", "",
              "이 문서는 코드의 모델(`backend/app/models.py`)에서 만든다. 표나 열을 바꾸면 마이그레이션을 만든 뒤 이 문서를 다시 만든다. 설계 단계의 계획은 [테이블 정의서](<테이블 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다.", "",
              "## 공통 규칙", "",

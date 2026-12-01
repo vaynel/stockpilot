@@ -419,11 +419,23 @@ class StrategyAssignment(Base):
     assignment_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
     version_id: Mapped[int] = mapped_column(ForeignKey("strategy_versions.version_id"))
+    # watch_group: the stocks of the watch group. bars_all: every stock that has minute bars, about a thousand.
+    universe: Mapped[str] = mapped_column(Text, server_default="watch_group")
     watch_group_id: Mapped[int | None] = mapped_column(ForeignKey("watch_groups.group_id", ondelete="SET NULL"))
     budget_krw: Mapped[Decimal] = mapped_column(Numeric)
     max_positions: Mapped[int] = mapped_column()
     enabled: Mapped[bool] = mapped_column(server_default="true")
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class TradeCandidate(Base):
+    """A stock a wide assignment may buy today, with the price it has to pass. Chosen each morning from the daily bars."""
+
+    __tablename__ = "trade_candidates"
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("strategy_assignments.assignment_id", ondelete="CASCADE"), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    line_krw: Mapped[Decimal] = mapped_column(Numeric)
 
 
 class TradePlan(Base):

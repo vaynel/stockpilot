@@ -22,6 +22,8 @@ class FakeBrokers:
     """Answers broker calls from the examples in the broker documents. Tests change the fields to steer a case."""
 
     def __init__(self):
+        # symbol -> (last price, high of the day), for the call that reads many stocks at once.
+        self.prices: dict[str, tuple[int, int]] = {}
         self.calls: list[tuple[str, str]] = []
         self.good_keys = {"good-key": "good-secret"}
         self.kiwoom_account = "1234567811"
@@ -115,6 +117,10 @@ class FakeBrokers:
         if request.headers.get("tr_id") == "FHPTJ04400000" and self._token_ok(request):
             key = (request.url.params["FID_INPUT_ISCD"], request.url.params["FID_ETC_CLS_CODE"])
             return httpx.Response(200, json={"rt_cd": "0", "output": self.supply.get(key, [])})
+        if request.headers.get("tr_id") == "FHKST11300006" and self._token_ok(request):
+            asked = [value for key, value in request.url.params.items() if key.startswith("FID_INPUT_ISCD_")]
+            return httpx.Response(200, json={"rt_cd": "0", "output": [{"inter_shrn_iscd": s, "inter_kor_isnm": "종목" + s, "inter2_prpr": str(self.prices[s][0]), "inter2_hgpr": str(self.prices[s][1])}
+                                                                      for s in asked if s in self.prices]})
         if not self._token_ok(request):
             return httpx.Response(500, json={"rt_cd": "1", "msg_cd": "EGW00123", "msg1": "기간이 만료된 token 입니다."})
         if request.method == "GET" and request.url.params.get("CANO") not in self.kis_accounts:

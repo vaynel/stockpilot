@@ -8,7 +8,7 @@
 | 설정 | `/srv/stockpilot-infra/api.env` | 데이터베이스 주소, 암호화 키, 그 밖의 설정이다. git에 올리지 않는다. |
 | 백업 | `stockpilot-backup.timer` | 데이터베이스를 정해진 시각에 덤프한다. 절차는 [운영 및 장애 복구 문서](<운영%C2%B7장애 복구서.md>)에 있다. |
 
-분봉은 2026-11-26까지 MyFin이 약 1,000종목을 넣었다. 그 뒤로는 StockPilot이 관심종목만 넣는다. 넓은 종목의 수집은 아직 없다.
+분봉은 2026-11-26까지 MyFin이 약 1,000종목을 넣었다. 그 뒤로는 StockPilot이 넣는다. 관심종목은 감시 프로세스가 장중에 넣고, 나머지 종목은 넓은 종목 수집 타이머가 장 마감 뒤에 넣는다.
 
 ## 자료가 들어오는 길
 
@@ -18,7 +18,8 @@
 | `orders`, `fills`, `realized_matches` | 수집 타이머, 감시 프로세스 | 5분마다, 그리고 자동 주문의 체결을 확인할 때 |
 | `cash_flows` | 수집 타이머, 화면 | 18:00 뒤에 하루 한 번 (키움). 한국투자는 사용자가 적는다 |
 | `trade_plans`, `order_intents`, `trade_plan_events` | 감시 프로세스 (`app.trading`) | 평일 08:55부터 15:40까지 1분마다 |
-| `daily_bars` | 수집 타이머 | 16:00 뒤에 하루 한 번 |
+| `daily_bars` | 수집 타이머, 넓은 종목 수집 타이머 | 16:00 뒤에 하루 한 번. 넓은 종목의 분봉을 다 읽은 뒤에 한 번 더 |
+| `trade_candidates` | 감시 프로세스 | 넓은 대상 배정이 있는 날의 첫 바퀴 |
 | `supply_snapshots` | 감시 프로세스 | 하루 6번 |
 | `investor_daily` | 수집 타이머 | 18:00 뒤에 하루 한 번 |
 | `theme_days` | 수집 타이머 | 09:30과 15:45 뒤 |
@@ -40,3 +41,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/data.py "$(git rev-parse --short 
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
 | 1.0 | 2026-12-01 | 처음 작성. 표 39개. |
+| 1.1 | 2026-12-01 | 넓은 대상 배정. `strategy_assignments.universe`와 `trade_candidates`를 더했다. 표 40개. |

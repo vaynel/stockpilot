@@ -287,6 +287,25 @@ class Kis:
                   "FID_FAKE_TICK_INCU_YN": ""}
         return [b for b in self._bars(self._quote(token, "inquire-time-dailychartprice", "FHKST03010230", params).get("output2") or []) if b[0] == day.strftime("%Y%m%d")]
 
+    # The broker takes this many stocks in one call of `prices`.
+    PRICES_AT_ONCE = 30
+
+    def prices(self, token: str, symbols: list[str]) -> dict[str, dict]:
+        """The running day of many stocks at once: last price, high of the day and name. intstock-multprice, 30 stocks a call.
+
+        A stock the broker leaves out, or that has not traded today, is not in the answer.
+        """
+        found: dict[str, dict] = {}
+        for start in range(0, len(symbols), self.PRICES_AT_ONCE):
+            params = {}
+            for n, symbol in enumerate(symbols[start: start + self.PRICES_AT_ONCE], 1):
+                params[f"FID_COND_MRKT_DIV_CODE_{n}"], params[f"FID_INPUT_ISCD_{n}"] = "J", symbol
+            for row in self._quote(token, "intstock-multprice", "FHKST11300006", params).get("output") or []:
+                symbol, price, high = str(row.get("inter_shrn_iscd", "")).strip(), float(row.get("inter2_prpr") or 0), float(row.get("inter2_hgpr") or 0)
+                if symbol and price > 0 and high > 0:
+                    found[symbol] = {"price": price, "high": high, "name": str(row.get("inter_kor_isnm", "")).strip()}
+        return found
+
     def supply_ranking(self, token: str, market: str, who: str) -> list[dict]:
         """The broker's running estimate of what foreigners and institutions bought today: the 30 stocks they bought most, by amount.
 

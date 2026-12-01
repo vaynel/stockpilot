@@ -1,18 +1,21 @@
 """The switches of automatic trading and what the plans are doing."""
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import audit, brokers
 from ..auth import current_user, now
 from ..db import get_db
 from ..errors import ApiError
-from ..models import Account, AccountStop, AccountTradingSetting, Strategy, StrategyAssignment, StrategyVersion, TradePlan, User, WatchGroup
-from ..trading import executor, planner
+from ..backtest import service
+from ..market import bars
+from ..models import Account, AccountStop, AccountTradingSetting, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
+from ..trading import executor, planner, screen
 from .accounts import owned
 
 router = APIRouter()
@@ -115,10 +118,16 @@ def assignment_body(db: Session, a: StrategyAssignment) -> dict:
     strategy = db.get(Strategy, version.strategy_id)
     group = db.get(WatchGroup, a.watch_group_id) if a.watch_group_id else None
     account = db.get(Account, a.account_id)
+    wide = a.universe == "bars_all"
+    candidates = db.scalar(select(func.count()).select_from(TradeCandidate).where(TradeCandidate.assignment_id == a.assignment_id, TradeCandidate.trade_date == executor.today())) if wide else None
     today = [p.state for p in db.scalars(select(TradePlan).where(TradePlan.assignment_id == a.assignment_id, TradePlan.trade_date == executor.today()))]
     return {"assignment_id": str(a.assignment_id), "account_id": str(a.account_id), "account_alias": account.account_alias, "version_id": str(version.version_id),
             "strategy_name": strategy.name, "version_no": version.version_no, "version_status": version.status,
-            "watch_group_id": str(group.group_id) if group else None, "watch_group_name": group.name if group else None, "symbol_count": len(group.items) if group else 0,
+            "universe": a.universe, "watch_group_id": str(group.group_id) if group else None, "watch_group_name": group.name if group else None,
+            # A wide assignment counts every stock with minute bars. Its candidates are the stocks today's daily bars let through.
+            "symbol_count": len(bars.symbols(date.today())) if wide else len(group.items) if group else 0, "candidates_today": candidates,
+            # False while the daily bars of the last trading day are missing: a wide assignment then chooses nothing.
+            "candidates_ready": screen.ready(db, executor.today(), planner.last_session(db, executor.today())) if wide else None,
             "budget_krw": a.budget_krw, "max_positions": a.max_positions, "enabled": a.enabled, "created_at": a.created_at,
             "plans_today": len(today), "plans_open": sum(state != "closed" for state in today)}
 
@@ -133,13 +142,15 @@ def own_assignment(db: Session, user: User, assignment_id: str) -> StrategyAssig
 class AssignmentInput(BaseModel):
     account_id: str
     version_id: str
-    watch_group_id: str
+    # watch_group: the stocks of `watch_group_id`. bars_all: every stock that has minute bars.
+    universe: Literal["watch_group", "bars_all"] = "watch_group"
+    watch_group_id: str | None = None
     budget_krw: Decimal = Field(gt=0, le=1_000_000_000)
     max_positions: int = Field(ge=1, le=10)
     enabled: bool = True
 
 
-def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, StrategyVersion, WatchGroup]:
+def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, StrategyVersion, WatchGroup | None]:
     account = owned(db, user, body.account_id)
     version = db.get(StrategyVersion, int(body.version_id)) if body.version_id.isdigit() else None
     if not version:
@@ -147,7 +158,12 @@ def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, St
     # The backtest is the gate: only a version whose formal backtest passed may trade.
     if version.status != "passed":
         raise ApiError(422, "version_not_passed", "version_id")
-    group = db.get(WatchGroup, int(body.watch_group_id)) if body.watch_group_id.isdigit() else None
+    if body.universe == "bars_all":
+        # A wide assignment plans only stocks near their line, so the strategy must know its line before the open.
+        if not screen.supports(service.STRATEGIES[db.get(Strategy, version.strategy_id).key]):
+            raise ApiError(422, "wide_not_supported", "universe")
+        return account, version, None
+    group = db.get(WatchGroup, int(body.watch_group_id)) if (body.watch_group_id or "").isdigit() else None
     if not group or group.user_id != user.user_id:
         raise ApiError(404, "group_not_found", "watch_group_id")
     if not group.items:
@@ -161,38 +177,41 @@ def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, St
 def list_assignments(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ids = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
     found = db.scalars(select(StrategyAssignment).where(StrategyAssignment.account_id.in_(ids or [0])).order_by(StrategyAssignment.assignment_id)).all()
-    return {"assignments": [assignment_body(db, a) for a in found], "group_limit": planner.GROUP_LIMIT}
+    return {"assignments": [assignment_body(db, a) for a in found], "group_limit": planner.GROUP_LIMIT,
+            # What a wide assignment would cover, and which strategies can run wide.
+            "wide_symbol_count": len(bars.symbols(date.today())), "wide_strategy_keys": sorted(key for key, module in service.STRATEGIES.items() if screen.supports(module))}
 
 
 @router.post("/assignments", status_code=201)
 def add_assignment(body: AssignmentInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     account, version, group = checked(db, user, body)
     twin = db.scalar(select(StrategyAssignment).where(StrategyAssignment.account_id == account.account_id, StrategyAssignment.version_id == version.version_id,
-                                                      StrategyAssignment.watch_group_id == group.group_id))
+                                                      StrategyAssignment.universe == body.universe, *([StrategyAssignment.watch_group_id == group.group_id] if group else [])))
     if twin:
-        raise ApiError(409, "assignment_exists", "watch_group_id")
-    made = StrategyAssignment(account_id=account.account_id, version_id=version.version_id, watch_group_id=group.group_id, budget_krw=body.budget_krw, max_positions=body.max_positions, enabled=body.enabled)
+        raise ApiError(409, "assignment_exists", "watch_group_id" if group else "universe")
+    made = StrategyAssignment(account_id=account.account_id, version_id=version.version_id, universe=body.universe, watch_group_id=group.group_id if group else None, budget_krw=body.budget_krw, max_positions=body.max_positions, enabled=body.enabled)
     db.add(made)
     db.flush()
     audit.record(db, action="assignment.create", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=str(made.assignment_id), account_id=account.account_id,
-                 changes={"budget_krw": [None, str(body.budget_krw)], "max_positions": [None, body.max_positions], "version_id": [None, str(version.version_id)]})
+                 changes={"budget_krw": [None, str(body.budget_krw)], "max_positions": [None, body.max_positions], "version_id": [None, str(version.version_id)], "universe": [None, body.universe]})
     db.commit()
     return assignment_body(db, made)
 
 
 @router.put("/assignments/{assignment_id}")
 def change_assignment(assignment_id: str, body: AssignmentInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """Changes the budget, the number of positions, the group or the switch. The account and the version stay: another version is another assignment."""
+    """Changes the budget, the number of positions, the stocks or the switch. The account and the version stay: another version is another assignment."""
     found = own_assignment(db, user, assignment_id)
     if body.account_id != str(found.account_id) or body.version_id != str(found.version_id):
         raise ApiError(422, "assignment_fixed", "version_id")
     # Switching an assignment off must always work, whatever became of its version or group.
-    group_id = found.watch_group_id
+    group_id, universe = found.watch_group_id, found.universe
     if body.enabled:
-        group_id = checked(db, user, body)[2].group_id
+        group = checked(db, user, body)[2]
+        group_id, universe = group.group_id if group else None, body.universe
     audit.record(db, action="assignment.change", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=assignment_id, account_id=found.account_id,
-                 changes={"budget_krw": [str(found.budget_krw), str(body.budget_krw)], "max_positions": [found.max_positions, body.max_positions], "enabled": [found.enabled, body.enabled]})
-    found.budget_krw, found.max_positions, found.enabled, found.watch_group_id = body.budget_krw, body.max_positions, body.enabled, group_id
+                 changes={"budget_krw": [str(found.budget_krw), str(body.budget_krw)], "max_positions": [found.max_positions, body.max_positions], "enabled": [found.enabled, body.enabled], "universe": [found.universe, universe]})
+    found.budget_krw, found.max_positions, found.enabled, found.watch_group_id, found.universe = body.budget_krw, body.max_positions, body.enabled, group_id, universe
     db.commit()
     return assignment_body(db, found)
 

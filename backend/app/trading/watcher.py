@@ -56,12 +56,14 @@ class Feed:
         self.day = None
         self.past: dict[str, list[DayBars]] = {}
         self.background_at = None
+        # Today's candidates of the wide assignments, kept by the planner.
+        self.chosen: dict = {}
 
     def refresh(self, symbols: list[str], moment: datetime, full: set[str] = frozenset()) -> None:
         """Reads the newest bars of the symbols and stores them. A symbol in `full` is read from the open, once."""
         local = moment.astimezone(KST)
         if self.day != local.date():
-            self.day, self.today, self.past = local.date(), {}, {}
+            self.day, self.today, self.past, self.chosen = local.date(), {}, {}, {}
         quotes = feed.quote_api(self.db)
         if not quotes or not symbols:
             return
@@ -80,6 +82,16 @@ class Feed:
         except (httpx.HTTPError, RuntimeError):
             # The plans work from memory. Bars that could not be stored are read again by a later backfill.
             pass
+
+    def prices(self, symbols: list[str]) -> dict[str, dict]:
+        """The running day of many stocks in a few calls. Empty when the broker can not be read: nothing is planned then."""
+        quotes = feed.quote_api(self.db)
+        if not quotes or not symbols or not hasattr(quotes[0], "prices"):
+            return {}
+        try:
+            return quotes[0].prices(quotes[1], symbols)
+        except BrokerError:
+            return {}
 
     def bars_of(self, symbol: str) -> DayBars | None:
         rows = self.today.get(symbol)
@@ -195,7 +207,7 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     """One round: bars, the broker, then every open plan."""
     local = moment.astimezone(KST)
     if feed_.day != local.date():
-        feed_.day, feed_.today, feed_.past = local.date(), {}, {}
+        feed_.day, feed_.today, feed_.past, feed_.chosen = local.date(), {}, {}, {}
     planner.close_stale(db, moment)
     made = planner.plan_day(db, moment, feed_.history)
     plans = db.scalars(select(TradePlan).where(TradePlan.state.in_(executor.OPEN_STATES)).order_by(TradePlan.plan_id)).all()
@@ -212,6 +224,13 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
         notify.deliver(db)
     except Exception:  # noqa: BLE001  a message that can not be sent must not stop the round
         db.rollback()
+    # The wide assignments read hundreds of prices, so they come after the open plans. Their new plans are watched
+    # from the next round on.
+    try:
+        wide = planner.plan_wide(db, moment, feed_.history, feed_.prices, feed_.chosen)
+    except Exception:  # noqa: BLE001  a failed reading of candidates must not end the round of the open plans
+        db.rollback()
+        wide = {"made": 0, "candidates": 0, "not_ready": 0}
     # Readings that feed later research come after the plans: they must not delay a stop.
     if planner.market_open(db, local.date()):
         try:
@@ -222,7 +241,7 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     if not feed_.background_at or moment - feed_.background_at >= BACKGROUND_EVERY:
         feed_.refresh([s for s in feed.watch_symbols(db) if s not in symbols], moment)
         feed_.background_at = moment
-    return {"plans": len(plans), "symbols": len(symbols), "made": made["made"]}
+    return {"plans": len(plans), "symbols": len(symbols), "made": made["made"] + wide["made"], "candidates": wide["candidates"]}
 
 
 def open_at(moment: datetime) -> bool:

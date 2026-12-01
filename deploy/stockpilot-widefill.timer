@@ -1,0 +1,12 @@
+# Once on weekdays after the close, when the last minute bar of the day is final. The server clock is Korean time.
+# The run takes about half an hour for nine hundred stocks. On a holiday the broker has no bars and nothing is stored.
+[Unit]
+Description=StockPilot minute bars of the wide universe, weekdays after the close
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 15:45:00
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

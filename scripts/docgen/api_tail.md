@@ -14,3 +14,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
 | 1.0 | 2026-12-01 | 처음 작성. 경로 54개. |
+| 1.1 | 2026-12-01 | 배정의 대상에 넓은 대상을 더했다. `universe`, `candidates_today`, `candidates_ready`, `wide_symbol_count`, `wide_strategy_keys`, 오류 `wide_not_supported`. |

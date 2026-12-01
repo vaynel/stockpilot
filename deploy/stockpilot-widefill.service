@@ -1,0 +1,11 @@
+# Reads today's minute bars of the stocks outside the watch groups and builds their daily bars. Started by stockpilot-widefill.timer.
+# Install: cp deploy/stockpilot-widefill.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-widefill.timer
+[Unit]
+Description=StockPilot minute bars of the wide universe after the close
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.market.feed --wide
+TimeoutStartSec=3600

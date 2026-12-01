@@ -62,16 +62,31 @@ interface Assignment {
   strategy_name: string
   version_no: number
   version_status: string
+  // watch_group: the stocks of a watch group. bars_all: every stock with minute bars.
+  universe?: 'watch_group' | 'bars_all'
   watch_group_id: string | null
   watch_group_name: string | null
   symbol_count: number
+  // Wide assignments only: how many stocks today's daily bars let through, and whether those bars were there.
+  candidates_today?: number | null
+  candidates_ready?: boolean | null
   budget_krw: string
   max_positions: number
   enabled: boolean
   plans_today: number
   plans_open: number
 }
+// The value of the stocks select that stands for every stock with minute bars.
+const WIDE = 'bars_all'
+// What an assignment trades, in one line of a table.
+export const targetOf = (a: { universe?: string; watch_group_name: string | null; symbol_count: number; candidates_today?: number | null; candidates_ready?: boolean | null }) =>
+  a.universe === WIDE
+    ? '넓은 대상 ' + a.symbol_count.toLocaleString('ko-KR') + '종목, ' + (a.candidates_ready === false ? '일봉 대기' : '오늘 후보 ' + (a.candidates_today ?? 0) + '종목')
+    : a.watch_group_name
+      ? a.watch_group_name + ' ' + a.symbol_count + '종목'
+      : '그룹 없음'
 interface Version {
+  strategy_key?: string
   version_id: string
   version_no: number
   status: string
@@ -326,6 +341,8 @@ export function Assign({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(30_000)
   const [assignments, setAssignments] = useState<Assignment[]>([])
   const [groupLimit, setGroupLimit] = useState(30)
+  // How many stocks a wide assignment covers, and the strategies that can run wide.
+  const [wide, setWide] = useState<{ count: number; keys: string[] }>({ count: 0, keys: [] })
   const [versions, setVersions] = useState<(Version & { label: string })[]>([])
   const [groups, setGroups] = useState<{ group_id: string; name: string; items: unknown[] }[]>([])
   const [message, setMessage] = useState('')
@@ -341,8 +358,10 @@ export function Assign({ params }: { params: URLSearchParams }) {
   const loadAll = () =>
     Promise.all([
       load(),
-      api<{ assignments: Assignment[]; group_limit: number }>('GET', '/assignments').then((r) => (setAssignments(r.assignments), setGroupLimit(r.group_limit))),
-      api<{ strategies: { name: string; versions: Version[] }[] }>('GET', '/strategies').then((r) => setVersions(r.strategies.flatMap((s) => s.versions.map((v) => ({ ...v, label: s.name + ' v' + v.version_no }))))),
+      api<{ assignments: Assignment[]; group_limit: number; wide_symbol_count?: number; wide_strategy_keys?: string[] }>('GET', '/assignments').then(
+        (r) => (setAssignments(r.assignments), setGroupLimit(r.group_limit), setWide({ count: r.wide_symbol_count ?? 0, keys: r.wide_strategy_keys ?? [] })),
+      ),
+      api<{ strategies: { key: string; name: string; versions: Version[] }[] }>('GET', '/strategies').then((r) => setVersions(r.strategies.flatMap((s) => s.versions.map((v) => ({ ...v, strategy_key: s.key, label: s.name + ' v' + v.version_no }))))),
       api<{ groups: { group_id: string; name: string; items: unknown[] }[] }>('GET', '/watch-groups').then((r) => setGroups(r.groups)),
     ]).catch(() => undefined)
   useEffect(() => {
@@ -387,10 +406,13 @@ export function Assign({ params }: { params: URLSearchParams }) {
       setFormError({ field: 'form', text: explain(reason) })
     }
   }
+  // The stocks of an assignment as the server takes them: a watch group, or every stock with bars.
+  const stocksOf = (choice: string) => (choice === WIDE ? { universe: WIDE } : { universe: 'watch_group', watch_group_id: choice })
+  const wideAllowed = wide.keys.includes(versions.find((v) => v.version_id === draft.version)?.strategy_key ?? '')
   function openAssignment(a?: Assignment) {
     setDraft(
       a
-        ? { id: a.assignment_id, account: a.account_id, version: a.version_id, group: a.watch_group_id ?? '', budget: String(Number(a.budget_krw)), positions: String(a.max_positions), enabled: a.enabled }
+        ? { id: a.assignment_id, account: a.account_id, version: a.version_id, group: a.universe === WIDE ? WIDE : (a.watch_group_id ?? ''), budget: String(Number(a.budget_krw)), positions: String(a.max_positions), enabled: a.enabled }
         : { id: '', account: tradable[0]?.account_id ?? '', version: passed[0]?.version_id ?? '', group: groups.find((g) => g.items.length && g.items.length <= groupLimit)?.group_id ?? '', budget: '', positions: '2', enabled: true },
     )
     setFormError(null)
@@ -400,10 +422,11 @@ export function Assign({ params }: { params: URLSearchParams }) {
     event.preventDefault()
     if (!draft.account) return fail(assignDialog.current, 'account', '주문을 지원하는 계좌를 고르세요.')
     if (!draft.version) return fail(assignDialog.current, 'version', '검증을 통과한 전략 버전을 고르세요.')
-    if (!draft.group) return fail(assignDialog.current, 'group', '대상 관심 그룹을 고르세요.')
+    if (!draft.group) return fail(assignDialog.current, 'group', '대상 종목을 고르세요.')
+    if (draft.group === WIDE && !wideAllowed) return fail(assignDialog.current, 'group', '이 전략은 넓은 대상으로 돌릴 수 없습니다. 관심 그룹을 고르세요.')
     if (!(Number(draft.budget) > 0)) return fail(assignDialog.current, 'budget', '예산은 0보다 큰 숫자로 입력하세요.')
     if (!(Number(draft.positions) >= 1 && Number(draft.positions) <= 10 && Number.isInteger(Number(draft.positions)))) return fail(assignDialog.current, 'positions', '동시 보유 종목 수는 1부터 10 사이의 정수로 입력하세요.')
-    const body = { account_id: draft.account, version_id: draft.version, watch_group_id: draft.group, budget_krw: Number(draft.budget), max_positions: Number(draft.positions), enabled: draft.enabled }
+    const body = { account_id: draft.account, version_id: draft.version, ...stocksOf(draft.group), budget_krw: Number(draft.budget), max_positions: Number(draft.positions), enabled: draft.enabled }
     try {
       await (draft.id ? api('PUT', '/assignments/' + draft.id, body) : api('POST', '/assignments', body))
       assignDialog.current?.close()
@@ -411,12 +434,12 @@ export function Assign({ params }: { params: URLSearchParams }) {
       await loadAll()
     } catch (reason) {
       const code = reason instanceof ApiError ? reason.code : ''
-      setFormError({ field: code === 'version_not_passed' ? 'version' : code.startsWith('group') || code === 'assignment_exists' ? 'group' : 'form', text: explain(reason) })
+      setFormError({ field: code === 'version_not_passed' ? 'version' : code.startsWith('group') || code === 'assignment_exists' || code === 'wide_not_supported' ? 'group' : 'form', text: explain(reason) })
     }
   }
   async function toggleAssignment(a: Assignment) {
     try {
-      await api('PUT', '/assignments/' + a.assignment_id, { account_id: a.account_id, version_id: a.version_id, watch_group_id: a.watch_group_id ?? '', budget_krw: Number(a.budget_krw), max_positions: a.max_positions, enabled: !a.enabled })
+      await api('PUT', '/assignments/' + a.assignment_id, { account_id: a.account_id, version_id: a.version_id, ...stocksOf(a.universe === WIDE ? WIDE : (a.watch_group_id ?? '')), budget_krw: Number(a.budget_krw), max_positions: a.max_positions, enabled: !a.enabled })
       setMessage(a.strategy_name + ' v' + a.version_no + ' 배정을 ' + (a.enabled ? '껐습니다.' : '켰습니다.'))
       await loadAll()
     } catch (reason) {
@@ -551,7 +574,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                       {a.version_status !== 'passed' && <Badge tone="bad">검증 미달</Badge>}
                     </>,
                     a.account_alias,
-                    a.watch_group_name ? a.watch_group_name + ' ' + a.symbol_count + '종목' : '그룹 없음',
+                    targetOf(a),
                     won(Number(a.budget_krw)),
                     a.max_positions + '종목',
                     a.plans_today + '건',
@@ -572,7 +595,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
               />
             ) : (
               <div className="empty-state">
-                <p>배정이 없습니다. 배정은 전략 버전이 어느 계좌에서 어느 관심 그룹을 얼마의 예산으로 매매할지 정합니다.</p>
+                <p>배정이 없습니다. 배정은 전략 버전이 어느 계좌에서 어느 종목을 얼마의 예산으로 매매할지 정합니다.</p>
               </div>
             )}
           </section>
@@ -640,15 +663,25 @@ export function Assign({ params }: { params: URLSearchParams }) {
             </select>
           </label>
           <label>
-            대상 관심 그룹
-            <select name="group" value={draft.group} onChange={(event) => (setDraft({ ...draft, group: event.target.value }), setFormError(null))} {...invalid('group')}>
-              {!draft.group && <option value="">그룹 없음</option>}
+            대상 종목
+            <select
+              name="group"
+              value={draft.group}
+              onChange={(event) => (setDraft({ ...draft, group: event.target.value }), setFormError(null))}
+              {...invalid('group')}
+              aria-describedby={['assign-stocks-help', invalid('group')['aria-describedby']].filter(Boolean).join(' ')}
+            >
+              {!draft.group && <option value="">고르지 않음</option>}
+              <option value={WIDE} disabled={!wideAllowed || !wide.count}>
+                넓은 대상 (분봉이 있는 {wide.count.toLocaleString('ko-KR')}종목{wideAllowed ? '' : ', 이 전략은 쓸 수 없음'})
+              </option>
               {groups.map((g) => (
                 <option key={g.group_id} value={g.group_id} disabled={!g.items.length || g.items.length > groupLimit}>
                   {g.name} ({g.items.length}종목{g.items.length > groupLimit ? ', ' + groupLimit + '종목 초과' : ''})
                 </option>
               ))}
             </select>
+            <small id="assign-stocks-help">{draft.group === WIDE ? '아침에 일봉으로 후보를 고르고, 장중에 돌파선에 3% 안으로 다가온 종목만 감시합니다. 한 번에 60종목까지 감시합니다.' : '관심 그룹은 ' + groupLimit + '종목까지이고, 모든 종목을 매분 감시합니다.'}</small>
           </label>
           <label>
             예산 (원)

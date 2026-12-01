@@ -1,14 +1,16 @@
 """Makes the trade plans of the day from the assignments.
 
-An assignment says: this strategy version may trade the stocks of this watch group in this account, with this budget.
-Each trading day it gets one waiting plan per stock. The watcher then waits for the entry signal of each plan.
+An assignment says: this strategy version may trade these stocks in this account, with this budget. The stocks are
+those of a watch group, or every stock that has minute bars (a wide assignment). A watch group gets one waiting plan
+per stock each trading day. A wide assignment gets a plan only for a stock that came close to its line (screen.py).
+The watcher then waits for the entry signal of each plan.
 
 The planner is called every round and makes only what is missing, so a stock added to the group at noon gets its plan
 a minute later, and a restart makes nothing twice.
 """
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -20,9 +22,9 @@ from ..market import bars, feed, investors
 from ..market.bars import slot_of
 from ..models import AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, WatchGroup
 from ..strategy import supply_breakout as sb
-from . import executor
+from . import executor, screen
 
-# An assignment watches this many stocks at most: every waiting plan costs a quote call a minute.
+# An assignment of a watch group watches this many stocks at most: every waiting plan costs a quote call a minute.
 GROUP_LIMIT = 30
 
 
@@ -49,23 +51,32 @@ def restricted(stock: Stock | None) -> bool:
     return bool(stock and (stock.trading_status != "normal" or stock.is_managed or stock.caution == "정리매매"))
 
 
-def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
-    """Makes the missing plans of today. `history(symbol)` gives the daily bars before today, for the stop distances.
+def last_session(db: Session, today: date) -> date:
+    """The newest trading day before `today`. A day the calendar does not know counts when it is a weekday."""
+    day = today - timedelta(days=1)
+    for _ in range(30):
+        known = db.get(MarketDay, day)
+        if known.is_open if known else day.weekday() < 5:
+            break
+        day -= timedelta(days=1)
+    return day
 
-    Nothing is made on a closed day, after a strategy's last entry time, for an account that is switched off, or while
+
+def working(db: Session, moment: datetime, history, universe: str):
+    """The assignments of one kind that may make plans now, each with its version, strategy module and numbers.
+
+    Nothing on a closed day, after a strategy's last entry time, for an account that is switched off, or while
     everything is halted: a plan made then would only wait and expire.
     """
     local = moment.astimezone(KST)
-    count = {"made": 0, "assignments": 0}
     if executor.control(db).halted or not market_open(db, local.date()):
-        return count
+        return
     minute = slot_of(local.strftime("%H%M"))
-    for assignment in db.scalars(select(StrategyAssignment).where(StrategyAssignment.enabled).order_by(StrategyAssignment.assignment_id)):
+    for assignment in db.scalars(select(StrategyAssignment).where(StrategyAssignment.enabled, StrategyAssignment.universe == universe).order_by(StrategyAssignment.assignment_id)).all():
         setting = db.get(AccountTradingSetting, assignment.account_id)
         version = db.get(StrategyVersion, assignment.version_id)
-        group = db.get(WatchGroup, assignment.watch_group_id) if assignment.watch_group_id else None
         # A version that lost its pass after it was assigned makes no new plans. Plans already open run to their end.
-        if not (setting and setting.auto_enabled) or version.status != "passed" or not group or executor.open_stop(db, assignment.account_id):
+        if not (setting and setting.auto_enabled) or version.status != "passed" or executor.open_stop(db, assignment.account_id):
             continue
         module = service.STRATEGIES[db.get(Strategy, version.strategy_id).key]
         params = module.Params(**version.params)
@@ -74,31 +85,96 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
         # A strategy with `market_ok` makes no plan on a day the market does not allow, as its backtest did.
         if hasattr(module, "market_ok") and module.market_days(params) and not module.market_ok(history(module.MARKET_SYMBOL), params):
             continue
+        yield assignment, version, module, params
+
+
+def taken(db: Session, assignment: StrategyAssignment, today: date) -> set[str]:
+    """Stocks the assignment may not plan again today: planned already, or held by an open plan of the account."""
+    have = set(db.scalars(select(TradePlan.symbol).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.trade_date == today)))
+    # A swing plan of an earlier day may still hold the stock. The account gets no second plan for it until that one ends.
+    return have | set(db.scalars(select(TradePlan.symbol).where(TradePlan.account_id == assignment.account_id, TradePlan.state.in_(executor.OPEN_STATES))))
+
+
+def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, module, params, symbol: str, name: str, history, today: date) -> bool:
+    """One waiting plan for one stock, unless the stock or its history rules it out."""
+    if restricted(db.get(Stock, symbol)):
+        return False
+    past = history(symbol)
+    # A strategy with `eligible` trades a stock only when its earlier days allow it, such as after foreigners bought.
+    if hasattr(module, "eligible"):
+        known = investors.flows(db, symbol)
+        if not module.eligible([known.get(d.day) for d in past[-module.flow_days(params):]], params):
+            return False
+    if any(bars.breaks(past)[-module.history_days(params):]):
+        return False  # A split or a change of price basis in the days the rules read: its fall or rise is not real.
+    atr = sb.atr_pct(past, params.atr_days)
+    if atr is None:
+        return False  # Too little history to size a stop.
+    plan = TradePlan(account_id=assignment.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id, trade_date=today, symbol=symbol,
+                     name=name, budget_krw=assignment.budget_krw, stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time,
+                     hold_days=params.hold_days)
+    db.add(plan)
+    db.flush()
+    executor.event(db, plan, "created", by="assignment", atr_pct=round(atr, 3))
+    return True
+
+
+def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
+    """Makes the missing plans of today for the assignments of a watch group: one for each stock of the group.
+
+    `history(symbol)` gives the daily bars before today, for the stop distances.
+    """
+    today = moment.astimezone(KST).date()
+    count = {"made": 0, "assignments": 0}
+    for assignment, version, module, params in working(db, moment, history, "watch_group"):
+        group = db.get(WatchGroup, assignment.watch_group_id) if assignment.watch_group_id else None
+        if not group:
+            continue
         count["assignments"] += 1
-        have = set(db.scalars(select(TradePlan.symbol).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.trade_date == local.date())))
-        # A swing plan of an earlier day may still hold the stock. The account gets no second plan for it until that one ends.
-        have |= set(db.scalars(select(TradePlan.symbol).where(TradePlan.account_id == assignment.account_id, TradePlan.state.in_(executor.OPEN_STATES))))
+        have = taken(db, assignment, today)
         for item in sorted(group.items, key=lambda i: (i.sort_order, i.symbol))[:GROUP_LIMIT]:
-            if item.symbol in have or restricted(db.get(Stock, item.symbol)):
+            if item.symbol not in have:
+                count["made"] += make(db, assignment, version, module, params, item.symbol, item.name, history, today)
+        db.commit()
+    return count
+
+
+def plan_wide(db: Session, moment: datetime, history, prices, chosen: dict) -> dict[str, int]:
+    """Makes plans for the wide assignments: only for candidates whose price came close to their line.
+
+    The candidates of a day are chosen once from the daily bars (screen.choose). `prices(symbols)` reads the running
+    day of many stocks in a few calls. `chosen` is the caller's memory of today's candidates, so that the table is
+    read once a day and not once a minute.
+    """
+    today = moment.astimezone(KST).date()
+    count = {"made": 0, "candidates": 0, "not_ready": 0}
+    for assignment, version, module, params in working(db, moment, history, "bars_all"):
+        if not screen.supports(module):
+            continue
+        key = (assignment.assignment_id, today)
+        if key not in chosen:
+            found = screen.lines(db, assignment.assignment_id, today)
+            if not found and screen.choose(db, assignment, module, params, today, last_session(db, today)) < 0:
+                count["not_ready"] += 1
                 continue
-            past = history(item.symbol)
-            # A strategy with `eligible` trades a stock only when its earlier days allow it, such as after foreigners bought.
-            if hasattr(module, "eligible"):
-                known = investors.flows(db, item.symbol)
-                if not module.eligible([known.get(d.day) for d in past[-module.flow_days(params):]], params):
-                    continue
-            if any(bars.breaks(past)[-module.history_days(params):]):
-                continue  # A split or a change of price basis in the days the rules read: its fall or rise is not real.
-            atr = sb.atr_pct(past, params.atr_days)
-            if atr is None:
-                continue  # Too little history to size a stop.
-            plan = TradePlan(account_id=assignment.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id, trade_date=local.date(), symbol=item.symbol,
-                             name=item.name, budget_krw=assignment.budget_krw, stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time,
-                             hold_days=params.hold_days)
-            db.add(plan)
-            db.flush()
-            executor.event(db, plan, "created", by="assignment", atr_pct=round(atr, 3))
-            count["made"] += 1
+            chosen[key] = found or screen.lines(db, assignment.assignment_id, today)
+        lines = chosen[key]
+        count["candidates"] += len(lines)
+        have = taken(db, assignment, today)
+        room = screen.PLAN_LIMIT - db.scalar(select(func.count()).select_from(TradePlan).where(TradePlan.assignment_id == assignment.assignment_id, TradePlan.state.in_(executor.OPEN_STATES)))
+        todo = [symbol for symbol in lines if symbol not in have]
+        if room <= 0 or not todo:
+            continue
+        quotes = prices(todo)
+        reach = {symbol: quotes[symbol]["high"] / lines[symbol] for symbol in todo if symbol in quotes}
+        # The closest to its line first, when more came close than the assignment may watch.
+        for symbol in sorted((s for s in reach if reach[s] >= 1 - screen.NEAR_PCT / 100), key=lambda s: -reach[s]):
+            if room <= 0:
+                break
+            stock = db.get(Stock, symbol)
+            if make(db, assignment, version, module, params, symbol, stock.name if stock else quotes[symbol]["name"], history, today):
+                count["made"] += 1
+                room -= 1
         db.commit()
     return count
 
