@@ -12,7 +12,8 @@ GROUPS = [
     ("자동매매", "스위치와 한도, 전략을 계좌에 건 배정, 매매 계획과 그 계획이 내려는 주문, 계획에 일어난 일이다.", ["trading_control", "account_trading_settings", "account_stops", "strategy_assignments", "trade_candidates", "trade_plans", "trade_plan_skips", "order_intents", "trade_plan_events"]),
     ("알림", "알림을 보낼 주소와, 보내려고 쌓아 둔 알림이다.", ["notification_channels", "notifications"]),
     ("리포트", "서버가 사용자에게 써 주는 리포트다.", ["reports"]),
-    ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마, 시장 전체의 지표다. 사용자와 계좌에 묶이지 않는다.", ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "supply_leaders", "theme_days", "market_quotes", "market_investor_days"]),
+    ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마와 그 구성 종목, 시장 전체의 지표, 공시다. 사용자와 계좌에 묶이지 않는다.",
+     ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "supply_leaders", "theme_days", "theme_stocks", "market_quotes", "market_investor_days", "dart_corps", "disclosures"]),
 ]
 TABLES = {
     "users": ("사용자", "로그인하는 사람 한 명이다. 조회 전용 계정도 여기에 있고, `views_user_id`가 보는 대상을 가리킨다.", ["조회 전용 계정(`role`이 `viewer`)은 GET과 로그인, 로그아웃만 할 수 있다."]),
@@ -35,7 +36,7 @@ TABLES = {
     "market_days": ("개장일", "증권사의 달력이 알려 준 날의 개장 여부다. 달력에 없는 날은 행이 없고, 그런 날은 평일이면 여는 날로 본다.", []),
     "watch_groups": ("관심 그룹", "사용자가 이름을 붙여 묶은 종목 목록이다. 백테스트와 배정의 대상이 된다.", ["한 사용자 안에서 이름이 유일하다."]),
     "watch_items": ("관심 종목", "관심 그룹에 든 종목이다.", []),
-    "user_settings": ("사용자 설정", "사용자 한 명이 서비스 전체에 정한 값이다. 주간 목표, 백테스트의 통과 기준, 사용할 AI가 있다.", ["행은 처음 저장할 때 생긴다. 행이 없으면 목표가 없고 기준은 코드의 기본값이다."]),
+    "user_settings": ("사용자 설정", "사용자 한 명이 서비스 전체에 정한 값이다. 주간 목표, 백테스트의 통과 기준, 사용할 AI, 위험 공시 종목 제외가 있다.", ["행은 처음 저장할 때 생긴다. 행이 없으면 목표가 없고 기준은 코드의 기본값이다."]),
     "service_keys": ("외부 서비스 키", "증권사가 아닌 서비스의 키다. 자료 서비스(DART, Tavily, Finnhub)와 AI 서비스(Anthropic, OpenAI, Google)의 키가 있다.", ["키는 암호화해 저장하고 `key_hint`에 마지막 네 글자만 둔다.", "서비스가 키를 받아 준 뒤에만 저장한다."]),
     "strategies": ("전략", "이름이 있는 매매 방식이다. 규칙은 코드(`app/strategy`)에 있고 이 표에는 이름과 설명만 있다.", ["`key`가 코드의 모듈과 이어진다."]),
     "strategy_versions": ("전략 버전", "전략의 숫자를 모두 고정한 것이다. 숫자를 바꾸면 새 버전이고, 새 버전은 자기 검증을 통과해야 한다.", ["`status`는 가장 최근 정식 검증의 판정이다. `passed`인 버전만 배정할 수 있다.", "`params`의 항목은 전략마다 다르다. 코드의 `Params`가 정한다."]),
@@ -64,6 +65,13 @@ TABLES = {
     "supply_snapshots": ("장중 수급", "장중 특정 시각까지 외국인과 기관이 산 양이다. 그 시각에 증권사가 추정한 값이다.", []),
     "supply_leaders": ("수급 주도 종목", "그날 외국인과 기관이 함께 산 종목이다. MyFin이 남긴 기록이다.", []),
     "theme_days": ("테마", "증권사가 매긴 테마 한 개의 하루다. 주도 테마는 저장하지 않고, 읽을 때 `0930`의 거래대금 순으로 고른다.", []),
+    "theme_stocks": ("테마의 구성 종목", "증권사의 테마에 든 종목이다. 테마를 읽을 때마다 그 테마의 구성을 고쳐 쓴다. 포트폴리오 리포트가 보유 종목의 비중을 테마별로 더할 때 읽는다.",
+                     ["한 종목이 여러 테마에 든다.", "지금의 구성만 있다. 증권사가 테마에서 뺀 종목의 행은 지운다."]),
+    "dart_corps": ("DART 회사 코드", "종목 코드와 DART의 회사 코드를 잇는다. DART의 공시 조회가 회사 코드를 요구하기 때문이다. 일주일에 한 번 DART의 회사 목록에서 다시 읽는다.",
+                   ["종목 코드가 있는 회사만 둔다. ETF는 없다.", "`checked_at`이 비어 있으면 그 종목의 공시를 읽은 적이 없다."]),
+    "disclosures": ("공시", "DART에 접수된 공시 한 건이다. 보유 종목과 관심 종목의 최근 30일을 종목마다 6시간에 한 번 읽어 쌓는다.",
+                    ["접수번호가 키다. 같은 공시를 다시 읽어도 한 행이다.", "보고서 이름에 유상증자, 감자, 거래정지, 관리종목, 상장폐지, 횡령, 배임, 불성실공시 가운데 하나가 있으면 위험 공시다.",
+                     "`rcept_dt`는 공시가 알려진 날이다. 지난 날을 다시 돌리는 계산은 그날 뒤의 공시를 읽지 않는다.", "원문과 정정 전의 버전은 저장하지 않는다."]),
 }
 C = {  # column texts shared by tables
     "user_id": "소유한 사용자", "account_id": "계좌", "symbol": "종목 코드", "name": "이름", "created_at": "만든 시각", "updated_at": "마지막으로 고친 시각",
@@ -75,9 +83,17 @@ C = {  # column texts shared by tables
     "return_pct": "수익률 (%)", "close_krw": "종가", "enabled": "켜져 있는지", "kind": "종류", "reason": "사유", "plan_id": "매매 계획", "hold_days": "산 날 뒤에 더 보유할 수 있는 거래일 수. 0이면 단타",
 }
 T = {  # texts of one table's column
+    "user_settings.exclude_risk_disclosures": "최근 30일 안에 위험 공시가 난 종목에 매매 계획을 만들지 않을지. 기본은 꺼짐이다",
+    "theme_stocks.theme_code": "증권사의 테마 코드", "theme_stocks.symbol": "종목 코드", "theme_stocks.theme_name": "읽을 때의 테마 이름", "theme_stocks.name": "읽을 때의 종목 이름",
+    "theme_stocks.seen_on": "이 종목을 테마에서 마지막으로 본 수집의 날짜",
+    "dart_corps.symbol": "종목 코드", "dart_corps.corp_code": "DART의 회사 코드 (8자리)", "dart_corps.corp_name": "DART가 적은 회사 이름", "dart_corps.listed_at": "DART의 회사 목록에서 마지막으로 읽은 시각",
+    "dart_corps.checked_at": "이 회사의 공시를 마지막으로 읽은 시각. 읽은 적이 없으면 비어 있다",
+    "disclosures.rcept_no": "DART의 접수번호 (14자리)", "disclosures.rcept_dt": "DART가 접수한 날", "disclosures.symbol": "종목 코드", "disclosures.corp_name": "DART가 적은 회사 이름",
+    "disclosures.report_nm": "보고서 이름. DART가 적은 그대로다", "disclosures.filer_name": "공시를 낸 쪽. 회사이거나 지분을 보고한 주주다", "disclosures.is_risk": "위험 공시인지",
+    "disclosures.risk_words": "보고서 이름에서 찾은 위험 낱말. 쉼표로 잇는다. 위험 공시가 아니면 비어 있다", "disclosures.collected_at": "수집한 시각",
     "trade_plan_skips.skip_id": "기록 번호", "trade_plan_skips.account_id": "배정이 걸린 계좌", "trade_plan_skips.assignment_id": "종목을 본 배정. 배정을 지우면 비워진다", "trade_plan_skips.version_id": "배정의 전략 버전",
     "trade_plan_skips.trade_date": "후보였던 날", "trade_plan_skips.symbol": "종목 코드", "trade_plan_skips.name": "종목 이름",
-    "trade_plan_skips.reason": "`restricted`(거래정지, 관리종목, 정리매매), `not_eligible`(전략의 종목 조건에 맞지 않음), `price_break`(가격 기준이 바뀜), `no_history`(일봉이 모자람), `held`(계좌가 이미 보유), `over_limit`(볼 수 있는 수를 넘음), `not_near`(선 근처에 오지 않음), `no_quote`(시세를 읽지 못함)",
+    "trade_plan_skips.reason": "`restricted`(거래정지, 관리종목, 정리매매), `risk_disclosure`(최근 30일 안에 위험 공시가 났고 사용자가 제외를 켰음),`not_eligible`(전략의 종목 조건에 맞지 않음), `price_break`(가격 기준이 바뀜), `no_history`(일봉이 모자람), `held`(계좌가 이미 보유), `over_limit`(볼 수 있는 수를 넘음), `not_near`(선 근처에 오지 않음), `no_quote`(시세를 읽지 못함)",
     "trade_plan_skips.detail": "사유를 잰 기준. 넘어야 했던 선(`line_krw`)이나 상한(`limit`)", "trade_plan_skips.created_at": "처음 적은 시각", "trade_plan_skips.updated_at": "지금의 사유를 적은 시각",
     "audit_events.audit_id": "기록 번호", "users.user_id": "사용자 번호", "accounts.account_id": "계좌 번호", "accounts.user_id": "소유한 사용자", "trade_plans.plan_id": "계획 번호",
     "account_stops.reason": "멈춘 사유를 적은 글", "trade_plan_events.kind": "`created`, `signal`, `signal_skipped`, `order_accepted`, `order_held`, `order_rejected`, `order_unknown`, `order_found`, `order_not_found`, `filled`, `exit_signal`, `exit_reduced`, `cancel_requested`, `cancel_failed`, `closed`", "theme_days.source": "`kiwoom` 또는 `myfin`",
@@ -141,7 +157,7 @@ T = {  # texts of one table's column
     "trade_plan_events.event_id": "사건 번호", "trade_plan_events.at": "일어난 시각", "trade_plan_events.detail": "사건의 내용",
     "notification_channels.channel_id": "채널 번호", "notification_channels.kind": "`discord` 또는 `slack`", "notification_channels.url_ciphertext": "암호화한 웹훅 주소", "notification_channels.url_hint": "화면에 보이는 주소의 끝부분",
     "notification_channels.events": "이 채널로 보낼 알림의 종류", "notification_channels.last_sent_at": "마지막으로 보낸 시각", "notification_channels.last_error": "마지막 전송이 실패한 사유",
-    "notifications.notification_id": "알림 번호", "notifications.account_id": "관련 계좌", "notifications.kind": "`order_sent`, `order_accepted`, `order_rejected`, `filled`, `order_cancelled`, `account_stopped`, `watcher_stalled`", "notifications.text": "보낼 글",
+    "notifications.notification_id": "알림 번호", "notifications.account_id": "관련 계좌", "notifications.kind": "`order_sent`, `order_accepted`, `order_rejected`, `filled`, `order_cancelled`, `account_stopped`, `watcher_stalled`, `risk_disclosure`", "notifications.text": "보낼 글",
     "notifications.dedupe_key": "같은 알림을 한 번만 쌓게 하는 키", "notifications.status": "`pending`, `sent`, `failed`, `skipped`", "notifications.attempts": "보내려 한 횟수", "notifications.sent_at": "보낸 시각", "notifications.error": "실패한 사유",
     "daily_bars.open_krw": "시가", "daily_bars.high_krw": "고가", "daily_bars.low_krw": "저가", "daily_bars.volume": "거래량", "daily_bars.turnover_krw": "거래대금. 분마다 종가에 거래량을 곱해 더한 값",
     "factor_stats.factor_key": "팩터의 키", "factor_stats.computed_at": "잰 시각", "factor_stats.start_date": "잰 기간의 첫날", "factor_stats.end_date": "잰 기간의 마지막 날", "factor_stats.symbol_count": "잰 종목 수",
@@ -166,7 +182,7 @@ def main(commit, head, out):
     listed = [n for _, _, names in GROUPS for n in names]
     assert sorted(listed) == sorted(tables), set(tables) ^ set(listed)
     lines = ["# 데이터 설계서", "", "StockPilot 서버가 저장하는 자료의 구조다. 표와 열, 표 사이의 관계, 표 밖에 있는 자료를 적는다. 열을 찾아볼 때 쓰는 문서다.", "",
-             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.7 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
+             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.8 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
              f"| 표의 수 | {len(tables)}개 |", "| 데이터베이스 | PostgreSQL |", "",
              "이 문서는 코드의 모델(`backend/app/models.py`)에서 만든다. 표나 열을 바꾸면 마이그레이션을 만든 뒤 이 문서를 다시 만든다. 설계 단계의 계획은 [테이블 정의서](<테이블 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다.", "",
              "## 공통 규칙", "",
