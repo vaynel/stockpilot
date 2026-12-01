@@ -85,7 +85,15 @@ function usePlan(params: URLSearchParams) {
   useEffect(() => {
     setPlan(null)
     setError('')
-    api<PlanRecord>('GET', '/trading/plans/' + encodeURIComponent(id)).then(setPlan, (reason) => setError(explain(reason)))
+    // An answer for a round the screen has left must not replace the round it shows now.
+    let current = true
+    api<PlanRecord>('GET', '/trading/plans/' + encodeURIComponent(id)).then(
+      (next) => current && setPlan(next),
+      (reason) => current && setError(explain(reason)),
+    )
+    return () => {
+      current = false
+    }
   }, [id])
   return { id, plan, error }
 }
@@ -302,7 +310,15 @@ export function PlanCompare({ params }: { params: URLSearchParams }) {
   useEffect(() => {
     setReplay(null)
     setFailed('')
-    if (plan) api<Replay>('POST', '/trading/plans/' + id + '/replays').then(setReplay, (reason) => setFailed(explain(reason)))
+    if (!plan) return
+    let current = true
+    api<Replay>('POST', '/trading/plans/' + id + '/replays').then(
+      (next) => current && setReplay(next),
+      (reason) => current && setFailed(explain(reason)),
+    )
+    return () => {
+      current = false
+    }
   }, [plan?.plan_id])
   if (!plan) return <Missing screen="compare" title="실전과 재생 비교" params={params} error={error} />
   const first = replay?.first_difference ?? null
