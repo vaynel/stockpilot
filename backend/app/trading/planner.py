@@ -150,6 +150,20 @@ def note_skips(db: Session, assignment: StrategyAssignment, version: StrategyVer
         log.exception("skipped candidates of assignment %s were not recorded", assignment.assignment_id)
 
 
+# The record of passed-over candidates is kept this many days. A wide assignment writes hundreds of rows a day.
+SKIP_KEEP_DAYS = 90
+
+
+def prune_skips(db: Session, today: date, keep_days: int = SKIP_KEEP_DAYS) -> int:
+    """Deletes the passed-over candidates of days older than the keeping time. Returns how many rows went.
+
+    The collector calls it. It touches only that record: plans, orders and candidates of the day stay.
+    """
+    removed = db.execute(delete(TradePlanSkip).where(TradePlanSkip.trade_date < today - timedelta(days=keep_days))).rowcount
+    db.commit()
+    return removed or 0
+
+
 def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, module, params, symbol: str, name: str, history, today: date) -> str | None:
     """One waiting plan for one stock, unless the stock or its history rules it out.
 
