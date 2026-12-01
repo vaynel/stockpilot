@@ -25,7 +25,14 @@
 | `theme_days` | 수집 타이머 | 09:30과 15:45 뒤 |
 | `factor_stats` | 명령 (`python -m app.factors`) | 사람이 실행할 때 |
 | `backtest_runs`, `backtest_trades` | API 서버, 연구 스크립트 | 백테스트를 요청할 때 |
+| `combo_trials` | API 서버 | 규칙 조합 시험을 요청할 때. 조합 하나가 끝날 때마다 진행률을 고쳐 쓴다 |
+| `research_candidates`, `candidate_validations`, `user_factors` | API 서버 | 사용자가 화면에서 적거나 등록할 때 |
+| `account_ratio_limits`, `assignment_ratio_limits` | API 서버 | 사용자가 계좌 설정이나 배정에 비율을 적어 저장할 때 |
+| `report_checks` | API 서버, 수집 타이머 | 종목 리포트를 쓸 때 조건을 넣는다. 판정은 수집 타이머가 돌 때와 리포트나 조건을 읽을 때 한다 |
+| `ai_notes` | API 서버 | 사용자가 설명이나 복기 질문을 만들 때 |
 | `notifications` | 주문 실행부, 수집 타이머 | 알릴 일이 생긴 그 트랜잭션에서 |
+
+수집 타이머는 `trade_plan_skips`에서 거래일이 90일보다 오래된 행을 지운다.
 
 ## 다시 만드는 방법
 
@@ -49,3 +56,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/data.py "$(git rev-parse --short 
 | 1.6 | 2026-12-01 | 계획이 되지 않은 후보와 그 사유(`trade_plan_skips`)를 더했다. 표 46개. |
 | 1.7 | 2026-12-01 | 사후 복기(`journal_reviews`)와 주문 의도의 예상가(`order_intents.expected_price_krw`)를 더했다. 알림의 종류에 `order_sent`와 `order_cancelled`가 생겼다. 표 47개. |
 | 1.8 | 2026-12-02 | 공시(`disclosures`), DART 회사 코드(`dart_corps`), 테마의 구성 종목(`theme_stocks`)을 더했다. 위험 공시 종목 제외(`user_settings.exclude_risk_disclosures`)와 건너뛴 사유 `risk_disclosure`, 알림의 종류 `risk_disclosure`가 생겼다. 표 50개. |
+| 1.9 | 2026-12-02 | 종목 리포트의 확인할 조건(`report_checks`), 설명과 복기 질문(`ai_notes`), 비율 한도(`account_ratio_limits`, `assignment_ratio_limits`), 내 팩터(`user_factors`), 규칙 조합 시험(`combo_trials`), 연구 후보와 검증표(`research_candidates`, `candidate_validations`)를 더했다. 계획이 되지 않은 후보는 90일 동안 보관한다. 표 58개. |

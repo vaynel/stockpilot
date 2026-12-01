@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 2.1 |
+| 문서 버전 | 2.2 |
 | 작성일 | 2026-12-02 |
-| 기준 커밋 | `40333f4` |
+| 기준 커밋 | `9215f1a` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 84개 |
+| 경로의 수 | 105개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -97,8 +97,11 @@
 | GET | [`/api/journal/days/{day}/chart`](#get-apijournaldaysdaychart) | 그날 한 종목의 분봉과 그 위에 놓을 내 체결이다 |
 | POST | [`/api/journal/days/{day}/reviews`](#post-apijournaldaysdayreviews) | 하루의 일지에 사후 복기를 더한다 |
 | DELETE | [`/api/journal/days/{day}/reviews/{review_id}`](#delete-apijournaldaysdayreviewsreview_id) | 사후 복기 한 개를 지운다 |
+| GET | [`/api/journal/days/{day}/questions`](#get-apijournaldaysdayquestions) | 하루에 남겨 둔 복기 질문이다 |
+| POST | [`/api/journal/days/{day}/questions`](#post-apijournaldaysdayquestions) | 하루의 체결과 일지에서 복기 질문 서너 개를 만든다 |
 | GET | [`/api/reports`](#get-apireports) | 리포트의 목록이다 |
 | POST | [`/api/reports`](#post-apireports) | 리포트를 요청한다 |
+| GET | [`/api/report-checks`](#get-apireport-checks) | 종목 리포트가 남긴 확인할 조건과 그 판정이다 |
 | GET | [`/api/reports/{report_id}`](#get-apireportsreport_id) | 리포트 한 편이다 |
 | DELETE | [`/api/reports/{report_id}`](#delete-apireportsreport_id) | 리포트를 지운다 |
 | GET | [`/api/stocks`](#get-apistocks) | 이름이나 코드로 종목을 찾는다 |
@@ -109,6 +112,8 @@
 | DELETE | [`/api/watch-groups/{group_id}/items/{symbol}`](#delete-apiwatch-groupsgroup_iditemssymbol) | 그룹에서 종목을 뺀다 |
 | GET | [`/api/disclosures`](#get-apidisclosures) | 보유 종목과 관심 종목의 공시다 |
 | GET | [`/api/factors`](#get-apifactors) | 팩터 목록과 팩터마다의 가장 최근 측정이다 |
+| POST | [`/api/factors`](#post-apifactors) | 내 팩터를 등록한다 |
+| DELETE | [`/api/factors/{key}`](#delete-apifactorskey) | 내가 등록한 팩터를 지운다 |
 | GET | [`/api/factors/{key}`](#get-apifactorskey) | 팩터 한 개다 |
 | GET | [`/api/myfin-rules`](#get-apimyfin-rules) | 참고용으로 옮긴 예전 룰이다 |
 | GET | [`/api/strategies`](#get-apistrategies) | 전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다 |
@@ -119,12 +124,28 @@
 | POST | [`/api/backtests`](#post-apibacktests) | 백테스트를 요청한다 |
 | GET | [`/api/backtests`](#get-apibacktests) | 백테스트 실행의 목록이다 |
 | GET | [`/api/backtests/{run_id}`](#get-apibacktestsrun_id) | 백테스트 실행 한 건과 그 거래다 |
+| GET | [`/api/combination-trials`](#get-apicombination-trials) | 내 규칙 조합 시험의 목록이다 |
+| POST | [`/api/combination-trials`](#post-apicombination-trials) | 규칙 조합 시험을 요청한다 |
+| GET | [`/api/combination-trials/{trial_id}`](#get-apicombination-trialstrial_id) | 규칙 조합 시험 한 건과 조합마다의 결과다 |
+| POST | [`/api/combination-trials/{trial_id}/strategies`](#post-apicombination-trialstrial_idstrategies) | 사유가 없는 조합을 내 전략으로 등록한다 |
+| GET | [`/api/research-candidates`](#get-apiresearch-candidates) | 내 연구 후보의 목록이다 |
+| POST | [`/api/research-candidates`](#post-apiresearch-candidates) | 연구 후보를 만든다 |
+| GET | [`/api/research-candidates/{candidate_id}`](#get-apiresearch-candidatescandidate_id) | 연구 후보 한 건과 그 검증표다 |
+| PUT | [`/api/research-candidates/{candidate_id}`](#put-apiresearch-candidatescandidate_id) | 연구 후보에 적은 내용을 고치거나, 채택이나 기각을 기록한다 |
+| DELETE | [`/api/research-candidates/{candidate_id}`](#delete-apiresearch-candidatescandidate_id) | 연구 후보와 그 검증표를 지운다 |
+| POST | [`/api/research-candidates/{candidate_id}/validations`](#post-apiresearch-candidatescandidate_idvalidations) | 검증표에 줄을 더한다 |
+| DELETE | [`/api/research-candidates/{candidate_id}/validations/{validation_id}`](#delete-apiresearch-candidatescandidate_idvalidationsvalidation_id) | 검증표의 줄을 지운다 |
 | GET | [`/api/trading/plans`](#get-apitradingplans) | 매매 계획의 기록이다 |
 | GET | [`/api/trading/skipped-candidates`](#get-apitradingskipped-candidates) | 후보였지만 매매 계획이 되지 않은 종목과 그 사유다 |
 | GET | [`/api/trading/plans/{plan_id}`](#get-apitradingplansplan_id) | 계획 한 건의 판단 기록이다 |
 | GET | [`/api/trading/execution-prices`](#get-apitradingexecution-prices) | 자동 주문의 체결가를 판단할 때 본 가격과 견준다 |
 | POST | [`/api/trading/plans/{plan_id}/replays`](#post-apitradingplansplan_idreplays) | 계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다 |
+| GET | [`/api/trading/plans/{plan_id}/explanations`](#get-apitradingplansplan_idexplanations) | 계획 한 건에 남겨 둔 설명이다 |
+| POST | [`/api/trading/plans/{plan_id}/explanations`](#post-apitradingplansplan_idexplanations) | 계획 한 건을 몇 문장으로 설명한다 |
+| GET | [`/api/trading/days/{day}/explanations`](#get-apitradingdaysdayexplanations) | 하루의 계획과 건너뛴 후보에 남겨 둔 설명이다 |
+| POST | [`/api/trading/days/{day}/explanations`](#post-apitradingdaysdayexplanations) | 하루의 자동매매를 몇 문장으로 설명한다 |
 | GET | [`/api/trading`](#get-apitrading) | 자동매매의 상태다 |
+| GET | [`/api/trading/reconciliation`](#get-apitradingreconciliation) | 열려 있는 매매 계획이 보유한다고 적은 수량을 증권사 잔고와 견준다 |
 | PUT | [`/api/trading/control`](#put-apitradingcontrol) | 모든 자동 주문을 멈추거나, 멈춤을 푼다 |
 | PUT | [`/api/accounts/{account_id}/trading`](#put-apiaccountsaccount_idtrading) | 계좌의 자동매매 스위치와 한도를 정한다 |
 | POST | [`/api/accounts/{account_id}/trading/stops/{stop_id}/resolution`](#post-apiaccountsaccount_idtradingstopsstop_idresolution) | 사용자가 자동 중지를 확인하고 계좌가 다시 매매하게 한다 |
@@ -486,6 +507,31 @@
 - **오류**: `404 review_not_found`, `404 journal_not_found`
 - 복기가 모두 지워지면 일지를 다시 고쳐 쓸 수 있다.
 
+### GET /api/journal/days/{day}/questions
+
+하루에 남겨 둔 복기 질문이다. 아직 만들지 않았으면 `lines`가 비고 `created_at`이 `null`이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+
+- **응답** `200` (성공): `kind`(`journal_questions`), `date`, `plan_id`(`null`), `lines[]`, `writer`, `ai_provider`, `ai_model`, `warnings[]`, `created_at`
+
+### POST /api/journal/days/{day}/questions
+
+하루의 체결과 일지에서 복기 질문 서너 개를 만든다. 일지는 바뀌지 않는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+
+- **응답** `201` (만듦): 만든 질문. 읽기와 같다
+- **오류**: `409 nothing_to_review`, `422 future_date`
+- 규칙이 먼저 쓰고, 설정에서 AI를 골라 두었으면 AI가 고쳐 쓴다. 받지 않은 숫자가 든 질문과 물음표로 끝나지 않는 줄은 버리고, 남은 질문이 세 개보다 적으면 규칙의 질문이 남는다.
+- AI에는 종목 이름, 주문 횟수, 수익률, 메모만 보낸다. 금액과 계좌는 보내지 않고, 메모에 적힌 금액은 가린다.
+- 그날 체결도 일지도 없으면 `409 nothing_to_review`다. 오늘보다 뒤의 날은 `422 future_date`다. 다시 만들면 앞의 질문을 덮어쓴다.
+- 답은 `POST /journal/days/{day}/reviews`의 사후 복기로 남긴다.
+
 ## 리포트
 
 ### GET /api/reports
@@ -500,6 +546,7 @@
 - **응답** `200` (성공): `reports[]`
 - `kind`로 종류를 좁힌다.
 - 10분이 지나도 작성 중인 리포트는 실패로 바꾼다.
+- 종목 리포트의 `checks_summary`에 확인할 조건의 맞은 수와 틀린 수가 있다.
 
 ### POST /api/reports
 
@@ -509,10 +556,14 @@
 | --- | --- | --- | --- | --- |
 | `kind` | 본문 | string | 필수 |  |
 | `week` | 본문 | date | 선택 |  |
+| `symbol` | 본문 | string | 선택 |  |
 
 - **응답** `202` (받음, 뒤에서 실행): 리포트 한 편. `status`가 `writing`이다
-- **오류**: `422 report_kind_not_ready`, `422 week_not_started`
-- `weekly`와 `portfolio`가 된다. `stock`은 `report_kind_not_ready`다.
+- **오류**: `422 symbol_required`, `422 unknown_symbol`, `422 week_not_started`
+- `weekly`, `portfolio`, `stock`이 된다.
+- 종목 리포트는 `symbol`이 필요하다 (`symbol_required`). 종목 목록에 없는 코드는 `unknown_symbol`이다. 사용자, 종목, 날마다 하나이고 같은 날 다시 요청하면 같은 리포트와 그 조건을 다시 쓴다.
+- 종목 리포트의 숫자는 저장된 일봉, 투자자별 수급, 테마의 구성 종목, 공시에서 계산한다. 서버의 규칙이 글과 확인할 조건을 쓴다. AI를 골랐으면 결론, 요약, 조건의 설명을 AI가 쓰고, 받지 않은 숫자나 권유가 든 문장은 버린다. AI에는 보유 수량, 금액, 계좌를 보내지 않는다.
+- Tavily 키가 있으면 종목 리포트가 그 종목의 최근 14일 뉴스를 한 번 검색한다. 종목의 이름과 코드가 검색어로 나간다. DART 키가 있으면 그 종목의 공시를 다시 읽는다.
 - 주간 리포트는 사용자와 주마다 하나다. 같은 주를 다시 요청하면 같은 리포트를 다시 쓴다.
 - 포트폴리오 리포트는 사용자와 날마다 하나다. `week`은 쓰지 않는다. 리밸런싱 제안은 글과 표이고 주문을 내지 않는다.
 - 숫자는 서버가 계산한다. AI를 고르지 않았으면 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.
@@ -520,6 +571,22 @@
 - Tavily 키가 있으면 주간 리포트가 그 주의 뉴스를 일곱 번까지 검색한다. 많이 움직인 테마와 보유 종목의 이름이 검색어로 나간다. 키가 없으면 검색하지 않고 `warnings`에 `news`가 온다.
 - DART 키가 있으면 포트폴리오 리포트가 보유 종목의 공시를 다시 읽는다. 키가 없고 수집해 둔 공시도 없으면 `warnings`에 `disclosures`가 온다.
 - 감사 로그에 남는다.
+
+### GET /api/report-checks
+
+종목 리포트가 남긴 확인할 조건과 그 판정이다. 기한이 최근인 것부터 준다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 쿼리 | string | 선택 | |
+| `status` | 쿼리 | string | 선택 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `summary`(`total`, `met`, `missed`, `pending`, `void`, `hit_rate_pct`), `checks[]`
+- 조건은 서버의 규칙이 만든다. `ma20_5d`는 5거래일 뒤의 종가가 20일선 위, `close_20d`는 20거래일 뒤의 종가가 기준일 종가보다 높음, `kospi_20d`는 20거래일 수익률이 코스피보다 높음이다.
+- 판정은 기준일 뒤 `horizon_days`번째 일봉으로 한다. 자동 수집이 5분마다 기한이 된 조건을 판정하고, 이 경로와 리포트 조회도 부를 때 판정한다.
+- `status`는 `pending`, `met`, `missed`, `void`다. `void`는 기한에서 14일이 지나도 일봉이나 지수가 없어 판정하지 못한 것이고 `hit_rate_pct`에 넣지 않는다.
+- `symbol`과 `status`로 좁힌다. `summary`는 `status`로 좁히기 전의 합계다.
 
 ### GET /api/reports/{report_id}
 
@@ -543,6 +610,9 @@
 - `sources[]`는 읽은 공시와 뉴스다. 공시는 `kind`가 `disclosure`이고 `title`, `url`, `date`, `source`, `symbol`이 있다. 뉴스는 `kind`가 `news`이고 `title`, `url`, `date`, `source`, `about`(무엇을 찾다가 읽었는지), `used`(글의 근거로 쓰였는지)가 있다. 날짜를 읽지 못한 뉴스는 `date`가 `null`이다.
 - `warnings`의 `news:`와 `disclosures:` 뒤에는 서비스가 답하지 못한 까닭(`key_refused`, `service_busy`, `service_unavailable`, `empty`)이 온다. `why:no_ai`는 뉴스는 읽었지만 고른 AI가 없어 까닭을 쓰지 못한 것이다. `ai_number:why:이름`은 AI가 받지 않은 숫자를 써서 버린 줄이다.
 - 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
+- 종목 리포트의 `facts`에는 `as_of`, `stock`, `price`, `market`, `supply`, `themes`, `disclosures`, `held`, `holding`, `trades`, `checks`가 있다. 읽지 못한 부분은 `null`이고 `warnings`에 `bars`, `kospi`, `supply`, `themes`, `disclosures`, `news`가 온다. 보유하지 않은 종목의 `holding`과 매매한 적이 없는 종목의 `trades`는 `null`이고 경고가 없다.
+- 종목 리포트의 `body`에는 `conclusion`, `summary[]`, `chapters`(`price`, `market`, `supply`, `themes`, `disclosures`, `holding`, `trades`, `news`), `checks[]`(`key`, `label`, `due_on`, `note`), `limits[]`가 있다. 자리마다의 모양은 저장소의 `리포트 명세서.md`에 있다.
+- 종목 리포트의 `checks[]`는 확인할 조건과 판정이고 `GET /report-checks`의 항목과 같다. `warnings`의 `ai_number:자리`, `ai_advice:자리`, `ai_unusable:자리`, `ai_news_no_source`는 서버가 버린 AI의 문장이다.
 
 ### DELETE /api/reports/{report_id}
 
@@ -555,6 +625,7 @@
 - **응답** `204` (성공, 본문 없음): 본문 없음
 - **오류**: `404 report_not_found`
 - 감사 로그에 남는다.
+- 종목 리포트의 확인할 조건도 함께 지운다.
 
 ## 종목과 관심종목
 
@@ -649,9 +720,41 @@
 
 팩터 목록과 팩터마다의 가장 최근 측정이다.
 
-- **응답** `200` (성공): `factors[]`: `key`, `name`, `group`, `source`, `formula`, `unit`, `kind`(`value` 또는 `condition`), `period`, `available`, `strategies[]`, `stat`
+- **응답** `200` (성공): `factors[]`: `key`, `name`, `group`, `source`, `formula`, `unit`, `kind`(`value` 또는 `condition`), `period`, `available`, `strategies[]`, `custom`, `definition_version`, `created_at`, `stat`. 그리고 `templates[]`(`formula`, `name`, `group`, `unit`, `description`), `period_min`, `period_max`, `custom_limit`
 - `stat`은 재지 않은 팩터에서 `null`이다.
 - 측정은 연구용 종목에서만 한다.
+- 기본 팩터 뒤에 내가 등록한 팩터가 온다. 등록한 팩터는 `custom`이 `true`이고 `stat`이 없다. `templates[]`는 등록할 때 고르는 계산식이다.
+
+### POST /api/factors
+
+내 팩터를 등록한다. 정해진 계산식 가운데 하나에 기간과 이름을 붙인다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `name` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 30 |
+| `formula` | 본문 | string | 필수 |  |
+| `period` | 본문 | integer | 필수 | 이상 2.0, 이하 120.0 |
+
+- **응답** `201` (만듦): 등록한 팩터. `GET /factors`의 항목과 같다
+- **오류**: `422 invalid_input`, `409 factor_name_taken`, `409 factor_exists`, `409 factor_limit`
+- 계산식은 `roc`(수익률), `rsi`(상대강도지수), `ma_gap`(평균과의 거리), `high_near`(고가와의 거리), `vol_ratio`(평균 대비 거래량), `atr`(평균 진폭)이다. 기간은 2일부터 120일까지다.
+- 키는 `u.계산식.기간`이다. 등록한 팩터는 `GET /strategies/builder`의 `factors[]`에 나오고 `POST /strategies`의 조건에 쓸 수 있다.
+- 이름이 내 팩터나 기본 팩터와 같으면 `factor_name_taken`, 같은 계산식과 기간을 이미 등록했으면 `factor_exists`다. 50개까지 등록한다 (`factor_limit`).
+- 정의 버전은 1이다. 모델 점수 팩터와 직접 쓰는 계산식은 받지 않는다. 등록한 팩터는 정보계수를 재지 않는다.
+- 감사 로그에 남는다.
+
+### DELETE /api/factors/{key}
+
+내가 등록한 팩터를 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `key` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `409 factor_built_in`, `404 factor_not_found`, `409 factor_in_use`
+- 내 전략의 조건이 쓰는 팩터는 지울 수 없다 (`factor_in_use`). 기본 팩터는 지울 수 없다 (`factor_built_in`).
+- 감사 로그에 남는다.
 
 ### GET /api/factors/{key}
 
@@ -749,7 +852,7 @@
 | `criteria` | 본문 | object | 선택 |  |
 
 - **응답** `202` (받음, 뒤에서 실행): 실행 한 건. `status`가 `queued`다
-- **오류**: `404 version_not_found`, `422 invalid_purpose`, `422 invalid_period`, `404 group_not_found`, `422 invalid_universe`, `422 universe_empty`, `422 invalid_account`, `409 backtest_running`
+- **오류**: `404 version_not_found`, `422 invalid_purpose`, `422 invalid_period`, `422 invalid_account`, `409 backtest_running`, `404 group_not_found`, `422 invalid_universe`, `422 universe_empty`
 - `universe.kind`는 `watch_group`, `watch_all`(모든 관심종목), `bars_all`(분봉이 있는 전체 종목), `symbols` 가운데 하나다.
 - `purpose`가 `formal`이면 끝났을 때의 판정이 버전의 상태가 된다.
 - 돌고 있는 실행이 있으면 거절한다 (`backtest_running`).
@@ -776,6 +879,172 @@
 - **응답** `200` (성공): 목록의 항목에 `params`, `trades[]`, `daily[]`를 더한 것
 - **오류**: `404 backtest_not_found`
 - 진행 중이면 `progress_pct`를 보고 다시 묻는다.
+
+### GET /api/combination-trials
+
+내 규칙 조합 시험의 목록이다. 최근 20건이다.
+
+- **응답** `200` (성공): `trials[]`: 시험 한 건과 같다
+
+### POST /api/combination-trials
+
+규칙 조합 시험을 요청한다. 진입 규칙의 후보와 청산 규칙의 후보를 모두 짝지어 고른 기간과 확인 기간에서 각각 백테스트한다. 바로 `202`로 답하고 서버가 뒤에서 돌린다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `entries` | 본문 | array | 필수 |  |
+| `exits` | 본문 | array | 필수 |  |
+| `high_days` | 본문 | integer | 선택 | 이상 1.0, 이하 120.0, 기본값 `20` |
+| `select_start` | 본문 | date | 필수 |  |
+| `select_end` | 본문 | date | 필수 |  |
+| `check_start` | 본문 | date | 필수 |  |
+| `check_end` | 본문 | date | 필수 |  |
+| `universe` | 본문 | 객체(`kind`, `group_id`, `symbols`) | 필수 |  |
+| `account` | 본문 | object | 선택 |  |
+
+- **응답** `202` (받음, 뒤에서 실행): 시험 한 건. `status`가 `queued`다
+- **오류**: `422 too_many_combinations`, `422 invalid_period`, `422 periods_overlap`, `422 invalid_rules`, `422 duplicate_rule`, `422 universe_too_large`, `422 invalid_account`, `409 trial_running`, `404 group_not_found`
+- 진입 후보 하나는 `POST /strategies`의 `rules`와 같은 조건 묶음이다. 청산 후보는 보유 거래일(`hold_days`)이다. 손절과 추적 청산은 다른 전략과 같다.
+- 조합은 12개까지다 (`too_many_combinations`). 같은 후보를 두 번 보내면 `duplicate_rule`이다. 종목은 300개까지다 (`universe_too_large`).
+- 확인 기간은 고른 기간이 끝난 뒤여야 한다 (`periods_overlap`). 기간의 순서가 틀렸거나 오늘보다 뒤면 `invalid_period`다.
+- 돌고 있는 시험이 있으면 거절한다 (`trial_running`).
+- 주문을 보내지 않는다. 백테스트 엔진을 조립 전략으로 돌린다.
+
+### GET /api/combination-trials/{trial_id}
+
+규칙 조합 시험 한 건과 조합마다의 결과다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `trial_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `trial_id`, `status`, `progress_pct`, `error`, `high_days`, `select_start`, `select_end`, `check_start`, `check_end`, `universe`, `combination_count`, `passed_count`, `limits`, `combinations[]`, `created_at`, `finished_at`
+- **오류**: `404 trial_not_found`
+- `combinations[]`의 `select`와 `check`는 고른 기간과 확인 기간의 거래 수, 순손익, 수익률, 최대 낙폭, 손익비, 승률이다.
+- `reason`은 처음 해당하는 사유 하나다. 순서는 `select_loss`(고른 기간 손실), `check_loss`(확인 기간 손실), `drawdown`(어느 기간이든 낙폭 3% 초과), `few_trades`(고른 기간 거래 10건 미만)다. 없으면 `null`이다.
+- 진행 중이면 `progress_pct`를 보고 다시 묻는다.
+
+### POST /api/combination-trials/{trial_id}/strategies
+
+사유가 없는 조합을 내 전략으로 등록한다. 검증 전인 첫 버전이 함께 생긴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `trial_id` | 경로 | string | 필수 | |
+| `index` | 본문 | integer | 필수 | 이상 0.0 |
+| `name` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 40 |
+
+- **응답** `201` (만듦): `strategy_id`, `key`, `name`, `description`, `version_id`
+- **오류**: `404 combination_not_found`, `409 combination_not_passed`, `409 combination_registered`, `422 invalid_input`, `409 strategy_name_taken`, `404 trial_not_found`
+- 사유가 있는 조합은 등록할 수 없다 (`combination_not_passed`). `detail`에 사유가 온다.
+- 한 조합은 한 번만 등록한다 (`combination_registered`). 이름이 겹치면 `strategy_name_taken`이다.
+- 등록한 전략은 `POST /strategies`로 만든 전략과 같다. 배정하려면 정식 백테스트를 통과해야 한다.
+- 감사 로그에 남는다.
+
+### GET /api/research-candidates
+
+내 연구 후보의 목록이다. 후보는 전략이 되기 전에 살펴보는 규칙이고, 출처와 국내 적용 변경점을 적는다.
+
+- **응답** `200` (성공): `candidates[]`: 후보 한 건과 같다
+- 최근에 만든 것부터 200건이다. 운용 전략이 없어도 후보를 만들 수 있다.
+
+### POST /api/research-candidates
+
+연구 후보를 만든다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `name` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 60 |
+| `source` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 300 |
+| `revision` | 본문 | string | 선택 | 최대 길이 100 |
+| `original_rule` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 2000 |
+| `local_changes` | 본문 | string | 선택 | 최대 길이 2000 |
+| `hypothesis` | 본문 | string | 선택 | 최대 길이 1000 |
+| `status` | 본문 | string | 선택 | 기본값 `open` |
+
+- **응답** `201` (만듦): 만든 후보
+- **오류**: `422 invalid_input`, `409 candidate_name_taken`
+- 이름, 출처, 원본 규칙은 꼭 적는다. 이름이 내 후보와 겹치면 `candidate_name_taken`이다.
+- 새 후보의 상태는 `open`이다.
+- 감사 로그에 남는다.
+
+### GET /api/research-candidates/{candidate_id}
+
+연구 후보 한 건과 그 검증표다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `candidate_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `candidate_id`, `name`, `source`, `revision`, `original_rule`, `local_changes`, `hypothesis`, `status`, `decided_at`, `created_at`, `validations[]`(`validation_id`, `run`, `compare`, `counter_example`, `note`, `created_at`)
+- **오류**: `404 candidate_not_found`
+- `run`과 `compare`는 백테스트 실행의 요약이다. 수익률은 수수료, 세금, 미끄러짐을 뺀 값이고 최대 낙폭이 함께 온다.
+- 실행이 지워진 줄은 `run`이 `null`이고 적어 둔 글만 남는다.
+
+### PUT /api/research-candidates/{candidate_id}
+
+연구 후보에 적은 내용을 고치거나, 채택이나 기각을 기록한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `candidate_id` | 경로 | string | 필수 | |
+| `name` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 60 |
+| `source` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 300 |
+| `revision` | 본문 | string | 선택 | 최대 길이 100 |
+| `original_rule` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 2000 |
+| `local_changes` | 본문 | string | 선택 | 최대 길이 2000 |
+| `hypothesis` | 본문 | string | 선택 | 최대 길이 1000 |
+| `status` | 본문 | string | 선택 | 기본값 `open` |
+
+- **응답** `200` (성공): 바뀐 후보
+- **오류**: `422 invalid_input`, `409 candidate_name_taken`, `409 candidate_not_validated`, `404 candidate_not_found`
+- `status`를 `adopted`나 `rejected`로 보내면 결정한 시각이 남는다. `open`으로 되돌리면 지워진다.
+- 검증표에 줄이 없는 후보는 채택할 수 없다 (`candidate_not_validated`).
+- 채택해도 전략이 생기거나 배정되지 않는다. 기록일 뿐이다.
+- 상태가 바뀌면 감사 로그에 남는다.
+
+### DELETE /api/research-candidates/{candidate_id}
+
+연구 후보와 그 검증표를 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `candidate_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 candidate_not_found`
+- 백테스트 실행은 지워지지 않는다.
+- 감사 로그에 남는다.
+
+### POST /api/research-candidates/{candidate_id}/validations
+
+검증표에 줄을 더한다. 후보를 돌린 백테스트 실행과, 같은 기간의 비교 전략 실행, 가설이 성립하지 않은 사례를 붙인다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `candidate_id` | 경로 | string | 필수 | |
+| `run_id` | 본문 | string | 필수 |  |
+| `compare_run_id` | 본문 | string | 선택 |  |
+| `counter_example` | 본문 | string | 선택 | 최대 길이 1000 |
+| `note` | 본문 | string | 선택 | 최대 길이 1000 |
+
+- **응답** `201` (만듦): 줄이 더해진 후보
+- **오류**: `422 periods_differ`, `404 candidate_not_found`, `404 backtest_not_found`, `409 backtest_not_finished`
+- 두 실행 모두 내 것이고 끝난 실행이어야 한다 (`backtest_not_found`, `backtest_not_finished`).
+- 비교 실행은 평가 기간이 후보의 실행과 같아야 한다 (`periods_differ`). 같은 실행을 두 번 붙일 수 없다.
+- AI가 반례를 찾거나 표를 쓰지 않는다. 사람이 적는다.
+
+### DELETE /api/research-candidates/{candidate_id}/validations/{validation_id}
+
+검증표의 줄을 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `candidate_id` | 경로 | string | 필수 | |
+| `validation_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 validation_not_found`, `404 candidate_not_found`
 
 ## 자동매매
 
@@ -862,6 +1131,56 @@
 - 손익은 견주지 않는다. 실제 값은 수수료와 세금을 빼기 전이고 재생 값은 뺀 뒤다.
 - 직접 만든 계획은 버전이 없어 재생하지 못한다 (`missing`이 `no_version`).
 
+### GET /api/trading/plans/{plan_id}/explanations
+
+계획 한 건에 남겨 둔 설명이다. 아직 만들지 않았으면 `lines`가 비고 `created_at`이 `null`이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `plan_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `kind`(`plan`), `date`, `plan_id`, `lines[]`, `writer`, `ai_provider`, `ai_model`, `warnings[]`, `created_at`
+- **오류**: `404 plan_not_found`
+
+### POST /api/trading/plans/{plan_id}/explanations
+
+계획 한 건을 몇 문장으로 설명한다. 무엇을 왜 계획했고, 신호가 났는지, 왜 사지 않았거나 어떻게 끝났는지를 쓴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `plan_id` | 경로 | string | 필수 | |
+
+- **응답** `201` (만듦): 만든 설명. 읽기와 같다
+- **오류**: `404 plan_not_found`
+- 서버가 계획의 기록에서 사실을 모으고 규칙이 먼저 쓴다. 설정에서 AI를 골라 두었으면 AI가 같은 사실로 고쳐 쓴다 (`writer`가 `ai`).
+- AI가 쓴 문장 가운데 받지 않은 숫자가 든 문장은 버린다 (`warnings`의 `ai_number:2`). 남은 문장이 두 개보다 적거나 AI가 실패하면 규칙의 문장이 남는다.
+- AI에는 한 주의 가격, 비율, 시각, 이름만 보낸다. 예산, 수량, 금액, 계좌는 보내지 않는다.
+- 설명은 글이다. 주문을 보내지 않고 계획, 배정, 스위치를 바꾸지 않는다. 다시 만들면 앞의 설명을 덮어쓴다.
+
+### GET /api/trading/days/{day}/explanations
+
+하루의 계획과 건너뛴 후보에 남겨 둔 설명이다. 아직 만들지 않았으면 `lines`가 비고 `created_at`이 `null`이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+
+- **응답** `200` (성공): `kind`(`trade_day`), `date`, `plan_id`(`null`), `lines[]`, `writer`, `ai_provider`, `ai_model`, `warnings[]`, `created_at`
+
+### POST /api/trading/days/{day}/explanations
+
+하루의 자동매매를 몇 문장으로 설명한다. 만든 계획과 그 결과, 계획이 되지 않은 후보와 그 사유를 쓴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+
+- **응답** `201` (만듦): 만든 설명. 읽기와 같다
+- **오류**: `409 nothing_to_explain`, `422 future_date`
+- 사용자의 모든 계좌에서 그날의 계획과 `GET /trading/skipped-candidates`의 후보를 모은다. 둘 다 없으면 `409 nothing_to_explain`이다.
+- 쓰는 방식과 숫자 검사는 계획 한 건의 설명과 같다. AI에는 이름, 건수, 수익률만 보낸다.
+- 오늘보다 뒤의 날은 `422 future_date`다. 다시 만들면 앞의 설명을 덮어쓴다.
+
 ### GET /api/trading
 
 자동매매의 상태다. 전체 정지, 계좌마다의 스위치와 한도, 오늘의 계획이다.
@@ -870,8 +1189,25 @@
 | --- | --- | --- | --- | --- |
 | `day` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`, `max_order_krw`, `daily_loss_limit_krw`, `stop`), `plans[]`
+- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`, `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
+- `max_order_applied_krw`는 지금 적용되는 주문 한 건의 최대 금액이다. `max_order_pct`가 있으면 `equity_krw`(마지막으로 읽은 평가액)에 그 비율을 곱한 값이고, 없으면 `max_order_krw`와 같다.
 - `plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.
+
+### GET /api/trading/reconciliation
+
+열려 있는 매매 계획이 보유한다고 적은 수량을 증권사 잔고와 견준다. 읽기만 하고 아무것도 고치지 않는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `checked_at`, `mismatched`, `accounts[]`(`account_id`, `account_alias`, `broker`, `as_of`, `sync_status`, `sync_error`, `mismatched`, `outside`, `holdings[]`)
+- **오류**: `404 account_not_found`
+- 증권사에 묻지 않는다. 마지막으로 저장한 잔고와 견준다. 잔고는 수집 타이머가 5분마다 읽고 `as_of`가 그 시각이다.
+- `holdings[]`의 `status`는 `match`(같음), `broker_less`(증권사가 계획보다 적음), `broker_more`(증권사가 계획보다 많음), `outside`(계획 없이 증권사에만 있음)다. `mismatched`는 `broker_less`와 `broker_more`의 수다.
+- `outside`는 직접 산 종목이라 차이로 세지 않는다. `broker_more`는 같은 종목을 직접 더 샀을 때도 나온다. `broker_less`는 계획이 가진 줄 아는 주식이 계좌에 없다는 뜻이라 먼저 확인한다.
+- 마지막 읽기가 실패했으면 `sync_error`에 오류가 있고, 차이는 마지막으로 성공한 잔고를 기준으로 그대로 보인다.
+- `account_id`로 계좌 하나만 본다. 현금은 견주지 않는다. 계획은 현금을 따로 적지 않는다.
 
 ### PUT /api/trading/control
 
@@ -896,11 +1232,15 @@
 | `auto_enabled` | 본문 | boolean | 필수 |  |
 | `max_order_krw` | 본문 | number, string | 필수 |  |
 | `daily_loss_limit_krw` | 본문 | number, string | 선택 |  |
+| `max_order_pct` | 본문 | number, string | 선택 |  |
 
 - **응답** `200` (성공): `GET /trading`의 `accounts[]` 항목과 같다
-- **오류**: `422 broker_orders_unsupported`, `409 account_disconnected`, `404 account_not_found`
+- **오류**: `422 broker_orders_unsupported`, `422 kiwoom_orders_disabled`, `409 account_disconnected`, `404 account_not_found`
 - 주문을 지원하지 않는 증권사의 계좌는 켤 수 없다.
+- 키움 계좌는 서버의 키움 주문 스위치(`KIWOOM_ORDERS_ENABLED`)가 꺼져 있으면 `kiwoom_orders_disabled`로 거절한다. 기본은 꺼짐이다.
 - 감사 로그에 전후 값이 남는다.
+- `max_order_pct`를 보내면 주문 한 건의 최대 금액이 계좌 평가액의 그 비율이 된다. 평가액 1,000만 원에 30이면 300만 원이다. 보내지 않으면 비율을 지우고 `max_order_krw`를 쓴다.
+- 비율은 0보다 크고 100 이하다. 벗어나면 `422`이고 저장된 설정은 그대로다. 계좌의 잔고를 아직 읽지 못했으면 `max_order_krw`가 적용된다.
 
 ### POST /api/accounts/{account_id}/trading/stops/{stop_id}/resolution
 
@@ -920,6 +1260,8 @@
 
 - **응답** `200` (성공): `assignments[]`(`universe`, `watch_group_id`, `symbol_count`, `candidates_today`, `candidates_ready`, `plans_today`, `plans_open` 등), `group_limit`(관심 그룹을 건 배정이 보는 종목 수의 상한), `wide_symbol_count`(넓은 대상의 종목 수), `wide_strategy_keys`(넓은 대상으로 돌릴 수 있는 전략)
 - `candidates_today`와 `candidates_ready`는 넓은 대상 배정에만 값이 있다. `candidates_ready`가 거짓이면 전 거래일의 일봉이 없어 오늘 후보를 고르지 못한 것이다.
+- `budget_pct`가 있는 배정의 예산은 계좌 평가액의 그 비율이고 `budget_applied_krw`가 지금의 금액이다. 비율이 없으면 `budget_applied_krw`는 `budget_krw`와 같다.
+- `used_krw`는 배정의 열린 계획이 들고 있는 원가와 아직 체결되지 않은 진입 주문의 금액이다. `available_krw`는 새 진입에 쓸 수 있는 금액으로, 예산에서 `used_krw`를 뺀 값과 증권사의 매수 가능액 가운데 작은 값이다. 예산을 다 썼으면 0이다.
 
 ### POST /api/assignments
 
@@ -932,6 +1274,7 @@
 | `universe` | 본문 | string | 선택 | 기본값 `watch_group` |
 | `watch_group_id` | 본문 | string | 선택 |  |
 | `budget_krw` | 본문 | number, string | 필수 |  |
+| `budget_pct` | 본문 | number, string | 선택 |  |
 | `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
@@ -955,12 +1298,14 @@
 | `universe` | 본문 | string | 선택 | 기본값 `watch_group` |
 | `watch_group_id` | 본문 | string | 선택 |  |
 | `budget_krw` | 본문 | number, string | 필수 |  |
+| `budget_pct` | 본문 | number, string | 선택 |  |
 | `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
 - **응답** `200` (성공): 바뀐 배정
 - **오류**: `422 assignment_fixed`, `404 assignment_not_found`, `404 version_not_found`, `422 version_not_passed`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
 - 계좌와 버전은 바꿀 수 없다. 다른 버전은 다른 배정이다 (`assignment_fixed`).
+- `budget_pct`를 보내면 예산이 계좌 평가액의 그 비율이 되고, 보내지 않으면 비율을 지우고 `budget_krw`를 쓴다. 바꾼 예산은 그 뒤에 만드는 계획부터 적용한다. 이미 만든 계획의 예산은 그대로다.
 
 ### DELETE /api/assignments/{assignment_id}
 
@@ -1253,3 +1598,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.9 | 2026-12-01 | 계획이 되지 않은 후보와 사유(`GET /trading/skipped-candidates`)를 더했다. `DELETE /strategies/{strategy_id}`가 백테스트 실행을 함께 지우고, 오류가 `strategy_assigned`, `strategy_has_plans`, `strategy_built_in`, `backtest_running`으로 나뉘었다. |
 | 2.0 | 2026-12-01 | 실패한 알림 다시 보내기(`POST /notifications/{notification_id}/deliveries`), 사후 복기(`POST /journal/days/{day}/reviews`, `DELETE /journal/days/{day}/reviews/{review_id}`), 체결 가격 차이(`GET /trading/execution-prices`)를 더했다. 알림의 종류에 `order_sent`와 `order_cancelled`가 생겼다. 일지의 응답에 `reviews`가 생겼고, 복기가 붙은 일지의 `PUT`은 `journal_reviewed`로 거절한다. |
 | 2.1 | 2026-12-02 | 공시 목록(`GET /disclosures`)과 위험 공시 종목 제외(`GET`, `PUT /settings/entry-filters`)를 더했다. 계획이 되지 않은 후보의 사유에 `risk_disclosure`, 알림의 종류에 `risk_disclosure`가 생겼다. 리포트의 `facts`에 테마별 비중, 공시, 움직인 까닭, 뉴스에서 찾은 다음 주 일정이 생겼고 `sources`에 읽은 공시와 뉴스가 온다. |
+| 2.2 | 2026-12-02 | 경로 21개를 더해 105개가 됐다. `POST /reports`가 종목 리포트(`stock`, `symbol`)를 받고 `GET /report-checks`가 확인할 조건과 판정을 준다. 설명과 복기 질문의 경로 6개(`/trading/plans/{plan_id}/explanations`, `/trading/days/{day}/explanations`, `/journal/days/{day}/questions`의 `GET`과 `POST`), 증권사 잔고 대조(`GET /trading/reconciliation`), 내 팩터(`POST /factors`, `DELETE /factors/{key}`), 규칙 조합 시험(`/combination-trials`의 경로 4개), 연구 후보와 검증표(`/research-candidates`의 경로 7개)를 더했다. 계좌 설정에 `max_order_pct`, 배정에 `budget_pct`, `budget_applied_krw`, `used_krw`, `available_krw`가 생겼다. 키움 주문 스위치가 꺼져 있으면 키움 계좌의 자동매매를 켤 때 `kiwoom_orders_disabled`로 거절한다. |
