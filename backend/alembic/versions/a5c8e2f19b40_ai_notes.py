@@ -1,7 +1,7 @@
 """ai notes
 
 Revision ID: a5c8e2f19b40
-Revises: d9f4a6c13e27
+Revises: e2b7c9d4f1a8
 Create Date: 2026-12-02 10:00:00.000000
 
 """
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = 'a5c8e2f19b40'
-down_revision: Union[str, Sequence[str], None] = 'd9f4a6c13e27'
+down_revision: Union[str, Sequence[str], None] = 'e2b7c9d4f1a8'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
