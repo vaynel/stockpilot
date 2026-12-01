@@ -1,0 +1,95 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--ink:#16181d;--sub:#5b6270;--mute:#8b92a0;--line:#e6e8ec;--bg:#f5f6f8;--card:#fff;--up:#d43d3d;--down:#2f6fd0;--goal:#16181d;--soft:#eef0f3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 -apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif}
+.page{max-width:390px;margin:0 auto;padding:16px}
+h1{font-size:13px;font-weight:500;color:var(--sub);margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}
+.t{font-size:12px;font-weight:600;color:var(--sub);margin:0 0 10px;display:flex;justify-content:space-between}
+.t span{font-weight:400;color:var(--mute)}
+.hero{display:flex;align-items:baseline;gap:8px}.big{font-size:40px;font-weight:700;letter-spacing:-1px;color:var(--up);font-variant-numeric:tabular-nums}
+.badge{font-size:12px;font-weight:600;padding:3px 8px;border-radius:999px;background:var(--soft);color:var(--ink)}
+.sub{color:var(--sub);font-size:12px}.num{font-variant-numeric:tabular-nums}
+.row{display:flex;gap:10px}.row>div{flex:1}
+.k{font-size:11px;color:var(--mute)}.v{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.up{color:var(--up)}.down{color:var(--down)}
+.chips{display:flex;gap:4px}.chip{flex:1;text-align:center;font-size:11px;padding:5px 2px;border-radius:6px;background:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip b{display:block;font-weight:400;color:var(--mute);font-size:10px}
+.dots{display:flex;gap:5px;align-items:center}.dot{width:14px;height:14px;border-radius:50%}
+.ai{margin:0;padding:0;list-style:none}.ai li{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}.ai li:first-child{border-top:0;padding-top:0}
+.ai b{flex:none;width:52px;font-size:11px;white-space:nowrap;color:var(--mute);font-weight:500;padding-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.tile{background:var(--soft);border-radius:8px;padding:7px 8px}.tile .k{white-space:nowrap}.tile .v{font-size:14px}.tile small{font-size:11px;font-weight:600}.tile svg{display:block;margin-top:3px}
+.issue{display:flex;gap:8px;padding:9px 0;border-top:1px solid var(--line)}.issue:first-of-type{border-top:0;padding-top:0}.issue .d{flex:none;width:30px;font-size:11px;color:var(--mute);padding-top:2px}.issue p{margin:0 0 5px;font-size:13px;font-weight:600}.fx{display:flex;flex-wrap:wrap;gap:4px}.fx span{font-size:11px;padding:2px 7px;border-radius:999px;background:var(--soft);white-space:nowrap}.fx .mine{background:#16181d;color:#fff}.fx .mine b{color:#ff9d9d}.fx .mine i{color:#9dc0ff;font-style:normal;font-weight:700}
+.h{font-size:19px;font-weight:800;letter-spacing:-.4px;line-height:1.25;margin:0 0 10px}
+.pg{float:right;font-weight:400;color:var(--mute)}
+.mv{padding:9px 0;border-top:1px solid var(--line)}.mv:first-of-type{border-top:0;padding-top:0}.mv .n{font-size:15px;font-weight:700}.mv .n b{margin-left:6px}.mv .n em{font-style:normal;font-size:10px;font-weight:600;background:#16181d;color:#fff;border-radius:4px;padding:1px 5px;margin-left:6px;vertical-align:2px}.mv p{margin:2px 0 0;font-size:12.5px;color:var(--sub)}
+.pts{margin:10px 0 0;padding:0;list-style:none}.pts li{font-size:13px;padding-left:12px;position:relative;margin-top:3px}.pts li:before{content:"";position:absolute;left:0;top:8px;width:5px;height:5px;background:#16181d}
+.sch{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}.sch:first-of-type{border-top:0}.sch b{flex:none;width:52px;font-weight:600}
+svg text{font-family:inherit}
+</style>
+<div class="page">
+<h1>주간 운용 리포트 | 12월 1주 (11.30 ~ 12.4), 예시 화면, 숫자는 지어낸 것</h1>
+
+<div class="card">
+ <div class="t">① 목표 달성 <span>목표 3.0%</span></div>
+ <p class="h">목표에 0.6%p 모자란 한 주</p>
+ <div class="hero"><div class="big">+2.4%</div><div class="badge">목표의 80% | 0.6%p 부족</div></div>
+ <svg viewBox="0 0 330 34" width="100%" style="margin-top:8px"><rect x="0" y="8" width="330" height="10" rx="5" fill="#eef0f3"/><rect x="0" y="8" width="198" height="10" rx="5" fill="#d43d3d"/><line x1="247.5" y1="2" x2="247.5" y2="24" stroke="#16181d" stroke-width="2"/><text x="247.5" y="33" font-size="10" text-anchor="middle" fill="#5b6270">목표 3.0%</text><text x="0" y="33" font-size="10" fill="#8b92a0">0</text><text x="330" y="33" font-size="10" text-anchor="end" fill="#8b92a0">4%</text></svg>
+ <div class="row" style="margin-top:8px"><div><div class="k">손익</div><div class="v up">+48,200원</div></div><div><div class="k">주초 자산</div><div class="v">2,008,000원</div></div><div><div class="k">넣고 뺀 돈</div><div class="v">0원</div></div></div>
+</div>
+
+<div class="card">
+ <div class="t">② 이번 주와 최근 8주 <span>막대는 주간 수익률, 선은 목표</span></div>
+ <p class="h">8주 가운데 6주가 플러스</p>
+ <svg viewBox="0 0 330 96" width="100%">
+  <line x1="0" y1="60" x2="330" y2="60" stroke="#e6e8ec"/><line x1="0" y1="24" x2="330" y2="24" stroke="#16181d" stroke-dasharray="3 3"/><text x="0" y="20" font-size="10" fill="#5b6270">목표 3%</text>
+  <g fill="#d43d3d"><rect x="8" y="38" width="28" height="22" rx="3" opacity=".45"/><rect x="92" y="19" width="28" height="41" rx="3" opacity=".45"/><rect x="134" y="48" width="28" height="12" rx="3" opacity=".45"/><rect x="218" y="14" width="28" height="46" rx="3" opacity=".45"/><rect x="260" y="43" width="28" height="17" rx="3" opacity=".45"/><rect x="298" y="31" width="28" height="29" rx="3"/></g>
+  <g fill="#2f6fd0" opacity=".45"><rect x="50" y="60" width="28" height="14" rx="3"/><rect x="176" y="60" width="28" height="20" rx="3"/></g>
+  <g font-size="9" fill="#8b92a0" text-anchor="middle"><text x="22" y="92">10/2주</text><text x="106" y="92">10/4주</text><text x="190" y="92">11/2주</text><text x="274" y="92">11/4주</text><text x="312" y="92" fill="#16181d" font-weight="600">이번 주</text></g>
+  <g font-size="9" fill="#16181d" text-anchor="middle" font-weight="600"><text x="312" y="27">+2.4</text></g>
+ </svg>
+ <div class="sub">8주 가운데 목표 달성 <b>2주</b>, 플러스 <b>6주</b>. 요일별 손익 ▸ 월 <span class="up num">+9</span> 화 <span class="up num">+31</span> 수 <span class="down num">-17</span> 목 <span class="up num">+12</span> 금 <span class="up num">+13</span> (천 원)</div>
+</div>
+
+<div class="card">
+ <div class="t">③ 이번 주 증시 <span>내 수익률과 견줌</span></div>
+ <p class="h">반도체가 끌고 코스닥은 쉬었다</p>
+ <svg viewBox="0 0 330 62" width="100%">
+  <g font-size="11" fill="#5b6270"><text x="0" y="13">나</text><text x="0" y="35">코스피</text><text x="0" y="57">코스닥</text></g>
+  <line x1="150" y1="0" x2="150" y2="62" stroke="#e6e8ec"/>
+  <rect x="150" y="3" width="96" height="14" rx="3" fill="#d43d3d"/><rect x="150" y="25" width="44" height="14" rx="3" fill="#d43d3d" opacity=".45"/><rect x="118" y="47" width="32" height="14" rx="3" fill="#2f6fd0" opacity=".45"/>
+  <g font-size="11" font-weight="600"><text x="252" y="14" fill="#d43d3d">+2.4%</text><text x="200" y="36" fill="#d43d3d">+1.1%</text><text x="112" y="58" fill="#2f6fd0" text-anchor="end">-0.8%</text></g>
+ </svg>
+ <div class="k" style="margin:8px 0 4px">요일별 주도 테마</div>
+ <div class="chips"><div class="chip"><b>월</b>반도체</div><div class="chip"><b>화</b>반도체</div><div class="chip"><b>수</b>2차전지</div><div class="chip"><b>목</b>조선</div><div class="chip"><b>금</b>반도체</div></div>
+ <div class="row" style="margin-top:10px"><div><div class="k">외국인 (주간)</div><div class="v up">+4,200억</div></div><div><div class="k">기관 (주간)</div><div class="v down">-1,900억</div></div><div><div class="k">오른 종목</div><div class="v">58%</div></div></div>
+<div class="k" style="margin-top:12px">환율, 금리, 미국 증시, 야간선물 (주간 변화)</div><div class="tiles"><div class="tile"><div class="k">원/달러</div><div class="v ">1,372</div><small class="down">-0.9%</small><svg viewBox="0 0 80 16" width="100%" height="16" preserveAspectRatio="none"><polyline points="0,3 20,5 40,9 60,8 80,13" fill="none" stroke="#2f6fd0" stroke-width="1.6"/></svg></div><div class="tile"><div class="k">미 10년 금리</div><div class="v ">4.12%</div><small class="down">-0.08%p</small><svg viewBox="0 0 80 16" width="100%" height="16" preserveAspectRatio="none"><polyline points="0,4 20,3 40,8 60,10 80,12" fill="none" stroke="#2f6fd0" stroke-width="1.6"/></svg></div><div class="tile"><div class="k">국고 3년</div><div class="v ">2.71%</div><small class="up">+0.02%p</small><svg viewBox="0 0 80 16" width="100%" height="16" preserveAspectRatio="none"><polyline points="0,9 20,10 40,8 60,8 80,7" fill="none" stroke="#d43d3d" stroke-width="1.6"/></svg></div><div class="tile"><div class="k">나스닥</div><div class="v up">+1.8%</div><small class="up">주간</small><svg viewBox="0 0 80 16" width="100%" height="16" preserveAspectRatio="none"><polyline points="0,12 20,9 40,10 60,5 80,3" fill="none" stroke="#d43d3d" stroke-width="1.6"/></svg></div><div class="tile"><div class="k">필라델피아 반도체</div><div class="v up">+3.4%</div><small class="up">주간</small><svg viewBox="0 0 80 16" width="100%" height="16" preserveAspectRatio="none"><polyline points="0,13 20,8 40,9 60,4 80,2" fill="none" stroke="#d43d3d" stroke-width="1.6"/></svg></div><div class="tile"><div class="k">야간선물 (금)</div><div class="v up">+0.6%</div><small class="up">토 05:00</small><svg viewBox="0 0 80 16" width="100%" height="16" preserveAspectRatio="none"><polyline points="0,9 20,10 40,7 60,6 80,5" fill="none" stroke="#d43d3d" stroke-width="1.6"/></svg></div></div>
+</div>
+<div class="card">
+ <div class="t">④ 이번 주에 움직인 것 <span>까닭은 뉴스가 든 것</span></div>
+ <p class="h">실적이 올리고 금리가 눌렀다</p>
+ <div class="mv"><div class="n">반도체 테마 <b class="up">+4.2%</b></div><p>화요일, 미국 반도체 기업의 실적이 예상을 넘었습니다. 외국인이 이틀 동안 대형주를 샀습니다.</p></div>
+ <div class="mv"><div class="n">가나전자 <b class="up">+8.0%</b><em>내 보유</em></div><p>같은 실적 소식에 공급 계약 공시가 겹쳤습니다. 120일 고가의 1.4% 아래입니다.</p></div>
+ <div class="mv"><div class="n">2차전지 테마 <b class="down">-2.9%</b></div><p>수요일, 미 연준 의사록이 금리 인하 속도에 신중했습니다. 코스닥이 함께 1.6% 내렸습니다.</p></div>
+ <div class="mv"><div class="n">다라바이오 <b class="down">-2.8%</b><em>내 매매</em></div><p>코스닥 약세에 손절가에 닿았습니다. 종목 뉴스는 없었습니다.</p></div>
+</div>
+
+<div class="card">
+ <div class="t">⑤ 내 매매 <span>청산 9건 | 자동 계획 14건</span></div>
+ <p class="h">5승 4패, 번 돈의 82%는 자동매매</p>
+ <div class="dots"><i class="dot" style="background:#d43d3d"></i><i class="dot" style="background:#d43d3d"></i><i class="dot" style="background:#d43d3d"></i><i class="dot" style="background:#d43d3d"></i><i class="dot" style="background:#d43d3d"></i><i class="dot" style="background:#2f6fd0"></i><i class="dot" style="background:#2f6fd0"></i><i class="dot" style="background:#2f6fd0"></i><i class="dot" style="background:#2f6fd0"></i></div>
+ <div class="row" style="margin-top:10px"><div><div class="k">승률</div><div class="v">56%</div></div><div><div class="k">손익비</div><div class="v">1.8</div></div><div><div class="k">자동</div><div class="v up">+39,500</div></div><div><div class="k">직접</div><div class="v up">+8,700</div></div></div>
+ <div class="k" style="margin:12px 0 4px">자동매매 계획 14건은 어떻게 됐나</div>
+ <svg viewBox="0 0 330 36" width="100%"><rect x="0" y="2" width="141" height="14" rx="4" fill="#16181d"/><rect x="143" y="2" width="118" height="14" fill="#c9cdd4"/><rect x="263" y="2" width="67" height="14" rx="4" fill="#e6e8ec"/><g font-size="10"><text x="4" y="30" fill="#16181d">매수 6</text><text x="145" y="30" fill="#5b6270">선을 못 넘음 5</text><text x="265" y="30" fill="#8b92a0">너무 오름 3</text></g></svg>
+ <ul class="pts"><li>청산 6건은 추적 청산 3, 손절 2, 시간 1</li><li>"10시 전 직접 매수 금지" 다짐을 3건 중 2건에서 어김 (-3,100원)</li></ul>
+</div>
+
+<div class="card">
+ <div class="t">⑥ 다음 주 <span>야간선물 +0.6%</span></div>
+ <p class="h">수요일 미국 물가, 목요일 선물옵션 만기</p>
+ <div class="sch"><b>12/7 월</b><span>야간선물 +0.6%로 마감, 상승 출발 예상</span></div>
+ <div class="sch"><b>12/9 수</b><span>미국 소비자물가 발표</span></div>
+ <div class="sch"><b>12/10 목</b><span>선물옵션 동시 만기일</span></div>
+ <div class="sch"><b>내 계좌</b><span>하루 손실 한도까지 남은 거리가 수요일에 가장 짧았음 (한도의 71%)</span></div>
+</div>
+</div></html>
