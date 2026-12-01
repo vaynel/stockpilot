@@ -476,6 +476,26 @@ class StrategyAssignment(Base):
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
+class AccountRatioLimit(Base):
+    """The largest amount of one order as a share of what the account is worth. Without a row the fixed amount applies."""
+
+    __tablename__ = "account_ratio_limits"
+    __table_args__ = (CheckConstraint("max_order_pct > 0 AND max_order_pct <= 100", name="ck_account_ratio_limits_pct"),)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)
+    max_order_pct: Mapped[Decimal] = mapped_column(Numeric)
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class AssignmentRatioLimit(Base):
+    """The budget of an assignment as a share of what its account is worth. Without a row the fixed budget applies."""
+
+    __tablename__ = "assignment_ratio_limits"
+    __table_args__ = (CheckConstraint("budget_pct > 0 AND budget_pct <= 100", name="ck_assignment_ratio_limits_pct"),)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("strategy_assignments.assignment_id", ondelete="CASCADE"), primary_key=True)
+    budget_pct: Mapped[Decimal] = mapped_column(Numeric)
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class TradeCandidate(Base):
     """A stock a wide assignment may buy today, with the price it has to pass. Chosen each morning from the daily bars."""
 

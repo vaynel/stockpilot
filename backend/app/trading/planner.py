@@ -23,7 +23,7 @@ from ..market import bars, disclosures, feed, investors
 from ..market.bars import slot_of
 from ..models import Account, AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, UserSetting, WatchGroup
 from ..strategy import supply_breakout as sb
-from . import executor, screen
+from . import executor, screen, sizing
 
 log = logging.getLogger(__name__)
 
@@ -185,7 +185,7 @@ def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, 
     if atr is None:
         return "no_history"  # Too little history to size a stop.
     plan = TradePlan(account_id=assignment.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id, trade_date=today, symbol=symbol,
-                     name=name, budget_krw=assignment.budget_krw, stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time,
+                     name=name, budget_krw=sizing.budget(db, assignment), stop_pct=round(sb.stop_pct(atr, params), 3), trail_pct=round(sb.trail_pct(atr, params), 3), exit_time=params.exit_time,
                      hold_days=params.hold_days)
     db.add(plan)
     db.flush()

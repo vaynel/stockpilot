@@ -14,8 +14,8 @@ from ..db import get_db
 from ..errors import ApiError
 from ..backtest import service
 from ..market import bars
-from ..models import Account, AccountStop, AccountTradingSetting, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
-from ..trading import executor, planner, screen
+from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
+from ..trading import executor, planner, screen, sizing
 from .accounts import owned
 
 router = APIRouter()
@@ -29,6 +29,9 @@ def account_body(db: Session, account: Account) -> dict:
             "orders_supported": hasattr(brokers.BROKERS[account.broker], "place_order"),
             "auto_enabled": bool(setting and setting.auto_enabled), "max_order_krw": setting.max_order_krw if setting else None,
             "daily_loss_limit_krw": setting.daily_loss_limit_krw if setting else None,
+            # The share of the account that one order may be, what the account was worth at its last reading, and the amount in force.
+            "max_order_pct": sizing.max_order_pct(db, account.account_id), "equity_krw": sizing.equity(db, account.account_id),
+            "max_order_applied_krw": sizing.max_order(db, setting) if setting else None,
             "stop": {"stop_id": str(stop.stop_id), "stop_type": stop.stop_type, "reason": stop.reason, "occurred_at": stop.occurred_at} if stop else None}
 
 
@@ -74,6 +77,25 @@ class SettingInput(BaseModel):
     auto_enabled: bool
     max_order_krw: Decimal = Field(gt=0, le=100_000_000)
     daily_loss_limit_krw: Decimal | None = Field(default=None, gt=0)
+    # A share of what the account is worth, in percent. When given it takes the place of max_order_krw, which stays as
+    # the amount to fall back on while the account has no reading. Leave it out for a fixed amount.
+    max_order_pct: Decimal | None = Field(default=None, gt=0, le=100)
+
+
+def store_share(db: Session, model, key, column: str, pct: Decimal | None) -> Decimal | None:
+    """Writes or removes a share and returns the one that was there."""
+    row = db.get(model, key)
+    before = getattr(row, column) if row else None
+    if pct is None:
+        if row:
+            db.delete(row)
+    elif row:
+        setattr(row, column, pct)
+        row.updated_at = now()
+    else:
+        db.add(model(**{model.__table__.primary_key.columns.keys()[0]: key, column: pct}))
+    db.flush()
+    return before
 
 
 @router.put("/accounts/{account_id}/trading")
@@ -90,6 +112,11 @@ def set_account_trading(account_id: str, body: SettingInput, user: User = Depend
         setting = AccountTradingSetting(account_id=account.account_id, max_order_krw=body.max_order_krw)
         db.add(setting)
     setting.auto_enabled, setting.max_order_krw, setting.daily_loss_limit_krw, setting.updated_at = body.auto_enabled, body.max_order_krw, body.daily_loss_limit_krw, now()
+    db.flush()
+    share = store_share(db, AccountRatioLimit, account.account_id, "max_order_pct", body.max_order_pct)
+    if share != body.max_order_pct:
+        audit.record(db, action="trading.max_order_pct", outcome="succeeded", user_id=user.user_id, target_type="account", target_id=str(account.account_id), account_id=account.account_id,
+                     changes={"max_order_pct": [str(share) if share is not None else None, str(body.max_order_pct) if body.max_order_pct is not None else None]})
     audit.record(db, action="trading.account_on" if body.auto_enabled else "trading.account_off", outcome="succeeded", user_id=user.user_id, target_type="account",
                  target_id=str(account.account_id), account_id=account.account_id,
                  changes={"auto_enabled": [before["auto_enabled"], body.auto_enabled], "max_order_krw": [before["max_order_krw"], str(body.max_order_krw)],
@@ -129,6 +156,8 @@ def assignment_body(db: Session, a: StrategyAssignment) -> dict:
             # False while the daily bars of the last trading day are missing: a wide assignment then chooses nothing.
             "candidates_ready": screen.ready(db, executor.today(), planner.last_session(db, executor.today())) if wide else None,
             "budget_krw": a.budget_krw, "max_positions": a.max_positions, "enabled": a.enabled, "created_at": a.created_at,
+            # The budget as a share of the account, and the amount in force now. Without a share the two amounts are the same.
+            "budget_pct": sizing.budget_pct(db, a.assignment_id), "budget_applied_krw": sizing.budget(db, a),
             "plans_today": len(today), "plans_open": sum(state != "closed" for state in today)}
 
 
@@ -146,6 +175,9 @@ class AssignmentInput(BaseModel):
     universe: Literal["watch_group", "bars_all"] = "watch_group"
     watch_group_id: str | None = None
     budget_krw: Decimal = Field(gt=0, le=1_000_000_000)
+    # A share of what the account is worth, in percent. When given it takes the place of budget_krw, which stays as the
+    # amount to fall back on while the account has no reading. Leave it out for a fixed budget.
+    budget_pct: Decimal | None = Field(default=None, gt=0, le=100)
     max_positions: int = Field(ge=1, le=10)
     enabled: bool = True
 
@@ -192,8 +224,9 @@ def add_assignment(body: AssignmentInput, user: User = Depends(current_user), db
     made = StrategyAssignment(account_id=account.account_id, version_id=version.version_id, universe=body.universe, watch_group_id=group.group_id if group else None, budget_krw=body.budget_krw, max_positions=body.max_positions, enabled=body.enabled)
     db.add(made)
     db.flush()
+    store_share(db, AssignmentRatioLimit, made.assignment_id, "budget_pct", body.budget_pct)
     audit.record(db, action="assignment.create", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=str(made.assignment_id), account_id=account.account_id,
-                 changes={"budget_krw": [None, str(body.budget_krw)], "max_positions": [None, body.max_positions], "version_id": [None, str(version.version_id)], "universe": [None, body.universe]})
+                 changes={"budget_krw": [None, str(body.budget_krw)], **({"budget_pct": [None, str(body.budget_pct)]} if body.budget_pct is not None else {}), "max_positions": [None, body.max_positions], "version_id": [None, str(version.version_id)], "universe": [None, body.universe]})
     db.commit()
     return assignment_body(db, made)
 
@@ -209,8 +242,10 @@ def change_assignment(assignment_id: str, body: AssignmentInput, user: User = De
     if body.enabled:
         group = checked(db, user, body)[2]
         group_id, universe = group.group_id if group else None, body.universe
+    share = store_share(db, AssignmentRatioLimit, found.assignment_id, "budget_pct", body.budget_pct)
     audit.record(db, action="assignment.change", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=assignment_id, account_id=found.account_id,
-                 changes={"budget_krw": [str(found.budget_krw), str(body.budget_krw)], "max_positions": [found.max_positions, body.max_positions], "enabled": [found.enabled, body.enabled], "universe": [found.universe, universe]})
+                 changes={"budget_krw": [str(found.budget_krw), str(body.budget_krw)],
+                          **({"budget_pct": [str(share) if share is not None else None, str(body.budget_pct) if body.budget_pct is not None else None]} if share != body.budget_pct else {}), "max_positions": [found.max_positions, body.max_positions], "enabled": [found.enabled, body.enabled], "universe": [found.universe, universe]})
     found.budget_krw, found.max_positions, found.enabled, found.watch_group_id, found.universe = body.budget_krw, body.max_positions, body.enabled, group_id, universe
     db.commit()
     return assignment_body(db, found)

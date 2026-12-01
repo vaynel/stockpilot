@@ -28,7 +28,7 @@ from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import supply_breakout as sb
-from . import executor, planner
+from . import executor, planner, sizing
 from .ticks import floor_price
 
 # The watcher works from just before the open to just after the close. The collector covers the rest of the day.
@@ -168,7 +168,7 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
         return
     setting = db.get(AccountTradingSetting, plan.account_id)
     stop_price = price * (1 - float(plan.stop_pct) / 100)
-    qty = sb.quantity(float(plan.budget_krw), price, stop_price, float(setting.max_order_krw) if setting else 0.0, float(plan.budget_krw), params)
+    qty = sb.quantity(float(plan.budget_krw), price, stop_price, float(sizing.max_order(db, setting)) if setting else 0.0, float(plan.budget_krw), params)
     if qty <= 0:
         executor.event(db, plan, "signal_skipped", reason="size", price=price)
         executor.close(db, plan, "size")
