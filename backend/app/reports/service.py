@@ -110,7 +110,7 @@ def write(db: Session, report: Report) -> None:
         titles, answer, doubts = writer.titles(db, user, found, weekly.titles(found))
         explained, why_doubts = causes.explain(db, user, found, picked) if picked is not None else (None, [])
         report.facts, report.body = jsonable_encoder(found), {"titles": titles}
-        report.sources = jsonable_encoder(causes.sources(picked)) if picked is not None else None
+        report.sources = jsonable_encoder(causes.sources(picked, found)) if picked is not None else None
         report.title = titles["goal"]
         report.warnings = [name for name, value in (("indices", found["market"]["indices"]), ("investors", found["market"]["investors"]),
                                                     ("tiles", found["market"]["tiles"]), ("news", picked), ("night_futures", found["next"]["night_futures_pct"])) if value is None] + news_doubts + doubts + why_doubts
