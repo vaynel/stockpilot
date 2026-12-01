@@ -4,9 +4,9 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.0 |
+| 문서 버전 | 1.1 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `b13acba` |
+| 기준 커밋 | `f878571` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 54개 |
 | 서버 | FastAPI |
@@ -114,7 +114,7 @@
 | POST | [`/api/accounts/{account_id}/trading/stops/{stop_id}/resolution`](#post-apiaccountsaccount_idtradingstopsstop_idresolution) | 사용자가 자동 중지를 확인하고 계좌가 다시 매매하게 한다 |
 | GET | [`/api/assignments`](#get-apiassignments) | 전략 배정의 목록이다 |
 | POST | [`/api/assignments`](#post-apiassignments) | 전략 버전을 계좌에 배정한다 |
-| PUT | [`/api/assignments/{assignment_id}`](#put-apiassignmentsassignment_id) | 배정의 예산, 동시 보유 수, 대상 그룹, 스위치를 바꾼다 |
+| PUT | [`/api/assignments/{assignment_id}`](#put-apiassignmentsassignment_id) | 배정의 예산, 동시 보유 수, 대상, 스위치를 바꾼다 |
 | DELETE | [`/api/assignments/{assignment_id}`](#delete-apiassignmentsassignment_id) | 배정을 지운다 |
 | GET | [`/api/audit`](#get-apiaudit) | 사용자의 기록이다 |
 | GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 기록 한 건이다 |
@@ -632,7 +632,8 @@
 
 전략 배정의 목록이다.
 
-- **응답** `200` (성공): `assignments[]`, `group_limit`(한 배정이 보는 종목 수의 상한)
+- **응답** `200` (성공): `assignments[]`(`universe`, `watch_group_id`, `symbol_count`, `candidates_today`, `candidates_ready`, `plans_today`, `plans_open` 등), `group_limit`(관심 그룹을 건 배정이 보는 종목 수의 상한), `wide_symbol_count`(넓은 대상의 종목 수), `wide_strategy_keys`(넓은 대상으로 돌릴 수 있는 전략)
+- `candidates_today`와 `candidates_ready`는 넓은 대상 배정에만 값이 있다. `candidates_ready`가 거짓이면 전 거래일의 일봉이 없어 오늘 후보를 고르지 못한 것이다.
 
 ### POST /api/assignments
 
@@ -642,7 +643,8 @@
 | --- | --- | --- | --- | --- |
 | `account_id` | 본문 | string | 필수 |  |
 | `version_id` | 본문 | string | 필수 |  |
-| `watch_group_id` | 본문 | string | 필수 |  |
+| `universe` | 본문 | string | 선택 | 기본값 `watch_group` |
+| `watch_group_id` | 본문 | string | 선택 |  |
 | `budget_krw` | 본문 | number, string | 필수 |  |
 | `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
@@ -650,19 +652,22 @@
 - **응답** `201` (만듦): 만든 배정
 - **오류**: `409 assignment_exists`
 - 정식 검증을 통과한 버전만 배정할 수 있다 (`version_not_passed`).
-- 같은 계좌에 같은 버전을 두 번 배정할 수 없다 (`assignment_exists`).
+- `universe`가 `watch_group`이면 `watch_group_id`가 필요하다. `bars_all`이면 분봉이 있는 모든 종목이 대상이고 `watch_group_id`는 보내지 않는다.
+- 같은 계좌, 같은 버전, 같은 대상의 배정을 두 번 만들 수 없다 (`assignment_exists`).
 - 관심 그룹의 종목이 상한보다 많으면 거절한다 (`group_too_large`).
+- 넓은 대상은 장 시작 전에 넘어야 할 가격을 아는 전략만 쓸 수 있다 (`wide_not_supported`).
 
 ### PUT /api/assignments/{assignment_id}
 
-배정의 예산, 동시 보유 수, 대상 그룹, 스위치를 바꾼다.
+배정의 예산, 동시 보유 수, 대상, 스위치를 바꾼다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `assignment_id` | 경로 | string | 필수 | |
 | `account_id` | 본문 | string | 필수 |  |
 | `version_id` | 본문 | string | 필수 |  |
-| `watch_group_id` | 본문 | string | 필수 |  |
+| `universe` | 본문 | string | 선택 | 기본값 `watch_group` |
+| `watch_group_id` | 본문 | string | 선택 |  |
 | `budget_krw` | 본문 | number, string | 필수 |  |
 | `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
@@ -790,3 +795,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 버전 | 날짜 | 내용 |
 | --- | --- | --- |
 | 1.0 | 2026-12-01 | 처음 작성. 경로 54개. |
+| 1.1 | 2026-12-01 | 배정의 대상에 넓은 대상을 더했다. `universe`, `candidates_today`, `candidates_ready`, `wide_symbol_count`, `wide_strategy_keys`, 오류 `wide_not_supported`. |
