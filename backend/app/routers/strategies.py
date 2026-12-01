@@ -12,6 +12,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..market import bars
 from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
+from . import settings
 
 router = APIRouter()
 MAX_SYMBOLS = 300
@@ -82,7 +83,7 @@ def list_strategies(user: User = Depends(current_user), db: Session = Depends(ge
     return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "name": s.name, "description": s.description, **performance(db, user, s),
                             "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
                                          for v in s.versions]} for s in found],
-            "criteria": service.CRITERIA, "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last,
+            "criteria": settings.criteria_of(db, user), "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last,
             # How many stocks have minute bars: the size of the widest universe of a backtest.
             "bar_symbol_count": len(bars.symbols(date.today()))}
 
@@ -159,7 +160,7 @@ def request_backtest(body: BacktestInput, user: User = Depends(current_user), db
     try:
         account = engine.Account(**{**engine.Account().__dict__, **{k: float(v) for k, v in body.account.items()}})
         account = engine.Account(**{**account.__dict__, "max_positions": int(account.max_positions)})
-        criteria = {**service.CRITERIA, **{k: float(body.criteria[k]) for k in body.criteria if k in service.CRITERIA}}
+        criteria = {**settings.criteria_of(db, user), **{k: float(body.criteria[k]) for k in body.criteria if k in service.CRITERIA}}
     except (TypeError, ValueError):
         raise ApiError(422, "invalid_account", "account") from None
     if account.budget_krw <= 0 or account.max_order_krw <= 0 or account.max_positions < 1 or set(body.criteria) - set(service.CRITERIA):

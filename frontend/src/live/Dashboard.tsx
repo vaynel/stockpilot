@@ -41,7 +41,7 @@ interface Board {
   themes?: { date: string; themes: Theme[] }[]
   today_realized_pnl_krw: string
   today_sell_count: number
-  week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null; net_transfer_krw?: string; profit_krw?: string | null }[] }
+  week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null; net_transfer_krw?: string; profit_krw?: string | null }[]; goal_pct?: number | null }
   month: string
   days: Day[]
   first_month: string
@@ -52,16 +52,24 @@ const short = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
 const money = (value: string | null) => (value === null ? '미확인' : won(Math.round(Number(value))))
 
 // The change of the total since the last day before this week, one point per day.
-function WeekLine({ days }: { days: Board['week']['days'] }) {
+function WeekLine({ days, goal }: { days: Board['week']['days']; goal: number | null }) {
   const values = [0, ...days.map((d) => d.return_pct ?? 0)]
-  const high = Math.max(...values, 0.5)
+  const high = Math.max(...values, 0.5, goal ?? 0)
   const low = Math.min(...values, -0.5)
   const x = (i: number) => 12 + (i * 376) / Math.max(1, values.length - 1)
   const y = (v: number) => 12 + ((high - v) / (high - low)) * 56
   const last = values.at(-1)!
   return (
-    <svg className="weekly-return" viewBox="0 0 400 80" role="img" aria-label={'이번 주 수익률: ' + days.map((d) => short(d.date) + ' ' + (d.return_pct ?? 0).toFixed(2) + '%').join(', ')}>
+    <svg className="weekly-return" viewBox="0 0 400 80" role="img" aria-label={'이번 주 수익률: ' + days.map((d) => short(d.date) + ' ' + (d.return_pct ?? 0).toFixed(2) + '%').join(', ') + (goal !== null ? ', 목표 ' + goal.toFixed(2) + '%' : '')}>
       <line x1="12" x2="388" y1={y(0)} y2={y(0)} stroke="var(--border)" strokeDasharray="4 4" />
+      {goal !== null && (
+        <>
+          <line x1="12" x2="388" y1={y(goal)} y2={y(goal)} stroke="var(--secondary)" strokeDasharray="2 4" />
+          <text x="388" y={y(goal) + 12} textAnchor="end" fontSize="9" fill="var(--secondary)">
+            목표
+          </text>
+        </>
+      )}
       <polyline points={values.map((v, i) => x(i) + ',' + y(v)).join(' ')} fill="none" stroke={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} strokeWidth="2" />
       {values.map((v, i) => (
         <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 4 : 2.5} fill={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} />
@@ -248,6 +256,7 @@ export function Dashboard() {
   }, [month])
   const week = board?.week.days ?? []
   const change = week.at(-1)?.return_pct ?? null
+  const goal = board?.week.goal_pct == null ? null : Number(board.week.goal_pct)
   // Money the investor moved in or out this week. It is left out of the return.
   const moved = Number(week.at(-1)?.net_transfer_krw ?? 0)
   const realized = board ? Math.round(Number(board.today_realized_pnl_krw)) : 0
@@ -314,9 +323,12 @@ export function Dashboard() {
                 <h2>이번 주 수익률</h2>
                 {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
               </div>
-              {week.length && board.week.base_equity_krw ? <WeekLine days={week} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
+              {week.length && board.week.base_equity_krw ? <WeekLine days={week} goal={goal} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
               <div className="kpi-foot">
                 <small>{board.week.start === board.today ? short(board.today) : short(board.week.start) + ' ~ ' + short(board.today)}</small>
+                <small>
+                  <a href="#/goal">{goal === null ? '주간 목표 정하기' : '목표 ' + goal.toFixed(2) + '%' + (change !== null ? (change >= goal ? ', 달성' : ', ' + (goal - change).toFixed(2) + '%p 남음') : '')}</a>
+                </small>
                 <small>{moved ? '지난주 말 대비, ' + (moved > 0 ? '입금 ' : '출금 ') + won(Math.abs(moved)) + ' 제외' : '지난주 말 대비, 이체한 돈 제외'}</small>
               </div>
             </section>

@@ -233,3 +233,6 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 
 /* A sentence under a field of a dialog form: what the choice does. */
 .work-form label > small { display: block; margin-top: 4px; font-weight: 400; line-height: 18px; }
+
+/* The pass criteria: a sentence under each number says what it measures. */
+.criteria-fields label > small { display: block; margin-top: 4px; font-weight: 400; line-height: 18px; }

@@ -12,7 +12,7 @@ from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..market import themes
-from ..models import Account, AccountDaily, Fill, JournalDay, Order, RealizedMatch, User
+from ..models import Account, AccountDaily, Fill, JournalDay, Order, RealizedMatch, User, UserSetting
 from .accounts import owned, portfolio
 
 router = APIRouter()
@@ -133,6 +133,7 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         week.append({"date": d, "equity_krw": equity, "net_transfer_krw": net, "profit_krw": equity - base - net if base else None,
                      "return_pct": round(float((equity - base - net) / put_in * 100), 2) if put_in else None})
 
+    goal = db.get(UserSetting, user.user_id)
     today_pnl, today_sells = db.execute(select(func.coalesce(func.sum(RealizedMatch.net_pnl_krw), 0), func.count()).where(
         RealizedMatch.account_id.in_(ids), RealizedMatch.exit_at >= day_start(today), RealizedMatch.exit_at < day_start(today + timedelta(days=1)))).one()
     recent = db.scalars(select(Fill).where(Fill.account_id.in_(ids)).order_by(Fill.executed_at.desc(), Fill.fill_id.desc()).limit(5)).all()
@@ -144,7 +145,7 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         "as_of": assets["as_of"] if assets else None, "equity_krw": assets["equity_krw"] if assets else None, "cash_krw": assets["cash_krw"] if assets else None,
         "stock_value_krw": stock_value, "positions": assets["positions"] if assets else [],
         "today_realized_pnl_krw": today_pnl, "today_sell_count": today_sells,
-        "week": {"start": monday, "base_equity_krw": base, "days": week},
+        "week": {"start": monday, "base_equity_krw": base, "days": week, "goal_pct": goal.weekly_goal_pct if goal else None},
         "month": first.strftime("%Y-%m"), "days": days,
         # The themes that led each day of the month, for the calendar, and the newest day that has any.
         "themes": [{"date": d, "themes": rows} for d, rows in sorted(led.items()) if rows],

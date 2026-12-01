@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from . import apidoc
 from .auth import read_only, same_origin, signed_in_user
 from .errors import ApiError, api_error_handler, validation_handler
-from .routers import accounts, audit, history, notifications, records, cashflows, factors, strategies, trading, users
+from .routers import accounts, audit, history, notifications, records, cashflows, factors, settings, strategies, trading, users
 
 # The interactive document shows every route, so it is served by hand below, to signed-in users only.
 app = FastAPI(title="StockPilot API", version="0.1.0", docs_url=None, openapi_url=None, redoc_url=None, dependencies=[Depends(same_origin), Depends(read_only)])
@@ -16,6 +16,7 @@ app.add_exception_handler(ApiError, api_error_handler)
 app.add_exception_handler(RequestValidationError, validation_handler)
 app.include_router(users.router, prefix="/api")
 app.include_router(factors.router, prefix="/api")
+app.include_router(settings.router, prefix="/api")
 app.include_router(cashflows.router, prefix="/api")
 app.include_router(accounts.router, prefix="/api")
 app.include_router(history.router, prefix="/api")

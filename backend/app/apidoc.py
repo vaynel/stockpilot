@@ -12,7 +12,7 @@ import re
 GROUPS = [
     ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]),
     ("종목과 관심종목", ["/stocks", "/watch-groups"]), ("전략과 백테스트", ["/strategies", "/backtests", "/myfin-rules", "/factors"]),
-    ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("상태", ["/health"]),
+    ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
 # (what it does, what it answers with, notes)
 R = {
@@ -69,6 +69,11 @@ R = {
     "POST /notifications/channels/{channel_id}/test": ("지금 시험 글을 한 번 보낸다.", "`sent`", ["전송이 실패하면 `502 notification_failed`이고 `detail`에 사유가 있다."]),
     "GET /audit": ("사용자의 기록이다. 최근 것부터 50건씩 나온다.", "`events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `viewer`), `next_before`, `groups[]`", ["다음 쪽은 `before`에 앞 쪽의 `next_before`를 넣어 묻는다.", "`group`으로 종류를 좁힌다."]),
     "GET /audit/{audit_id}": ("기록 한 건이다.", "목록의 항목과 같다", []),
+    "GET /settings/goal": ("주간 목표 수익률이다.", "`weekly_goal_pct`. 목표가 없으면 `null`이다.", []),
+    "PUT /settings/goal": ("주간 목표 수익률을 정한다. 비워 보내면 목표를 없앤다.", "저장한 값", ["대시보드의 이번 주 수익률이 이 값과 비교해 보여 준다.", "감사 로그에 전후 값이 남는다."]),
+    "GET /settings/criteria": ("백테스트의 통과 기준이다.", "`criteria`(지금 적용되는 기준), `defaults`(저장한 기준이 없을 때의 값), `custom`(저장한 기준이 있는지)", []),
+    "PUT /settings/criteria": ("백테스트의 통과 기준을 저장한다.", "`GET /settings/criteria`와 같다", ["저장한 뒤에 시작하는 백테스트부터 적용한다. 이미 난 판정은 바뀌지 않는다.", "실행마다 보낸 기준이 있으면 그 항목은 실행의 값이 이긴다.", "감사 로그에 바뀐 항목이 남는다."]),
+    "DELETE /settings/criteria": ("통과 기준을 코드의 기본값으로 되돌린다.", "`GET /settings/criteria`와 같다", []),
     "GET /health": ("서버가 살아 있는지 묻는다. 로그인 없이 부른다.", "`status`", []),
 }
 HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found"}
@@ -109,7 +114,7 @@ INTRO = """웹 화면이 StockPilot 서버에 묻는 API다.
 
 **공통 규칙**
 
-- 금액과 가격은 문자열로 온다 (`"4428000"`). 번호도 문자열이다.
+- 금액과 가격은 숫자로 온다 (`4428000`). 번호(`account_id` 등)는 문자열이다.
 - 날짜는 `YYYY-MM-DD`, 시각은 시간대가 붙은 ISO 8601이다.
 - 오류는 모두 `{code, field, retryable, detail}` 모양이다.
 - 경로마다의 오류에는 그 경로가 직접 내는 것만 적는다. `401`, `403 read_only`, `403 cross_site_request`, `422 invalid_input`은 모든 경로에 해당한다.

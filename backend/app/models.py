@@ -27,6 +27,18 @@ class User(Base):
     views_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id"))
 
 
+class UserSetting(Base):
+    """What one investor chose for the whole service: the weekly goal and the numbers a backtest has to show."""
+
+    __tablename__ = "user_settings"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    # The return the investor wants from a week, in percent. None: no goal.
+    weekly_goal_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    # {"min_trades": ..., "min_return_pct": ..., "min_profit_factor": ..., "max_drawdown_pct": ...}. None: the defaults of the code.
+    criteria: Mapped[dict | None] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now(), onupdate=func.now())
+
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     session_key_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
