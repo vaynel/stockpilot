@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from . import apidoc
 from .auth import read_only, same_origin, signed_in_user
 from .errors import ApiError, api_error_handler, validation_handler
-from .routers import accounts, audit, disclosures, history, notifications, plans, records, reports, cashflows, factors, services, settings, strategies, trading, users
+from .routers import accounts, audit, disclosures, history, notifications, plans, records, reports, cashflows, factors, services, settings, strategies, trading, trials, users
 
 # The interactive document shows every route, so it is served by hand below, to signed-in users only.
 app = FastAPI(title="StockPilot API", version="0.1.0", docs_url=None, openapi_url=None, redoc_url=None, dependencies=[Depends(same_origin), Depends(read_only)])
@@ -23,6 +23,7 @@ app.include_router(accounts.router, prefix="/api")
 app.include_router(history.router, prefix="/api")
 app.include_router(records.router, prefix="/api")
 app.include_router(strategies.router, prefix="/api")
+app.include_router(trials.router, prefix="/api")
 app.include_router(plans.router, prefix="/api")
 app.include_router(reports.router, prefix="/api")
 app.include_router(disclosures.router, prefix="/api")
@@ -38,6 +39,11 @@ def mark_interrupted_backtests() -> None:
 
     with session_factory()() as db:
         service.abandon_unfinished(db)
+        try:  # the trials of rule combinations run the same way. A database without their table yet has none to mark.
+            from .backtest import trials
+            trials.abandon_unfinished(db)
+        except Exception:  # noqa: BLE001
+            db.rollback()
 
 
 def openapi() -> dict:

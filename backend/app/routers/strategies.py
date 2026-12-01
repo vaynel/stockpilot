@@ -163,17 +163,23 @@ def build_strategy(body: BuildInput, user: User = Depends(current_user), db: Ses
         params.check()
     except ValueError as error:
         raise ApiError(422, "invalid_rules", "rules", detail=str(error)) from None
+    made, version = store_built(db, user, name, params, "처음 만든 조합")
+    db.commit()
+    return {"strategy_id": str(made.strategy_id), "key": made.key, "name": made.name, "description": made.description, "version_id": str(version.version_id)}
+
+
+def store_built(db: Session, user: User, name: str, params: composed.Params, note: str) -> tuple[Strategy, StrategyVersion]:
+    """Adds a strategy of the investor's own with its first, untested version. The caller commits."""
     # The key carries the number of the row, which is known only after the row is there.
-    made = Strategy(key=f"{composed.KEY}:new:{user.user_id}", name=name, description=describe_rules(composed.parse(text), body.high_days, own_factors(db, user)), owner_user_id=user.user_id)
+    made = Strategy(key=f"{composed.KEY}:new:{user.user_id}", name=name, description=describe_rules(composed.parse(params.rules), params.high_days, own_factors(db, user)), owner_user_id=user.user_id)
     db.add(made)
     db.flush()
     made.key = f"{composed.KEY}:{made.strategy_id}"
-    version = StrategyVersion(version_no=1, params=params.to_json(), note="처음 만든 조합")
+    version = StrategyVersion(version_no=1, params=params.to_json(), note=note)
     made.versions.append(version)
     db.flush()
-    audit.record(db, action="strategy.build", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=str(made.strategy_id), changes={"name": [None, name], "rules": [None, text]})
-    db.commit()
-    return {"strategy_id": str(made.strategy_id), "key": made.key, "name": made.name, "description": made.description, "version_id": str(version.version_id)}
+    audit.record(db, action="strategy.build", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=str(made.strategy_id), changes={"name": [None, name], "rules": [None, params.rules]})
+    return made, version
 
 
 @router.delete("/strategies/{strategy_id}", status_code=204)
@@ -236,6 +242,29 @@ class Universe(BaseModel):
     symbols: list[str] = []
 
 
+def resolve_universe(db: Session, user: User, asked: Universe) -> dict:
+    """The stocks a run reads, fixed now: {"kind", "name", "symbols"}. Raises for a list that is unknown, empty or too long."""
+    if asked.kind == "watch_group":
+        group = db.get(WatchGroup, int(asked.group_id)) if (asked.group_id or "").isdigit() else None
+        if not group or group.user_id != user.user_id:
+            raise ApiError(404, "group_not_found", "universe")
+        universe = {"kind": "watch_group", "group_id": str(group.group_id), "name": group.name, "symbols": sorted(i.symbol for i in group.items)}
+    elif asked.kind == "watch_all":
+        # Every stock of every watch group of the investor.
+        found = db.scalars(select(WatchItem.symbol).join(WatchGroup, WatchGroup.group_id == WatchItem.group_id).where(WatchGroup.user_id == user.user_id)).all()
+        universe = {"kind": "watch_all", "name": "관심종목 전체", "symbols": sorted(set(found))}
+    elif asked.kind == "bars_all":
+        # Every stock that has minute bars: the widest list a backtest can run on.
+        universe = {"kind": "bars_all", "name": "분봉이 있는 전체 종목", "symbols": bars.symbols(date.today())}
+    elif asked.kind == "symbols":
+        universe = {"kind": "symbols", "symbols": sorted(set(asked.symbols))}
+    else:
+        raise ApiError(422, "invalid_universe", "universe")
+    if not universe["symbols"] or len(universe["symbols"]) > (MAX_WIDE if universe["kind"] in ("watch_all", "bars_all") else MAX_SYMBOLS):
+        raise ApiError(422, "universe_empty" if not universe["symbols"] else "universe_too_large", "universe")
+    return universe
+
+
 class BacktestInput(BaseModel):
     version_id: str
     start_date: date
@@ -256,24 +285,7 @@ def request_backtest(body: BacktestInput, user: User = Depends(current_user), db
         raise ApiError(422, "invalid_purpose", "purpose")
     if body.start_date > body.end_date or body.end_date > date.today():
         raise ApiError(422, "invalid_period", "end_date")
-    if body.universe.kind == "watch_group":
-        group = db.get(WatchGroup, int(body.universe.group_id)) if (body.universe.group_id or "").isdigit() else None
-        if not group or group.user_id != user.user_id:
-            raise ApiError(404, "group_not_found", "universe")
-        universe = {"kind": "watch_group", "group_id": str(group.group_id), "name": group.name, "symbols": sorted(i.symbol for i in group.items)}
-    elif body.universe.kind == "watch_all":
-        # Every stock of every watch group of the investor.
-        found = db.scalars(select(WatchItem.symbol).join(WatchGroup, WatchGroup.group_id == WatchItem.group_id).where(WatchGroup.user_id == user.user_id)).all()
-        universe = {"kind": "watch_all", "name": "관심종목 전체", "symbols": sorted(set(found))}
-    elif body.universe.kind == "bars_all":
-        # Every stock that has minute bars: the widest list a backtest can run on.
-        universe = {"kind": "bars_all", "name": "분봉이 있는 전체 종목", "symbols": bars.symbols(date.today())}
-    elif body.universe.kind == "symbols":
-        universe = {"kind": "symbols", "symbols": sorted(set(body.universe.symbols))}
-    else:
-        raise ApiError(422, "invalid_universe", "universe")
-    if not universe["symbols"] or len(universe["symbols"]) > (MAX_WIDE if universe["kind"] in ("watch_all", "bars_all") else MAX_SYMBOLS):
-        raise ApiError(422, "universe_empty" if not universe["symbols"] else "universe_too_large", "universe")
+    universe = resolve_universe(db, user, body.universe)
     try:
         account = engine.Account(**{**engine.Account().__dict__, **{k: float(v) for k, v in body.account.items()}})
         account = engine.Account(**{**account.__dict__, "max_positions": int(account.max_positions)})

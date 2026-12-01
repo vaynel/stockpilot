@@ -413,6 +413,26 @@ class BacktestTrade(Base):
     return_pct: Mapped[Decimal] = mapped_column(Numeric)
 
 
+class ComboTrial(Base):
+    """A trial of rule combinations: every entry set with every exit, backtested over a chosen period and a later one that checks it."""
+
+    __tablename__ = "combo_trials"
+    __table_args__ = (CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="ck_combo_trials_status"),)
+    trial_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    # What was asked: {"entries": ["cond.trend_up;u.roc.7>=1", ...], "exits": [{"hold_days": 0}, ...], "high_days", "select": [start, end],
+    # "check": [start, end], "universe": {"kind", "name", "symbols"}, "account": {...}}. The symbols are fixed when the trial starts.
+    request: Mapped[dict] = mapped_column(JSONB)
+    # One row a combination: {"index", "rules", "description", "hold_days", "select": {...}, "check": {...}, "reason", "strategy_id"}.
+    # reason is the first of select_loss, check_loss, drawdown, few_trades that holds, or null when none does.
+    results: Mapped[list | None] = mapped_column(JSONB)
+    progress_pct: Mapped[int] = mapped_column(server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
+
+
 class SupplyLeader(Base):
     """A stock that institutions and foreigners both bought on a day, as recorded that morning."""
 

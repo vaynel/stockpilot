@@ -11,7 +11,7 @@ import re
 
 GROUPS = [
     ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]), ("리포트", ["/reports"]),
-    ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/myfin-rules", "/factors"]),
+    ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/combination-trials", "/myfin-rules", "/factors"]),
     ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
 # (what it does, what it answers with, notes)
@@ -65,6 +65,19 @@ R = {
     "POST /backtests": ("백테스트를 요청한다. 바로 `202`로 답하고 서버가 뒤에서 돌린다.", "실행 한 건. `status`가 `queued`다", ["`universe.kind`는 `watch_group`, `watch_all`(모든 관심종목), `bars_all`(분봉이 있는 전체 종목), `symbols` 가운데 하나다.", "`purpose`가 `formal`이면 끝났을 때의 판정이 버전의 상태가 된다.", "돌고 있는 실행이 있으면 거절한다 (`backtest_running`).", "직접 보낸 종목은 300개까지, 서버가 만드는 넓은 대상은 3,000개까지다. 넘으면 `universe_too_large`다."]),
     "GET /backtests": ("백테스트 실행의 목록이다. 최근 100건이다. `version_id`로 좁힌다.", "`backtests[]`: `run_id`, `strategy_key`, `strategy_name`, `version_id`, `version_no`, `purpose`, `status`, `progress_pct`, `error`, `start_date`, `end_date`, `universe`, `supply_filter`, `account`, `criteria`, `metrics`, `verdict`, `verdict_detail`, `created_at`, `finished_at`", []),
     "GET /backtests/{run_id}": ("백테스트 실행 한 건과 그 거래다.", "목록의 항목에 `params`, `trades[]`, `daily[]`를 더한 것", ["진행 중이면 `progress_pct`를 보고 다시 묻는다."]),
+    "POST /combination-trials": ("규칙 조합 시험을 요청한다. 진입 규칙의 후보와 청산 규칙의 후보를 모두 짝지어 고른 기간과 확인 기간에서 각각 백테스트한다. 바로 `202`로 답하고 서버가 뒤에서 돌린다.", "시험 한 건. `status`가 `queued`다",
+                                 ["진입 후보 하나는 `POST /strategies`의 `rules`와 같은 조건 묶음이다. 청산 후보는 보유 거래일(`hold_days`)이다. 손절과 추적 청산은 다른 전략과 같다.",
+                                  "조합은 12개까지다 (`too_many_combinations`). 같은 후보를 두 번 보내면 `duplicate_rule`이다. 종목은 300개까지다 (`universe_too_large`).",
+                                  "확인 기간은 고른 기간이 끝난 뒤여야 한다 (`periods_overlap`). 기간의 순서가 틀렸거나 오늘보다 뒤면 `invalid_period`다.",
+                                  "돌고 있는 시험이 있으면 거절한다 (`trial_running`).", "주문을 보내지 않는다. 백테스트 엔진을 조립 전략으로 돌린다."]),
+    "GET /combination-trials": ("내 규칙 조합 시험의 목록이다. 최근 20건이다.", "`trials[]`: 시험 한 건과 같다", []),
+    "GET /combination-trials/{trial_id}": ("규칙 조합 시험 한 건과 조합마다의 결과다.", "`trial_id`, `status`, `progress_pct`, `error`, `high_days`, `select_start`, `select_end`, `check_start`, `check_end`, `universe`, `combination_count`, `passed_count`, `limits`, `combinations[]`, `created_at`, `finished_at`",
+                                           ["`combinations[]`의 `select`와 `check`는 고른 기간과 확인 기간의 거래 수, 순손익, 수익률, 최대 낙폭, 손익비, 승률이다.",
+                                            "`reason`은 처음 해당하는 사유 하나다. 순서는 `select_loss`(고른 기간 손실), `check_loss`(확인 기간 손실), `drawdown`(어느 기간이든 낙폭 3% 초과), `few_trades`(고른 기간 거래 10건 미만)다. 없으면 `null`이다.",
+                                            "진행 중이면 `progress_pct`를 보고 다시 묻는다."]),
+    "POST /combination-trials/{trial_id}/strategies": ("사유가 없는 조합을 내 전략으로 등록한다. 검증 전인 첫 버전이 함께 생긴다.", "`strategy_id`, `key`, `name`, `description`, `version_id`",
+                                                       ["사유가 있는 조합은 등록할 수 없다 (`combination_not_passed`). `detail`에 사유가 온다.", "한 조합은 한 번만 등록한다 (`combination_registered`). 이름이 겹치면 `strategy_name_taken`이다.",
+                                                        "등록한 전략은 `POST /strategies`로 만든 전략과 같다. 배정하려면 정식 백테스트를 통과해야 한다.", "감사 로그에 남는다."]),
     "GET /myfin-rules": ("참고용으로 옮긴 예전 룰이다. 통과한 것부터 나온다.", "`rules[]`: `rule_key`, `name`, `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자", []),
     "GET /factors": ("팩터 목록과 팩터마다의 가장 최근 측정이다.", "`factors[]`: `key`, `name`, `group`, `source`, `formula`, `unit`, `kind`(`value` 또는 `condition`), `period`, `available`, `strategies[]`, `custom`, `definition_version`, `created_at`, `stat`. 그리고 `templates[]`(`formula`, `name`, `group`, `unit`, `description`), `period_min`, `period_max`, `custom_limit`",
                      ["`stat`은 재지 않은 팩터에서 `null`이다.", "측정은 연구용 종목에서만 한다.", "기본 팩터 뒤에 내가 등록한 팩터가 온다. 등록한 팩터는 `custom`이 `true`이고 `stat`이 없다. `templates[]`는 등록할 때 고르는 계산식이다."]),
@@ -153,7 +166,7 @@ R = {
     "GET /journal/days/{day}/chart": ("그날 한 종목의 분봉과 그 위에 놓을 내 체결이다. 매매일지의 차트가 쓴다.", "`date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)", ["저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.", "분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다."]),
     "GET /health": ("서버가 살아 있는지 묻는다. 로그인 없이 부른다.", "`status`", []),
 }
-HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found"}
+HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found", "resolve_universe(": "group_not_found"}
 # Routes that still answer with a plain dict: their answer is described in words, not as a schema. A new route
 # declares a response model instead, and this list only gets shorter (tests/test_apidoc.py).
 UNTYPED = {
