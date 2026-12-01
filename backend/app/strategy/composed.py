@@ -73,15 +73,20 @@ def usable() -> dict[str, factors.Factor]:
     return {f.key: f for f in factors.FACTORS if np.isfinite(f.compute(probe)).any()}
 
 
+def factor_of(key: str) -> factors.Factor | None:
+    """The factor a rule names: one of the catalog, or one an investor registered (its key says what it computes)."""
+    return usable().get(key) or factors.custom(key)
+
+
 def parse(rules: str) -> list[tuple[str, str | None, float | None]]:
     """(factor, comparison, bound) for each rule. Raises ValueError for a rule that can not be read or names no usable factor."""
-    known = usable()
     found = []
     for text in filter(None, (part.strip() for part in rules.split(";"))):
         match = RULE.match(text)
-        if not match or match[1] not in known:
+        factor = factor_of(match[1]) if match else None
+        if not factor:
             raise ValueError("unknown rule: " + text)
-        condition = known[match[1]].kind == "condition"
+        condition = factor.kind == "condition"
         if condition == bool(match[2]):
             raise ValueError("a condition stands alone and a value needs a bound: " + text)
         found.append((match[1], match[2], float(match[3]) if match[3] else None))
@@ -103,10 +108,9 @@ def daily(before: list[DayBars]) -> factors.Bars:
 
 def holds(before: list[DayBars], p: Params) -> bool:
     """Whether every rule is met on the last day before today. A rule whose number is not there yet is not met."""
-    known = usable()
     bars = daily(before[-LOOKBACK:])
     for key, op, bound in parse(p.rules):
-        value = known[key].compute(bars)[-1]
+        value = factor_of(key).compute(bars)[-1]
         if np.isnan(value) or not (value == 1.0 if op is None else OPS[op](value, bound)):
             return False
     return True

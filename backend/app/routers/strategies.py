@@ -16,6 +16,7 @@ from ..errors import ApiError
 from ..market import bars
 from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
 from ..strategy import composed
+from . import factors as registered_factors
 from . import settings
 
 router = APIRouter()
@@ -128,16 +129,23 @@ class Built(BaseModel):
     version_id: str
 
 
-def describe_rules(rules: list[tuple[str, str | None, float | None]], high_days: int) -> str:
-    known = composed.usable()
+def describe_rules(rules: list[tuple[str, str | None, float | None]], high_days: int, own: dict | None = None) -> str:
+    """The rules in words. `own` holds the investor's registered factors by key, for the names they gave them."""
+    known = {key: (own or {}).get(key) or composed.factor_of(key) for key, _, _ in rules}
     parts = [known[key].name + ("" if op is None else (" " + f"{value:g}" + known[key].unit + (" 이상" if op == ">=" else " 이하"))) for key, op, value in rules]
     line = "전날 고가" if high_days == 1 else f"{high_days}일 최고가"
     return "전날까지 " + ", ".join(parts) + "을(를) 모두 만족한 종목이 " + line + "를 넘으면 산다."
 
 
+def own_factors(db: Session, user: User) -> dict:
+    """The investor's registered factors by key."""
+    return {f.key: f for f in map(registered_factors.as_factor, registered_factors.registered(db, user))}
+
+
 @router.get("/strategies/builder", response_model=BuilderOptions)
-def builder_options(user: User = Depends(current_user)):
-    return {"factors": [{"key": f.key, "name": f.name, "group": f.group, "kind": f.kind, "formula": f.formula, "unit": f.unit} for f in composed.usable().values()],
+def builder_options(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    # The factors of the catalog, then the ones the investor registered.
+    return {"factors": [{"key": f.key, "name": f.name, "group": f.group, "kind": f.kind, "formula": f.formula, "unit": f.unit} for f in [*composed.usable().values(), *own_factors(db, user).values()]],
             "max_rules": composed.MAX_RULES, "defaults": composed.Params().to_json()}
 
 
@@ -156,7 +164,7 @@ def build_strategy(body: BuildInput, user: User = Depends(current_user), db: Ses
     except ValueError as error:
         raise ApiError(422, "invalid_rules", "rules", detail=str(error)) from None
     # The key carries the number of the row, which is known only after the row is there.
-    made = Strategy(key=f"{composed.KEY}:new:{user.user_id}", name=name, description=describe_rules(composed.parse(text), body.high_days), owner_user_id=user.user_id)
+    made = Strategy(key=f"{composed.KEY}:new:{user.user_id}", name=name, description=describe_rules(composed.parse(text), body.high_days, own_factors(db, user)), owner_user_id=user.user_id)
     db.add(made)
     db.flush()
     made.key = f"{composed.KEY}:{made.strategy_id}"

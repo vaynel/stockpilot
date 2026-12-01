@@ -851,6 +851,26 @@ class FactorStat(Base):
     condition: Mapped[dict | None] = mapped_column(JSONB)
 
 
+class UserFactor(Base):
+    """A factor an investor registered: one of the formulas of factors.TEMPLATES with a period and a name of their own.
+
+    What it computes is in its key (factors.custom_key), so a rule that names it needs no row to be read. The row
+    keeps the investor's name for it and makes it show among the factors a rule may use.
+    """
+
+    __tablename__ = "user_factors"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_user_factors_user_name"), UniqueConstraint("user_id", "formula", "period", name="uq_user_factors_user_formula_period"),
+                      CheckConstraint("period BETWEEN 2 AND 120", name="ck_user_factors_period"))
+    factor_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    formula: Mapped[str] = mapped_column(Text)
+    period: Mapped[int] = mapped_column()
+    # A changed definition would be a new version. So far a factor is registered once and not changed.
+    definition_version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class CashFlow(Base):
     """Money that went into or out of an account without a trade: a transfer, a dividend, interest.
 
