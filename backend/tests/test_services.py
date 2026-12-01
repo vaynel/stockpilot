@@ -60,7 +60,8 @@ def dart():
 def test_a_key_is_stored_only_after_dart_accepts_it(signed_in, fake, dart):
     first = signed_in.get("/api/settings/service-keys").json()["services"]
     assert [(s["provider"], s["category"], s["configured"], s["key_hint"]) for s in first] == [("dart", "data", False, None), ("tavily", "data", False, None), ("finnhub", "data", False, None),
-                                                                                              ("anthropic", "ai", False, None), ("openai", "ai", False, None), ("google", "ai", False, None)]
+                                                                                              ("anthropic", "ai", False, None), ("openai", "ai", False, None), ("google", "ai", False, None),
+                                                                                              ("claude_code", "ai", False, None), ("codex", "ai", False, None)]
     path = "/api/settings/service-keys/dart"
     # A key of the wrong shape is not sent to DART at all.
     wrong = signed_in.put(path, json={"api_key": "short"})
@@ -116,3 +117,58 @@ def test_every_service_checks_its_key_and_an_ai_is_chosen_from_the_models_of_a_s
     assert signed_in.get("/api/settings/service-keys").json()["ai"] == {"provider": None, "model": None}
     assert signed_in.put("/api/settings/ai", json={"provider": "anthropic", "model": "claude-opus-5-5"}).json()["code"] == "service_key_not_found"
     assert signed_in.put("/api/settings/ai", json={}).json() == {"provider": None, "model": None}
+
+
+def test_a_coding_agent_on_the_server_is_an_ai_without_a_key(signed_in, fake, monkeypatch):
+    import json
+    import subprocess
+
+    from app import agents
+
+    calls = []
+
+    def run(args, prompt, cwd):
+        calls.append((args, prompt))
+        return subprocess.CompletedProcess(args, 0, json.dumps({"is_error": False, "result": "ok", "usage": {"input_tokens": 12, "output_tokens": 1}, "modelUsage": {"claude-haiku-5-5": {}}}), "")
+
+    monkeypatch.setattr(agents, "run", run)
+    monkeypatch.setattr(agents, "path_of", lambda key: "/usr/bin/claude" if key == "claude_code" else None)
+    listed = {s["provider"]: s for s in signed_in.get("/api/settings/service-keys").json()["services"]}
+    assert (listed["claude_code"]["access"], listed["claude_code"]["installed"], listed["claude_code"]["configured"]) == ("agent", True, False)
+    assert (listed["codex"]["installed"], listed["anthropic"]["access"], listed["anthropic"]["installed"]) == (False, "key", None)
+    # An agent takes no key, and is not chosen before it has answered once.
+    assert signed_in.put("/api/settings/service-keys/claude_code", json={"api_key": "anything"}).json()["code"] == "no_key_needed"
+    assert signed_in.put("/api/settings/ai", json={"provider": "claude_code", "model": "sonnet"}).json()["code"] == "service_key_not_found"
+    assert signed_in.post("/api/settings/service-keys/codex/checks").json()["code"] == "agent_not_installed"
+    checked = signed_in.post("/api/settings/service-keys/claude_code/checks")
+    assert checked.status_code == 200 and checked.json()["configured"] is True and checked.json()["key_hint"] is None and checked.json()["verified_at"]
+    # The agent ran once, with its tools off and with no settings of the server's own.
+    args, prompt = calls[0]
+    assert args[:3] == ["/usr/bin/claude", "-p", "--output-format"] and args[args.index("--tools") + 1] == "" and args[args.index("--setting-sources") + 1] == "" and "--no-session-persistence" in args
+    assert signed_in.get("/api/settings/service-keys/claude_code/models").json()["models"][0] == {"id": "sonnet", "name": "Claude Sonnet"}
+    assert signed_in.put("/api/settings/ai", json={"provider": "claude_code", "model": "sonnet"}).json() == {"provider": "claude_code", "model": "sonnet"}
+    # An agent that is signed out says so in its answer, and the check fails.
+    monkeypatch.setattr(agents, "run", lambda args, prompt, cwd: subprocess.CompletedProcess(args, 1, json.dumps({"is_error": True, "result": "Not logged in"}), ""))
+    failed = signed_in.post("/api/settings/service-keys/claude_code/checks")
+    assert (failed.status_code, failed.json()["code"]) == (503, "agent_failed")
+    # Disconnecting it takes the choice away.
+    assert signed_in.delete("/api/settings/service-keys/claude_code").status_code == 204
+    assert signed_in.get("/api/settings/service-keys").json()["ai"] == {"provider": None, "model": None}
+
+
+def test_the_agent_gets_no_secret_of_the_server_in_its_environment(monkeypatch):
+    import subprocess
+
+    from app import agents
+
+    seen = {}
+
+    def fake_run(args, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(args, 0, "{}", "")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://secret")
+    monkeypatch.setenv("STOCKPILOT_SECRET_KEY", "secret")
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    agents.run(["claude"], "prompt", "/tmp")
+    assert set(seen["env"]) <= {"HOME", "PATH", "LANG", "USER"} and seen["input"] == "prompt" and seen["cwd"] == "/tmp"

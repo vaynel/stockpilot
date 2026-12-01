@@ -281,3 +281,47 @@ def test_the_weekly_report_lists_what_is_held_and_how_each_stock_moved(signed_in
         held = weekly.facts(db, db.scalar(select(User)), monday, now().astimezone(KST).date())["holdings"]
     # A stock held before the week moves from its last close. One bought in the week moves from what was paid.
     assert [(h["name"], h["change_pct"], h["pnl_krw"], h["new"]) for h in held] == [("삼성전자", 2.5, 20_000.0, False), ("NAVER", 5.0, 10_000.0, True)]
+
+
+def test_a_chosen_ai_writes_the_titles_and_a_title_with_a_number_of_its_own_is_thrown_away(signed_in, fake, monkeypatch):
+    import json
+    import subprocess
+
+    from app import agents
+    from app.reports import writer
+
+    account, monday = connect(signed_in), last_monday()
+    seed_week(account, monday)
+    sent = []
+
+    def run(args, prompt, cwd):
+        sent.append(prompt)
+        if "ok 라고만" in prompt:
+            text = "ok"
+        else:  # a fence around the JSON, one invented number, one title missing, one middle dot
+            text = "```json\n" + json.dumps({"goal": "목표 3%에 0.6%p 못 미친 한 주", "weeks": "9주 연속 플러스", "market": "반도체가 사흘을 이끌었다", "movers": "반도체 생산 강세\u00b72차전지 약세",
+                                             "trades": "3승 2패, 삼성전자가 최고"}, ensure_ascii=False) + "\n```"
+        return subprocess.CompletedProcess(args, 0, json.dumps({"is_error": False, "result": text, "usage": {"input_tokens": 900, "output_tokens": 80}, "modelUsage": {"claude-sonnet-5-5": {}}}), "")
+
+    monkeypatch.setattr(agents, "run", run)
+    monkeypatch.setattr(agents, "path_of", lambda key: "/usr/bin/claude")
+    monkeypatch.setattr(service, "start", service.execute)
+    signed_in.post("/api/settings/service-keys/claude_code/checks")
+    signed_in.put("/api/settings/ai", json={"provider": "claude_code", "model": "sonnet"})
+    report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
+    titles = report["body"]["titles"]
+    assert (report["writer"], report["ai_model"], report["title"]) == ("claude_code", "claude-sonnet-5-5", "목표 3%에 0.6%p 못 미친 한 주")
+    assert titles["market"] == "반도체가 사흘을 이끌었다" and titles["trades"] == "3승 2패, 삼성전자가 최고"
+    # The middle dot the model wrote is not kept.
+    assert titles["movers"] == "반도체 생산 강세, 2차전지 약세"
+    # Nine weeks is nowhere in the facts: the rule's title stays. So does the one the model did not write.
+    assert titles["weeks"] == "1주 가운데 1주가 플러스" and titles["next"]
+    assert [w for w in report["warnings"] if w.startswith("ai")] == ["ai_number:weeks", "ai_title_missing:next"]
+    # The model was given returns, counts and names, and no amount of money.
+    asked = sent[-1]
+    assert '"return_pct": 2.4' in asked and "삼성전자" in asked and "48000" not in asked and "2048000" not in asked and "profit_krw" not in asked
+    assert set(writer.brief(report["facts"])) == {"week", "goal", "weeks", "market", "movers", "trades", "next"}
+    # An agent that fails leaves the rule's titles and says so.
+    monkeypatch.setattr(agents, "run", lambda args, prompt, cwd: subprocess.CompletedProcess(args, 1, "not json", "boom"))
+    again = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
+    assert again["writer"] == "rule" and again["body"]["titles"]["goal"] == "목표에 0.6%p 모자란 한 주" and "ai:agent_failed" in again["warnings"]

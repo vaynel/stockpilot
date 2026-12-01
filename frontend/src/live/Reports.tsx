@@ -93,6 +93,7 @@ export interface ReportDetail extends ReportRow {
 }
 
 const kindNames: Record<Kind, string> = { weekly: '주간 운용', stock: '종목 분석', portfolio: '포트폴리오 종합' }
+const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
 const statusNames = { writing: '작성 중', done: '완료', failed: '실패' } as const
 const weekdays = '일월화수목금토'
 const weekday = (date: string) => weekdays[new Date(date + 'T00:00:00Z').getUTCDay()]
@@ -690,7 +691,8 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
   )
   const foot = (
       <p className="wr-foot muted">
-        {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : report.writer + '가'} 썼습니다. 작성 {stamp(report.finished_at)}.
+        {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '가'} 썼습니다.
+        {report.warnings?.some((w) => w.startsWith('ai')) ? ' AI가 쓰지 못했거나 확인되지 않은 숫자를 쓴 제목은 서버의 규칙이 쓴 것으로 두었습니다.' : ''} 작성 {stamp(report.finished_at)}.
       </p>
   )
 

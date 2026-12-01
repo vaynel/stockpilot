@@ -210,6 +210,9 @@ export function CriteriaPage({ params }: { params: URLSearchParams }) {
 
 interface Service {
   provider: string
+  // key: a service reached with a stored key. agent: a coding agent signed in on the server, such as Claude Code. It has no key.
+  access?: 'key' | 'agent'
+  installed?: boolean | null
   name: string
   category: 'data' | 'ai'
   purpose: string
@@ -330,7 +333,7 @@ export function Services({ params }: { params: URLSearchParams }) {
       <section className="card" aria-labelledby="services-title">
         <div className="list-head">
           <h2 id="services-title">서비스와 키</h2>
-          <small>키는 저장할 때 그 서비스에 물어 확인하고, 마지막 네 글자만 보여 줍니다.</small>
+          <small>키는 저장할 때 그 서비스에 물어 확인하고, 마지막 네 글자만 보여 줍니다. Claude Code와 Codex는 키 없이 서버에 로그인된 것을 씁니다.</small>
         </div>
         {services === null ? (
           <p role="status">불러오는 중입니다.</p>
@@ -345,21 +348,23 @@ export function Services({ params }: { params: URLSearchParams }) {
                 <strong>{s.name}</strong>,
                 categoryNames[s.category],
                 s.purpose,
-                <Badge tone={s.configured ? 'ok' : 'none'}>{s.configured ? '연결됨' : '키 없음'}</Badge>,
-                s.key_hint ?? none,
+                <Badge tone={s.configured ? 'ok' : 'none'}>{s.configured ? '연결됨' : s.access !== 'agent' ? '키 없음' : s.installed ? '확인 전' : '설치 안 됨'}</Badge>,
+                s.access === 'agent' ? '서버의 로그인' : (s.key_hint ?? none),
                 s.verified_at ? stamp(s.verified_at) : none,
                 viewer ? (
                   none
                 ) : (
                   <span className="row-tools">
-                    <button type="button" className="icon-button" aria-label={s.name + (s.configured ? ' 키 바꾸기' : ' 키 입력')} title={s.configured ? '키 바꾸기' : '키 입력'} onClick={() => open(s)}>
+                    {/* An agent has no key to enter: checking it once is what connects it. Its slot stays, so the tools of every row line up. */}
+                    <button type="button" className="icon-button" aria-label={s.name + (s.configured ? ' 키 바꾸기' : ' 키 입력')} title={s.configured ? '키 바꾸기' : '키 입력'} onClick={() => open(s)}
+                      style={s.access === 'agent' ? { visibility: 'hidden' } : undefined} disabled={s.access === 'agent'}>
                       <Icon name="key" />
                     </button>
-                    <button type="button" className="icon-button" aria-label={s.name + ' 연결 확인'} title="연결 확인" disabled={!s.configured || busy === s.provider}
-                      onClick={() => act(s, () => api('POST', '/settings/service-keys/' + s.provider + '/checks'), s.name + '가 저장한 키를 받아 주었습니다.')}>
+                    <button type="button" className="icon-button" aria-label={s.name + ' 연결 확인'} title={busy === s.provider ? '확인하는 중' : '연결 확인'} disabled={(s.access === 'agent' ? !s.installed : !s.configured) || busy === s.provider}
+                      onClick={() => act(s, () => api('POST', '/settings/service-keys/' + s.provider + '/checks'), s.access === 'agent' ? s.name + '가 답했습니다. 사용할 AI로 고를 수 있습니다.' : s.name + '가 저장한 키를 받아 주었습니다.')}>
                       <Icon name="refresh" />
                     </button>
-                    <button type="button" className="icon-button danger" aria-label={s.name + ' 키 삭제'} title="키 삭제" disabled={!s.configured || busy === s.provider} onClick={() => (setRemoving(s), removeDialog.current?.showModal())}>
+                    <button type="button" className="icon-button danger" aria-label={s.name + (s.access === 'agent' ? ' 연결 해제' : ' 키 삭제')} title={s.access === 'agent' ? '연결 해제' : '키 삭제'} disabled={!s.configured || busy === s.provider} onClick={() => (setRemoving(s), removeDialog.current?.showModal())}>
                       <Icon name="trash" />
                     </button>
                   </span>
@@ -450,16 +455,17 @@ export function Services({ params }: { params: URLSearchParams }) {
         </form>
       </dialog>
       <dialog ref={removeDialog} aria-labelledby="service-remove-title">
-        <h2 id="service-remove-title">키 삭제</h2>
+        <h2 id="service-remove-title">{removing?.access === 'agent' ? '연결 해제' : '키 삭제'}</h2>
         <p>
-          {removing?.name} 키를 삭제합니다.{removing && removing.provider === ai.provider ? ' 이 서비스를 사용할 AI로 골라 두었으므로 그 선택도 없어집니다.' : ''}
+          {removing?.access === 'agent' ? removing.name + '의 연결을 해제합니다. 서버의 로그인은 그대로 남습니다.' : removing?.name + ' 키를 삭제합니다.'}
+          {removing && removing.provider === ai.provider ? ' 이 서비스를 사용할 AI로 골라 두었으므로 그 선택도 없어집니다.' : ''}
         </p>
         <div className="work-actions">
           <button type="button" autoFocus onClick={() => removeDialog.current?.close()}>
             취소
           </button>
-          <button type="button" className="danger-fill" onClick={() => (removeDialog.current?.close(), removing && act(removing, () => api('DELETE', '/settings/service-keys/' + removing.provider), removing.name + ' 키를 지웠습니다.'))}>
-            삭제
+          <button type="button" className="danger-fill" onClick={() => (removeDialog.current?.close(), removing && act(removing, () => api('DELETE', '/settings/service-keys/' + removing.provider), removing.name + (removing.access === 'agent' ? '의 연결을 해제했습니다.' : ' 키를 지웠습니다.')))}>
+            {removing?.access === 'agent' ? '해제' : '삭제'}
           </button>
         </div>
       </dialog>

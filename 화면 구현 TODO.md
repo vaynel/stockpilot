@@ -100,4 +100,4 @@
 
 ## 2026-12-01에 더한 것
 
-- [x] **외부 서비스 연동** (`services`): 설정의 한 표에 DART, Tavily, Finnhub, Anthropic, OpenAI, Google의 키를 넣는다. 저장할 때 그 서비스에 물어 확인한다. 사용할 AI와 모델도 여기서 고른다. AI 모델(`model`) 화면은 이 화면에 합쳤다. 이 값들을 쓰는 기능은 리포트와 함께 만든다.
+- [x] **외부 서비스 연동** (`services`): 설정의 한 표에 DART, Tavily, Finnhub, Anthropic, OpenAI, Google의 키를 넣는다. 저장할 때 그 서비스에 물어 확인한다. 사용할 AI와 모델도 여기서 고른다. AI 모델(`model`) 화면은 이 화면에 합쳤다. 2026-12-01에 키 없이 쓰는 AI 두 줄(Claude Code, Codex)을 더했다. 서버에 로그인된 에이전트이고 "연결 확인"을 한 번 누르면 연결된다. 고른 AI는 주간 리포트의 제목을 쓴다.

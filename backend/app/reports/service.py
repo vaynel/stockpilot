@@ -15,7 +15,7 @@ from ..brokers.base import KST
 from ..db import session_factory
 from ..market import series
 from ..models import Report, User
-from . import portfolio, weekly
+from . import portfolio, weekly, writer
 
 # A report still being written after this long is taken as failed.
 STALE_MINUTES = 10
@@ -81,13 +81,14 @@ def write(db: Session, report: Report) -> None:
         except Exception:  # noqa: BLE001
             db.rollback()
         found = weekly.facts(db, user, report.period_start, today)
-        titles = weekly.titles(found)
+        # The rule writes the titles first. A chosen language model then rewrites them, and each of its titles is kept only if its numbers are ours.
+        titles, answer, doubts = writer.titles(db, user, found, weekly.titles(found))
         report.facts, report.body = jsonable_encoder(found), {"titles": titles}
         report.title = titles["goal"]
         report.warnings = [name for name, value in (("indices", found["market"]["indices"]), ("investors", found["market"]["investors"]),
-                                                    ("tiles", found["market"]["tiles"]), ("news", None), ("night_futures", found["next"]["night_futures_pct"])) if value is None]
-        # The titles came from the rule in weekly.titles, not from a language model.
-        report.ai_provider, report.ai_model = "rule", None
+                                                    ("tiles", found["market"]["tiles"]), ("news", None), ("night_futures", found["next"]["night_futures_pct"])) if value is None] + doubts
+        report.ai_provider, report.ai_model = (answer.provider, answer.model) if answer else ("rule", None)
+        report.input_tokens, report.output_tokens = (answer.input_tokens, answer.output_tokens) if answer else (None, None)
         report.status, report.error = "done", None
     except Exception as error:  # noqa: BLE001  a broken report must not take the server down
         db.rollback()
