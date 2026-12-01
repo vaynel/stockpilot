@@ -11,6 +11,7 @@ import { backLink, logSection, portfolioSection, sectionOf, settingsSection, str
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
 import { PlanCompare as LivePlanCompare, PlanDecision as LivePlanDecision, PlanLog as LivePlanLog, PlanReplay as LivePlanReplay } from './live/Plans'
 import { Builder as LiveBuilder } from './live/Builder'
+import { Combos as LiveCombos } from './live/Combos'
 import { CriteriaPage as LiveCriteria, Goal as LiveGoal, Services as LiveServices } from './live/Preferences'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
@@ -60,6 +61,8 @@ const strategyScreens = {
   factors: demo ? FactorList : LiveFactorList,
   factor: demo ? FactorDetail : LiveFactorDetail,
   builder: demo ? Builder : LiveBuilder,
+  // No example screen: the example site goes back to the list.
+  combos: demo ? moved('strategies') : LiveCombos,
   strategy: demo ? StrategyDetail : LiveStrategyDetail,
   backtests: demo ? BacktestList : LiveBacktests,
   bar: demo ? BarPage : LiveCriteria,
@@ -86,7 +89,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'reports', 'weekly', 'holdingsReport', 'log', 'decision', 'replay', 'compare', 'builder', 'research', 'result', 'assignment', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'reports', 'weekly', 'holdingsReport', 'log', 'decision', 'replay', 'compare', 'builder', 'combos', 'research', 'result', 'assignment', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },
