@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.4 |
+| 문서 버전 | 1.5 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `1c806ec` |
+| 기준 커밋 | `1e2dcd4` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 71개 |
+| 경로의 수 | 72개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -94,6 +94,7 @@
 | GET | [`/api/journal/days/{day}`](#get-apijournaldaysday) | 하루의 매매일지와 그날의 체결이다 |
 | PUT | [`/api/journal/days/{day}`](#put-apijournaldaysday) | 하루의 매매일지를 쓴다 |
 | DELETE | [`/api/journal/days/{day}`](#delete-apijournaldaysday) | 하루의 매매일지를 지운다 |
+| GET | [`/api/journal/days/{day}/chart`](#get-apijournaldaysdaychart) | 그날 한 종목의 분봉과 그 위에 놓을 내 체결이다 |
 | GET | [`/api/stocks`](#get-apistocks) | 이름이나 코드로 종목을 찾는다 |
 | GET | [`/api/watch-groups`](#get-apiwatch-groups) | 관심 그룹과 그 종목이다 |
 | POST | [`/api/watch-groups`](#post-apiwatch-groups) | 관심 그룹을 만든다 |
@@ -429,6 +430,19 @@
 | `day` | 경로 | date | 필수 | |
 
 - **응답** `204` (성공, 본문 없음): 본문 없음
+
+### GET /api/journal/days/{day}/chart
+
+그날 한 종목의 분봉과 그 위에 놓을 내 체결이다. 매매일지의 차트가 쓴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+| `symbol` | 쿼리 | string | 필수 | |
+
+- **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)
+- 저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.
+- 분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다.
 
 ## 종목과 관심종목
 
@@ -1017,3 +1031,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.2 | 2026-12-01 | Swagger 화면을 열었다. 경로의 글을 `backend/app/apidoc.py`로 옮겨 OpenAPI 문서와 함께 쓴다. 같은 파일의 도우미가 내는 오류도 경로의 오류에 적는다. |
 | 1.3 | 2026-12-01 | 설정(주간 목표, 통과 기준, 외부 서비스 키), 회차 기록과 재생, 전략 만들기의 경로 15개를 더했다. 금액이 문자열로 온다는 설명을 숫자로 고쳤다. |
 | 1.4 | 2026-12-01 | 외부 서비스에 Tavily, Finnhub, Anthropic, OpenAI, Google을 더했다. 모델 목록(`GET /settings/service-keys/{provider}/models`)과 사용할 AI(`PUT /settings/ai`)를 더했다. |
+| 1.5 | 2026-12-01 | 매매일지의 차트(`GET /journal/days/{day}/chart`)를 더했다. |
