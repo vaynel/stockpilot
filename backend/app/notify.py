@@ -18,7 +18,7 @@ from .models import Notification, NotificationChannel
 from .security import decrypt_json, encrypt_json, mask_tail
 
 # What a channel can ask for, in the order the screen lists them.
-KINDS = ("order_accepted", "order_rejected", "filled", "account_stopped", "watcher_stalled")
+KINDS = ("order_sent", "order_accepted", "order_rejected", "filled", "order_cancelled", "account_stopped", "watcher_stalled")
 # A message that failed this often is given up.
 ATTEMPTS = 5
 # A message older than this is not sent any more: by then it would mislead more than it tells.

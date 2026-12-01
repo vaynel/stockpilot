@@ -32,9 +32,11 @@ interface Alerts {
 const channelNames = { discord: 'Discord', slack: 'Slack' } as const
 // What a channel can ask for. The second text says when the message is sent.
 export const kindNames: Record<string, [string, string]> = {
+  order_sent: ['주문 전송', '자동 주문을 증권사로 보냈을 때. 방향과 요청 수량을 보냅니다'],
   order_accepted: ['주문 접수', '증권사가 자동 주문을 받았을 때'],
   order_rejected: ['주문 거절', '증권사가 주문을 거절했거나 접수 여부를 확인하지 못했을 때'],
-  filled: ['체결', '자동 주문이 체결될 때마다. 청산이 끝나면 계획의 손익을 함께 보냅니다'],
+  filled: ['체결', '자동 주문이 체결될 때마다. 부분 체결과 전량 체결을 나눠 적고, 청산이 끝나면 계획의 손익을 함께 보냅니다'],
+  order_cancelled: ['주문 취소', '증권사에서 잔량 취소가 확정됐을 때. 취소된 수량과 이미 체결된 수량을 보냅니다'],
   account_stopped: ['계좌 자동 중지', '하루 손실 한도에 닿았거나 주문이 3회 연속 거절됐을 때'],
   watcher_stalled: ['감시 프로세스 멈춤', '장중에 감시가 3분 넘게 돌지 않을 때. 5분마다 확인합니다'],
 }
@@ -52,6 +54,8 @@ export function Alerts({ params }: { params: URLSearchParams }) {
   const [removing, setRemoving] = useState<Channel | null>(null)
   const [formError, setFormError] = useState<{ field: string; text: string } | null>(null)
   const [testing, setTesting] = useState('')
+  const [resending, setResending] = useState('')
+  const [sentMessage, setSentMessage] = useState<{ text: string; bad?: boolean } | null>(null)
   const load = () => api<Alerts>('GET', '/notifications').then((next) => (setData(next), setError('')), (reason) => setError(explain(reason)))
   useEffect(() => {
     load()
@@ -101,6 +105,18 @@ export function Alerts({ params }: { params: URLSearchParams }) {
     setTesting('')
     await load()
   }
+  // Sends one failed message again. The result is said beside the list it belongs to.
+  async function resend(note: Sent) {
+    setResending(note.notification_id)
+    try {
+      await api('POST', '/notifications/' + note.notification_id + '/deliveries')
+      setSentMessage({ text: '알림을 다시 보냈습니다. 주문은 다시 나가지 않습니다.' })
+    } catch (reason) {
+      setSentMessage({ text: explain(reason), bad: true })
+    }
+    setResending('')
+    await load()
+  }
   const full = !!data && data.channels.length >= data.channel_limit
   return (
     <Frame screen="alerts" title="알림" params={params} caption="">
@@ -138,7 +154,10 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                   key: c.channel_id,
                   cells: [
                     <strong>{nameOf(c)}</strong>,
-                    <span title={c.events.map((k) => kindNames[k]?.[0] ?? k).join(', ')}>{c.events.length === data.kinds.length ? '전체' : c.events.map((k) => kindNames[k]?.[0] ?? k).join(', ')}</span>,
+                    // More than three names would push the tools out of the row. The count stands for them and the title lists them.
+                    <span title={c.events.map((k) => kindNames[k]?.[0] ?? k).join(', ')}>
+                      {c.events.length === data.kinds.length ? '전체' : c.events.length > 3 ? data.kinds.length + '종 가운데 ' + c.events.length + '종' : c.events.map((k) => kindNames[k]?.[0] ?? k).join(', ')}
+                    </span>,
                     c.last_sent_at ? stamp(c.last_sent_at) : none,
                     // A phone hides the switch column, so the status says when a channel is off. The dialog can switch it there.
                     !c.enabled ? <Badge tone="none">꺼짐</Badge> : c.last_error ? <Badge tone="bad">전송 실패</Badge> : c.last_sent_at ? <Badge tone="ok">정상</Badge> : <Badge tone="none">전송 전</Badge>,
@@ -169,11 +188,16 @@ export function Alerts({ params }: { params: URLSearchParams }) {
           </section>
           <section className="card alert-list" aria-labelledby="sent-title">
             <h2 id="sent-title">최근 알림</h2>
+            {sentMessage && (
+              <p className={sentMessage.bad ? 'field-error' : undefined} role={sentMessage.bad ? 'alert' : 'status'}>
+                {sentMessage.text}
+              </p>
+            )}
             {data.recent.length ? (
               <DataTable
                 grid
                 label="최근 알림"
-                columns={[{ label: '발생 일시' }, { label: '종류', detail: true }, { label: '내용', wide: true }, { label: '결과' }]}
+                columns={[{ label: '발생 일시' }, { label: '종류', detail: true }, { label: '내용', wide: true }, { label: '결과' }, { label: '관리', end: true }]}
                 rows={data.recent.map((n) => ({
                   key: n.notification_id,
                   cells: [
@@ -183,6 +207,14 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                       {n.text}
                     </span>,
                     <Badge tone={n.status === 'sent' ? 'ok' : n.status === 'failed' ? 'bad' : 'none'}>{sentNames[n.status]}</Badge>,
+                    // Only a message that failed can be sent again. The other rows keep the cell empty.
+                    n.status === 'failed' ? (
+                      <span className="row-tools">
+                        <button type="button" className="icon-button" aria-label={'다시 보내기 ' + (kindNames[n.kind]?.[0] ?? n.kind) + ' ' + stamp(n.created_at)} title="다시 보내기" disabled={resending === n.notification_id} onClick={() => resend(n)}>
+                          <Icon name="send" />
+                        </button>
+                      </span>
+                    ) : null,
                   ],
                 }))}
               />
@@ -191,7 +223,7 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                 <p>아직 알릴 일이 없었습니다.</p>
               </div>
             )}
-            <p className="help">"보내지 않음"은 그 종류를 받는 켜진 채널이 없었다는 뜻입니다.</p>
+            <p className="help">"보내지 않음"은 그 종류를 받는 켜진 채널이 없었다는 뜻입니다. "전송 실패"는 다섯 번 보내도 닿지 않은 알림이고, 그 줄에서 다시 보낼 수 있습니다.</p>
           </section>
         </>
       )}

@@ -7,6 +7,7 @@ Three rules hold everywhere in this module.
 2. An intent whose call ended without an answer is never sent again. The broker's order list decides whether it exists.
 3. A plan changes only by fills the broker reported, never by what an order hoped for.
 """
+import logging
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -27,6 +28,7 @@ SENDING_TIMEOUT = timedelta(seconds=30)
 UNKNOWN_TIMEOUT = timedelta(seconds=90)
 # This many refused orders in a row stop the account.
 FAILURE_LIMIT = 3
+log = logging.getLogger(__name__)
 
 
 def control(db: Session) -> TradingControl:
@@ -44,10 +46,23 @@ def event(db: Session, plan: TradePlan, kind: str, **detail) -> None:
     db.add(TradePlanEvent(plan_id=plan.plan_id, kind=kind, detail={k: str(v) if isinstance(v, Decimal) else v for k, v in detail.items()} or None))
 
 
-def tell(db: Session, account: Account, kind: str, plan: TradePlan | None, text: str) -> None:
-    """Stores a message to the owner of the account. It is sent after the commit that makes it true."""
-    subject = f"[{account.account_alias}] " + (f"{plan.name or plan.symbol} " if plan else "")
-    notify.emit(db, account.user_id, kind, subject + text, account_id=account.account_id)
+def tell(db: Session, account: Account, kind: str, plan: TradePlan | None, text: str, dedupe: str | None = None) -> None:
+    """Stores a message to the owner of the account. It is sent after the commit that makes it true.
+
+    A message that can not be stored is logged and dropped: the order it speaks of goes on without it.
+    """
+    try:
+        subject = f"[{account.account_alias}] " + (f"{plan.name or plan.symbol} " if plan else "")
+        with db.begin_nested():
+            notify.emit(db, account.user_id, kind, subject + text, account_id=account.account_id, dedupe=dedupe)
+    except Exception:  # noqa: BLE001  a notification must never fail the order path
+        log.exception("notification %s was not stored", kind)
+
+
+def _tell_sent(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) -> None:
+    """The request left for the broker. Told once per intent, whatever the answer was and whoever found it."""
+    at = (intent.sent_at or now()).astimezone(KST).strftime("%H:%M:%S")
+    tell(db, account, "order_sent", plan, f"{_side(intent)} 주문 전송: {intent.qty}주, 지정가 {int(intent.limit_price_krw):,}원, 전송 {at}", dedupe=f"order_sent:{intent.intent_id}")
 
 
 def stop_account(db: Session, account: Account, stop_type: str, reason: str, said: str) -> None:
@@ -183,6 +198,9 @@ def send(db: Session, intent_id: int) -> str:
             api, token = _api(db, account, fresh=True)
             receipt = api.place_order(token, intent.symbol, intent.side, intent.qty, int(intent.limit_price_krw))
     except BrokerError as error:
+        if error.code in ("order_unknown", "order_rejected"):
+            # The request reached the order desk, or may have. A call that never left is not told as sent.
+            _tell_sent(db, intent, plan, account)
         if error.code == "order_unknown":
             intent.status = "unknown"
             event(db, plan, "order_unknown", purpose=intent.purpose, detail=str(error)[:200])
@@ -217,6 +235,7 @@ def _accept(db: Session, intent: OrderIntent, plan: TradePlan, account: Account,
                       status="accepted", ordered_at=intent.sent_at or now(), order_price_krw=intent.limit_price_krw, order_qty=intent.qty, source="auto")
         db.add(order)
         db.flush()
+    _tell_sent(db, intent, plan, account)
     order.source = "auto"
     for fill in db.scalars(select(Fill).where(Fill.order_id == order.order_id)):
         fill.source = "auto"
@@ -288,8 +307,14 @@ def apply_fills(db: Session, account: Account) -> None:
                 plan.held_qty -= delta
             event(db, plan, "filled", purpose=intent.purpose, qty=delta, price=str(round(amount / delta, 2)), held=plan.held_qty)
             done = f", 계획 손익 {int(plan.sold_krw - plan.bought_krw):+,}원" if intent.purpose == "exit" and plan.held_qty == 0 else ""
-            tell(db, account, "filled", plan, f"{'매수' if intent.purpose == 'entry' else '매도'} 체결: {delta}주, {int(round(amount / delta)):,}원, 보유 {plan.held_qty}주{done}")
+            left = max(order.order_qty - order.filled_qty, 0)
+            tell(db, account, "filled", plan, f"{'매수' if intent.purpose == 'entry' else '매도'} {'전량' if left == 0 else '부분'} 체결: {delta}주, {int(round(amount / delta)):,}원, "
+                                              f"누적 {order.filled_qty}주, 잔량 {left}주, 보유 {plan.held_qty}주{done}")
         finished = order.status in ("filled", "cancelled", "expired") or _left_open(order) == 0
+        if finished and order.status != "expired" and order.filled_qty < order.order_qty:
+            # The broker no longer holds the rest. This is the confirmation, not the request: `cancel` only asks.
+            tell(db, account, "order_cancelled", plan, f"{_side(intent)} 주문 취소 확정: 취소 {order.order_qty - order.filled_qty}주, 체결 {order.filled_qty}주, 주문번호 {intent.broker_order_no}",
+                 dedupe=f"order_cancelled:{intent.intent_id}")
         if intent.purpose == "entry" and plan.state == "holding" and not finished and order.status == "partially_filled" and not intent.cancel_requested_at:
             # Part of the entry filled. The plan holds that much and the rest is withdrawn.
             cancel(db, intent)

@@ -1,4 +1,6 @@
 """Where notifications go: the investor's Discord or Slack webhooks, and what was sent lately."""
+from datetime import datetime
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -109,3 +111,45 @@ def test_channel(channel_id: str, user: User = Depends(current_user), db: Sessio
     found.last_sent_at, found.last_error = now(), None
     db.commit()
     return channel_body(found)
+
+
+class NotificationRecord(BaseModel):
+    notification_id: str
+    created_at: datetime
+    kind: str = Field(description="알림의 종류. `GET /notifications`의 `kinds` 가운데 하나다.")
+    text: str
+    status: str = Field(description="`pending`, `sent`, `failed`, `skipped` 가운데 하나")
+    attempts: int = Field(description="보내 본 횟수. 다시 보낸 횟수를 더한 값이다.")
+    sent_at: datetime | None
+    error: str | None = Field(description="마지막으로 실패한 사유. 주소는 들어 있지 않다.")
+
+
+@router.post("/notifications/{notification_id}/deliveries", response_model=NotificationRecord)
+def resend_notification(notification_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Sends one failed notification again, now. Only the message goes out: no order, fill or ledger row is made."""
+    note = db.get(Notification, int(notification_id)) if notification_id.isdigit() else None
+    if not note or note.user_id != user.user_id:
+        raise ApiError(404, "notification_not_found", "notification_id")
+    if note.status != "failed":
+        raise ApiError(409, "notification_not_failed", "notification_id")
+    channels = [c for c in db.scalars(select(NotificationChannel).where(NotificationChannel.user_id == user.user_id, NotificationChannel.enabled).order_by(NotificationChannel.channel_id)) if note.kind in c.events]
+    if not channels:
+        raise ApiError(409, "no_channel_for_kind", "notification_id")
+    errors = []
+    for channel in channels:
+        try:
+            notify.post(channel, note.text)
+            channel.last_sent_at, channel.last_error = now(), None
+        except notify.NotifyError as error:
+            channel.last_error = str(error)
+            errors.append(str(error))
+    note.attempts += 1
+    if len(errors) < len(channels):
+        note.status, note.sent_at, note.error = "sent", now(), errors[0] if errors else None
+    else:
+        note.error = errors[0]
+    db.commit()
+    if note.status != "sent":
+        raise ApiError(502, "notification_failed", "notification_id", retryable=True, detail=note.error)
+    return {"notification_id": str(note.notification_id), "created_at": note.created_at, "kind": note.kind, "text": note.text, "status": note.status, "attempts": note.attempts,
+            "sent_at": note.sent_at, "error": note.error}
