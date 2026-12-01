@@ -11,7 +11,7 @@ import re
 
 GROUPS = [
     ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]), ("리포트", ["/reports"]),
-    ("종목과 관심종목", ["/stocks", "/watch-groups"]), ("전략과 백테스트", ["/strategies", "/backtests", "/myfin-rules", "/factors"]),
+    ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/myfin-rules", "/factors"]),
     ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
 # (what it does, what it answers with, notes)
@@ -53,6 +53,11 @@ R = {
     "DELETE /watch-groups/{group_id}": ("관심 그룹을 지운다.", "본문 없음", ["배정이 쓰고 있는 그룹은 지울 수 없다."]),
     "POST /watch-groups/{group_id}/items": ("그룹에 종목을 넣는다. 여러 개를 한 번에 넣는다.", "바뀐 그룹", ["이미 있는 종목은 건너뛴다.", "종목 목록에 없는 코드가 하나라도 있으면 아무것도 넣지 않는다 (`unknown_symbol`)."]),
     "DELETE /watch-groups/{group_id}/items/{symbol}": ("그룹에서 종목을 뺀다.", "바뀐 그룹", []),
+    "GET /disclosures": ("보유 종목과 관심 종목의 공시다. 수집해 둔 것을 접수일이 최근인 것부터 준다.", "`start`, `end`, `total`, `risk_words`, `coverage`, `disclosures[]`",
+                         ["DART에 묻지 않는다. 자동 수집이 종목마다 6시간에 한 번 읽어 둔 것을 준다. 수집은 30일 전의 접수일까지 한다.",
+                          "위험 공시는 보고서 이름에 `risk_words`의 낱말이 든 공시다. `risk_only`로 위험 공시만 본다.",
+                          "`symbol`을 주면 그 종목만 본다. DART에 회사 코드가 없고 보유하거나 관심 그룹에 넣지도 않은 종목이면 `404 symbol_not_found`다.",
+                          "`coverage.unknown`의 종목은 DART에 회사 코드가 없어 읽지 않는다. ETF가 그렇다. DART 키를 저장한 사용자가 없으면 수집하지 않아 목록이 빈다."]),
     "GET /strategies": ("전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다.", "`strategies[]`(`strategy_id`, `key`, `name`, `description`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`", ["`backtest`는 버전마다 가장 최근에 끝난 실행 가운데 수익률이 가장 높은 것이다. 정식 검증이 연구 실행보다 먼저다.", "`real`은 그 전략의 버전이 만든 닫힌 계획의 합이다. 수수료와 세금을 빼기 전이다."]),
     "POST /strategies/{strategy_id}/versions": ("숫자를 바꾼 새 버전을 만든다. 새 버전은 `untested`로 시작한다.", "만든 버전", ["숫자가 같은 버전이 이미 있으면 거절한다 (`version_exists`)."]),
     "POST /backtests": ("백테스트를 요청한다. 바로 `202`로 답하고 서버가 뒤에서 돌린다.", "실행 한 건. `status`가 `queued`다", ["`universe.kind`는 `watch_group`, `watch_all`(모든 관심종목), `bars_all`(분봉이 있는 전체 종목), `symbols` 가운데 하나다.", "`purpose`가 `formal`이면 끝났을 때의 판정이 버전의 상태가 된다.", "돌고 있는 실행이 있으면 거절한다 (`backtest_running`).", "직접 보낸 종목은 300개까지, 서버가 만드는 넓은 대상은 3,000개까지다. 넘으면 `universe_too_large`다."]),

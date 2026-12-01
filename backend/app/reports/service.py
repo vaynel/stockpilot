@@ -13,7 +13,8 @@ from sqlalchemy.orm import Session
 from ..auth import now
 from ..brokers.base import KST
 from ..db import session_factory
-from ..market import series
+from .. import external
+from ..market import disclosures, series
 from ..models import Report, User
 from . import portfolio, weekly, writer
 
@@ -49,16 +50,38 @@ def create_portfolio(db: Session, user: User, today: date) -> Report:
     return report
 
 
+def read_disclosures(db: Session, user: User, today: date) -> list[str]:
+    """Brings the filings of the held stocks up to date with the investor's own DART key. Returns what went wrong, as warnings.
+
+    Without a key nothing is read. What the collector stored with another key is still used.
+    """
+    key = external.key_of(db, user.user_id, "dart")
+    if not key:
+        return []
+    try:
+        disclosures.refresh_corps(db, key)
+        held = [symbol for symbol, users in disclosures.held_by(db).items() if user.user_id in users]
+        found = disclosures.read(db, key, held, today, every=timedelta(hours=1))
+        return ["disclosures:" + found["error"]] if found["error"] else []
+    except disclosures.DartError as error:
+        db.rollback()
+        return ["disclosures:" + error.code]
+
+
 def write_portfolio(db: Session, report: Report, user: User) -> None:
     today = report.period_end
     try:  # beta and the eight weeks need KOSPI for about five months
         series.refresh_index(db, "kospi", today - timedelta(days=160), today)
     except Exception:  # noqa: BLE001
         db.rollback()
+    doubts = read_disclosures(db, user, today)
     found = portfolio.facts(db, user, today)
     body = portfolio.text(found)
     report.facts, report.body, report.title = jsonable_encoder(found), body, body["conclusion"]
-    report.warnings = ["themes", "disclosures"] + [name for name, missing in (("kospi", found["risk"]["beta"] is None), ("versus", found["versus"] is None), ("bars", bool(found["unpriced"]))) if missing]
+    filed = found["disclosures"] or {}
+    seen = {d["rcept_no"]: d for d in filed.get("risk", []) + filed.get("recent", [])}
+    report.sources = jsonable_encoder([{"kind": "disclosure", "title": f"{d['name']} {d['report_nm']}", "url": d["url"], "date": d["date"], "source": "DART", "symbol": d["symbol"]} for d in seen.values()])
+    report.warnings = ["themes"] + (["disclosures"] if found["disclosures"] is None else []) + doubts + [name for name, missing in (("kospi", found["risk"]["beta"] is None), ("versus", found["versus"] is None), ("bars", bool(found["unpriced"]))) if missing]
     # The sentences came from the rule in portfolio.text, not from a language model.
     report.ai_provider, report.ai_model = "rule", None
     report.status, report.error = "done", None

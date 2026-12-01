@@ -1,7 +1,7 @@
 """The portfolio report: what every connected account holds as one bundle, where its risk sits, and what to trim.
 
 `facts` is every number the report shows. `text` is the sentences, made by rule from the same numbers, so the report
-reads without a language model. What the server can not read yet (theme membership, disclosures) is None, never a guess.
+reads without a language model. What the server can not read (theme membership, or disclosures without a DART key) is None, never a guess.
 
 The thresholds are lines drawn to make something stand out. They are not an industry standard.
 """
@@ -15,8 +15,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import cashflow, performance
-from ..market import series
-from ..models import Account, AccountDaily, AccountSnapshot, AccountTradingSetting, DailyBar, Stock, StrategyAssignment, TradePlan, User
+from ..market import disclosures, series
+from ..models import Account, AccountDaily, AccountSnapshot, AccountTradingSetting, DailyBar, DartCorp, Stock, StrategyAssignment, TradePlan, User
 from . import weekly
 
 DAYS = 60  # trading days the risk numbers look back
@@ -27,6 +27,8 @@ THRESHOLDS = {"top_stock_pct": 30, "top_theme_pct": 40, "correlation": 0.8, "cor
               "scenario_limit_multiple": 3, "liquidation_days": 1, "limit_use_pct": 80, "min_adjust_pct": 1}
 # The share of a day's volume a sale is taken to be able to use.
 SELL_SHARE = 0.1
+# The filings of the last 7 days the report keeps: a large company files several a day.
+RECENT_LIMIT = 60
 
 
 def _f(value, digits: int = 2) -> float | None:
@@ -185,18 +187,43 @@ def limits_of(db: Session, account_ids: list[int], today: date, buying_power) ->
     return {"daily_loss_limit_krw": _f(limit, 0), "limited_accounts": len(limited), "days": used, "worst_used_pct": worst, "assigned_budget_krw": _f(budget or 0, 0), "buying_power_krw": _f(buying_power, 0)}
 
 
-def specific_of(db: Session, rows: list[dict]) -> list[dict]:
-    """Held stocks the exchange has stopped, put under management, or warned about."""
+def filing(row) -> dict:
+    """One stored disclosure as the report keeps it."""
+    return {"rcept_no": row.rcept_no, "date": row.rcept_dt, "symbol": row.symbol, "report_nm": row.report_nm, "filer_name": row.filer_name, "is_risk": row.is_risk,
+            "risk_words": row.risk_words.split(", ") if row.risk_words else [], "url": disclosures.VIEWER + row.rcept_no}
+
+
+def disclosures_of(db: Session, rows: list[dict], today: date) -> dict | None:
+    """What the held stocks filed at DART: every filing of the last 7 days and the risk disclosures of the last 30.
+
+    None when no held stock has had its filings read, which is the case without a DART key.
+    """
+    names = {r["symbol"]: r["name"] for r in rows}
+    checked = {c.symbol: c.checked_at for c in db.scalars(select(DartCorp).where(DartCorp.symbol.in_(list(names) or [""]))) if c.checked_at}
+    if not checked:
+        return None
+    named = lambda row: {**filing(row), "name": names[row.symbol]}  # noqa: E731
+    recent = disclosures.between(db, list(checked), today - timedelta(days=disclosures.RECENT_DAYS), today)
+    risk = disclosures.between(db, list(checked), today - timedelta(days=disclosures.RISK_DAYS), today, risk_only=True)
+    return {"as_of": min(checked.values()), "recent_days": disclosures.RECENT_DAYS, "risk_days": disclosures.RISK_DAYS, "risk_words": list(disclosures.RISK_WORDS),
+            "checked": [{"symbol": s, "name": names[s]} for s in names if s in checked], "unchecked": [{"symbol": s, "name": names[s]} for s in names if s not in checked],
+            "recent_count": len(recent), "recent": [named(r) for r in recent[:RECENT_LIMIT]], "risk": [named(r) for r in risk],
+            "by_stock": [{"symbol": s, "name": names[s], "recent_count": sum(1 for r in recent if r.symbol == s), "risk_count": sum(1 for r in risk if r.symbol == s)} for s in names if s in checked]}
+
+
+def specific_of(db: Session, rows: list[dict], filed: dict | None = None) -> list[dict]:
+    """Held stocks the exchange has stopped, put under management, or warned about, and held stocks with a risk disclosure in the last 30 days."""
     stocks = {s.symbol: s for s in db.scalars(select(Stock).where(Stock.symbol.in_([r["symbol"] for r in rows] or [""])))}
     found = []
     for r in rows:
         stock = stocks.get(r["symbol"])
-        if not stock:
-            continue
-        reasons = ([{"halted": "거래정지", "delisted": "상장폐지"}.get(stock.trading_status, stock.trading_status)] if stock.trading_status != "normal" else []) \
-            + (["관리종목"] if stock.is_managed else []) + ([stock.caution] if stock.caution else [])
-        if reasons:
-            found.append({"symbol": r["symbol"], "name": r["name"], "reasons": reasons, "weight_pct": r["weight_pct"], "pnl_krw": r["pnl_krw"]})
+        states = (([{"halted": "거래정지", "delisted": "상장폐지"}.get(stock.trading_status, stock.trading_status)] if stock.trading_status != "normal" else [])
+                  + (["관리종목"] if stock.is_managed else []) + ([stock.caution] if stock.caution else [])) if stock else []
+        risk = [d for d in (filed or {}).get("risk", []) if d["symbol"] == r["symbol"]]
+        words = list(dict.fromkeys(word for d in risk for word in d["risk_words"]))
+        if states or risk:
+            found.append({"symbol": r["symbol"], "name": r["name"], "reasons": states + ([f"위험 공시({', '.join(words)})"] if risk else []), "weight_pct": r["weight_pct"], "pnl_krw": r["pnl_krw"],
+                          "states": states, "risk_disclosures": risk})
     return found
 
 
@@ -282,7 +309,8 @@ def facts(db: Session, user: User, today: date) -> dict:
     days = equity_days(db, connected, today)
     drawdown = min((d["drawdown_pct"] for d in days if d["drawdown_pct"] is not None), default=None)
     limits = limits_of(db, connected, today, held["buying_power_krw"])
-    specific = specific_of(db, rows)
+    filed = disclosures_of(db, rows, today)
+    specific = specific_of(db, rows, filed)
     risks = judge(now, specific, liquidity, drawdown, limits)
 
     planned: dict[str, int] = {}
@@ -303,7 +331,7 @@ def facts(db: Session, user: User, today: date) -> dict:
                    "stock_pct": _f(sum(value.values()) / equity * 100) if equity else None, "cash_pct": _f(cash / equity * 100) if equity else None},
         "holdings": rows, "unpriced": [r["name"] for r in rows if r["symbol"] not in frames["close"].columns],
         "versus": versus_of(db, connected, weekly.monday_of(today), today),
-        "risk": now, "risks": risks, "themes": None, "correlation": correlation, "liquidity": liquidity, "specific": specific, "disclosures": None,
+        "risk": now, "risks": risks, "themes": None, "correlation": correlation, "liquidity": liquidity, "specific": specific, "disclosures": filed,
         "equity_days": days, "max_drawdown_pct": drawdown, "limits": limits,
         "rebalance": {"needed": needed, "trades": trades, "freed_krw": _f(freed, 0), "cash_pct_after": _f((cash + freed) / equity * 100) if equity and trades else None,
                       "after": after, "after_risks": after_risks, "planned": planned,
@@ -347,7 +375,7 @@ def risk_rows(f: dict) -> list[dict]:
         "concentration": f"종목 {t['top_stock_pct']}%, 테마 {t['top_theme_pct']}%", "correlation": f"비중 합 {t['correlated_pct']}%, 보유 종목 수의 절반",
         "volatility": f"하루 손실 한도 {won(limit)}, 하락 {t['drawdown_pct']}%" if limit else f"하루 변동 {t['swing_pct']}%, 하락 {t['drawdown_pct']}%",
         "market": f"베타 {t['beta']}" + (f", 한도의 {t['scenario_limit_multiple']}배 {won(limit * t['scenario_limit_multiple'])}" if limit else ""),
-        "liquidity": f"{t['liquidation_days']}일", "specific": "거래정지, 관리종목, 거래소 경고",
+        "liquidity": f"{t['liquidation_days']}일", "specific": "거래정지, 관리종목, 거래소 경고" + (", 위험 공시(30일)" if f["disclosures"] else ""),
     }
     return [{"key": x["key"], "name": RISK_NAMES[x["key"]], "now": now[x["key"]], "line": line[x["key"]], "status": x["status"]} for x in f["risks"]]
 
@@ -406,8 +434,19 @@ def text(f: dict) -> dict:
     unread = [x["name"] for x in f["liquidity"] if x["days"] is None]
     chapters["liquidity"] = (f"하루 거래량의 {SELL_SHARE * 100:.0f}%씩 판다고 볼 때 " + (f"{j(', '.join(x['name'] for x in slow), '은', '는')} 하루 안에 다 팔 수 없다." if slow else "거래량을 읽은 종목은 모두 하루 안에 팔 수 있다.")
                              + (f" {j(', '.join(unread), '은', '는')} 최근 거래량이 없어 계산하지 못했다." if unread else ""))
-    chapters["specific"] = (" ".join(f"{j(s['name'], '은', '는')} {', '.join(s['reasons'])} 상태다. 비중은 {pct(s['weight_pct'])}다." for s in f["specific"]) or "거래정지, 관리종목, 거래소 경고가 붙은 보유 종목이 없다.") \
-        + " 공시는 아직 읽지 않는다."
+    filed = f["disclosures"]
+    flagged = []
+    for s in f["specific"]:
+        states, risk = s.get("states", s["reasons"]), s.get("risk_disclosures", [])
+        flagged.append((f"{j(s['name'], '은', '는')} {', '.join(states)} 상태다. " if states else "")
+                       + (f"{s['name']}에 최근 {filed['risk_days']}일 안에 위험 공시가 {len(risk)}건 있다. 보고서 이름에 {j(', '.join(dict.fromkeys(w for d in risk for w in d['risk_words'])), '이', '가')} 들어 있다. " if risk and filed else "")
+                       + f"비중은 {pct(s['weight_pct'])}다.")
+    chapters["specific"] = " ".join(flagged) or ("거래정지, 관리종목, 거래소 경고가 붙은 보유 종목이 없다." if not filed else "거래정지, 관리종목, 거래소 경고, 위험 공시가 붙은 보유 종목이 없다.")
+    if filed:
+        chapters["specific"] += f" 보유 종목 {len(filed['checked'])}개가 최근 {filed['recent_days']}일 동안 낸 공시는 {filed['recent_count']}건이다." \
+            + (f" {j(', '.join(x['name'] for x in filed['unchecked']), '은', '는')} DART에 회사 코드가 없거나 아직 읽지 않아 공시를 확인하지 못했다." if filed["unchecked"] else "")
+    else:
+        chapters["specific"] += " 공시는 읽지 못했다. 설정에서 DART 키를 등록하면 보유 종목의 공시를 읽는다."
     worst_used = limits["worst_used_pct"]
     chapters["limits"] = ((f"한도를 정한 계좌 {limits['limited_accounts']}개에서, 최근 {len(limits['days'])}거래일 가운데 하루 손실이 가장 컸던 날은 한도의 {pct(worst_used)}였다. "
                            "한도는 자동매매의 손실에만 걸리고, 여기의 손실은 직접 산 주식까지 더한 계좌 전체의 것이다. " if limit and worst_used is not None else "하루 손실 한도를 정한 계좌가 없다. ")

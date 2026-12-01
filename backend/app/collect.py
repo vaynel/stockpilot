@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import cashflow, notify, sync
-from .market import daily, investors, themes, series
+from .market import daily, disclosures, investors, themes, series
 from .trading import executor
 from .auth import now
 from .brokers import BrokerError
@@ -101,6 +101,13 @@ def main() -> None:
             except Exception as error:  # noqa: BLE001  one job must not fail the collection of accounts
                 db.rollback()
                 print(name, "failed", type(error).__name__)
+        try:  # filings of the held and watched stocks: a stock is asked again six hours after its last reading
+            filed = disclosures.collect_due(db, now())
+            if filed and (filed["read"] or filed["failed"]):
+                print("disclosures", {name: len(value) if name == "new_risk" else value for name, value in filed.items()})
+        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
+            db.rollback()
+            print("disclosures failed", type(error).__name__)
         try:
             read = investors.collect_due(db, now())
             if read:

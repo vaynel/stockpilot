@@ -708,6 +708,43 @@ class ThemeDay(Base):
     source: Mapped[str] = mapped_column(Text)  # kiwoom | myfin
 
 
+class DartCorp(Base):
+    """A listed company as DART knows it. DART asks for its own company code, not the stock code, so the pair is kept here."""
+
+    __tablename__ = "dart_corps"
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    corp_code: Mapped[str] = mapped_column(Text)
+    corp_name: Mapped[str] = mapped_column(Text)
+    # When the pair was last read from DART's company list. The list is read again when the newest of these is old.
+    listed_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    # When the company's disclosures were last read. None: never read, so nothing is known about them.
+    checked_at: Mapped[datetime | None] = mapped_column(Time)
+
+
+# A disclosure whose report name holds one of these is a risk disclosure (리포트 명세서.md).
+RISK_WORDS = ("유상증자", "감자", "거래정지", "관리종목", "상장폐지", "횡령", "배임", "불성실공시")
+
+
+class Disclosure(Base):
+    """One filing at DART about a listed company. Read for the stocks investors hold or watch."""
+
+    __tablename__ = "disclosures"
+    __table_args__ = (Index("ix_disclosures_symbol_date", "symbol", "rcept_dt"),)
+    # DART's receipt number, 14 digits. The same filing read twice is one row.
+    rcept_no: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The day DART received it: the day it became known.
+    rcept_dt: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(Text)
+    corp_name: Mapped[str] = mapped_column(Text)
+    report_nm: Mapped[str] = mapped_column(Text)
+    # Who filed it: the company, or a shareholder reporting a holding.
+    filer_name: Mapped[str] = mapped_column(Text, server_default="")
+    is_risk: Mapped[bool] = mapped_column(server_default="false")
+    # The risk words found in the report name, joined by a comma. None when it is not a risk disclosure.
+    risk_words: Mapped[str | None] = mapped_column(Text)
+    collected_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class MyfinRule(Base):
     """A trading rule of MyFin with the verdict of MyFin's own validation, copied for reference. Nothing trades from these rows."""
 
