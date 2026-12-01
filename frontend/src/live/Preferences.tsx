@@ -3,7 +3,8 @@ import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
-import { api, explain } from './api'
+import { ApiError, api, explain, stamp } from './api'
+import { readOnly } from './session'
 
 const decimal = (text: string) => (/^\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : NaN)
 
@@ -202,6 +203,140 @@ export function CriteriaPage({ params }: { params: URLSearchParams }) {
           {message}
         </p>
       </section>
+    </Frame>
+  )
+}
+
+interface Service {
+  provider: string
+  name: string
+  purpose: string
+  configured: boolean
+  key_hint: string | null
+  verified_at: string | null
+}
+// What each key is used for today, in the investor's words. The server names the service; this says what the screens do with it.
+const serviceUse: Record<string, string> = {
+  dart: '공시와 재무 자료를 읽는 데 씁니다. 지금은 키를 확인해 저장만 합니다. 이 키로 읽은 자료는 리포트에서 보여 줄 예정입니다.',
+}
+const keyHelp: Record<string, string> = { dart: 'opendart.fss.or.kr에서 받은 40자 인증키입니다. 저장할 때 DART에 한 번 물어 확인합니다.' }
+
+// Keys of outside services that are not brokers. A key is shown only by its last four characters.
+export function Services({ params }: { params: URLSearchParams }) {
+  const [services, setServices] = useState<Service[] | null>(null)
+  const [keys, setKeys] = useState<Record<string, string>>({})
+  const [error, setError] = useState<{ provider: string; text: string } | null>(null)
+  const [message, setMessage] = useState('')
+  const [busy, setBusy] = useState('')
+  const viewer = readOnly()
+  const put = (next: Service) => setServices((list) => (list ?? []).map((s) => (s.provider === next.provider ? next : s)))
+  useEffect(() => {
+    api<{ services: Service[] }>('GET', '/settings/service-keys')
+      .then((r) => setServices(r.services))
+      .catch((reason) => (setServices([]), setError({ provider: '', text: explain(reason) })))
+  }, [])
+  async function run(provider: string, work: () => Promise<void>) {
+    setBusy(provider)
+    setError(null)
+    setMessage('')
+    try {
+      await work()
+    } catch (reason) {
+      const detail = reason instanceof ApiError && reason.detail ? ' (' + reason.detail + ')' : ''
+      setError({ provider, text: explain(reason) + detail })
+      document.querySelector<HTMLInputElement>('#key-' + provider)?.focus()
+    } finally {
+      setBusy('')
+    }
+  }
+  const save = (s: Service) => (event: FormEvent) => {
+    event.preventDefault()
+    const key = (keys[s.provider] ?? '').trim()
+    if (!key) return (setError({ provider: s.provider, text: '키를 입력하세요.' }), document.querySelector<HTMLInputElement>('#key-' + s.provider)?.focus())
+    run(s.provider, async () => {
+      put(await api<Service>('PUT', '/settings/service-keys/' + s.provider, { api_key: key }))
+      setKeys({ ...keys, [s.provider]: '' })
+      setMessage(s.name + ' 키를 확인하고 저장했습니다.')
+    })
+  }
+  const check = (s: Service) =>
+    run(s.provider, async () => {
+      put(await api<Service>('POST', '/settings/service-keys/' + s.provider + '/checks'))
+      setMessage(s.name + '가 저장한 키를 받아 주었습니다.')
+    })
+  const remove = (s: Service) =>
+    run(s.provider, async () => {
+      await api('DELETE', '/settings/service-keys/' + s.provider)
+      put({ ...s, configured: false, key_hint: null, verified_at: null })
+      setMessage(s.name + ' 키를 지웠습니다.')
+    })
+  return (
+    <Frame screen="services" title="외부 서비스" params={params} caption="증권사가 아닌 서비스의 키입니다. 증권사 키는 계좌 연결에 있습니다">
+      {error && !error.provider && (
+        <p className="field-error" role="alert">
+          {error.text}
+        </p>
+      )}
+      {(services ?? []).map((s) => (
+        <section key={s.provider} className="card form-card" aria-labelledby={'service-' + s.provider}>
+          <h2 id={'service-' + s.provider}>
+            {s.name} <Badge tone={s.configured ? 'ok' : 'none'}>{s.configured ? '키 저장됨' : '키 없음'}</Badge>
+          </h2>
+          <p>{serviceUse[s.provider] ?? s.purpose}</p>
+          {s.configured && (
+            <dl className="work-facts">
+              <div>
+                <dt>저장한 키</dt>
+                <dd>{s.key_hint}</dd>
+              </div>
+              <div>
+                <dt>마지막 확인</dt>
+                <dd>{s.verified_at ? stamp(s.verified_at) : '없음'}</dd>
+              </div>
+            </dl>
+          )}
+          {!viewer && (
+            <form className="work-form" noValidate onSubmit={save(s)}>
+              <label htmlFor={'key-' + s.provider}>{s.configured ? '새 인증키' : '인증키'}</label>
+              <input
+                id={'key-' + s.provider}
+                type="password"
+                autoComplete="off"
+                value={keys[s.provider] ?? ''}
+                aria-invalid={error?.provider === s.provider || undefined}
+                aria-describedby={'key-help-' + s.provider + (error?.provider === s.provider ? ' key-error-' + s.provider : '')}
+                onChange={(e) => (setKeys({ ...keys, [s.provider]: e.target.value }), setError(null), setMessage(''))}
+              />
+              <p id={'key-help-' + s.provider} className="help">
+                {keyHelp[s.provider] ?? '저장할 때 서비스에 한 번 물어 확인합니다.'}
+              </p>
+              {error?.provider === s.provider && (
+                <p id={'key-error-' + s.provider} className="field-error" role="alert">
+                  {error.text}
+                </p>
+              )}
+              <div className="work-actions">
+                {s.configured && (
+                  <button type="button" className="danger" disabled={busy === s.provider} onClick={() => remove(s)}>
+                    키 삭제
+                  </button>
+                )}
+                {s.configured && (
+                  <button type="button" disabled={busy === s.provider} onClick={() => check(s)}>
+                    연결 확인
+                  </button>
+                )}
+                <button className="primary" disabled={busy === s.provider}>
+                  {busy === s.provider ? '확인 중' : s.configured ? '키 바꾸기' : '키 저장'}
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      ))}
+      <p className="work-status" role="status">
+        {message}
+      </p>
     </Frame>
   )
 }

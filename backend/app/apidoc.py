@@ -74,6 +74,10 @@ R = {
     "GET /settings/criteria": ("백테스트의 통과 기준이다.", "`criteria`(지금 적용되는 기준), `defaults`(저장한 기준이 없을 때의 값), `custom`(저장한 기준이 있는지)", []),
     "PUT /settings/criteria": ("백테스트의 통과 기준을 저장한다.", "`GET /settings/criteria`와 같다", ["저장한 뒤에 시작하는 백테스트부터 적용한다. 이미 난 판정은 바뀌지 않는다.", "실행마다 보낸 기준이 있으면 그 항목은 실행의 값이 이긴다.", "감사 로그에 바뀐 항목이 남는다."]),
     "DELETE /settings/criteria": ("통과 기준을 코드의 기본값으로 되돌린다.", "`GET /settings/criteria`와 같다", []),
+    "GET /settings/service-keys": ("증권사가 아닌 바깥 서비스와 그 키의 상태다. 지금은 DART 전자공시뿐이다.", "`services[]`: `provider`, `name`, `purpose`, `configured`, `key_hint`, `verified_at`", ["키는 응답에 나오지 않는다. 가려진 키만 나온다."]),
+    "PUT /settings/service-keys/{provider}": ("서비스의 키를 저장한다. 그 서비스에 한 번 물어 키가 맞을 때만 저장한다.", "서비스 한 개", ["키의 모양이 틀리면 `key_format`, 서비스가 키를 거절하면 `key_refused`다. `detail`에 서비스의 답이 온다.", "서비스가 답하지 않거나 하루 호출 수를 넘겼으면 `503`이고 저장하지 않는다. 저장해 둔 키는 그대로 남는다.", "감사 로그에 남는다. 키는 기록하지 않는다."]),
+    "POST /settings/service-keys/{provider}/checks": ("저장한 키로 서비스에 다시 물어 확인한다.", "서비스 한 개", []),
+    "DELETE /settings/service-keys/{provider}": ("저장한 키를 지운다.", "본문 없음", []),
     "GET /health": ("서버가 살아 있는지 묻는다. 로그인 없이 부른다.", "`status`", []),
 }
 HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found"}

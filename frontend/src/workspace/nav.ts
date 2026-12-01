@@ -17,7 +17,8 @@ export const strategySection: Section = {
 }
 export const settingsSection: Section = {
   label: '설정',
-  groups: [{ links: [['settings', '계좌 연결'], ['alerts', '알림'], ['model', 'AI 모델'], ['goal', '주간 목표']] }],
+  // Keys of outside services exist only with a server: the example screens have nothing to show for them.
+  groups: [{ links: [['settings', '계좌 연결'], ['alerts', '알림'], ...(import.meta.env.VITE_DEMO ? [] : ([['services', '외부 서비스']] as [string, string][])), ['model', 'AI 모델'], ['goal', '주간 목표']] }],
 }
 // The watchlist sits beside the holdings: both are lists of stocks the investor follows.
 export const portfolioSection: Section = {

@@ -9,7 +9,7 @@ import { sampleDate } from './orders'
 import { Crumb } from './workspace/Frame'
 import { backLink, logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
-import { CriteriaPage as LiveCriteria, Goal as LiveGoal } from './live/Preferences'
+import { CriteriaPage as LiveCriteria, Goal as LiveGoal, Services as LiveServices } from './live/Preferences'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
 import { AssignForm, AssignList, Monitor } from './strategy/Operation'
@@ -70,11 +70,12 @@ const strategyScreens = {
   alerts: demo ? AlertSettings : LiveAlerts,
   model: ModelSettings,
   goal: demo ? GoalSettings : LiveGoal,
+  ...(demo ? {} : { services: LiveServices }),
   login: demo ? Login : LiveLogin,
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

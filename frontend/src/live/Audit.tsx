@@ -27,7 +27,7 @@ interface Page {
   groups: string[]
 }
 
-const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', cash_flow: '입출금 기록', notification: '알림 채널', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
+const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', cash_flow: '입출금 기록', notification: '알림 채널', service_key: '외부 서비스 키', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
 const actionNames: Record<string, string> = {
   'trading.halt': '전체 정지',
   'trading.resume': '전체 정지 풀기',

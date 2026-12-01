@@ -39,6 +39,19 @@ class UserSetting(Base):
     updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now(), onupdate=func.now())
 
 
+class ServiceKey(Base):
+    """A key of an outside service that is not a broker, such as DART. Stored encrypted and shown only by its last characters."""
+
+    __tablename__ = "service_keys"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)  # dart
+    secret_ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+    key_hint: Mapped[str] = mapped_column(Text)
+    # When the service last accepted the key.
+    verified_at: Mapped[datetime] = mapped_column(Time)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     session_key_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
