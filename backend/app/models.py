@@ -748,3 +748,37 @@ class CashFlow(Base):
     # The broker's own number of the row, so reading the same days again adds nothing. None for a row entered by hand.
     broker_ref: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class Report(Base):
+    """One report: a week of trading, one stock, or the portfolio. The server computes `facts`; the titles and prose sit in `body`."""
+
+    __tablename__ = "reports"
+    report_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text)  # weekly | stock | portfolio
+    symbol: Mapped[str | None] = mapped_column(Text)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    # The line the list shows: the report's conclusion.
+    title: Mapped[str] = mapped_column(Text, server_default="")
+    status: Mapped[str] = mapped_column(Text, server_default="writing")  # writing | done | failed
+    # Every number the report shows, as the server computed it.
+    facts: Mapped[dict | None] = mapped_column(JSONB)
+    # The disclosures and news the report read.
+    sources: Mapped[list | None] = mapped_column(JSONB)
+    # The titles and sentences, keyed by section.
+    body: Mapped[dict | None] = mapped_column(JSONB)
+    # Conditions to judge later, and how they turned out.
+    checks: Mapped[list | None] = mapped_column(JSONB)
+    # Data that could not be read, numbers that could not be confirmed.
+    warnings: Mapped[list | None] = mapped_column(JSONB)
+    # Who wrote the sentences: "rule" (the server), or the AI service and its model.
+    ai_provider: Mapped[str | None] = mapped_column(Text)
+    ai_model: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int | None] = mapped_column()
+    output_tokens: Mapped[int | None] = mapped_column()
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
+

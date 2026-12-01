@@ -6,13 +6,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from .. import cashflow, sync
+from .. import performance, sync
 from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..market import themes
-from ..models import Account, AccountDaily, Fill, JournalDay, Order, RealizedMatch, User, UserSetting
+from ..models import Account, Fill, JournalDay, Order, RealizedMatch, User, UserSetting
 from .accounts import owned, portfolio
 
 router = APIRouter()
@@ -116,22 +116,10 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
 
     # This week: Monday to today, against the last recorded day before Monday. Money the investor moved in or out
     # is not profit: it is taken out of the change, and what was moved in is added to the money the change is held against.
+    # This week: Monday to today. See performance.week for how transfers are taken out.
     monday = today - timedelta(days=today.weekday())
-    connected = [a.account_id for a in accounts if a.credential] or [0]
-    daily = db.execute(select(AccountDaily.trade_date, func.sum(AccountDaily.equity_krw), func.count()).where(AccountDaily.account_id.in_(connected), AccountDaily.trade_date >= monday - timedelta(days=10))
-                       .group_by(AccountDaily.trade_date).order_by(AccountDaily.trade_date)).all()
-    # A day counts only when every connected account has a row for it, so a missing account does not look like a loss.
-    whole = [(d, equity) for d, equity, count in daily if count == len(connected)]
-    base_day, base = next(((d, equity) for d, equity in reversed(whole) if d < monday), (None, None))
-    moved = cashflow.net_transfers(db, connected, base_day, today) if base_day else {}
-    week = []
-    for d, equity in whole:
-        if d < monday:
-            continue
-        net = sum((amount for day, amount in moved.items() if day <= d), Decimal(0))
-        put_in = base + max(net, Decimal(0)) if base else None
-        week.append({"date": d, "equity_krw": equity, "net_transfer_krw": net, "profit_krw": equity - base - net if base else None,
-                     "return_pct": round(float((equity - base - net) / put_in * 100), 2) if put_in else None})
+    this_week = performance.week(db, [a.account_id for a in accounts if a.credential], monday, today)
+    base, week = this_week["base_equity_krw"], this_week["days"]
 
     goal = db.get(UserSetting, user.user_id)
     today_pnl, today_sells = db.execute(select(func.coalesce(func.sum(RealizedMatch.net_pnl_krw), 0), func.count()).where(

@@ -10,7 +10,7 @@ import pkgutil
 import re
 
 GROUPS = [
-    ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]),
+    ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]), ("리포트", ["/reports"]),
     ("종목과 관심종목", ["/stocks", "/watch-groups"]), ("전략과 백테스트", ["/strategies", "/backtests", "/myfin-rules", "/factors"]),
     ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
@@ -69,6 +69,10 @@ R = {
     "POST /notifications/channels/{channel_id}/test": ("지금 시험 글을 한 번 보낸다.", "`sent`", ["전송이 실패하면 `502 notification_failed`이고 `detail`에 사유가 있다."]),
     "GET /audit": ("사용자의 기록이다. 최근 것부터 50건씩 나온다.", "`events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `viewer`), `next_before`, `groups[]`", ["다음 쪽은 `before`에 앞 쪽의 `next_before`를 넣어 묻는다.", "`group`으로 종류를 좁힌다."]),
     "GET /audit/{audit_id}": ("기록 한 건이다.", "목록의 항목과 같다", []),
+    "GET /reports": ("리포트의 목록이다. 최근에 요청한 것이 먼저다.", "`reports[]`", ["`kind`로 종류를 좁힌다.", "10분이 지나도 작성 중인 리포트는 실패로 바꾼다."]),
+    "POST /reports": ("리포트를 요청한다. 바로 `202`로 답하고 서버가 뒤에서 쓴다.", "리포트 한 편. `status`가 `writing`이다", ["지금은 `weekly`만 된다. 다른 종류는 `report_kind_not_ready`다.", "주간 리포트는 사용자와 주마다 하나다. 같은 주를 다시 요청하면 같은 리포트를 다시 쓴다.", "숫자는 서버가 계산한다. 지금은 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.", "아직 읽지 못하는 자료(지수, 수급 합계, 환율과 금리, 뉴스, 야간선물)는 `facts`에서 `null`이고 그 이름이 `warnings`에 온다.", "감사 로그에 남는다."]),
+    "GET /reports/{report_id}": ("리포트 한 편이다.", "목록의 항목에 `facts`, `body`, `sources`, `checks`, `warnings`, `writer`, `ai_model`, `error`를 더한 것", ["주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.", "`body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다."]),
+    "DELETE /reports/{report_id}": ("리포트를 지운다.", "본문 없음", ["감사 로그에 남는다."]),
     "GET /settings/goal": ("주간 목표 수익률이다.", "`weekly_goal_pct`. 목표가 없으면 `null`이다.", []),
     "PUT /settings/goal": ("주간 목표 수익률을 정한다. 비워 보내면 목표를 없앤다.", "저장한 값", ["대시보드의 이번 주 수익률이 이 값과 비교해 보여 준다.", "감사 로그에 전후 값이 남는다."]),
     "GET /settings/criteria": ("백테스트의 통과 기준이다.", "`criteria`(지금 적용되는 기준), `defaults`(저장한 기준이 없을 때의 값), `custom`(저장한 기준이 있는지)", []),

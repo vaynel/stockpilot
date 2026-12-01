@@ -22,6 +22,7 @@ import './styles.css'
 import './dashboard.css'
 import './journal.css'
 import './workspace/workspace.css'
+import { ReportList as LiveReportList, WeeklyReport as LiveWeeklyReport } from './live/Reports'
 import './live/live.css'
 import { demo } from './live/api'
 import { rememberAddress, signOut, takeAddress, useSession } from './live/session'
@@ -70,8 +71,8 @@ const strategyScreens = {
   log: demo ? SessionLog : LivePlanLog,
   audit: demo ? AuditLog : LiveAuditLog,
   auditDetails: demo ? AuditDetail : LiveAuditDetail,
-  reports: ReportList,
-  weekly: WeeklyReport,
+  reports: demo ? ReportList : LiveReportList,
+  weekly: demo ? WeeklyReport : LiveWeeklyReport,
   market: MarketReport,
   // With a server, the account connection and the login are the real ones.
   settings: demo ? AccountSettings : LiveAccounts,
@@ -83,7 +84,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'log', 'decision', 'replay', 'compare', 'builder', 'research', 'result', 'assignment', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'reports', 'weekly', 'log', 'decision', 'replay', 'compare', 'builder', 'research', 'result', 'assignment', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

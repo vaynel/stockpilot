@@ -1,0 +1,11 @@
+# Saturday morning, after the week's last readings are stored. The server clock is Korean time.
+[Unit]
+Description=StockPilot weekly reports, Saturday morning
+
+[Timer]
+OnCalendar=Sat *-*-* 08:00:00
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

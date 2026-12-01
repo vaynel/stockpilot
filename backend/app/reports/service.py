@@ -1,0 +1,100 @@
+"""Makes a report: a row first, then the numbers and titles in a thread, so the request answers at once.
+
+    ./run.sh python -m app.reports.service --weekly   # the report of the week that just ended, for every investor
+"""
+import argparse
+import threading
+from datetime import date, timedelta
+
+from fastapi.encoders import jsonable_encoder
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..auth import now
+from ..brokers.base import KST
+from ..db import session_factory
+from ..models import Report, User
+from . import weekly
+
+# A report still being written after this long is taken as failed.
+STALE_MINUTES = 10
+
+
+def week_to_report(today: date) -> date:
+    """The Monday of the week a report asked for today covers: this week from Friday on, last week before that."""
+    monday = weekly.monday_of(today)
+    return monday if today.weekday() >= 4 else monday - timedelta(days=7)
+
+
+def create_weekly(db: Session, user: User, monday: date) -> Report:
+    """One weekly report per investor and week: asking again rewrites the same row."""
+    report = db.scalar(select(Report).where(Report.user_id == user.user_id, Report.kind == "weekly", Report.period_start == monday))
+    if report is None:
+        report = Report(user_id=user.user_id, kind="weekly", period_start=monday, period_end=monday + timedelta(days=4), title=f"{weekly.label(monday)} 주간 운용 리포트")
+        db.add(report)
+    report.status, report.error, report.finished_at, report.created_at = "writing", None, None, now()
+    db.flush()
+    return report
+
+
+def write(db: Session, report: Report) -> None:
+    """Fills the report in place. A failure is recorded on the row, never raised."""
+    try:
+        user = db.get(User, report.user_id)
+        if report.kind != "weekly":
+            raise ValueError(f"unknown report kind {report.kind}")
+        today = now().astimezone(KST).date()
+        found = weekly.facts(db, user, report.period_start, today)
+        titles = weekly.titles(found)
+        report.facts, report.body = jsonable_encoder(found), {"titles": titles}
+        report.title = titles["goal"]
+        report.warnings = [name for name, value in (("indices", found["market"]["indices"]), ("investors", found["market"]["investors"]),
+                                                    ("tiles", found["market"]["tiles"]), ("news", None), ("night_futures", found["next"]["night_futures_pct"])) if value is None]
+        # The titles came from the rule in weekly.titles, not from a language model.
+        report.ai_provider, report.ai_model = "rule", None
+        report.status, report.error = "done", None
+    except Exception as error:  # noqa: BLE001  a broken report must not take the server down
+        db.rollback()
+        report = db.get(Report, report.report_id)
+        report.status, report.error = "failed", f"{type(error).__name__}: {error}"[:300]
+    report.finished_at = now()
+    db.commit()
+
+
+def execute(report_id: int) -> None:
+    with session_factory()() as db:
+        report = db.get(Report, report_id)
+        if report:
+            write(db, report)
+
+
+def start(report_id: int) -> None:
+    threading.Thread(target=execute, args=(report_id,), daemon=True, name=f"report-{report_id}").start()
+
+
+def expire_stale(db: Session) -> None:
+    """A report whose writer died stays `writing` forever. Reading the list ends it."""
+    limit = now() - timedelta(minutes=STALE_MINUTES)
+    for report in db.scalars(select(Report).where(Report.status == "writing", Report.created_at < limit)):
+        report.status, report.error, report.finished_at = "failed", "the report was not finished in time", now()
+    db.commit()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--weekly", action="store_true", help="write the weekly report of every investor")
+    if not parser.parse_args().weekly:
+        parser.error("nothing to do: pass --weekly")
+    with session_factory()() as db:
+        monday = week_to_report(now().astimezone(KST).date())
+        made = 0
+        for user in db.scalars(select(User).where(User.views_user_id.is_(None))):
+            report = create_weekly(db, user, monday)
+            db.commit()
+            write(db, report)
+            made += 1
+        print(f"weekly reports {made} for the week of {monday}")
+
+
+if __name__ == "__main__":
+    main()

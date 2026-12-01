@@ -1,0 +1,11 @@
+# Writes the weekly report of the week that just ended, for every investor. Started by stockpilot-reports.timer.
+# Install: cp deploy/stockpilot-reports.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-reports.timer
+[Unit]
+Description=StockPilot weekly reports
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.reports.service --weekly
+TimeoutStartSec=600
