@@ -161,7 +161,7 @@ export function CriteriaPage({ params }: { params: URLSearchParams }) {
     <Frame screen="bar" title="검증 기준" params={params} caption="저장한 뒤에 시작하는 모든 백테스트에 적용합니다">
       <section className="card" aria-labelledby="bar-title">
         <h2 id="bar-title">
-          검증 기준 {data && <Badge tone={data.custom ? 'ok' : 'none'}>{data.custom ? '저장한 기준' : '기본값'}</Badge>}
+          통과 조건 {data && <Badge tone={data.custom ? 'ok' : 'none'}>{data.custom ? '저장한 기준' : '기본값'}</Badge>}
         </h2>
         <p>정식 검증이 아래 네 가지를 모두 넘어야 "통과"입니다. 통과한 버전만 계좌에 배정할 수 있습니다. 이미 난 판정은 기준을 바꿔도 그대로입니다.</p>
         <form ref={form} className="run-form" noValidate onSubmit={save}>

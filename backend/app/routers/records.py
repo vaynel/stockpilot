@@ -16,7 +16,8 @@ from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
-from ..market import bars
+from ..brokers import BrokerError
+from ..market import bars, feed
 from ..models import Account, Fill, JournalDay, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
 from .accounts import owned
 from .history import day_start, fill_row, realized_by_order, user_accounts
@@ -69,6 +70,68 @@ def journal_body(db: Session, user: User, day: date, journal: JournalDay | None)
 def read_journal(day: date, user: User = Depends(current_user), db: Session = Depends(get_db)):
     journal = db.scalar(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date == day))
     return journal_body(db, user, day, journal)
+
+
+class ChartBar(BaseModel):
+    time: str = Field(description="분봉이 시작한 시각 (`HH:MM`)")
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+class ChartFill(BaseModel):
+    time: str = Field(description="체결 시각 (`HH:MM`, 한국 시간)")
+    side: str = Field(description="`buy` 또는 `sell`")
+    qty: int
+    price_krw: float = Field(description="체결가")
+    account_alias: str
+
+
+class DayChart(BaseModel):
+    date: date
+    symbol: str
+    name: str
+    source: str | None = Field(description="분봉을 읽은 곳. `stored`는 저장된 분봉, `broker`는 증권사에서 지금 읽은 것, `null`은 분봉이 없는 것이다.")
+    bars: list[ChartBar]
+    fills: list[ChartFill] = Field(description="그날 이 종목의 체결. 시간순이다.")
+
+
+@router.get("/journal/days/{day}/chart", response_model=DayChart)
+def journal_chart(day: date, symbol: str = Query(min_length=1, max_length=12), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """The minute bars of one stock on one day, with the investor's own fills laid on them."""
+    accounts = user_accounts(db, user, [])
+    alias = {a.account_id: a.account_alias for a in accounts}
+    window = (day_start(day), day_start(day + timedelta(days=1)))
+    fills = db.scalars(select(Fill).where(Fill.account_id.in_(list(alias) or [0]), Fill.symbol == symbol, Fill.executed_at >= window[0], Fill.executed_at < window[1]).order_by(Fill.executed_at, Fill.fill_id)).all()
+    stock = db.get(Stock, symbol)
+    name = stock.name if stock else next((f.name for f in fills if f.name), symbol)
+    rows, source = [], None
+    try:
+        days = [d for d in bars.load(symbol, day, day) if d.day == day]
+    except Exception:  # noqa: BLE001  without the store of bars the broker is asked
+        days = []
+    if days:
+        one = days[0]
+        rows = [{"time": bars.clock_of(slot), "open": one.open[slot], "high": one.high[slot], "low": one.low[slot], "close": one.close[slot], "volume": one.volume[slot]} for slot in range(bars.SLOTS) if one.traded()[slot]]
+        source = "stored"
+    else:
+        # A stock outside the watch groups has no stored bars on the day it was traded. The broker keeps about a year.
+        try:
+            pool = feed.Quotes(db, "minute_bars")
+            read = pool.call(lambda api, token: feed.day_of(api, token, symbol, day)) if pool else []
+        except BrokerError:
+            read = []
+        if read:
+            rows = [{"time": clock[:2] + ":" + clock[2:], "open": o, "high": h, "low": low, "close": c, "volume": v} for _, clock, o, h, low, c, v in read if "0900" <= clock <= "1530"]
+            source = "broker"
+            try:
+                feed.store({symbol: read})
+            except Exception:  # noqa: BLE001  the chart is shown either way; the next visit asks the broker again
+                pass
+    return {"date": day, "symbol": symbol, "name": name, "source": source, "bars": rows,
+            "fills": [{"time": f.executed_at.astimezone(KST).strftime("%H:%M"), "side": f.side, "qty": f.qty, "price_krw": f.price_krw, "account_alias": alias.get(f.account_id, "")} for f in fills]}
 
 
 @router.put("/journal/days/{day}")

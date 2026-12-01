@@ -241,3 +241,25 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .cond-row.live-cond { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 40px; }
 .cond-row.live-cond .cond-holds { grid-column: span 2; }
 .cond-row.live-cond .cond-formula { grid-column: 1 / -1; color: var(--secondary); line-height: 18px; }
+
+/* The journal's chart: a neutral price line, and the investor's buys and sells as the only color. */
+.trade-chart { margin: 16px 0 0; }
+.trade-plot { position: relative; }
+.trade-plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.trade-plot .grid { stroke: var(--border); stroke-width: 1; }
+.trade-plot .tick { fill: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.trade-plot .price { fill: none; stroke: var(--secondary); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trade-plot .cross { stroke: var(--text); stroke-width: 1; stroke-dasharray: 3 3; }
+.trade-plot .mark { stroke: var(--card); stroke-width: 2; paint-order: stroke; }
+.trade-plot .mark.buy { fill: var(--up); }
+.trade-plot .mark.sell { fill: var(--down); }
+.trade-plot .mark-label { fill: var(--text); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 3; }
+.trade-tip { position: absolute; top: 0; transform: translateX(8px); display: grid; gap: 2px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgb(15 23 42 / 0.08); }
+.trade-tip[data-side=left] { transform: translateX(calc(-100% - 8px)); }
+.trade-chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; color: var(--secondary); font-size: 12px; }
+/* The journal's date: the heading is the one control. The picker lies over it, unseen. */
+.journal-date { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.journal-date input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.journal-date:focus-within h2 { outline: 2px solid var(--text); outline-offset: 4px; border-radius: 4px; }
+.journal-date .caret { color: var(--secondary); font-size: 12px; }
+.trade-list { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; font-variant-numeric: tabular-nums; }

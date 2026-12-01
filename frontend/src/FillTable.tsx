@@ -17,11 +17,14 @@ export function FillTable({
   label = '체결 내역',
   onOpen,
   review,
+  chart,
   href = (fill) => '#/orders/' + fill.id,
 }: {
   rows: Fill[]
   label?: string
   review?: { selected: string; onSelect: (fill: Fill) => void; noted: (fill: Fill) => boolean }
+  // In the real journal a stock opens its chart of the day: which stock is shown, and how to show another.
+  chart?: { selected: string; onSelect: (fill: Fill) => void }
   onOpen?: (event: MouseEvent<HTMLAnchorElement>, fill: Fill) => void
   // Address of an order detail. The caller adds where the detail returns to.
   href?: (fill: Fill) => string
@@ -34,6 +37,7 @@ export function FillTable({
     if ((event.target as HTMLElement).closest('a, button')) return
     if (getSelection()?.toString()) return
     if (review) return review.onSelect(fill)
+    if (chart) return chart.onSelect(fill)
     if (getComputedStyle(event.currentTarget).display !== 'table-row') return
     const link = event.currentTarget.querySelector('a')
     if (event.ctrlKey || event.metaKey) window.open(link?.href, '_blank', 'noopener')
@@ -63,6 +67,10 @@ export function FillTable({
                   </button>
                   {review.noted(fill) && <span className="badge none"> 메모 있음</span>}
                 </>
+              ) : chart ? (
+                <button type="button" className="stock-choice" aria-pressed={chart.selected === fill.code} aria-label={fill.name + ' ' + fill.time.slice(0, 5) + ' 차트'} onClick={() => chart.onSelect(fill)}>
+                  {fill.name}
+                </button>
               ) : (
                 <a className="text-link" href={href(fill)} id={onOpen ? fill.id : undefined} aria-label={fill.name + ' 체결 상세'} onClick={(event) => onOpen?.(event, fill)}>
                   {fill.name}
@@ -75,7 +83,7 @@ export function FillTable({
               won(fill.amount),
             ]
             return (
-              <tr role="row" key={fill.id} className={'row-link' + (review?.selected === fill.id ? ' review-selected' : '')} onClick={(event) => activate(event, fill)}>
+              <tr role="row" key={fill.id} className={'row-link' + (review?.selected === fill.id || chart?.selected === fill.code ? ' review-selected' : '')} onClick={(event) => activate(event, fill)}>
                 {cells.map((cell, i) => (
                   <td role="cell" key={i} className={columns[i][1]}>
                     <span className="cell-label" aria-hidden="true">

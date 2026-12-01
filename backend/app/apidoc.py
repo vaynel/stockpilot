@@ -86,6 +86,7 @@ R = {
     "DELETE /strategies/{strategy_id}": ("내가 만든 전략을 지운다.", "본문 없음", ["백테스트를 돌렸거나 배정했거나 계획이 생긴 전략은 지울 수 없다 (`strategy_in_use`).", "코드에 있는 전략은 지울 수 없다 (`strategy_not_found`)."]),
     "GET /settings/service-keys/{provider}/models": ("저장한 키로 쓸 수 있는 모델을 그 서비스에 물어 온다.", "`models[]`: `id`, `name`", ["AI 서비스에만 쓴다. 자료 서비스에 물으면 `not_a_language_model`이다."]),
     "PUT /settings/ai": ("리포트와 판단에 쓸 AI 서비스와 모델을 고른다.", "`provider`, `model`", ["키를 저장한 서비스만 고를 수 있다 (`service_key_not_found`).", "둘 다 비워 보내면 고른 것을 없앤다.", "고른 서비스의 키를 지우면 고른 것도 없어진다."]),
+    "GET /journal/days/{day}/chart": ("그날 한 종목의 분봉과 그 위에 놓을 내 체결이다. 매매일지의 차트가 쓴다.", "`date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)", ["저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.", "분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다."]),
     "GET /health": ("서버가 살아 있는지 묻는다. 로그인 없이 부른다.", "`status`", []),
 }
 HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found"}

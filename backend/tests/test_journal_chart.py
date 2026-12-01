@@ -1,0 +1,48 @@
+"""The journal's chart: a day's minute bars of one stock with the investor's own fills on them."""
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+from app.db import session_factory
+from app.market import bars, feed
+from app.models import Account, Fill
+from tests.test_accounts import KIWOOM
+from tests.test_backtest import breakout_day
+
+KST = timezone(timedelta(hours=9))
+
+
+def fill(db, account_id, clock, side, qty, price, symbol="035420"):
+    at = datetime.fromisoformat(f"2026-11-30T{clock}:00").replace(tzinfo=KST)
+    db.add(Fill(account_id=account_id, fill_key=f"{symbol}-{clock}-{side}", executed_at=at, symbol=symbol, name="NAVER", side=side, qty=qty, price_krw=Decimal(price), amount_krw=Decimal(price) * qty, source="broker", granularity="fill"))
+
+
+def test_chart_reads_the_broker_when_no_bars_are_stored_and_lays_the_fills_on_them(signed_in, fake, monkeypatch):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    with session_factory()() as db:
+        assert db.get(Account, account)
+        fill(db, account, "11:44", "buy", 1, 164600)
+        fill(db, account, "13:28", "sell", 2, 164500)
+        fill(db, account, "10:00", "buy", 3, 100, symbol="005930")
+        db.commit()
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [])
+    stored = []
+    monkeypatch.setattr(feed, "store", lambda rows, client=None: stored.append(rows) or 0)
+    fake.kiwoom_bars = {"035420": [("0900", 164000, 164200, 163900, 164100, 10), ("1144", 164500, 164700, 164400, 164600, 20), ("1545", 1, 1, 1, 1, 1)]}
+    chart = signed_in.get("/api/journal/days/2026-11-30/chart", params={"symbol": "035420"}).json()
+    assert (chart["symbol"], chart["name"], chart["source"]) == ("035420", "NAVER", "broker")
+    # Bars outside the regular session are left out.
+    assert chart["bars"] == [{"time": "09:00", "open": 164000, "high": 164200, "low": 163900, "close": 164100, "volume": 10}, {"time": "11:44", "open": 164500, "high": 164700, "low": 164400, "close": 164600, "volume": 20}]
+    # Only this stock's fills, in the order they happened.
+    assert [(f["time"], f["side"], f["qty"], f["price_krw"]) for f in chart["fills"]] == [("11:44", "buy", 1, 164600), ("13:28", "sell", 2, 164500)]
+    assert stored and "035420" in stored[0]                       # what was read is kept for the next visit
+    # Stored bars are used when there are some, and the broker is not asked.
+    day = breakout_day(datetime(2026, 11, 30).date())
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [day])
+    fake.calls.clear()
+    again = signed_in.get("/api/journal/days/2026-11-30/chart", params={"symbol": "035420"}).json()
+    assert again["source"] == "stored" and len(again["bars"]) == bars.SLOTS and again["bars"][0]["time"] == "09:00" and ("kiwoom", "ka10080") not in fake.calls
+    # No bars anywhere: the fills still come.
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [])
+    fake.kiwoom_bars = {}
+    none = signed_in.get("/api/journal/days/2026-11-30/chart", params={"symbol": "035420"}).json()
+    assert (none["source"], none["bars"], len(none["fills"])) == (None, [], 2)

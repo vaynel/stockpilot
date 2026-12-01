@@ -7,6 +7,8 @@ import { BackLink, Crumb } from '../workspace/Frame'
 import { ApiError, api, explain, noComposingEnter, tableFill, todayKst } from './api'
 import type { FillRow } from './api'
 import { Icon } from './icons'
+import { TradeChart } from './TradeChart'
+import type { ChartBar, ChartFill } from './TradeChart'
 
 interface Entry {
   memo: string
@@ -54,7 +56,15 @@ export function liveJournalDate(hash: string) {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === date ? date : null
 }
 
-// One day: its trades, the investor's notes on them, and what to do differently next time.
+interface DayChart {
+  symbol: string
+  name: string
+  source: string | null
+  bars: ChartBar[]
+  fills: ChartFill[]
+}
+
+// One day: its trades on their charts, one review of the whole day, and what to do differently next time.
 export function Journal({ date }: { date: string }) {
   const [day, setDay] = useState<Day | null>(null)
   const [entry, setEntry] = useState<Entry>({ memo: '', next_action: '', stock_notes: {} })
@@ -67,12 +77,18 @@ export function Journal({ date }: { date: string }) {
   const remover = useRef<HTMLDialogElement>(null)
   const statusLine = useRef<HTMLParagraphElement>(null)
   const today = todayKst()
+  // The stock whose chart is shown, and that chart. A day's first stock is shown without a click.
+  const [symbol, setSymbol] = useState('')
+  const [chart, setChart] = useState<DayChart | null>(null)
+  const [chartError, setChartError] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
   function load(done = '') {
     setLoadError('')
     api<Day>('GET', '/journal/days/' + date).then(
       (next) => {
         const local = unsaved(date)
         setDay(next)
+        setSymbol((now) => (next.fills.some((f) => f.symbol === now) ? now : (next.fills.at(-1)?.symbol ?? '')))
         setEntry(local ?? entryOf(next))
         setMessage(local && !same(local, entryOf(next)) ? '저장하지 않은 입력을 복구했습니다.' : done)
         setError('')
@@ -80,7 +96,20 @@ export function Journal({ date }: { date: string }) {
       (reason) => setLoadError(explain(reason)),
     )
   }
-  useEffect(() => load(), [date])
+  useEffect(() => (setSymbol(''), load()), [date])
+  useEffect(() => {
+    setChart(null)
+    setChartError('')
+    if (!symbol) return
+    let current = true
+    api<DayChart>('GET', '/journal/days/' + date + '/chart?symbol=' + encodeURIComponent(symbol)).then(
+      (next) => current && setChart(next),
+      (reason) => current && setChartError(explain(reason)),
+    )
+    return () => {
+      current = false
+    }
+  }, [date, symbol])
   useLayoutEffect(() => {
     document.title = title(date) + ' 매매일지 | StockPilot'
     window.scrollTo(0, 0)
@@ -96,7 +125,7 @@ export function Journal({ date }: { date: string }) {
   async function save(status: 'draft' | 'saved') {
     if (busy || (status === 'saved' && !dirty && day?.status === 'saved')) return
     if (status === 'saved' && !entry.memo.trim() && !entry.next_action.trim() && !Object.values(entry.stock_notes).some((v) => v.trim())) {
-      setError('저장할 내용이 없습니다. 총평, 종목 메모, 다음 거래일에 지킬 한 가지 중 하나를 입력하세요.')
+      setError('저장할 내용이 없습니다. 하루 일지나 다음 거래일에 지킬 한 가지를 입력하세요.')
       return memo.current?.focus()
     }
     setBusy(status)
@@ -116,7 +145,9 @@ export function Journal({ date }: { date: string }) {
       setBusy('')
     }
   }
-  const symbols = [...new Map((day?.fills ?? []).map((f) => [f.symbol, f.name])).entries()]
+  // Notes per stock written before the journal became one entry a day. They are kept and shown, not edited.
+  const names = new Map((day?.fills ?? []).map((f) => [f.symbol, f.name]))
+  const oldNotes = Object.entries(day?.stock_notes ?? {}).filter(([, text]) => text.trim())
   const profit = day?.realized_pnl_krw == null ? null : Math.round(day.realized_pnl_krw)
   return (
     <main className="container work-page live-journal" data-live="true">
@@ -132,7 +163,28 @@ export function Journal({ date }: { date: string }) {
           <a className="icon-button" href={'#/journal/' + shift(date, -1)} aria-label="이전 날" title="이전 날">
             <Icon name="prev" />
           </a>
-          <h2 id="journal-day">{title(date)}</h2>
+          {/* The date is shown once. The heading is also the picker: the date input lies over it. */}
+          <span className="journal-date">
+            <h2 id="journal-day">{title(date)}</h2>
+            <span className="caret" aria-hidden="true">
+              ▾
+            </span>
+            <input
+              ref={picker}
+              type="date"
+              aria-label="날짜 선택"
+              value={date}
+              max={today}
+              onClick={() => {
+                try {
+                  picker.current?.showPicker()
+                } catch {
+                  /* The browser opens its own picker, or the date is typed. */
+                }
+              }}
+              onChange={(e) => e.target.value && e.target.value <= today && (location.hash = '/journal/' + e.target.value)}
+            />
+          </span>
           {date < today ? (
             <a className="icon-button" href={'#/journal/' + shift(date, 1)} aria-label="다음 날" title="다음 날">
               <Icon name="next" />
@@ -142,10 +194,6 @@ export function Journal({ date }: { date: string }) {
               <Icon name="next" />
             </span>
           )}
-          <label className="card-scope">
-            <span className="visually-hidden">날짜 선택</span>
-            <input type="date" value={date} max={today} onChange={(e) => e.target.value && e.target.value <= today && (location.hash = '/journal/' + e.target.value)} />
-          </label>
           {day && (dirty ? <Badge tone="bad">저장 안 됨</Badge> : day.status !== 'none' && <Badge tone={day.status === 'saved' ? 'ok' : 'none'}>{day.status === 'saved' ? '저장됨' : '작성 중'}</Badge>)}
           {day && (
             <span className="journal-stats">
@@ -163,8 +211,37 @@ export function Journal({ date }: { date: string }) {
           </div>
         )}
         {!day && !loadError && <p className="muted">일지를 불러오는 중입니다.</p>}
-        {day && (day.fills.length ? <FillTable rows={day.fills.map(tableFill)} label="그날의 체결" /> : <p className="muted">체결이 없는 날입니다.</p>)}
+        {day &&
+          (day.fills.length ? (
+            <FillTable rows={day.fills.map(tableFill)} label="그날의 체결" chart={{ selected: symbol, onSelect: (fill) => setSymbol(fill.code) }} />
+          ) : (
+            <p className="muted">체결이 없는 날입니다.</p>
+          ))}
       </section>
+      {day && symbol && (
+        <section className="card" aria-labelledby="journal-chart-title">
+          <div className="list-head">
+            <h2 id="journal-chart-title">{names.get(symbol) ?? symbol} 차트</h2>
+            <small>종목을 누르면 그 종목의 차트로 바뀝니다</small>
+          </div>
+          {chartError && (
+            <p className="field-error" role="alert">
+              {chartError}
+            </p>
+          )}
+          {!chart && !chartError && <p className="muted">차트를 불러오는 중입니다.</p>}
+          {chart && (chart.bars.length ? <TradeChart name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>)}
+          {chart && chart.fills.length > 0 && (
+            <ul className="trade-list" aria-label={chart.name + ' 체결 요약'}>
+              {chart.fills.map((f, i) => (
+                <li key={i}>
+                  {f.time} <span className={f.side}>{f.side === 'buy' ? '▲ 매수' : '▼ 매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       {day && (
         <section className="card" aria-labelledby="journal-form-title">
           <form
@@ -176,19 +253,22 @@ export function Journal({ date }: { date: string }) {
             }}
           >
             <div className="list-head">
-              <h2 id="journal-form-title">복기</h2>
+              <h2 id="journal-form-title">하루 일지</h2>
               {day.status !== 'none' && (
                 <button type="button" className="icon-button danger" aria-label="일지 삭제" title="일지 삭제" onClick={() => remover.current?.showModal()}>
                   <Icon name="trash" />
                 </button>
               )}
             </div>
-            {symbols.map(([symbol, name]) => (
-              <label key={symbol}>
-                {name} 메모
-                <textarea rows={2} maxLength={5000} value={entry.stock_notes[symbol] ?? ''} onChange={(e) => change({ ...entry, stock_notes: { ...entry.stock_notes, [symbol]: e.target.value } })} />
-              </label>
-            ))}
+            {oldNotes.length > 0 && (
+              <ul className="legacy-notes" aria-label="예전에 적은 종목 메모">
+                {oldNotes.map(([code, text]) => (
+                  <li key={code}>
+                    <b>{names.get(code) ?? code}</b> {text} <small>예전에 적은 종목 메모</small>
+                  </li>
+                ))}
+              </ul>
+            )}
             {day.legacy_notes.length > 0 && (
               <ul className="legacy-notes" aria-label="MyFin에서 옮긴 종목 메모">
                 {day.legacy_notes.map((note, i) => (
@@ -199,7 +279,7 @@ export function Journal({ date }: { date: string }) {
               </ul>
             )}
             <label>
-              하루 총평
+              오늘의 매매를 돌아보며
               <textarea ref={memo} rows={6} maxLength={20000} value={entry.memo} aria-invalid={!!error} aria-describedby={error ? 'journal-error' : undefined} onChange={(e) => change({ ...entry, memo: e.target.value })} />
             </label>
             <label>
@@ -243,7 +323,7 @@ export function Journal({ date }: { date: string }) {
       )}
       <dialog ref={remover} aria-labelledby="journal-remove-title">
         <h2 id="journal-remove-title">{title(date)} 일지 삭제</h2>
-        <p>이 날의 총평과 종목 메모를 삭제합니다. 되돌릴 수 없습니다. 체결 기록은 그대로 남습니다.</p>
+        <p>이 날의 일지를 삭제합니다. 되돌릴 수 없습니다. 체결 기록은 그대로 남습니다.</p>
         <div className="work-actions">
           <button type="button" autoFocus onClick={() => remover.current?.close()}>
             취소
