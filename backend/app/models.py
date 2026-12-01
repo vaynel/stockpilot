@@ -581,6 +581,9 @@ class OrderIntent(Base):
     symbol: Mapped[str] = mapped_column(Text)
     qty: Mapped[int] = mapped_column(BigInteger)
     limit_price_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # The price the decision saw: the close of the minute that called for this order. The limit is set off it, so the
+    # fills are measured against this and not against the limit. None for an order made by hand.
+    expected_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
     # created: not tried yet. held: a check refused it, it may be tried again. sending: the call is on its way.
     # unknown: the call ended without an answer, so the broker may or may not have the order.
     # accepted: the broker gave an order number. rejected: the broker refused. cancelled: withdrawn before any call.

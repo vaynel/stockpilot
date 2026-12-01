@@ -182,8 +182,133 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
           />
         )}
       </section>
+      <ExecutionPrices start={range.start} end={range.end} params={params} />
       <SkippedCandidates start={range.start} end={range.end} />
     </Frame>
+  )
+}
+
+// A fill of an automatic order beside the price its decision saw. `diff_krw` is positive when the fill was worse.
+interface PriceRow {
+  fill_id: string
+  plan_id: string
+  executed_at: string
+  symbol: string
+  name: string
+  purpose: 'entry' | 'exit'
+  strategy_name: string | null
+  version_no: number | null
+  expected_price_krw: number | null
+  fill_price_krw: number
+  fill_qty: number
+  diff_krw: number | null
+  diff_pct: number | null
+  cost_krw: number | null
+  missing: string | null
+}
+interface PriceTotal {
+  fills: number
+  compared: number
+  qty: number
+  cost_krw: number | null
+  diff_pct: number | null
+}
+interface PriceList {
+  total: PriceTotal
+  versions: (PriceTotal & { version_id: string | null; strategy_name: string | null; version_no: number | null })[]
+  comparisons: PriceRow[]
+}
+const pricePage = 20
+const percent = (value: number | null) => (value === null ? none : (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(Number(value)).toFixed(2) + '%')
+const cost = (value: number | null) => (value === null ? none : signed(Number(value)))
+const missingPrice = '주문에 판단할 때의 가격이 남아 있지 않습니다. 직접 만든 계획의 주문이 그렇습니다.'
+
+// How far the fills landed from the price the strategy decided on, by strategy version. It follows the period of the rounds above.
+function ExecutionPrices({ start, end, params }: { start: string; end: string; params: URLSearchParams }) {
+  const [list, setList] = useState<PriceList | null>(null)
+  const [error, setError] = useState('')
+  const [shown, setShown] = useState(pricePage)
+  useEffect(() => {
+    setList(null)
+    setShown(pricePage)
+    let current = true
+    api<PriceList>('GET', '/trading/execution-prices?start=' + start + '&end=' + end + '&limit=1000').then(
+      (next) => current && (setList(next), setError('')),
+      (failed) => current && (setList({ total: { fills: 0, compared: 0, qty: 0, cost_krw: null, diff_pct: null }, versions: [], comparisons: [] }), setError(explain(failed))),
+    )
+    return () => {
+      current = false
+    }
+  }, [start, end])
+  const total = list?.total
+  const unmatched = total ? total.fills - total.compared : 0
+  return (
+    <section className="card" aria-labelledby="price-title">
+      <div className="list-head">
+        <h2 id="price-title">체결 가격 차이</h2>
+        <small>{!total ? '불러오는 중' : '체결 ' + total.fills.toLocaleString('ko-KR') + '건, 견준 체결 ' + total.compared.toLocaleString('ko-KR') + '건'}</small>
+      </div>
+      {error && (
+        <p className="field-error" role="alert">
+          {error}
+        </p>
+      )}
+      {total && !total.fills && !error && <p className="muted">이 기간에 자동 주문의 체결이 없습니다. 회차가 주문을 내고 체결되면 판단할 때 본 가격과 체결가의 차이가 여기에 남습니다.</p>}
+      {!!total?.fills && (
+        <>
+          <p className="muted skip-meaning">전략이 주문을 정한 분의 종가와 실제 체결가를 견줍니다. 차이의 +는 불리한 쪽입니다. 매수는 더 비싸게 산 만큼, 매도는 더 싸게 판 만큼입니다.</p>
+          <DataTable
+            grid
+            label="전략 버전별 체결 가격 차이"
+            columns={[{ label: '전략' }, { label: '체결', numeric: true, detail: true }, { label: '견준 수량', numeric: true, detail: true }, { label: '차이 금액', numeric: true }, { label: '차이 비율', numeric: true }]}
+            rows={list!.versions.map((v) => ({
+              key: v.version_id ?? 'manual',
+              cells: [
+                <strong>{v.strategy_name ? v.strategy_name + ' v' + v.version_no : '직접 만든 계획'}</strong>,
+                v.fills.toLocaleString('ko-KR') + '건',
+                v.compared ? v.qty.toLocaleString('ko-KR') + '주' : none,
+                v.compared ? cost(v.cost_krw) : <span title={missingPrice}>비교 불가</span>,
+                percent(v.diff_pct),
+              ],
+            }))}
+          />
+          <DataTable
+            grid
+            label="체결별 가격 차이"
+            columns={[{ label: '체결 일시' }, { label: '종목' }, { label: '구분', detail: true }, { label: '전략', detail: true }, { label: '예상가', numeric: true, detail: true }, { label: '체결가', numeric: true }, { label: '수량', numeric: true, detail: true }, { label: '한 주의 차이', numeric: true }, { label: '차이 금액', numeric: true, detail: true }]}
+            rows={list!.comparisons.slice(0, shown).map((r) => ({
+              key: r.fill_id,
+              href: onward('log', 'decision', params, { run: r.plan_id }),
+              cells: [
+                day(kst(r.executed_at).date) + ' ' + kst(r.executed_at).time.slice(0, 5),
+                <a href={onward('log', 'decision', params, { run: r.plan_id })}>
+                  <strong>{r.name}</strong> <small className="muted">{r.symbol}</small>
+                </a>,
+                r.purpose === 'entry' ? '진입 매수' : '청산 매도',
+                r.strategy_name ? r.strategy_name + ' v' + r.version_no : '직접 만든 계획',
+                money(r.expected_price_krw),
+                money(r.fill_price_krw),
+                r.fill_qty.toLocaleString('ko-KR') + '주',
+                r.diff_krw === null ? <span title={missingPrice}>비교 불가</span> : signed(Number(r.diff_krw)),
+                cost(r.cost_krw),
+              ],
+            }))}
+          />
+          {unmatched > 0 && (
+            <p className="muted skip-meaning">
+              비교 불가 {unmatched.toLocaleString('ko-KR')}건: {missingPrice} 합계에는 넣지 않았습니다.
+            </p>
+          )}
+          {list!.comparisons.length > shown && (
+            <div className="work-actions">
+              <button type="button" onClick={() => setShown(shown + pricePage)}>
+                체결 더 보기 ({(list!.comparisons.length - shown).toLocaleString('ko-KR')}건 남음)
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 

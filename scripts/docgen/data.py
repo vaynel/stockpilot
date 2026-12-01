@@ -134,7 +134,7 @@ T = {  # texts of one table's column
     "trade_plans.assignment_id": "계획을 만든 배정", "trade_plans.state": "`waiting`, `entering`, `holding`, `exiting`, `closed`", "trade_plans.close_reason": "끝난 사유", "trade_plans.budget_krw": "계획을 만들 때의 배정 예산",
     "trade_plans.line_price_krw": "넘어야 하는 선의 가격", "trade_plans.chase_limit_krw": "이 가격을 넘으면 사지 않는다", "trade_plans.exit_time": "마지막 날에 모두 파는 시각", "trade_plans.held_qty": "지금 들고 있는 수량",
     "trade_plans.avg_entry_krw": "평균 매수가", "trade_plans.highest_krw": "산 뒤의 최고가. 추적 청산의 기준", "trade_plans.bought_krw": "산 금액의 합", "trade_plans.sold_krw": "판 금액의 합", "trade_plans.closed_at": "끝난 시각",
-    "order_intents.intent_id": "의도 번호", "order_intents.purpose": "`entry` 또는 `exit`", "order_intents.sequence": "같은 목적 안에서의 순번", "order_intents.limit_price_krw": "지정가",
+    "order_intents.intent_id": "의도 번호", "order_intents.purpose": "`entry` 또는 `exit`", "order_intents.sequence": "같은 목적 안에서의 순번", "order_intents.limit_price_krw": "지정가", "order_intents.expected_price_krw": "판단할 때 본 가격. 주문을 부른 분의 종가다. 체결가와 견주는 기준이고, 직접 만든 계획의 주문에는 없다",
     "order_intents.status": "`created`(아직 시도 안 함), `held`(확인이 막음, 다시 시도 가능), `sending`(보내는 중), `unknown`(응답 없이 끝남), `accepted`(주문번호 받음), `rejected`, `cancelled`(보내기 전에 거둠), `done`(체결 반영을 마침)", "order_intents.hold_reason": "보류한 사유", "order_intents.broker_ref": "증권사가 준 접수 정보",
     "order_intents.applied_qty": "계획에 반영한 체결 수량", "order_intents.applied_krw": "계획에 반영한 체결 금액", "order_intents.reason": "주문을 낸 까닭. `stop`, `trail`, `time`", "order_intents.cancel_requested_at": "취소를 요청한 시각",
     "order_intents.sent_at": "보낸 시각",

@@ -359,11 +359,14 @@ def cancel(db: Session, intent: OrderIntent) -> bool:
     return True
 
 
-def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None) -> OrderIntent:
-    """Stores the next order of a plan. The sequence makes a second writer of the same step fail instead of doubling it."""
+def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None, expected_price: float | None = None) -> OrderIntent:
+    """Stores the next order of a plan. The sequence makes a second writer of the same step fail instead of doubling it.
+
+    `expected_price` is the price the decision saw. The fills are later measured against it.
+    """
     sequence = db.scalar(select(func.coalesce(func.max(OrderIntent.sequence), 0)).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose)) + 1
     intent = OrderIntent(plan_id=plan.plan_id, account_id=plan.account_id, purpose=purpose, sequence=sequence, side="buy" if purpose == "entry" else "sell",
-                         symbol=plan.symbol, qty=qty, limit_price_krw=limit_price, reason=reason)
+                         symbol=plan.symbol, qty=qty, limit_price_krw=limit_price, reason=reason, expected_price_krw=expected_price)
     db.add(intent)
     db.flush()
     return intent

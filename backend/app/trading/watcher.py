@@ -174,7 +174,7 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
         executor.close(db, plan, "size")
         return
     # A buy limit a little above the last price fills at the ask, and never above the chase limit.
-    intent = executor.new_intent(db, plan, "entry", qty, floor_price(min(limit, price * 1.005)))
+    intent = executor.new_intent(db, plan, "entry", qty, floor_price(min(limit, price * 1.005)), expected_price=price)
     executor.event(db, plan, "signal", minute=bars.clock_of(signal[0]), line=line, price=price, qty=qty)
     db.commit()
     executor.send(db, intent.intent_id)
@@ -183,9 +183,10 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
 def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, closing: int) -> None:
     if has_active(db, plan, "exit"):
         return
-    reason, price = None, float(plan.avg_entry_krw)
+    # `known` is the price the decision saw. Without a bar the order is priced off the entry price, which nobody saw trade.
+    reason, price, known = None, float(plan.avg_entry_krw), None
     if day is not None and last >= 0 and not np.isnan(day.close[last]):
-        price = float(day.close[last])
+        price = known = float(day.close[last])
         highest = float(plan.highest_krw or plan.avg_entry_krw)
         if day.low[last] <= float(plan.avg_entry_krw) * (1 - float(plan.stop_pct) / 100):
             reason = "stop"
@@ -196,7 +197,7 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         reason = "time"
     if not reason:
         return
-    intent = executor.new_intent(db, plan, "exit", plan.held_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason)
+    intent = executor.new_intent(db, plan, "exit", plan.held_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known)
     executor.event(db, plan, "exit_signal", reason=reason, price=price)
     db.commit()
     executor.send(db, intent.intent_id)

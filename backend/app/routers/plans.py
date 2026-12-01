@@ -18,7 +18,7 @@ from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..market import investors
-from ..models import SKIP_REASONS, Account, AccountTradingSetting, Strategy, StrategyVersion, TradeCandidate, TradePlan, TradePlanSkip, User
+from ..models import SKIP_REASONS, Account, AccountTradingSetting, Fill, OrderIntent, Strategy, StrategyVersion, TradeCandidate, TradePlan, TradePlanSkip, User
 from ..trading import executor
 
 router = APIRouter()
@@ -228,6 +228,116 @@ def list_skipped(query: Annotated[SkipQuery, Query()], user: User = Depends(curr
 @router.get("/trading/plans/{plan_id}", response_model=PlanRecord)
 def read_plan(plan_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     return record(db, own(db, user, plan_id))
+
+
+class PriceQuery(BaseModel):
+    start: date | None = Field(default=None, description="체결일의 첫 날. 주지 않으면 `end`의 29일 전이다.")
+    end: date | None = Field(default=None, description="체결일의 마지막 날. 주지 않으면 오늘이다.")
+    account_id: str | None = Field(default=None, description="이 계좌의 체결만 본다.")
+    version_id: str | None = Field(default=None, pattern=r"^\d+$", description="이 전략 버전의 계획이 낸 주문만 본다.")
+    symbol: str | None = Field(default=None, min_length=1, max_length=12, description="이 종목만 본다.")
+    limit: int = Field(default=200, ge=1, le=1000, description="한 번에 받는 체결의 수. 합계는 잘리기 전의 전체로 낸다.")
+
+
+class PriceComparison(BaseModel):
+    fill_id: str
+    order_id: str = Field(description="증권사 주문 기록의 번호. 주문 상세로 가는 데 쓴다.")
+    plan_id: str
+    executed_at: datetime
+    account_alias: str
+    symbol: str
+    name: str
+    purpose: str = Field(description="`entry`(진입 매수) 또는 `exit`(청산 매도)")
+    reason: str | None = Field(description="청산을 부른 까닭. `stop`, `trail`, `time`, `manual`")
+    strategy_name: str | None = Field(description="전략의 이름. 직접 만든 계획은 `null`이다.")
+    version_no: int | None
+    expected_price_krw: float | None = Field(description="판단할 때 본 가격. 주문을 부른 분의 종가다. 없으면 `null`이다.")
+    limit_price_krw: float = Field(description="주문의 지정가")
+    fill_price_krw: float
+    fill_qty: int
+    granularity: str = Field(description="`single`은 개별 체결, `order_total`은 주문 한 건의 체결 합계와 평균가다.")
+    diff_krw: float | None = Field(description="한 주에 불리했던 금액. 매수는 체결가에서 예상가를 뺀 값, 매도는 예상가에서 체결가를 뺀 값이다. 양수는 불리, 음수는 유리다.")
+    diff_pct: float | None = Field(description="`diff_krw`를 예상가로 나눈 비율 (%)")
+    cost_krw: float | None = Field(description="`diff_krw`에 체결 수량을 곱한 금액")
+    missing: Literal["no_expected_price"] | None = Field(description="견주지 못한 까닭. `no_expected_price`는 주문에 판단할 때의 가격이 남아 있지 않다는 뜻이다.")
+
+
+class PriceTotal(BaseModel):
+    fills: int = Field(description="체결의 수")
+    compared: int = Field(description="예상가가 있어 견준 체결의 수")
+    qty: int = Field(description="견준 체결의 수량")
+    cost_krw: float | None = Field(description="견준 체결의 `cost_krw` 합. 견준 체결이 없으면 `null`이다.")
+    diff_pct: float | None = Field(description="`cost_krw`를 예상가에 수량을 곱한 금액의 합으로 나눈 비율 (%)")
+
+
+class VersionPrices(PriceTotal):
+    version_id: str | None = Field(description="전략 버전. 직접 만든 계획은 `null`이다.")
+    strategy_name: str | None
+    version_no: int | None
+
+
+class ExecutionPrices(BaseModel):
+    start: date
+    end: date
+    total: PriceTotal
+    versions: list[VersionPrices] = Field(description="전략 버전마다의 합계. 체결이 많은 버전이 먼저다.")
+    comparisons: list[PriceComparison] = Field(description="체결마다의 비교. 최신순이고 `limit`에서 잘린다.")
+
+
+def price_total(rows: list[dict]) -> dict:
+    compared = [r for r in rows if r["diff_krw"] is not None]
+    cost = sum(r["cost_krw"] for r in compared)
+    base = sum(r["expected_price_krw"] * r["fill_qty"] for r in compared)
+    return {"fills": len(rows), "compared": len(compared), "qty": sum(r["fill_qty"] for r in compared), "cost_krw": cost if compared else None,
+            "diff_pct": round(float(cost / base * 100), 3) if base else None}
+
+
+@router.get("/trading/execution-prices", response_model=ExecutionPrices)
+def execution_prices(query: Annotated[PriceQuery, Query()], user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Fills of automatic orders beside the price their decision saw, by strategy version. Without dates: the last 30 days."""
+    end = query.end or executor.today()
+    start = query.start or end - timedelta(days=29)
+    if start > end or (end - start).days > MAX_DAYS:
+        raise ApiError(422, "invalid_period", "start")
+    accounts = dict(db.execute(select(Account.account_id, Account.account_alias).where(Account.user_id == user.user_id)).all())
+    chosen = list(accounts)
+    if query.account_id:
+        if not query.account_id.isdigit() or int(query.account_id) not in accounts:
+            raise ApiError(404, "account_not_found", "account_id")
+        chosen = [int(query.account_id)]
+    first, after = datetime.combine(start, datetime.min.time(), KST), datetime.combine(end + timedelta(days=1), datetime.min.time(), KST)
+    within = [Fill.account_id.in_(chosen or [0]), Fill.executed_at >= first, Fill.executed_at < after]
+    if query.version_id:
+        within.append(TradePlan.version_id == int(query.version_id))
+    if query.symbol:
+        within.append(Fill.symbol == query.symbol)
+    found = db.execute(select(Fill, OrderIntent, TradePlan).join(OrderIntent, OrderIntent.order_id == Fill.order_id).join(TradePlan, TradePlan.plan_id == OrderIntent.plan_id)
+                       .where(*within).order_by(Fill.executed_at.desc(), Fill.fill_id.desc())).all()
+    # An order read fill by fill also has a row for its total. The single fills are the finer record, so they stand for it.
+    fine = {fill.order_id for fill, _, _ in found if fill.granularity == "single"}
+    names: dict[int, tuple[str, int]] = {}
+    rows = []
+    for fill, intent, plan in found:
+        if fill.granularity != "single" and fill.order_id in fine:
+            continue
+        if plan.version_id and plan.version_id not in names:
+            version = db.get(StrategyVersion, plan.version_id)
+            names[plan.version_id] = (db.get(Strategy, version.strategy_id).name, version.version_no)
+        expected = intent.expected_price_krw
+        # What the investor lost to the price moving between the decision and the fill: paid more, or sold for less.
+        diff = None if expected is None else fill.price_krw - expected if intent.purpose == "entry" else expected - fill.price_krw
+        rows.append({"fill_id": str(fill.fill_id), "order_id": str(fill.order_id), "plan_id": str(plan.plan_id), "executed_at": fill.executed_at, "account_alias": accounts[fill.account_id],
+                     "symbol": fill.symbol, "name": fill.name or plan.name or fill.symbol, "purpose": intent.purpose, "reason": intent.reason,
+                     "strategy_name": names[plan.version_id][0] if plan.version_id else None, "version_no": names[plan.version_id][1] if plan.version_id else None,
+                     "expected_price_krw": expected, "limit_price_krw": intent.limit_price_krw, "fill_price_krw": fill.price_krw, "fill_qty": fill.qty, "granularity": fill.granularity,
+                     "diff_krw": diff, "diff_pct": round(float(diff / expected * 100), 3) if diff is not None and expected else None, "cost_krw": diff * fill.qty if diff is not None else None,
+                     "missing": "no_expected_price" if expected is None else None, "version_id": plan.version_id})
+    by_version: dict[int | None, list[dict]] = {}
+    for r in rows:
+        by_version.setdefault(r["version_id"], []).append(r)
+    versions = [{"version_id": str(key) if key else None, "strategy_name": names[key][0] if key else None, "version_no": names[key][1] if key else None, **price_total(group)}
+                for key, group in sorted(by_version.items(), key=lambda item: (-len(item[1]), item[0] or 0))]
+    return {"start": start, "end": end, "total": price_total(rows), "versions": versions, "comparisons": rows[: query.limit]}
 
 
 def money(value) -> str:
