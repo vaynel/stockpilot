@@ -957,3 +957,35 @@ class MarketInvestorDay(Base):
     institution_mkrw: Mapped[int] = mapped_column(BigInteger)
     individual_mkrw: Mapped[int] = mapped_column(BigInteger)
 
+
+class AiNote(Base):
+    """A few sentences written for the investor to read: why a plan went as it did, a day of plans and passed-over
+    candidates, or questions for looking back on a day. The rule writes them, and the chosen model rewrites them.
+
+    A note decides nothing. One is kept for each plan, and one of each other kind for each investor and day: asking
+    again writes over it.
+    """
+
+    __tablename__ = "ai_notes"
+    __table_args__ = (CheckConstraint("kind IN ('plan', 'trade_day', 'journal_questions')", name="ck_ai_notes_kind"),
+                      CheckConstraint("(kind = 'plan') = (plan_id IS NOT NULL)", name="ck_ai_notes_plan"),
+                      Index("uq_ai_notes_plan", "plan_id", unique=True, postgresql_where="plan_id IS NOT NULL"),
+                      Index("uq_ai_notes_user_kind_day", "user_id", "kind", "trade_date", unique=True, postgresql_where="plan_id IS NULL"))
+    note_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text)  # plan | trade_day | journal_questions
+    trade_date: Mapped[date] = mapped_column(Date)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("trade_plans.plan_id", ondelete="CASCADE"))
+    # The sentences or questions, in the order they are read.
+    lines: Mapped[list] = mapped_column(JSONB)
+    # What the writer was given. It holds no amount of money and no account.
+    facts: Mapped[dict | None] = mapped_column(JSONB)
+    # What went wrong with the model's answer, such as a sentence thrown away for a number it was not given.
+    warnings: Mapped[list | None] = mapped_column(JSONB)
+    # Who wrote: None for the rule, or the AI service and its model.
+    ai_provider: Mapped[str | None] = mapped_column(Text)
+    ai_model: Mapped[str | None] = mapped_column(Text)
+    input_tokens: Mapped[int | None] = mapped_column()
+    output_tokens: Mapped[int | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+

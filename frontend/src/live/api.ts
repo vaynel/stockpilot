@@ -98,6 +98,8 @@ const messages: Record<string, string> = {
   review_empty: '나중에 배운 점을 입력하세요.',
   review_not_found: '복기를 찾을 수 없습니다. 이미 삭제했을 수 있습니다.',
   too_many_reviews: '하루의 복기는 20개까지 더할 수 있습니다.',
+  nothing_to_explain: '이 날에는 만든 회차도 계획이 되지 않은 후보도 없어 설명할 것이 없습니다.',
+  nothing_to_review: '이 날에는 체결도 일지도 없어 복기 질문을 만들 수 없습니다.',
   notification_not_found: '알림을 찾을 수 없습니다.',
   notification_not_failed: '전송에 실패한 알림만 다시 보낼 수 있습니다.',
   no_channel_for_kind: '이 종류의 알림을 받는 켜진 채널이 없습니다. 채널의 받을 알림을 먼저 확인하세요.',
