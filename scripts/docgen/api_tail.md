@@ -5,7 +5,7 @@ cd backend
 PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short HEAD)" "../API 정의서.md"
 ```
 
-경로에 설명이 없거나, 설명에 있는 경로가 코드에 없으면 이 명령이 실패한다. 요청 항목과 오류 코드는 코드에서 읽고, 하는 일과 응답 항목의 글은 같은 스크립트 안에 있다.
+경로에 설명이 없거나, 설명에 있는 경로가 코드에 없으면 이 명령이 실패한다. 요청 항목과 오류 코드는 코드에서 읽고, 하는 일과 응답 항목의 글은 `backend/app/apidoc.py`에 있다.
 
 서버를 띄우면 `/api/docs`에서 같은 경로를 바로 불러 볼 수 있다. 그 화면은 응답 항목을 보여 주지 않는다.
 
@@ -15,3 +15,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | --- | --- | --- |
 | 1.0 | 2026-12-01 | 처음 작성. 경로 54개. |
 | 1.1 | 2026-12-01 | 배정의 대상에 넓은 대상을 더했다. `universe`, `candidates_today`, `candidates_ready`, `wide_symbol_count`, `wide_strategy_keys`, 오류 `wide_not_supported`. |
+| 1.2 | 2026-12-01 | Swagger 화면을 열었다. 경로의 글을 `backend/app/apidoc.py`로 옮겨 OpenAPI 문서와 함께 쓴다. 같은 파일의 도우미가 내는 오류도 경로의 오류에 적는다. |

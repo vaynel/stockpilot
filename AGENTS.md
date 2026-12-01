@@ -69,6 +69,20 @@ npm run test:e2e
 
 웹은 두 가지로 뜬다. `VITE_DEMO=1`이면 서버 없이 예시 데이터 화면이 뜨고, [브라우저 테스트](frontend/e2e/workflows.spec.ts)가 이 화면을 검사한다. 이 값이 없으면 `main.tsx`의 `liveScreens`에 있는 화면이 서버의 실제 데이터를 쓴다. 이 화면들의 코드는 `frontend/src/live`에 있고 [실제 화면 테스트](frontend/e2e/live.spec.ts)가 `/api` 응답을 흉내 내 검사한다. 예시 화면을 실제 데이터로 바꿀 때는 화면을 `live`로 옮기고 `main.tsx`의 `liveScreens`에 더한다.
 
+### API를 더하거나 바꿀 때
+
+서버의 모든 경로는 OpenAPI 문서에 나오고, Swagger 화면(`/api/docs`)에서 검수한다. 경로를 더하거나 바꾸는 작업은 아래를 함께 한다. 빠지면 `tests/test_apidoc.py`가 실패한다.
+
+| 할 일 | 위치 | 기준 |
+| --- | --- | --- |
+| 경로의 글을 쓴다 | `backend/app/apidoc.py`의 `R` | 하는 일, 응답, 주의할 점을 적는다. 첫 문장이 Swagger의 요약이 된다. |
+| 묶음을 정한다 | 같은 파일의 `GROUPS` | 새 주소가 기존 묶음에 들지 않으면 묶음에 주소를 더한다. |
+| 요청을 모델로 받는다 | 라우터의 Pydantic 모델 | 항목의 형식과 제한을 `Field`로 적는다. Swagger의 입력 예시가 여기서 나온다. |
+| 응답을 모델로 선언한다 | 라우터의 `response_model` | 새 경로는 응답 모델을 선언한다. `apidoc.UNTYPED`에는 경로를 더하지 않는다. 이 목록은 응답을 글로만 적은 기존 경로이고 줄어들기만 한다. |
+| 오류를 `ApiError`로 낸다 | 경로 함수나 같은 파일의 도우미 | 문서가 소스에서 오류 코드를 읽는다. 다른 파일의 함수가 내는 오류는 `apidoc.HELPERS`에 더한다. |
+| Swagger에서 불러 본다 | `/api/docs` | 요청 예시와 응답, 오류가 실제와 같은지 확인하고 결과를 보고에 적는다. |
+| 글 문서를 다시 만든다 | [API 정의서](<API 정의서.md>) | 문서 끝의 명령으로 만든다. |
+
 개발 서버의 웹은 nginx가 HTTPS로 제공하는 빌드 결과다. `frontend`나 `deploy`를 바꾼 뒤에는 `bash scripts/deploy-web.sh`를 실행해야 서버의 화면에 반영된다. Vite 개발 서버를 외부 주소로 띄우지 않는다.
 
 증권사 키, 토큰, 비밀번호는 응답, 로그, 테스트 출력, 문서에 넣지 않는다. 설정 파일 `/srv/stockpilot-infra/api.env`는 git에 올리지 않는다.
