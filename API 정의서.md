@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 1.7 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `e9265c4` |
+| 기준 커밋 | `4706258` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 76개 |
 | 서버 | FastAPI |
@@ -491,7 +491,8 @@
 
 - **응답** `200` (성공): 목록의 항목에 `facts`, `body`, `sources`, `checks`, `warnings`, `writer`, `ai_model`, `error`를 더한 것
 - **오류**: `404 report_not_found`
-- 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
+- 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `holdings`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
+- `market.theme_ranks`는 주간 등락이 큰 테마, `market.investor_days`는 요일별 순매수, `holdings`는 보유 종목의 주간 등락, `trades.rows`는 청산한 매매 한 건씩, `next.carry`는 주말의 현금 비중이다. 이 항목들이 생기기 전에 쓴 리포트에는 없다.
 - `body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다.
 - 포트폴리오 리포트의 `facts`에는 `totals`, `holdings`, `versus`, `risk`, `risks`, `correlation`, `liquidity`, `specific`, `equity_days`, `limits`, `rebalance`, `thresholds`가 있다. 테마와 공시는 아직 읽지 않아 `themes`와 `disclosures`가 `null`이다.
 - 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
