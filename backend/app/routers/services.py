@@ -17,7 +17,7 @@ STATUS = {"key_format": 422, "key_refused": 422, "service_busy": 503, "service_u
 
 
 class Service(BaseModel):
-    provider: str = Field(description="서비스의 이름표. `dart`, `tavily`, `finnhub`, `anthropic`, `openai`, `google`, `claude_code`, `codex`")
+    provider: str = Field(description="서비스의 이름표. `dart`, `tavily`, `finnhub`, `anthropic`, `openai`, `google`, `claude_code`, `codex`, `gemini_cli`")
     access: str = Field(description="`key`는 키를 저장해 쓰는 서비스다. `agent`는 서버에 로그인된 코딩 에이전트이고 키가 없다.")
     installed: bool | None = Field(description="에이전트가 서버에 설치돼 있는지. 키로 쓰는 서비스는 `null`이다.")
     name: str = Field(description="화면에 보이는 이름")

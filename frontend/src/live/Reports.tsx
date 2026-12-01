@@ -93,7 +93,7 @@ export interface ReportDetail extends ReportRow {
 }
 
 const kindNames: Record<Kind, string> = { weekly: '주간 운용', stock: '종목 분석', portfolio: '포트폴리오 종합' }
-const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
+const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', gemini_cli: 'Gemini CLI', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
 const statusNames = { writing: '작성 중', done: '완료', failed: '실패' } as const
 const weekdays = '일월화수목금토'
 const weekday = (date: string) => weekdays[new Date(date + 'T00:00:00Z').getUTCDay()]

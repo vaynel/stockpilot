@@ -61,7 +61,7 @@ def test_a_key_is_stored_only_after_dart_accepts_it(signed_in, fake, dart):
     first = signed_in.get("/api/settings/service-keys").json()["services"]
     assert [(s["provider"], s["category"], s["configured"], s["key_hint"]) for s in first] == [("dart", "data", False, None), ("tavily", "data", False, None), ("finnhub", "data", False, None),
                                                                                               ("anthropic", "ai", False, None), ("openai", "ai", False, None), ("google", "ai", False, None),
-                                                                                              ("claude_code", "ai", False, None), ("codex", "ai", False, None)]
+                                                                                              ("claude_code", "ai", False, None), ("codex", "ai", False, None), ("gemini_cli", "ai", False, None)]
     path = "/api/settings/service-keys/dart"
     # A key of the wrong shape is not sent to DART at all.
     wrong = signed_in.put(path, json={"api_key": "short"})
@@ -172,3 +172,24 @@ def test_the_agent_gets_no_secret_of_the_server_in_its_environment(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     agents.run(["claude"], "prompt", "/tmp")
     assert set(seen["env"]) <= {"HOME", "PATH", "LANG", "USER"} and seen["input"] == "prompt" and seen["cwd"] == "/tmp"
+
+
+def test_gemini_cli_is_asked_in_plan_mode_and_its_refusal_is_the_reason(monkeypatch):
+    import json
+    import subprocess
+
+    import pytest
+
+    from app import agents
+
+    seen = []
+    monkeypatch.setattr(agents, "path_of", lambda key: "/usr/bin/gemini")
+    monkeypatch.setattr(agents, "run", lambda args, prompt, cwd: (seen.append((args, prompt)), subprocess.CompletedProcess(args, 0, json.dumps({"response": "제목"}), ""))[1])
+    assert agents.ask("gemini_cli", "default", "규칙", "사실")["text"] == "제목"
+    args, prompt = seen[0]
+    assert args[:2] == ["/usr/bin/gemini", "-p"] and args[args.index("--approval-mode") + 1] == "plan" and "-m" not in args and prompt == "규칙\n\n사실"
+    # Not signed in: the program says so in its JSON, and that is what the check reports.
+    monkeypatch.setattr(agents, "run", lambda args, prompt, cwd: subprocess.CompletedProcess(args, 41, json.dumps({"error": {"message": "Please set an Auth method", "code": 41}}), ""))
+    with pytest.raises(agents.AgentError) as error:
+        agents.check("gemini_cli")
+    assert (error.value.code, error.value.detail) == ("agent_failed", "Please set an Auth method")

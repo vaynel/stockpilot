@@ -333,7 +333,7 @@ export function Services({ params }: { params: URLSearchParams }) {
       <section className="card" aria-labelledby="services-title">
         <div className="list-head">
           <h2 id="services-title">서비스와 키</h2>
-          <small>키는 저장할 때 그 서비스에 물어 확인하고, 마지막 네 글자만 보여 줍니다. Claude Code와 Codex는 키 없이 서버에 로그인된 것을 씁니다.</small>
+          <small>키는 저장할 때 그 서비스에 물어 확인하고, 마지막 네 글자만 보여 줍니다. Claude Code, Codex, Gemini CLI는 키 없이 서버에 로그인된 것을 씁니다.</small>
         </div>
         {services === null ? (
           <p role="status">불러오는 중입니다.</p>

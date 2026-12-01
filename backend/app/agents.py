@@ -1,4 +1,4 @@
-"""Coding agents used as language models: Claude Code and Codex, run on this server without an API key.
+"""Coding agents used as language models: Claude Code, Codex and Gemini CLI, run on this server without an API key.
 
 An agent is signed in on the server's own account with its own subscription. The server runs it once for one prompt,
 with its tools off, in an empty directory, and with none of the server's secrets in its environment.
@@ -33,6 +33,7 @@ class Agent:
 AGENTS: dict[str, Agent] = {
     "claude_code": Agent("Claude Code", "claude", (("sonnet", "Claude Sonnet"), ("opus", "Claude Opus"), ("haiku", "Claude Haiku"))),
     "codex": Agent("Codex", "codex", (("default", "Codex의 기본 모델"),)),
+    "gemini_cli": Agent("Gemini CLI", "gemini", (("default", "Gemini CLI의 기본 모델"),)),
 }
 
 
@@ -57,7 +58,7 @@ def ask(key: str, model: str | None, system: str, prompt: str) -> dict:
         raise AgentError("agent_not_installed", AGENTS[key].binary)
     with tempfile.TemporaryDirectory(prefix="stockpilot-agent-") as cwd:
         try:
-            return _claude(program, model, system, prompt, cwd) if key == "claude_code" else _codex(program, model, system, prompt, cwd)
+            return {"claude_code": _claude, "codex": _codex, "gemini_cli": _gemini}[key](program, model, system, prompt, cwd)
         except subprocess.TimeoutExpired:
             raise AgentError("agent_timeout", f"{TIMEOUT_SECONDS}s") from None
         except OSError as error:
@@ -90,6 +91,19 @@ def _codex(program: str, model: str | None, system: str, prompt: str, cwd: str) 
     return {"text": text, "model": None if model == "default" else model, "input_tokens": None, "output_tokens": None}
 
 
+def _gemini(program: str, model: str | None, system: str, prompt: str, cwd: str) -> dict:
+    # Gemini CLI takes the rules and the facts on stdin and the instruction with -p. Plan mode lets it read but change nothing.
+    args = [program, "-p", "위의 규칙과 사실대로 답하라.", "-o", "json", "--approval-mode", "plan", "--skip-trust"]
+    done = run(args + (["-m", model] if model and model != "default" else []), system + "\n\n" + prompt, cwd)
+    try:  # a refusal comes as JSON too, on the error stream
+        answer = json.loads(done.stdout.strip() or done.stderr.strip())
+    except ValueError:
+        raise AgentError("agent_failed", (done.stderr or done.stdout).strip()[:200]) from None
+    if done.returncode or answer.get("error") or not isinstance(answer.get("response"), str):
+        raise AgentError("agent_failed", str((answer.get("error") or {}).get("message") or done.stderr).strip()[:200])
+    return {"text": answer["response"], "model": None if model == "default" else model, "input_tokens": None, "output_tokens": None}
+
+
 def check(key: str) -> None:
     """Asks the agent for one word. It answers only when it is installed and signed in."""
-    ask(key, None if key == "codex" else "haiku", "한 낱말로만 답한다.", "ok 라고만 답하라.")
+    ask(key, "haiku" if key == "claude_code" else None, "한 낱말로만 답한다.", "ok 라고만 답하라.")
