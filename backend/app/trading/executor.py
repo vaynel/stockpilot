@@ -112,8 +112,9 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
         return "hold", "account_stopped"
     if account.connection_status != "connected" or not account.credential:
         return "hold", "account_disconnected"
-    if not hasattr(brokers.BROKERS[account.broker], "place_order"):
-        return "hold", "broker_orders_unsupported"
+    blocked = brokers.orders_blocked(account.broker)
+    if blocked:
+        return "hold", blocked
     if db.scalar(select(func.count()).select_from(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.status.in_(("unknown", "sending")), OrderIntent.intent_id != intent.intent_id)):
         return "hold", "awaiting_reconcile"
     amount = intent.limit_price_krw * intent.qty
@@ -276,7 +277,7 @@ def reconcile(db: Session, account: Account) -> None:
         if match:
             taken.add(match.order_no)
             event(db, plan, "order_found", purpose=intent.purpose, order_no=match.order_no)
-            _accept(db, intent, plan, account, match.order_no, {"KRX_FWDG_ORD_ORGNO": str((match.raw or {}).get("ord_gno_brno", "")).strip()})
+            _accept(db, intent, plan, account, match.order_no, api.order_ref(match))
         elif intent.sent_at < now() - UNKNOWN_TIMEOUT:
             # Long enough for the broker's list to show it. It was never taken, so the intent may go again.
             intent.status, intent.hold_reason, intent.sent_at = "held", "not_found_at_broker", None

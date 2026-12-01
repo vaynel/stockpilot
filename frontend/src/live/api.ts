@@ -87,6 +87,7 @@ const messages: Record<string, string> = {
   assignment_busy: '이 배정의 계획이 주문이나 주식을 갖고 있어 삭제할 수 없습니다. 배정을 끄고 계획이 끝난 뒤에 삭제하세요.',
   assignment_not_found: '배정을 찾을 수 없습니다.',
   broker_orders_unsupported: '이 증권사 계좌는 아직 자동 주문을 지원하지 않습니다.',
+  kiwoom_orders_disabled: '키움 계좌의 주문은 서버 설정에서 꺼 두었습니다. 설정을 켜기 전에는 자동매매를 켤 수 없습니다.',
   invalid_webhook: 'Discord나 Slack의 웹훅 주소를 입력하세요. https://discord.com/api/webhooks/ 또는 https://hooks.slack.com/services/ 로 시작합니다.',
   too_many_channels: '알림 채널은 5개까지 등록할 수 있습니다.',
   channel_not_found: '알림 채널을 찾을 수 없습니다.',

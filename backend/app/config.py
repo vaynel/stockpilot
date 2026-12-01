@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # A theme leads a day only when at least this much was traded in its stocks by 09:30. 0 lets every theme through.
     # 50 billion won is the floor MyFin used (LEADING_TURNOVER_FLOOR_EOK = 500).
     leading_theme_min_krw: int = 50_000_000_000
+    # Orders to Kiwoom leave the server only when this is true (KIWOOM_ORDERS_ENABLED=true). Off, no order or cancel is sent to Kiwoom.
+    kiwoom_orders_enabled: bool = False
 
 
 @lru_cache

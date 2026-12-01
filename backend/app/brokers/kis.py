@@ -241,6 +241,11 @@ class Kis:
         output = self._order_call(token, "order-cash", ORDER_TR[(self.environment, side)], body)
         return OrderReceipt(order_no=str(output["ODNO"]).strip(), ref={"KRX_FWDG_ORD_ORGNO": str(output.get("KRX_FWDG_ORD_ORGNO", "")).strip()})
 
+    @staticmethod
+    def order_ref(order: BrokerOrder) -> dict:
+        """What a later cancel needs, taken from the broker's own row of an order whose receipt was lost."""
+        return {"KRX_FWDG_ORD_ORGNO": str((order.raw or {}).get("ord_gno_brno", "")).strip()}
+
     def cancel_order(self, token: str, order_no: str, ref: dict) -> None:
         """Cancels all that is left of an order (order-rvsecncl). What already filled stays filled."""
         body = {"KRX_FWDG_ORD_ORGNO": ref.get("KRX_FWDG_ORD_ORGNO", ""), "ORGN_ODNO": order_no, "ORD_DVSN": "00", "RVSE_CNCL_DVSN_CD": "02", "ORD_QTY": "0", "ORD_UNPR": "0",

@@ -98,6 +98,26 @@ class FakeBrokers:
             rows = [row("A005930", "삼성전자", 20, 81500, 84500), row("A005930", "삼성전자", 4, 81500, 84500), row("A005380", "현대차", 5, 221000, 218000), row("A999999", "매도한종목", 0, 1000, 1000)]
             return httpx.Response(200, headers={"cont-yn": "Y", "next-key": "page2"},
                                   json={"tot_evlt_amt": "000000005078000", "prsm_dpst_aset_amt": "000000007478000", "acnt_evlt_remn_indv_tot": rows, "return_code": 0})
+        if request.url.path == "/api/dostk/ordr":
+            # Orders. `self.order_mode` steers the answer as for KIS. Taken orders are listed by kt00007 under `self.order_day`.
+            if api in ("kt10000", "kt10001"):
+                if self.order_mode == "reject":
+                    return httpx.Response(200, json={"return_code": 20, "return_msg": "[2000](855056:매수증거금이 부족합니다. 주문가능금액을 확인하세요.)"})
+                if self.order_mode == "timeout":
+                    raise httpx.ReadTimeout("no answer")
+                number = f"{len(self.placed) + 1:07d}"
+                row = {"ord_no": number, "stk_cd": "A" + data["stk_cd"], "stk_nm": "삼성전자", "io_tp_nm": "현금매수" if api == "kt10000" else "현금매도", "trde_tp": "보통", "ord_tm": "10:00:00",
+                       "ord_qty": data["ord_qty"], "ord_uv": data["ord_uv"], "cntr_qty": "0", "cntr_uv": "0", "ord_remnq": data["ord_qty"], "mdfy_cncl": "", "comm_ord_tp": "REST API",
+                       "dmst_stex_tp": data["dmst_stex_tp"]}
+                self.placed.append(row)
+                self.orders.setdefault(self.order_day, []).append(row)
+                if self.order_mode == "lost":
+                    raise httpx.ReadTimeout("answer lost")
+                return httpx.Response(200, json={"ord_no": number, "dmst_stex_tp": data["dmst_stex_tp"], "return_code": 0, "return_msg": "주문이 완료되었습니다."})
+            if api == "kt10003":
+                row = next(r for r in self.placed if r["ord_no"] == data["orig_ord_no"] and r["stk_cd"] == "A" + data["stk_cd"])
+                row["ord_remnq"], row["mdfy_cncl"] = "0", "취소"
+                return httpx.Response(200, json={"ord_no": "9" + data["orig_ord_no"][1:], "base_orig_ord_no": data["orig_ord_no"], "cncl_qty": row["ord_qty"], "return_code": 0, "return_msg": "취소주문이 완료되었습니다."})
         if api == "kt00007":
             rows = self.orders.get(data.get("ord_dt"), [])
             return httpx.Response(200, json={"acnt_ord_cntr_prps_dtl": rows, "return_code": 0})

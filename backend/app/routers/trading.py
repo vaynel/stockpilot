@@ -25,8 +25,8 @@ def account_body(db: Session, account: Account) -> dict:
     setting = db.get(AccountTradingSetting, account.account_id)
     stop = executor.open_stop(db, account.account_id)
     return {"account_id": str(account.account_id), "account_alias": account.account_alias, "broker": account.broker, "connection_status": account.connection_status,
-            # Orders are written for KIS only so far.
-            "orders_supported": hasattr(brokers.BROKERS[account.broker], "place_order"),
+            # False for a Kiwoom account while the server's Kiwoom order switch is off.
+            "orders_supported": brokers.orders_blocked(account.broker) is None,
             "auto_enabled": bool(setting and setting.auto_enabled), "max_order_krw": setting.max_order_krw if setting else None,
             "daily_loss_limit_krw": setting.daily_loss_limit_krw if setting else None,
             "stop": {"stop_id": str(stop.stop_id), "stop_type": stop.stop_type, "reason": stop.reason, "occurred_at": stop.occurred_at} if stop else None}
@@ -79,8 +79,10 @@ class SettingInput(BaseModel):
 @router.put("/accounts/{account_id}/trading")
 def set_account_trading(account_id: str, body: SettingInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     account = owned(db, user, account_id)
-    if body.auto_enabled and not hasattr(brokers.BROKERS[account.broker], "place_order"):
+    if body.auto_enabled and brokers.orders_blocked(account.broker) == "broker_orders_unsupported":
         raise ApiError(422, "broker_orders_unsupported", "auto_enabled")
+    if body.auto_enabled and brokers.orders_blocked(account.broker) == "kiwoom_orders_disabled":
+        raise ApiError(422, "kiwoom_orders_disabled", "auto_enabled")
     if body.auto_enabled and account.connection_status != "connected":
         raise ApiError(409, "account_disconnected", "account_id")
     setting = db.get(AccountTradingSetting, account.account_id)
