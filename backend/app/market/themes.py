@@ -12,7 +12,7 @@ import argparse
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ from ..config import settings
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import Account, MarketDay, ThemeDay
+from ..models import Account, MarketDay, ThemeDay, ThemeStock
 from ..security import decrypt_json
 
 # 0930 is read from 09:30 for a quarter of an hour. close is read any time after the market has closed.
@@ -42,16 +42,47 @@ def read(db: Session) -> list[dict]:
     token = sync._token(db, account, secret, api)
     rows = api.themes(token)
     for row in rows:
-        # One call a theme. A theme whose call fails keeps no turnover and can not lead that day.
+        # One call a theme. A theme whose call fails keeps no turnover and can not lead that day, and its stored stocks stay as they were.
         try:
-            row["turnover_krw"] = api.theme_turnover(token, row["theme_code"])
+            row["members"] = api.theme_stocks(token, row["theme_code"])
+            # What has been traded today in the theme's stocks: the price now times the volume so far, summed.
+            row["turnover_krw"] = sum(m["price_krw"] * m["volume"] for m in row["members"])
         except BrokerError:
-            row["turnover_krw"] = None
+            row["members"], row["turnover_krw"] = None, None
     return rows
+
+
+def store_members(db: Session, day: date, rows: list[dict]) -> int:
+    """Which stocks each theme holds, as the broker listed them in this reading. A stock the broker took out of a theme goes."""
+    count = 0
+    for row in rows:
+        members = {m["symbol"]: m["name"] for m in row.get("members") or []}
+        if not members:
+            continue  # the call failed or the theme came back empty: what is stored is the best there is
+        db.execute(delete(ThemeStock).where(ThemeStock.theme_code == row["theme_code"], ThemeStock.symbol.not_in(list(members))))
+        statement = insert(ThemeStock).values([{"theme_code": row["theme_code"], "symbol": symbol, "theme_name": row["name"], "name": name, "seen_on": day} for symbol, name in members.items()])
+        db.execute(statement.on_conflict_do_update(index_elements=["theme_code", "symbol"], set_={c: statement.excluded[c] for c in ("theme_name", "name", "seen_on")}))
+        count += len(members)
+    return count
+
+
+def themes_of(db: Session, symbols: list[str]) -> dict[str, dict]:
+    """The themes that hold any of the stocks: theme code to its name and which of the stocks are in it."""
+    found: dict[str, dict] = {}
+    for row in db.scalars(select(ThemeStock).where(ThemeStock.symbol.in_(symbols or [""])).order_by(ThemeStock.theme_code, ThemeStock.symbol)):
+        found.setdefault(row.theme_code, {"name": row.theme_name, "symbols": []})["symbols"].append(row.symbol)
+    return found
+
+
+def members_as_of(db: Session) -> date | None:
+    """The day of the newest reading of which stocks the themes hold. None before the first one."""
+    return db.scalar(select(func.max(ThemeStock.seen_on)))
 
 
 def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "kiwoom") -> int:
     if rows:
+        store_members(db, day, rows)
+        rows = [{name: value for name, value in row.items() if name != "members"} for row in rows]
         statement = insert(ThemeDay).values([{"trade_date": day, "slot": slot, "source": source, **row} for row in rows])
         db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "slot", "theme_code"], set_={
             c: statement.excluded[c] for c in ("name", "stock_count", "rising_count", "falling_count", "change_pct", "period_return_pct", "main_stocks", "turnover_krw", "source")}))

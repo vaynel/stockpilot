@@ -81,7 +81,7 @@ def write_portfolio(db: Session, report: Report, user: User) -> None:
     filed = found["disclosures"] or {}
     seen = {d["rcept_no"]: d for d in filed.get("risk", []) + filed.get("recent", [])}
     report.sources = jsonable_encoder([{"kind": "disclosure", "title": f"{d['name']} {d['report_nm']}", "url": d["url"], "date": d["date"], "source": "DART", "symbol": d["symbol"]} for d in seen.values()])
-    report.warnings = ["themes"] + (["disclosures"] if found["disclosures"] is None else []) + doubts + [name for name, missing in (("kospi", found["risk"]["beta"] is None), ("versus", found["versus"] is None), ("bars", bool(found["unpriced"]))) if missing]
+    report.warnings = (["themes"] if found["themes"] is None else []) + (["disclosures"] if found["disclosures"] is None else []) + doubts + [name for name, missing in (("kospi", found["risk"]["beta"] is None), ("versus", found["versus"] is None), ("bars", bool(found["unpriced"]))) if missing]
     # The sentences came from the rule in portfolio.text, not from a language model.
     report.ai_provider, report.ai_model = "rule", None
     report.status, report.error = "done", None

@@ -1,0 +1,82 @@
+"""Which stocks a theme holds: read with the theme's turnover, and used by the portfolio report to weigh the holdings by theme."""
+from sqlalchemy import select
+
+from app.auth import now
+from app.brokers.base import KST
+from app.db import session_factory
+from app.market import themes
+from app.models import ThemeDay, ThemeStock
+from app.reports import portfolio, service
+
+from .test_accounts import KIWOOM
+from .test_reports import connect, seed_portfolio
+
+
+def members(db) -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for row in db.scalars(select(ThemeStock).order_by(ThemeStock.theme_code, ThemeStock.symbol)):
+        found.setdefault(row.theme_code, []).append(row.symbol)
+    return found
+
+
+def test_a_theme_reading_stores_its_stocks_and_a_stock_taken_out_goes(signed_in, fake):
+    assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
+    fake.themes = {"100": ("반도체_장비", 2.5, [("A005930", "삼성전자", 80_000, 100), ("000660", "SK하이닉스", 200_000, 10)]), "200": ("2차전지", -1.0, [("373220", "LG에너지솔루션", 400_000, 5)])}
+    today = now().astimezone(KST).date()
+    with session_factory()() as db:
+        assert themes.store(db, today, "close", themes.read(db)) == 2
+        # The turnover is still the price times the volume of the theme's stocks, from the same call that lists them.
+        assert {t.theme_code: int(t.turnover_krw) for t in db.scalars(select(ThemeDay))} == {"100": 10_000_000, "200": 2_000_000}
+        assert members(db) == {"100": ["000660", "005930"], "200": ["373220"]}
+        assert themes.themes_of(db, ["005930", "373220", "999999"]) == {"100": {"name": "반도체_장비", "symbols": ["005930"]}, "200": {"name": "2차전지", "symbols": ["373220"]}}
+        # The broker takes a stock out of one theme, and the call for the other theme fails: its stocks stay as they were.
+        fake.themes["100"] = ("반도체_장비", 1.0, [("005930", "삼성전자", 81_000, 100)])
+        fake.broken_themes = {"200"}
+        themes.store(db, today, "0930", themes.read(db))
+        assert members(db) == {"100": ["005930"], "200": ["373220"]} and themes.members_as_of(db) == today
+
+
+def test_a_theme_over_its_line_is_trimmed_from_its_largest_stock():
+    row = lambda symbol, qty, price: {"symbol": symbol, "name": symbol, "qty": qty, "price_krw": price, "value_krw": qty * price, "pnl_krw": 0.0, "weight_pct": qty * price / 10_000}  # noqa: E731
+    rows = [row("X", 25, 10_000), row("Y", 20, 10_000), row("Z", 10, 10_000), row("W", 20, 10_000)]
+    theme = {"T": {"name": "로봇", "symbols": ["X", "Y", "Z"]}, "U": {"name": "혼자", "symbols": ["W"]}}
+    qty, value = {r["symbol"]: r["qty"] for r in rows}, {r["symbol"]: r["value_krw"] for r in rows}
+    empty = {"close": __import__("pandas").DataFrame()}
+    now_risk = portfolio.risk(qty, value, 1_000_000, empty, None, theme)
+    assert (now_risk["top_stock_pct"], now_risk["top_theme_pct"], now_risk["top_theme"], now_risk["top_theme_drop_krw"]) == (25.0, 55.0, "로봇", 55_000.0)
+    # No stock is over 30% and nothing moves together. The theme is 15% over its 40%: fifteen shares of its largest stock go.
+    trades = portfolio.proposal_of(rows, 1_000_000, None, set(), {}, theme)
+    assert [(t["symbol"], t["sell_qty"], t["after_weight_pct"]) for t in trades] == [("X", 15, 10.0)]
+    # With ten of X held by a trade plan and Y flagged, X gives its free shares and Z the rest. Y is left alone.
+    trades = portfolio.proposal_of(rows, 1_000_000, None, {"Y"}, {"X": 20}, theme)
+    assert [(t["symbol"], t["sell_qty"]) for t in trades] == [("X", 5), ("Z", 10)]
+    # Without any theme read, the theme numbers are unknown and nothing is trimmed for them.
+    assert portfolio.risk(qty, value, 1_000_000, empty, None, None)["top_theme_pct"] is None and portfolio.proposal_of(rows, 1_000_000, None, set(), {}, None) == []
+    # Themes are known but hold none of the stocks: the weight is zero, not unknown.
+    assert portfolio.risk(qty, value, 1_000_000, empty, None, {"V": {"name": "남", "symbols": ["Q"]}})["top_theme_pct"] == 0.0
+
+
+def test_the_portfolio_report_weighs_holdings_by_theme(signed_in, fake, monkeypatch):
+    account = connect(signed_in)
+    days = seed_portfolio(account)
+    with session_factory()() as db:
+        for code, name, symbols in (("100", "반도체_장비", ("AAA", "BBB")), ("200", "전자부품", ("AAA",)), ("300", "조선", ("ZZZ",))):
+            for symbol in symbols:
+                db.add(ThemeStock(theme_code=code, symbol=symbol, theme_name=name, name=symbol, seen_on=days[-1]))
+        db.commit()
+    monkeypatch.setattr(service, "start", service.execute)
+    report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "portfolio"}).json()["report_id"]).json()
+    found = report["facts"]["themes"]
+    assert (found["as_of"], found["count"], found["unmapped"]) == (days[-1].isoformat(), 2, ["마바제약"])
+    assert [(t["name"], t["weight_pct"], t["value_krw"], [s["name"] for s in t["stocks"]]) for t in found["rows"]] == [("반도체 장비", 60.0, 600_000.0, ["가나전자", "다라반도체"]), ("전자부품", 40.0, 400_000.0, ["가나전자"])]
+    assert found["top"]["theme_code"] == "100"
+    risk = report["facts"]["risk"]
+    assert (risk["top_theme_pct"], risk["top_theme"], risk["top_theme_drop_krw"]) == (60.0, "반도체 장비", 60_000.0)
+    assert "themes" not in report["warnings"]
+    chapter = report["body"]["chapters"]["concentration"]
+    assert "가장 큰 테마는 반도체 장비고 이 테마에 든 보유 종목 가나전자, 다라반도체의 비중 합은 60.0%다. 기준 40%를 넘었다." in chapter and "마바제약은 어느 테마에도 들어 있지 않다." in chapter
+    assert report["body"]["risks"][0]["now"] == "가장 큰 종목 40.0%, 가장 큰 테마 60.0%"
+    # The stock line and the pair line already bring the theme under 40%: three shares of A, as without themes.
+    reb = report["facts"]["rebalance"]
+    assert [(t["symbol"], t["sell_qty"]) for t in reb["trades"]] == [("AAA", 3)] and reb["after"]["top_theme_pct"] == 36.0
+    assert "가장 큰 테마의 비중은 36.0%가 된다." in report["body"]["chapters"]["rebalance"] and "반도체 장비 테마의 보유 종목이 함께 10% 내리면 60,000원을 잃는다." in report["body"]["chapters"]["market"]

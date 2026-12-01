@@ -48,6 +48,8 @@ class FakeBrokers:
         self.market: dict[str, list[tuple[str, float]]] = {}
         self.market_investors: dict[str, list[tuple[str, int, int]]] = {}
         self.night: tuple[str, float, float] | None = None
+        self.themes: dict[str, tuple[str, float, list[tuple]]] = {}
+        self.broken_themes: set[str] = set()
         self.order_mode = "accept"
         self.order_day = ""  # YYYYMMDD the placed orders are listed under
         self.placed: list[dict] = []
@@ -112,6 +114,16 @@ class FakeBrokers:
         if api == "ka10095" and request.url.path == "/api/dostk/stkinfo":
             return httpx.Response(200, json={"return_code": 0, "atn_stk_infr": [{"stk_cd": s, "stk_nm": "종목" + s, "cur_prc": f"+{self.prices[s][0]}", "high_pric": f"+{self.prices[s][1]}"}
                                                                                  for s in str(data.get("stk_cd", "")).split("|") if s in self.prices]})
+        if request.url.path == "/api/dostk/thme":
+            # `self.themes[code]` is (name, change of the day, [(stock code, name, price, volume)]). A code in `self.broken_themes` fails.
+            if api == "ka90001":
+                return httpx.Response(200, json={"return_code": 0, "thema_grp": [{"thema_grp_cd": code, "thema_nm": name, "stk_num": str(len(stocks)), "rising_stk_num": "1", "fall_stk_num": "0", "flu_rt": f"+{change}",
+                                                                                 "dt_prft_rt": "+1.5", "main_stk": ", ".join(s[1] for s in stocks[:2])} for code, (name, change, stocks) in self.themes.items()]})
+            if api == "ka90002":
+                if data.get("thema_grp_cd") in self.broken_themes:
+                    return httpx.Response(200, json={"return_code": 5, "return_msg": "조회 실패"})
+                return httpx.Response(200, json={"return_code": 0, "thema_comp_stk": [{"stk_cd": code, "stk_nm": name, "cur_prc": f"+{price}", "acc_trde_qty": str(volume)}
+                                                                                     for code, name, price, volume in self.themes[data["thema_grp_cd"]][2]]})
         if api == "ka10099":
             return httpx.Response(200, json={"list": self.stocks.get(data.get("mrkt_tp"), []), "return_code": 0}) if request.url.path == "/api/dostk/stkinfo" else httpx.Response(404, json={})
         return httpx.Response(404, json={})

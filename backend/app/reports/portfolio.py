@@ -1,7 +1,7 @@
 """The portfolio report: what every connected account holds as one bundle, where its risk sits, and what to trim.
 
 `facts` is every number the report shows. `text` is the sentences, made by rule from the same numbers, so the report
-reads without a language model. What the server can not read (theme membership, or disclosures without a DART key) is None, never a guess.
+reads without a language model. What the server can not read (theme membership before the first reading of the themes, or disclosures without a DART key) is None, never a guess.
 
 The thresholds are lines drawn to make something stand out. They are not an industry standard.
 """
@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import cashflow, performance
-from ..market import disclosures, series
+from ..market import disclosures, series, themes
 from ..models import Account, AccountDaily, AccountSnapshot, AccountTradingSetting, DailyBar, DartCorp, Stock, StrategyAssignment, TradePlan, User
 from . import weekly
 
@@ -23,6 +23,8 @@ DAYS = 60  # trading days the risk numbers look back
 WEEKS = 8
 LIMIT_DAYS = 20
 LIMIT_DOWN_PCT = 30  # the most a Korean stock may fall in a day
+THEME_DROP_PCT = 10  # the fall of the largest theme the scenario assumes
+THEME_ROWS = 12  # themes the report lists, largest first
 THRESHOLDS = {"top_stock_pct": 30, "top_theme_pct": 40, "correlation": 0.8, "correlated_pct": 40, "swing_pct": 2, "drawdown_pct": 10, "beta": 1.3,
               "scenario_limit_multiple": 3, "liquidation_days": 1, "limit_use_pct": 80, "min_adjust_pct": 1}
 # The share of a day's volume a sale is taken to be able to use.
@@ -74,9 +76,16 @@ def frames_of(db: Session, symbols: list[str], today: date) -> dict:
     return {name: table.pivot(index="day", columns="symbol", values=name).sort_index().tail(DAYS + 15) for name in ("close", "high", "low", "volume")}
 
 
-def risk(qty: dict[str, int], value: dict[str, float], equity: float, frames: dict, kospi: pd.Series | None) -> dict:
+def theme_weights(weights: dict[str, float], members: dict[str, dict] | None) -> list[tuple[float, int, str]]:
+    """(weight, held stocks, theme code) of every theme that holds a held stock, largest first. A stock counts in each of its themes."""
+    found = [(sum(weights[s] for s in m["symbols"] if s in weights), sum(1 for s in m["symbols"] if s in weights), code) for code, m in (members or {}).items()]
+    return sorted((x for x in found if x[1]), key=lambda x: (-x[0], -x[1], x[2]))
+
+
+def risk(qty: dict[str, int], value: dict[str, float], equity: float, frames: dict, kospi: pd.Series | None, members: dict[str, dict] | None = None) -> dict:
     """The risk numbers of a set of holdings. Called for what is held now and again for what a proposal would leave."""
     weights = {s: value[s] / equity * 100 for s in qty if qty[s] > 0} if equity else {}
+    by_theme = theme_weights(weights, members)
     ranked = sorted(weights.values(), reverse=True)
     stock_total = sum(value[s] for s in weights)
     found: dict = {
@@ -84,6 +93,9 @@ def risk(qty: dict[str, int], value: dict[str, float], equity: float, frames: di
         "effective_count": _f(1 / sum((value[s] / stock_total) ** 2 for s in weights), 1) if stock_total else None,
         "correlated_pct": None, "swing_krw": None, "swing_pct": None, "var_krw": None, "beta": None, "market_drop_krw": None,
         "top_stock_drop_krw": _f(max((value[s] for s in weights), default=0) * LIMIT_DOWN_PCT / 100, 0) if weights else None,
+        # None until the themes have been read once: no theme is not the same as no concentration.
+        "top_theme_pct": (_f(by_theme[0][0]) if by_theme else 0.0) if members and weights else None, "top_theme": weekly.plain(members[by_theme[0][2]]["name"]) if by_theme else None,
+        "top_theme_drop_krw": (_f(by_theme[0][0] / 100 * equity * THEME_DROP_PCT / 100, 0) if by_theme else 0.0) if members and weights else None,
     }
     close = frames["close"]
     priced = [s for s in weights if s in close.columns]
@@ -211,6 +223,21 @@ def disclosures_of(db: Session, rows: list[dict], today: date) -> dict | None:
             "by_stock": [{"symbol": s, "name": names[s], "recent_count": sum(1 for r in recent if r.symbol == s), "risk_count": sum(1 for r in risk if r.symbol == s)} for s in names if s in checked]}
 
 
+def themes_of(rows: list[dict], members: dict[str, dict] | None, as_of) -> dict | None:
+    """The weight of the holdings by theme, largest first. None when no theme has been read."""
+    if not members:
+        return None
+    by = {r["symbol"]: r for r in rows}
+    weights = {r["symbol"]: r["weight_pct"] or 0.0 for r in rows}
+    found = []
+    for weight, _, code in theme_weights(weights, members):
+        held = sorted((s for s in members[code]["symbols"] if s in by), key=lambda s: -weights[s])
+        found.append({"theme_code": code, "name": weekly.plain(members[code]["name"]), "weight_pct": _f(weight), "value_krw": _f(sum(by[s]["value_krw"] for s in held), 0),
+                      "stocks": [{"symbol": s, "name": by[s]["name"], "weight_pct": by[s]["weight_pct"]} for s in held]})
+    themed = {s["symbol"] for t in found for s in t["stocks"]}
+    return {"as_of": as_of, "count": len(found), "rows": found[:THEME_ROWS], "top": found[0] if found else None, "unmapped": [r["name"] for r in rows if r["symbol"] not in themed]}
+
+
 def specific_of(db: Session, rows: list[dict], filed: dict | None = None) -> list[dict]:
     """Held stocks the exchange has stopped, put under management, or warned about, and held stocks with a risk disclosure in the last 30 days."""
     stocks = {s.symbol: s for s in db.scalars(select(Stock).where(Stock.symbol.in_([r["symbol"] for r in rows] or [""])))}
@@ -227,8 +254,11 @@ def specific_of(db: Session, rows: list[dict], filed: dict | None = None) -> lis
     return found
 
 
-def proposal_of(rows: list[dict], equity: float, correlation: dict | None, blocked: set[str], planned: dict[str, int]) -> list[dict]:
+def proposal_of(rows: list[dict], equity: float, correlation: dict | None, blocked: set[str], planned: dict[str, int], members: dict[str, dict] | None = None) -> list[dict]:
     """What to trim so the weight lines hold: only the part over a line, in whole shares, from the largest first.
+
+    Three lines are held: one stock, the stocks that move together, and one theme. A theme over its line is trimmed
+    from its largest stock first.
 
     Shares a trade plan holds are left alone, and so are stocks the exchange flagged: those go to the things to check.
     """
@@ -258,6 +288,14 @@ def proposal_of(rows: list[dict], equity: float, correlation: dict | None, block
         if over <= 0:
             break
         over -= trim(symbol, over / 100 * equity) / equity * 100
+    stuck: set[str] = set()  # themes still over the line whose stocks have no share left to sell
+    for _ in range((len(rows) + 1) * len(members or {}) + 1):
+        ranked = theme_weights({s: weight(s) for s in left if left[s] > 0}, {code: m for code, m in (members or {}).items() if code not in stuck})
+        if not ranked or ranked[0][0] <= THRESHOLDS["top_theme_pct"]:
+            break
+        over, code = ranked[0][0] - THRESHOLDS["top_theme_pct"], ranked[0][2]
+        if not any(trim(symbol, over / 100 * equity) for symbol in sorted((s for s in members[code]["symbols"] if s in left), key=lambda s: -weight(s))):
+            stuck.add(code)
     found = []
     for symbol, shares in cut.items():
         amount = shares * float(by[symbol]["price_krw"])
@@ -278,9 +316,9 @@ def judge(now: dict, specific: list[dict], liquidity: list[dict], drawdown: floa
 
     over = lambda value, line: None if value is None or line is None else value > line  # noqa: E731
     slowest = max((x["days"] for x in liquidity if x["days"] is not None), default=None)
-    worst_case = max((x for x in (now["market_drop_krw"], now["top_stock_drop_krw"]) if x is not None), default=None)
+    worst_case = max((x for x in (now["market_drop_krw"], now["top_stock_drop_krw"], now.get("top_theme_drop_krw")) if x is not None), default=None)
     return [
-        {"key": "concentration", "status": status(over(now["top_stock_pct"], t["top_stock_pct"]))},
+        {"key": "concentration", "status": status(over(now["top_stock_pct"], t["top_stock_pct"]), over(now.get("top_theme_pct"), t["top_theme_pct"]))},
         {"key": "correlation", "status": status(over(now["correlated_pct"], t["correlated_pct"]),
                                                 None if now["effective_count"] is None else now["effective_count"] < now["count"] / 2)},
         {"key": "volatility", "status": status(over(now["swing_pct"], t["swing_pct"]), over(now["var_krw"], limit), None if drawdown is None else -drawdown > t["drawdown_pct"])},
@@ -303,7 +341,8 @@ def facts(db: Session, user: User, today: date) -> dict:
     market = series.closes(db, "kospi", start - timedelta(days=5), today)
     kospi = pd.Series({d: c for d, c in market}) if len(market) >= 30 else None
     qty, value = {r["symbol"]: r["qty"] for r in rows}, {r["symbol"]: r["value_krw"] for r in rows}
-    now = {**risk(qty, value, equity, frames, kospi), "count": len(rows)}
+    members = themes.themes_of(db, symbols)
+    now = {**risk(qty, value, equity, frames, kospi, members), "count": len(rows)}
     correlation = correlation_of(frames, symbols)
     liquidity = liquidity_of(frames, rows)
     days = equity_days(db, connected, today)
@@ -317,12 +356,12 @@ def facts(db: Session, user: User, today: date) -> dict:
     for plan in db.scalars(select(TradePlan).where(TradePlan.account_id.in_(connected or [0]), TradePlan.state != "closed", TradePlan.held_qty > 0)):
         planned[plan.symbol] = planned.get(plan.symbol, 0) + plan.held_qty
     needed = any(r["status"] == "caution" for r in risks if r["key"] != "specific")
-    trades = proposal_of(rows, equity, correlation, {s["symbol"] for s in specific}, planned) if needed and equity else []
+    trades = proposal_of(rows, equity, correlation, {s["symbol"] for s in specific}, planned, members) if needed and equity else []
     freed = sum(t["amount_krw"] for t in trades)
     sold = {t["symbol"]: t["sell_qty"] for t in trades}
     after_qty = {s: qty[s] - sold.get(s, 0) for s in qty}
     after_value = {s: after_qty[s] * next(r["price_krw"] for r in rows if r["symbol"] == s) for s in qty}
-    after = {**risk(after_qty, after_value, equity, frames, kospi), "count": sum(1 for s in after_qty if after_qty[s] > 0)} if trades else None
+    after = {**risk(after_qty, after_value, equity, frames, kospi, members), "count": sum(1 for s in after_qty if after_qty[s] > 0)} if trades else None
     after_risks = judge(after, specific, liquidity, drawdown, limits) if after else None
     cash = float(held["cash_krw"])
     return {
@@ -331,7 +370,7 @@ def facts(db: Session, user: User, today: date) -> dict:
                    "stock_pct": _f(sum(value.values()) / equity * 100) if equity else None, "cash_pct": _f(cash / equity * 100) if equity else None},
         "holdings": rows, "unpriced": [r["name"] for r in rows if r["symbol"] not in frames["close"].columns],
         "versus": versus_of(db, connected, weekly.monday_of(today), today),
-        "risk": now, "risks": risks, "themes": None, "correlation": correlation, "liquidity": liquidity, "specific": specific, "disclosures": filed,
+        "risk": now, "risks": risks, "themes": themes_of(rows, members, themes.members_as_of(db)), "correlation": correlation, "liquidity": liquidity, "specific": specific, "disclosures": filed,
         "equity_days": days, "max_drawdown_pct": drawdown, "limits": limits,
         "rebalance": {"needed": needed, "trades": trades, "freed_krw": _f(freed, 0), "cash_pct_after": _f((cash + freed) / equity * 100) if equity and trades else None,
                       "after": after, "after_risks": after_risks, "planned": planned,
@@ -361,10 +400,10 @@ def risk_rows(f: dict) -> list[dict]:
     """The risk table of the summary: what each risk reads now, the line it is held against, and the verdict."""
     r, t, limits = f["risk"], f["thresholds"], f["limits"]
     slowest = max((x for x in f["liquidity"] if x["days"] is not None), key=lambda x: x["days"], default=None)
-    worst = max((x for x in (r["market_drop_krw"], r["top_stock_drop_krw"]) if x is not None), default=None)
+    worst = max((x for x in (r["market_drop_krw"], r["top_stock_drop_krw"], r.get("top_theme_drop_krw")) if x is not None), default=None)
     limit = limits["daily_loss_limit_krw"]
     now = {
-        "concentration": f"가장 큰 종목 {pct(r['top_stock_pct'])}, 가장 큰 테마 미확인",
+        "concentration": f"가장 큰 종목 {pct(r['top_stock_pct'])}, 가장 큰 테마 {pct(r.get('top_theme_pct'))}",
         "correlation": f"상관 {t['correlation']} 이상인 쌍의 비중 합 {pct(r['correlated_pct'])}, 실질 종목 수 {r['effective_count'] if r['effective_count'] is not None else '미확인'}개",
         "volatility": f"95% 하루 손실 {won(r['var_krw'])}, 고점 대비 최대 하락 {pct(None if f['max_drawdown_pct'] is None else -f['max_drawdown_pct'])}",
         "market": f"베타 {r['beta'] if r['beta'] is not None else '미확인'}, 가장 큰 시나리오 {won(worst)}",
@@ -378,6 +417,19 @@ def risk_rows(f: dict) -> list[dict]:
         "liquidity": f"{t['liquidation_days']}일", "specific": "거래정지, 관리종목, 거래소 경고" + (", 위험 공시(30일)" if f["disclosures"] else ""),
     }
     return [{"key": x["key"], "name": RISK_NAMES[x["key"]], "now": now[x["key"]], "line": line[x["key"]], "status": x["status"]} for x in f["risks"]]
+
+
+def theme_text(f: dict) -> str:
+    """The sentences about themes in the concentration chapter."""
+    found, line = f.get("themes"), f["thresholds"]["top_theme_pct"]
+    if not found:
+        return "종목과 테마의 연결을 아직 읽지 않아 테마 쏠림은 계산하지 못했다."
+    top = found["top"]
+    if not top:
+        return "보유 종목이 증권사의 어느 테마에도 들어 있지 않아 테마 쏠림은 없는 것으로 본다."
+    return (f"가장 큰 테마는 {j(top['name'], '이고', '고')} 이 테마에 든 보유 종목 {', '.join(s['name'] for s in top['stocks'])}의 비중 합은 {pct(top['weight_pct'])}다. 기준 {line}%" + ("를 넘었다. " if top["weight_pct"] > line else " 안이다. ")
+            + "증권사가 나눈 테마이고 한 종목이 여러 테마에 든다. 테마들의 비중을 더하면 100%를 넘을 수 있다."
+            + (f" {j(', '.join(found['unmapped']), '은', '는')} 어느 테마에도 들어 있지 않다." if found["unmapped"] else ""))
 
 
 def text(f: dict) -> dict:
@@ -411,7 +463,7 @@ def text(f: dict) -> dict:
     over_top = r["top_stock_pct"] is not None and r["top_stock_pct"] > t["top_stock_pct"]
     chapters["concentration"] = (f"{top['name']} 한 종목이 평가자산의 {pct(r['top_stock_pct'])}다. 기준 {t['top_stock_pct']}%" + ("를 넘었다. " if over_top else " 안이다. ")
                                  + f"실질 종목 수는 {r['effective_count']}개로, {len(rows)} 종목을 들고 있지만 고르게 든 {r['effective_count']} 종목과 같은 분산이다. "
-                                 "종목과 테마의 연결을 아직 읽지 않아 테마 쏠림은 계산하지 못했다.")
+                                 + theme_text(f))
     if f["correlation"] is None:
         chapters["correlation"] = "일봉이 60거래일 쌓인 보유 종목이 두 개에 못 미쳐 상관을 계산하지 못했다."
     elif high:
@@ -430,6 +482,8 @@ def text(f: dict) -> dict:
     else:
         chapters["market"] = (f"베타는 {j(str(r['beta']), '이다', '다')}. 코스피가 1% 움직일 때 내 자산은 {r['beta']}% 움직였다. 코스피가 5% 내리면 {won(r['market_drop_krw'])}, "
                               f"{j(top['name'], '이', '가')} 하한가를 맞으면 {won(r['top_stock_drop_krw'])}을 잃는다. 과거의 움직임으로 계산한 추정이다. 실제 급락에서는 종목들이 함께 더 크게 빠질 수 있다.")
+    if r.get("top_theme"):
+        chapters["market"] += f" {r['top_theme']} 테마의 보유 종목이 함께 {THEME_DROP_PCT}% 내리면 {won(r['top_theme_drop_krw'])}을 잃는다."
     slow = [x for x in f["liquidity"] if x["days"] is not None and x["days"] > t["liquidation_days"]]
     unread = [x["name"] for x in f["liquidity"] if x["days"] is None]
     chapters["liquidity"] = (f"하루 거래량의 {SELL_SHARE * 100:.0f}%씩 판다고 볼 때 " + (f"{j(', '.join(x['name'] for x in slow), '은', '는')} 하루 안에 다 팔 수 없다." if slow else "거래량을 읽은 종목은 모두 하루 안에 팔 수 있다.")
@@ -461,6 +515,7 @@ def text(f: dict) -> dict:
     else:
         sells = ", ".join(f"{x['name']} {x['sell_qty']}주({won(x['amount_krw'])})" for x in reb["trades"])
         chapters["rebalance"] = (f"기준을 넘은 만큼만 줄인다. {sells}을 줄이면 가장 큰 종목의 비중은 {pct(reb['after']['top_stock_pct'])}, 상관이 높은 쌍의 비중 합은 {pct(reb['after']['correlated_pct'])}가 된다. "
+                                 + (f"가장 큰 테마의 비중은 {pct(reb['after']['top_theme_pct'])}가 된다. " if reb["after"].get("top_theme_pct") is not None else "") +
                                  f"줄인 {won(reb['freed_krw'])}은 현금으로 두어 현금의 비중이 {pct(reb['cash_pct_after'])}가 된다. 새 종목은 제안하지 않고 주문도 내지 않는다. 수수료와 세금은 계산에 넣지 않았다.")
         verdict = f"리밸런싱이 필요합니다. 매도 {len(reb['trades'])}주문, {won(reb['freed_krw'])}."
     checks = [f"{s['name']}: {', '.join(s['reasons'])}. 제안에 넣지 않았다. 직접 판단한다." for s in f["specific"]]

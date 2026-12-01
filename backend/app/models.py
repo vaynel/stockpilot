@@ -708,6 +708,20 @@ class ThemeDay(Base):
     source: Mapped[str] = mapped_column(Text)  # kiwoom | myfin
 
 
+class ThemeStock(Base):
+    """A stock in one of the broker's themes, as the newest reading of the theme listed it. A stock is in several themes."""
+
+    __tablename__ = "theme_stocks"
+    __table_args__ = (Index("ix_theme_stocks_symbol", "symbol"),)
+    theme_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The theme's name and the stock's name at that reading, so a list reads without a join.
+    theme_name: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text, server_default="")
+    # The day of the reading that last listed the stock in the theme.
+    seen_on: Mapped[date] = mapped_column(Date)
+
+
 class DartCorp(Base):
     """A listed company as DART knows it. DART asks for its own company code, not the stock code, so the pair is kept here."""
 
