@@ -281,7 +281,11 @@ function WeeksChart({ rows, goal }: { rows: WeeklyFacts['weeks']['rows']; goal: 
   )
 }
 
-const changeText = (tile: Tile) => (tile.change > 0 ? '+' : tile.change < 0 ? '−' : '') + Math.abs(tile.change).toFixed(tile.unit === '%p' ? 2 : 1) + tile.unit
+// The sign follows the figure as it is shown: a change that rounds to zero carries none.
+const changeText = (tile: Tile) => {
+  const shown = Number(tile.change.toFixed(tile.unit === '%p' ? 2 : 1))
+  return (shown > 0 ? '+' : shown < 0 ? '−' : '') + Math.abs(shown).toFixed(tile.unit === '%p' ? 2 : 1) + tile.unit
+}
 const closeText = (tile: Tile) => (tile.unit === '%p' ? tile.close.toFixed(2) + '%' : tile.close.toLocaleString('ko-KR', { maximumFractionDigits: 1 }))
 const hundredMillion = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '억'
 
