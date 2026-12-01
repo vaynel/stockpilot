@@ -4,14 +4,14 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.1 |
+| 문서 버전 | 1.2 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `f878571` |
+| 기준 커밋 | `b793841` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 54개 |
 | 서버 | FastAPI |
 
-이 문서는 실행 중인 코드의 경로 목록에서 만든다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
+이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
 
 ## 공통 규칙
 
@@ -295,7 +295,7 @@
 | `account_id` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): 계좌 상세와 같다
-- **오류**: `404 account_not_found`
+- **오류**: `404 account_not_found`, `409 account_disconnected`
 
 ### POST /api/accounts/{account_id}/sync-runs
 
@@ -306,7 +306,7 @@
 | `account_id` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): 계좌 상세와 같다
-- **오류**: `404 account_not_found`
+- **오류**: `404 account_not_found`, `409 account_disconnected`
 
 ### GET /api/portfolio
 
@@ -349,7 +349,7 @@
 | `limit` | 쿼리 | integer | 선택 | |
 
 - **응답** `200` (성공): `total`, `buy_amount_krw`, `sell_amount_krw`, `fills[]`(`fill_id`, `order_id`, `account_id`, `account_alias`, `executed_at`, `symbol`, `name`, `side`, `source`, `qty`, `price_krw`, `amount_krw`, `granularity`, `realized_pnl_krw`), `accounts[]`
-- **오류**: `422 invalid_period`
+- **오류**: `422 invalid_period`, `404 account_not_found`
 
 ### GET /api/orders/{order_id}
 
@@ -371,6 +371,7 @@
 | `month` | 쿼리 | string | 선택 | |
 
 - **응답** `200` (성공): `today`, `has_accounts`, `has_connected`, `as_of`, `equity_krw`, `cash_krw`, `stock_value_krw`, `positions[]`, `today_realized_pnl_krw`, `today_sell_count`, `week`(`start`, `base_equity_krw`, `days[]`), `month`, `days[]`, `themes[]`, `recommendations`, `first_month`, `recent_fills[]`
+- **오류**: `404 account_not_found`
 - `week.days[]`의 `return_pct`는 이체한 돈을 뺀 수익률이다. `net_transfer_krw`와 `profit_krw`가 함께 온다.
 - `themes[]`는 그 달의 날마다의 주도 테마다. 09:30까지의 거래대금 순으로 3개까지이고, 최소 거래대금에 못 미치면 빠진다.
 - `recommendations`는 아직 `{ready: false, stocks: []}`다.
@@ -650,7 +651,7 @@
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
 - **응답** `201` (만듦): 만든 배정
-- **오류**: `409 assignment_exists`
+- **오류**: `409 assignment_exists`, `404 version_not_found`, `422 version_not_passed`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
 - 정식 검증을 통과한 버전만 배정할 수 있다 (`version_not_passed`).
 - `universe`가 `watch_group`이면 `watch_group_id`가 필요하다. `bars_all`이면 분봉이 있는 모든 종목이 대상이고 `watch_group_id`는 보내지 않는다.
 - 같은 계좌, 같은 버전, 같은 대상의 배정을 두 번 만들 수 없다 (`assignment_exists`).
@@ -673,7 +674,7 @@
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
 - **응답** `200` (성공): 바뀐 배정
-- **오류**: `422 assignment_fixed`
+- **오류**: `422 assignment_fixed`, `404 assignment_not_found`, `404 version_not_found`, `422 version_not_passed`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
 - 계좌와 버전은 바꿀 수 없다. 다른 버전은 다른 배정이다 (`assignment_fixed`).
 
 ### DELETE /api/assignments/{assignment_id}
@@ -685,7 +686,7 @@
 | `assignment_id` | 경로 | string | 필수 | |
 
 - **응답** `204` (성공, 본문 없음): 본문 없음
-- **오류**: `409 assignment_busy`
+- **오류**: `409 assignment_busy`, `404 assignment_not_found`
 - 열려 있는 계획이 있으면 지울 수 없다 (`assignment_busy`).
 
 ## 알림과 기록
@@ -733,7 +734,7 @@
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
 - **응답** `201` (만듦): 만든 채널
-- **오류**: `422 invalid_webhook`, `409 too_many_channels`
+- **오류**: `422 invalid_webhook`, `409 too_many_channels`, `422 invalid_input`
 
 ### PUT /api/notifications/channels/{channel_id}
 
@@ -747,7 +748,7 @@
 | `enabled` | 본문 | boolean | 필수 |  |
 
 - **응답** `200` (성공): 바뀐 채널
-- **오류**: `422 invalid_webhook`
+- **오류**: `422 invalid_webhook`, `404 channel_not_found`, `422 invalid_input`
 
 ### DELETE /api/notifications/channels/{channel_id}
 
@@ -758,6 +759,7 @@
 | `channel_id` | 경로 | string | 필수 | |
 
 - **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 channel_not_found`
 
 ### POST /api/notifications/channels/{channel_id}/test
 
@@ -768,7 +770,7 @@
 | `channel_id` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): `sent`
-- **오류**: `502 notification_failed`
+- **오류**: `502 notification_failed`, `404 channel_not_found`
 - 전송이 실패하면 `502 notification_failed`이고 `detail`에 사유가 있다.
 
 ## 상태
@@ -786,7 +788,7 @@ cd backend
 PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short HEAD)" "../API 정의서.md"
 ```
 
-경로에 설명이 없거나, 설명에 있는 경로가 코드에 없으면 이 명령이 실패한다. 요청 항목과 오류 코드는 코드에서 읽고, 하는 일과 응답 항목의 글은 같은 스크립트 안에 있다.
+경로에 설명이 없거나, 설명에 있는 경로가 코드에 없으면 이 명령이 실패한다. 요청 항목과 오류 코드는 코드에서 읽고, 하는 일과 응답 항목의 글은 `backend/app/apidoc.py`에 있다.
 
 서버를 띄우면 `/api/docs`에서 같은 경로를 바로 불러 볼 수 있다. 그 화면은 응답 항목을 보여 주지 않는다.
 
@@ -796,3 +798,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | --- | --- | --- |
 | 1.0 | 2026-12-01 | 처음 작성. 경로 54개. |
 | 1.1 | 2026-12-01 | 배정의 대상에 넓은 대상을 더했다. `universe`, `candidates_today`, `candidates_ready`, `wide_symbol_count`, `wide_strategy_keys`, 오류 `wide_not_supported`. |
+| 1.2 | 2026-12-01 | Swagger 화면을 열었다. 경로의 글을 `backend/app/apidoc.py`로 옮겨 OpenAPI 문서와 함께 쓴다. 같은 파일의 도우미가 내는 오류도 경로의 오류에 적는다. |
