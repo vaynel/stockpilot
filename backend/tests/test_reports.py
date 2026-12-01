@@ -123,7 +123,7 @@ def test_requesting_a_weekly_report_writes_one_row_per_week(signed_in, fake, mon
     listed = signed_in.get("/api/reports").json()["reports"]
     assert [(r["report_id"], r["kind"], r["status"]) for r in listed] == [(report_id, "weekly", "done")]
     assert signed_in.get("/api/reports", params={"kind": "stock"}).json() == {"reports": []}
-    assert signed_in.post("/api/reports", json={"kind": "stock"}).json()["code"] == "report_kind_not_ready"
+    assert signed_in.post("/api/reports", json={"kind": "stock"}).json()["code"] == "symbol_required"
     assert signed_in.post("/api/reports", json={"kind": "weekly", "week": (now().astimezone(KST).date() + timedelta(days=14)).isoformat()}).json()["code"] == "week_not_started"
     assert signed_in.delete(f"/api/reports/{report_id}").status_code == 204
     assert signed_in.get(f"/api/reports/{report_id}").status_code == 404

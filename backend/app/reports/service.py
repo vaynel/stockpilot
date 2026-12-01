@@ -16,7 +16,7 @@ from ..db import session_factory
 from .. import external
 from ..market import disclosures, series
 from ..models import Report, User
-from . import causes, portfolio, weekly, writer
+from . import causes, checks, portfolio, stock, weekly, writer
 
 # A report still being written after this long is taken as failed.
 STALE_MINUTES = 10
@@ -50,8 +50,19 @@ def create_portfolio(db: Session, user: User, today: date) -> Report:
     return report
 
 
-def read_disclosures(db: Session, user: User, today: date) -> list[str]:
-    """Brings the filings of the held stocks up to date with the investor's own DART key. Returns what went wrong, as warnings.
+def create_stock(db: Session, user: User, symbol: str, today: date) -> Report:
+    """One stock report per investor, stock and day: asking again on the same day rewrites the same row."""
+    report = db.scalar(select(Report).where(Report.user_id == user.user_id, Report.kind == "stock", Report.symbol == symbol, Report.period_end == today))
+    if report is None:
+        report = Report(user_id=user.user_id, kind="stock", symbol=symbol, period_start=today - timedelta(days=stock.CHART_DAYS), period_end=today, title=f"{symbol} 종목 분석 리포트")
+        db.add(report)
+    report.status, report.error, report.finished_at, report.created_at = "writing", None, None, now()
+    db.flush()
+    return report
+
+
+def read_disclosures(db: Session, user: User, today: date, symbols: list[str] | None = None) -> list[str]:
+    """Brings the filings of the held stocks, or of the stocks named, up to date with the investor's own DART key. Returns what went wrong, as warnings.
 
     Without a key nothing is read. What the collector stored with another key is still used.
     """
@@ -60,7 +71,7 @@ def read_disclosures(db: Session, user: User, today: date) -> list[str]:
         return []
     try:
         disclosures.refresh_corps(db, key)
-        held = [symbol for symbol, users in disclosures.held_by(db).items() if user.user_id in users]
+        held = symbols if symbols is not None else [symbol for symbol, users in disclosures.held_by(db).items() if user.user_id in users]
         found = disclosures.read(db, key, held, today, every=timedelta(hours=1))
         disclosures.alert(db, found["new_risk"], today)  # the same message the collector would store, once
         return ["disclosures:" + found["error"]] if found["error"] else []
@@ -88,12 +99,40 @@ def write_portfolio(db: Session, report: Report, user: User) -> None:
     report.status, report.error = "done", None
 
 
+def write_stock(db: Session, report: Report, user: User) -> None:
+    today = report.period_end
+    try:  # the comparison with the market needs KOSPI for as long as the stock's bars go back
+        series.refresh_index(db, stock.INDEX, today - timedelta(days=stock.BACK_DAYS), today)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+    doubts = read_disclosures(db, user, today, [report.symbol])
+    found = stock.facts(db, user, report.symbol, today)
+    body = stock.text(found)
+    read, news_doubts = stock.read_news(db, user, found, today)
+    if read is None:
+        body["limits"].append(stock.LIMITS["news"])
+    # The rule wrote the report. A chosen language model rewrites the conclusion and the summary and explains the conditions; the conditions themselves stay the rule's.
+    answer, ai_doubts = stock.write(db, user, found, body, read)
+    report.facts, report.body, report.title = jsonable_encoder(found), jsonable_encoder(body), body["conclusion"]
+    report.sources = jsonable_encoder(stock.sources(found, read))
+    report.warnings = stock.missing(found) + doubts + news_doubts + ai_doubts
+    report.ai_provider, report.ai_model = (answer.provider, answer.model) if answer else ("rule", None)
+    report.input_tokens, report.output_tokens = (answer.input_tokens, answer.output_tokens) if answer else (None, None)
+    checks.store(db, report, found["checks"], {c["key"]: c["note"] for c in body["checks"]})
+    report.status, report.error = "done", None
+
+
 def write(db: Session, report: Report) -> None:
     """Fills the report in place. A failure is recorded on the row, never raised."""
     try:
         user = db.get(User, report.user_id)
         if report.kind == "portfolio":
             write_portfolio(db, report, user)
+            report.finished_at = now()
+            db.commit()
+            return
+        if report.kind == "stock":
+            write_stock(db, report, user)
             report.finished_at = now()
             db.commit()
             return
