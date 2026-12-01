@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.5 |
+| 문서 버전 | 1.6 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `1e2dcd4` |
+| 기준 커밋 | `fbc4916` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 72개 |
+| 경로의 수 | 76개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -95,6 +95,10 @@
 | PUT | [`/api/journal/days/{day}`](#put-apijournaldaysday) | 하루의 매매일지를 쓴다 |
 | DELETE | [`/api/journal/days/{day}`](#delete-apijournaldaysday) | 하루의 매매일지를 지운다 |
 | GET | [`/api/journal/days/{day}/chart`](#get-apijournaldaysdaychart) | 그날 한 종목의 분봉과 그 위에 놓을 내 체결이다 |
+| GET | [`/api/reports`](#get-apireports) | 리포트의 목록이다 |
+| POST | [`/api/reports`](#post-apireports) | 리포트를 요청한다 |
+| GET | [`/api/reports/{report_id}`](#get-apireportsreport_id) | 리포트 한 편이다 |
+| DELETE | [`/api/reports/{report_id}`](#delete-apireportsreport_id) | 리포트를 지운다 |
 | GET | [`/api/stocks`](#get-apistocks) | 이름이나 코드로 종목을 찾는다 |
 | GET | [`/api/watch-groups`](#get-apiwatch-groups) | 관심 그룹과 그 종목이다 |
 | POST | [`/api/watch-groups`](#post-apiwatch-groups) | 관심 그룹을 만든다 |
@@ -443,6 +447,63 @@
 - **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)
 - 저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.
 - 분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다.
+
+## 리포트
+
+### GET /api/reports
+
+리포트의 목록이다. 최근에 요청한 것이 먼저다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `kind` | 쿼리 | string | 선택 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `reports[]`
+- `kind`로 종류를 좁힌다.
+- 10분이 지나도 작성 중인 리포트는 실패로 바꾼다.
+
+### POST /api/reports
+
+리포트를 요청한다. 바로 `202`로 답하고 서버가 뒤에서 쓴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `kind` | 본문 | string | 필수 |  |
+| `week` | 본문 | date | 선택 |  |
+
+- **응답** `202` (받음, 뒤에서 실행): 리포트 한 편. `status`가 `writing`이다
+- **오류**: `422 report_kind_not_ready`, `422 week_not_started`
+- 지금은 `weekly`만 된다. 다른 종류는 `report_kind_not_ready`다.
+- 주간 리포트는 사용자와 주마다 하나다. 같은 주를 다시 요청하면 같은 리포트를 다시 쓴다.
+- 숫자는 서버가 계산한다. 지금은 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.
+- 아직 읽지 못하는 자료(지수, 수급 합계, 환율과 금리, 뉴스, 야간선물)는 `facts`에서 `null`이고 그 이름이 `warnings`에 온다.
+- 감사 로그에 남는다.
+
+### GET /api/reports/{report_id}
+
+리포트 한 편이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `report_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 목록의 항목에 `facts`, `body`, `sources`, `checks`, `warnings`, `writer`, `ai_model`, `error`를 더한 것
+- **오류**: `404 report_not_found`
+- 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
+- `body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다.
+
+### DELETE /api/reports/{report_id}
+
+리포트를 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `report_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 report_not_found`
+- 감사 로그에 남는다.
 
 ## 종목과 관심종목
 
@@ -1032,3 +1093,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.3 | 2026-12-01 | 설정(주간 목표, 통과 기준, 외부 서비스 키), 회차 기록과 재생, 전략 만들기의 경로 15개를 더했다. 금액이 문자열로 온다는 설명을 숫자로 고쳤다. |
 | 1.4 | 2026-12-01 | 외부 서비스에 Tavily, Finnhub, Anthropic, OpenAI, Google을 더했다. 모델 목록(`GET /settings/service-keys/{provider}/models`)과 사용할 AI(`PUT /settings/ai`)를 더했다. |
 | 1.5 | 2026-12-01 | 매매일지의 차트(`GET /journal/days/{day}/chart`)를 더했다. |
+| 1.6 | 2026-12-01 | 리포트의 경로 4개(`GET`, `POST /reports`, `GET`, `DELETE /reports/{report_id}`)를 더했다. |

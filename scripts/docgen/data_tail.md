@@ -44,3 +44,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/data.py "$(git rev-parse --short 
 | 1.1 | 2026-12-01 | 넓은 대상 배정. `strategy_assignments.universe`와 `trade_candidates`를 더했다. 표 40개. |
 | 1.2 | 2026-12-01 | 사용자 설정(`user_settings`), 외부 서비스 키(`service_keys`), 조립한 전략의 주인(`strategies.owner_user_id`)을 더했다. 표 42개. |
 | 1.3 | 2026-12-01 | 사용할 AI(`user_settings.ai_provider`, `ai_model`)를 더했다. 외부 서비스 키의 서비스가 여섯 개가 됐다. |
+| 1.4 | 2026-12-01 | 리포트(`reports`)를 더했다. 표 43개. |
