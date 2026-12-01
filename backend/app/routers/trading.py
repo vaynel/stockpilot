@@ -14,7 +14,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..backtest import service
 from ..market import bars
-from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
+from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, OrderIntent, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
 from ..trading import executor, planner, screen, sizing
 from .accounts import owned
 
@@ -196,7 +196,23 @@ def resolve_stop(account_id: str, stop_id: str, user: User = Depends(current_use
     return account_body(db, account)
 
 
+def working_money(db: Session, a: StrategyAssignment) -> tuple[Decimal, Decimal]:
+    """What the assignment has at work, and what it could still put into a new entry.
+
+    At work: what its open plans hold at cost, and what their entry orders may still buy, as the check before an order
+    counts it. Still free: the budget less that, and never more than the broker says the account can buy.
+    """
+    plans = db.scalars(select(TradePlan).where(TradePlan.assignment_id == a.assignment_id, TradePlan.state.in_(("entering", "holding", "exiting")))).all()
+    pending = db.scalar(select(func.coalesce(func.sum(OrderIntent.limit_price_krw * (OrderIntent.qty - OrderIntent.applied_qty)), 0)).where(
+        OrderIntent.plan_id.in_([p.plan_id for p in plans] or [0]), OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown", "accepted"))))
+    used = sum(((p.avg_entry_krw or 0) * p.held_qty for p in plans), Decimal(0)) + pending
+    snapshot = sync.latest_snapshot(db, a.account_id)
+    power = snapshot.buying_power_krw if snapshot and snapshot.buying_power_krw is not None else Decimal(0)
+    return used, max(Decimal(0), min(sizing.budget(db, a) - used, power))
+
+
 def assignment_body(db: Session, a: StrategyAssignment) -> dict:
+    used, available = working_money(db, a)
     version = db.get(StrategyVersion, a.version_id)
     strategy = db.get(Strategy, version.strategy_id)
     group = db.get(WatchGroup, a.watch_group_id) if a.watch_group_id else None
@@ -214,6 +230,8 @@ def assignment_body(db: Session, a: StrategyAssignment) -> dict:
             "budget_krw": a.budget_krw, "max_positions": a.max_positions, "enabled": a.enabled, "created_at": a.created_at,
             # The budget as a share of the account, and the amount in force now. Without a share the two amounts are the same.
             "budget_pct": sizing.budget_pct(db, a.assignment_id), "budget_applied_krw": sizing.budget(db, a),
+            # What is at work now, and what a new entry could still use: the rest of the budget, capped by the account's buying power.
+            "used_krw": used, "available_krw": available,
             "plans_today": len(today), "plans_open": sum(state != "closed" for state in today)}
 
 

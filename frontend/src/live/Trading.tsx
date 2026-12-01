@@ -79,6 +79,9 @@ interface Assignment {
   // The budget as a share of what the account is worth, and the amount in force.
   budget_pct?: string | null
   budget_applied_krw?: string | null
+  // What its open plans have at work, and what a new entry could still use.
+  used_krw?: string | null
+  available_krw?: string | null
   max_positions: number
   enabled: boolean
   plans_today: number
@@ -855,6 +858,10 @@ export function Assign({ params }: { params: URLSearchParams }) {
                 return equity && draft.budgetPct && shareOk(draft.budgetPct) ? ' 지금 평가액 ' + won(equity) + '의 ' + Number(draft.budgetPct) + '%는 ' + won(Math.floor((equity * Number(draft.budgetPct)) / 100)) + '입니다.' : ''
               })()}{' '}
               비워 두면 위의 예산을 씁니다. 새로 만드는 계획부터 적용합니다.
+              {(() => {
+                const editing = assignments.find((a) => a.assignment_id === draft.id)
+                return editing?.available_krw != null ? ' 지금 이 배정은 ' + won(Number(editing.used_krw ?? 0)) + '을 운용 중이고, 새 진입에 쓸 수 있는 금액은 ' + won(Number(editing.available_krw)) + '입니다.' : ''
+              })()}
             </small>
           </label>
           <label>
