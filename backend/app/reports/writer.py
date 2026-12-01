@@ -62,7 +62,9 @@ def _object(text: str) -> dict:
 
 def clean(title: str) -> str:
     """The project writes no middle dot and no long dash, whoever wrote the sentence."""
-    return re.sub(r"\s+", " ", title.replace("·", ", ").replace("—", ", ").replace("–", ", ")).strip().rstrip(".")
+    for code in (0xB7, 0x2014, 0x2013):  # written as numbers, so this file holds neither character
+        title = title.replace(chr(code), ", ")
+    return re.sub(r"\s+", " ", title).strip().rstrip(".")
 
 
 def titles(db: Session, user: User, facts: dict, by_rule: dict) -> tuple[dict, ai.Answer | None, list[str]]:
