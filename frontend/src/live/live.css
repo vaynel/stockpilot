@@ -371,4 +371,58 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .wr-upline { stroke: var(--up); }
 .wr-downline { stroke: var(--down); }
 .wr-night { margin: 10px 0 0; font-size: 13px; }
-.wr-night small { display: block; color: var(--secondary); font-size: 12px; }
+.wr-night small { display: block; color: var(--secondary); font-size: 14px; }
+/* Reading sizes of the weekly report. A phone is where it is read: what is read is 15 to 16px, a label 14px, nothing under 13px. */
+.weekly-report { gap: 16px; }
+.weekly-report .wr-card { padding: 20px 18px; }
+.weekly-report .wr-kicker { font-size: 14px; }
+.weekly-report .wr-kicker small { font-size: 14px; }
+.weekly-report .wr-title { margin: 6px 0 14px; font-size: 22px; line-height: 1.35; text-wrap: balance; }
+.weekly-report .wr-hero strong { font-size: 44px; }
+.weekly-report .wr-chart text { font-size: 13px; }
+.weekly-report .wr-chart text.wr-value { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.weekly-report .wr-past { opacity: 0.6; }
+.weekly-report .wr-sub { margin: 22px 0 8px; font-size: 15px; font-weight: 700; color: var(--text); }
+.weekly-report .wr-line, .weekly-report .muted { margin: 0; font-size: 16px; line-height: 1.5; }
+.weekly-report .wr-note { margin: 8px 0 0; font-size: 14px; color: var(--secondary); }
+.weekly-report .wr-unread { margin-top: 16px; padding: 10px 12px; font-size: 14px; line-height: 1.5; }
+.weekly-report .wr-points li { margin-top: 6px; padding-left: 14px; font-size: 16px; line-height: 1.5; }
+.weekly-report .wr-points li::before { top: 10px; }
+.weekly-report .wr-schedule li { padding: 10px 0; font-size: 16px; }
+.weekly-report .wr-schedule b { width: 72px; }
+.weekly-report .wr-night { margin-top: 14px; font-size: 16px; }
+.weekly-report .wr-movers p { font-size: 16px; }
+.weekly-report .wr-dots i { width: 18px; height: 18px; }
+.weekly-report .wr-planbar small { font-size: 13px; }
+.weekly-report + .wr-foot, .weekly-report .wr-foot { font-size: 14px; line-height: 1.5; }
+/* A name on the left, its value on the right. */
+.wr-rows { margin: 14px 0 0; }
+.wr-rows div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider); }
+.wr-rows dt { font-size: 15px; color: var(--secondary); }
+.wr-rows dd { margin: 0; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Lists whose values line up in columns: a name, then one to three figures at the right. */
+.wr-grid { margin: 0; padding: 0; list-style: none; }
+.wr-grid li { display: grid; align-items: baseline; gap: 10px; padding: 10px 0; border-top: 1px solid var(--divider); font-size: 16px; }
+.wr-grid li:first-child { border-top: 0; }
+.wr-grid li > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-grid b { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.wr-grid-2 li { grid-template-columns: minmax(0, 1fr) auto; }
+.wr-grid-3 li { grid-template-columns: minmax(0, 1fr) 76px 104px; }
+.wr-grid-4 li { grid-template-columns: 20px minmax(0, 1fr) 62px 92px; }
+.wr-grid-4 li > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-grid-4 li > span:first-child { color: var(--secondary); }
+.wr-grid-quotes li { grid-template-columns: minmax(0, 1fr) 44px 76px 72px; align-items: center; }
+.wr-grid-quotes .wr-spark { margin: 0; height: 18px; }
+.wr-grid .wr-grid-head { padding: 0 0 4px; font-size: 13px; color: var(--secondary); }
+.wr-grid .wr-grid-head span { text-align: right; }
+.wr-grid .wr-grid-head + li { border-top: 0; }
+.wr-grid .wr-grid-total { border-top: 1.5px solid var(--text); font-weight: 700; }
+.wr-grid em { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--divider); color: var(--secondary); font-size: 13px; font-style: normal; }
+.wr-grid li > .wr-named { display: flex; align-items: baseline; overflow: visible; }
+.wr-named > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wr-named > em { flex: none; }
+.weekly-report .wr-card > .muted { margin-top: 14px; }
+.weekly-report .wr-hero .badge { font-size: 14px; }
+.wr-grid-quotes li { grid-template-columns: minmax(0, 1fr) 36px 74px 70px; gap: 8px; }
+.wr-ranks li > span:first-child { white-space: normal; }
+.wr-ranks small { display: block; font-size: 14px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

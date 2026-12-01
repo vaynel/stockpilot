@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from .. import performance
 from ..brokers.base import KST
 from ..market import series, themes
-from ..models import Account, AccountStop, JournalDay, MarketInvestorDay, MarketQuote, Notification, RealizedMatch, Stock, ThemeDay, TradePlan, User, UserSetting
+from ..models import (Account, AccountDaily, AccountStop, JournalDay, MarketInvestorDay, MarketQuote, Notification, PositionDaily, RealizedMatch, Stock, ThemeDay, TradePlan, User,
+                      UserSetting)
 
 WEEKS = 8
 # How a plan that bought nothing ended, as the report groups it.
@@ -83,6 +84,7 @@ def trades_of(db: Session, account_ids: list[int], monday: date, friday: date) -
         "auto_pnl_krw": _num(sum((r.net_pnl_krw for r in rows if r.method == "auto"), Decimal(0))),
         "personal_pnl_krw": _num(sum((r.net_pnl_krw for r in rows if r.method != "auto"), Decimal(0))),
         "best": one(max(rated, key=lambda r: r.return_pct, default=None)), "worst": one(min(rated, key=lambda r: r.return_pct, default=None)),
+        "rows": [one(r) for r in rows],
         "days": [{"date": monday + timedelta(days=n), "realized_pnl_krw": _num(by_day.get(monday + timedelta(days=n)))} for n in range(5)],
     }
 
@@ -125,6 +127,49 @@ def movers_of(db: Session, monday: date, friday: date, trades: dict) -> list[dic
     return found
 
 
+def theme_ranks(db: Session, monday: date, friday: date, up: int = 5, down: int = 3) -> dict:
+    """The themes that rose and fell most over the week: each day's change at the close, added up, with the stocks the broker names for the theme."""
+    total: dict[str, list] = {}
+    for row in db.scalars(select(ThemeDay).where(ThemeDay.trade_date >= monday, ThemeDay.trade_date <= friday, ThemeDay.slot == "close").order_by(ThemeDay.trade_date)):
+        entry = total.setdefault(row.theme_code, [row.name, Decimal(0), ""])
+        entry[1] += row.change_pct
+        entry[2] = row.main_stocks or entry[2]
+    ranked = sorted(total.values(), key=lambda e: -e[1])
+    one = lambda e: {"name": plain(e[0]), "change_pct": round(float(e[1]), 1), "stocks": e[2]}  # noqa: E731
+    return {"up": [one(e) for e in ranked[:up] if e[1] > 0], "down": [one(e) for e in ranked[::-1][:down] if e[1] < 0]}
+
+
+def holdings_of(db: Session, account_ids: list[int], monday: date, until: date) -> list[dict]:
+    """What was held at the end of the week and how each stock's price moved over it. A stock bought in the week is measured from what was paid."""
+    ids = account_ids or [0]
+    end = db.scalar(select(func.max(PositionDaily.trade_date)).where(PositionDaily.account_id.in_(ids), PositionDaily.trade_date >= monday, PositionDaily.trade_date <= until))
+    if end is None:
+        return []
+    base = db.scalar(select(func.max(PositionDaily.trade_date)).where(PositionDaily.account_id.in_(ids), PositionDaily.trade_date < monday, PositionDaily.trade_date >= monday - timedelta(days=10)))
+    before = {r.symbol: r for r in db.scalars(select(PositionDaily).where(PositionDaily.account_id.in_(ids), PositionDaily.trade_date == base))} if base else {}
+    by: dict[str, dict] = {}
+    for r in db.scalars(select(PositionDaily).where(PositionDaily.account_id.in_(ids), PositionDaily.trade_date == end, PositionDaily.position_qty > 0)):
+        row = by.setdefault(r.symbol, {"symbol": r.symbol, "name": r.name or r.symbol, "value_krw": Decimal(0), "pnl_krw": Decimal(0), "close": r.close_price_krw, "paid": r.avg_price_krw})
+        row["value_krw"] += r.value_krw
+        row["pnl_krw"] += r.valuation_pnl_krw
+    found = []
+    for symbol, row in by.items():
+        start = before[symbol].close_price_krw if symbol in before else row["paid"]
+        found.append({"symbol": symbol, "name": row["name"], "value_krw": _num(row["value_krw"]), "pnl_krw": _num(row["pnl_krw"]), "new": symbol not in before,
+                      "change_pct": round(float(row["close"] / start - 1) * 100, 1) if start else None})
+    return sorted(found, key=lambda r: -(r["value_krw"] or 0))
+
+
+def carry_of(db: Session, account_ids: list[int], until: date) -> dict | None:
+    """What the week hands to the next: the share of the assets still in cash on the last recorded day."""
+    ids = account_ids or [0]
+    day = db.scalar(select(func.max(AccountDaily.trade_date)).where(AccountDaily.account_id.in_(ids), AccountDaily.trade_date <= until, AccountDaily.trade_date >= until - timedelta(days=6)))
+    if day is None:
+        return None
+    equity, cash, known = db.execute(select(func.sum(AccountDaily.equity_krw), func.sum(AccountDaily.cash_krw), func.count(AccountDaily.cash_krw)).where(AccountDaily.account_id.in_(ids), AccountDaily.trade_date == day)).one()
+    return {"date": day, "equity_krw": _num(equity), "cash_pct": round(float(cash / equity * 100), 1) if known and equity else None}
+
+
 # The six tiles of the market card: the series, whether its level or its change is the headline, and the unit of the change.
 TILES = (("usdkrw", "close", "%"), ("us10y", "close", "%p"), ("kr3y", "close", "%p"), ("nasdaq", "change", "%"), ("sox", "change", "%"))
 
@@ -152,7 +197,10 @@ def market_of(db: Session, monday: date, until: date) -> dict:
         MarketInvestorDay.trade_date >= monday, MarketInvestorDay.trade_date <= until)).one()
     # Million won to hundred million won (억).
     investors = {"foreign_100m": round(int(bought[0]) / 100), "institution_100m": round(int(bought[1]) / 100)} if bought[2] else None
-    return {"indices": indices or None, "investors": investors, "tiles": tiles or None, "night_futures_pct": float(night.change_pct) if night and night.change_pct is not None else None}
+    by_day = db.execute(select(MarketInvestorDay.trade_date, func.sum(MarketInvestorDay.foreign_mkrw), func.sum(MarketInvestorDay.institution_mkrw)).where(
+        MarketInvestorDay.trade_date >= monday, MarketInvestorDay.trade_date <= until).group_by(MarketInvestorDay.trade_date).order_by(MarketInvestorDay.trade_date)).all()
+    investor_days = [{"date": day, "foreign_100m": round(int(foreign) / 100), "institution_100m": round(int(institution) / 100)} for day, foreign, institution in by_day]
+    return {"indices": indices or None, "investors": investors, "investor_days": investor_days or None, "tiles": tiles or None, "night_futures_pct": float(night.change_pct) if night and night.change_pct is not None else None}
 
 
 def facts(db: Session, user: User, monday: date, today: date) -> dict:
@@ -197,13 +245,16 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
                   "reached": None if goal_pct is None else sum(1 for w in measured if w["return_pct"] >= goal_pct)},
         "market": {
             "themes": [{"date": monday + timedelta(days=n), "name": plain((led.get(monday + timedelta(days=n)) or [{}])[0].get("name"))} for n in range(5)],
-            "indices": market["indices"], "investors": market["investors"], "tiles": market["tiles"],
+            "indices": market["indices"], "investors": market["investors"], "investor_days": market["investor_days"], "tiles": market["tiles"],
+            "theme_ranks": theme_ranks(db, monday, until),
         },
+        "holdings": holdings_of(db, connected, monday, until),
         "movers": movers_of(db, monday, until, trades),
         "trades": trades,
         "plans": plans_of(db, every, user.user_id, monday, until),
         "journal": [{"date": j.trade_date, "next_action": str(j.content.get("next_action") or "").strip()} for j in journals if str(j.content.get("next_action") or "").strip()],
-        "next": {"start": next_monday, "schedule": expiry_days(next_monday, next_monday + timedelta(days=4)), "night_futures_pct": market["night_futures_pct"]},
+        "next": {"start": next_monday, "schedule": expiry_days(next_monday, next_monday + timedelta(days=4)), "night_futures_pct": market["night_futures_pct"],
+                 "carry": carry_of(db, connected, until)},
     }
 
 

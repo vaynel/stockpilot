@@ -76,6 +76,12 @@ def test_weekly_facts_follow_the_stored_week(signed_in, fake):
     assert facts["market"]["indices"] is None and facts["market"]["tiles"] is None and facts["market"]["investors"] is None
     assert [(m["kind"], m["name"], m["change_pct"]) for m in facts["movers"]] == [("theme", "반도체 생산", 4.2), ("theme", "2차전지", -3.0), ("stock", "삼성전자", 4.1)]
     assert facts["journal"] == [{"date": monday, "next_action": "10시 전에는 직접 사지 않는다"}]
+    # What the cards list under their headline numbers: every closed trade, and the themes ranked by the week's summed change.
+    assert [(r["name"], r["pnl_krw"]) for r in trades["rows"]] == [("삼성전자", 20_000.0), ("SK하이닉스", 9_000.0), ("삼성전자", -6_000.0), ("SK하이닉스", 5_000.0), ("삼성전자", -4_000.0)]
+    assert facts["market"]["theme_ranks"] == {"up": [{"name": "반도체 생산", "change_pct": 4.2, "stocks": ""}, {"name": "조선", "change_pct": 0.8, "stocks": ""}],
+                                              "down": [{"name": "2차전지", "change_pct": -3.0, "stocks": ""}]}
+    assert facts["holdings"] == [] and facts["market"]["investor_days"] is None
+    assert facts["next"]["carry"] == {"date": monday + timedelta(days=4), "equity_krw": 2_048_000.0, "cash_pct": 0.0}
     assert weekly.titles(facts) | {"next": None} == {
         "goal": "목표에 0.6%p 모자란 한 주", "weeks": "1주 가운데 1주가 플러스", "market": "주도 테마는 3일 동안 반도체", "movers": "반도체 생산 오르고 2차전지 내렸다",
         "trades": "3승 2패, 번 돈의 104%는 자동매매", "next": None}
@@ -259,3 +265,19 @@ def test_a_portfolio_without_holdings_still_makes_a_report(signed_in, fake, monk
     report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "portfolio"}).json()["report_id"]).json()
     assert report["status"] == "done" and report["facts"]["holdings"] == [] and report["facts"]["rebalance"]["needed"] is False
     assert report["title"] == "잔고 기록이 없습니다" and report["body"]["chapters"] == {}
+
+
+def test_the_weekly_report_lists_what_is_held_and_how_each_stock_moved(signed_in, fake):
+    from app.models import PositionDaily
+
+    account, monday = connect(signed_in), last_monday()
+    seed_week(account, monday)
+    with session_factory()() as db:
+        for day, symbol, name, close, pnl in ((monday - timedelta(days=3), "005930", "삼성전자", 80_000, 0), (monday + timedelta(days=4), "005930", "삼성전자", 82_000, 20_000),
+                                             (monday + timedelta(days=4), "035420", "NAVER", 210_000, 10_000)):
+            db.add(PositionDaily(account_id=account, trade_date=day, symbol=symbol, name=name, position_qty=10 if symbol == "005930" else 1, avg_price_krw=200_000 if symbol == "035420" else 80_000,
+                                 close_price_krw=close, value_krw=close * (10 if symbol == "005930" else 1), valuation_pnl_krw=pnl))
+        db.commit()
+        held = weekly.facts(db, db.scalar(select(User)), monday, now().astimezone(KST).date())["holdings"]
+    # A stock held before the week moves from its last close. One bought in the week moves from what was paid.
+    assert [(h["name"], h["change_pct"], h["pnl_krw"], h["new"]) for h in held] == [("삼성전자", 2.5, 20_000.0, False), ("NAVER", 5.0, 10_000.0, True)]
