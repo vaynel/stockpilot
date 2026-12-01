@@ -1,7 +1,7 @@
 """The investor's own records: the daily journal, watch groups, and the history of one holding."""
 import html
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -18,12 +18,14 @@ from ..db import get_db
 from ..errors import ApiError
 from ..brokers import BrokerError
 from ..market import bars, feed
-from ..models import Account, Fill, JournalDay, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
+from ..models import Account, Fill, JournalDay, JournalReview, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
 from .accounts import owned
 from .history import day_start, fill_row, realized_by_order, user_accounts
 
 router = APIRouter()
 WATCH_LIMIT = 100
+# A day is looked back on a few times. The limit keeps one day's answer small.
+REVIEW_LIMIT = 20
 # Field names of the imported notes per trade, in the investor's words.
 LEGACY_LABELS = {"buy_point": "매수 시점", "sell_point": "매도 시점", "buy_reason": "매수 이유", "sell_reason": "매도 이유", "memo": "메모", "lesson": "배운 점"}
 
@@ -63,7 +65,13 @@ def journal_body(db: Session, user: User, day: date, journal: JournalDay | None)
                          for key, value in legacy.items() if isinstance(value, dict)],
         "fills": [fill_row(f, alias, realized_by_order(db, [f.order_id for f in fills if f.order_id and f.side == "sell"])) for f in fills],
         "realized_pnl_krw": pnl, "sell_count": sells,
+        # What was learned later, oldest first. Each has its own time. `updated_at` above is the time of the journal itself.
+        "reviews": [review_body(r) for r in journal.reviews] if journal else [],
     }
+
+
+def review_body(review: JournalReview) -> dict:
+    return {"review_id": str(review.review_id), "created_at": review.created_at, "text": review.text}
 
 
 @router.get("/journal/days/{day}")
@@ -145,6 +153,9 @@ def write_journal(day: date, body: JournalInput, user: User = Depends(current_us
     if body.status == "saved" and not (memo or action or notes):
         raise ApiError(422, "journal_empty", "memo")
     journal = db.scalar(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date == day))
+    if journal and journal.reviews:
+        # A review was written about this text. Rewriting it now would leave the review speaking of something else.
+        raise ApiError(409, "journal_reviewed", "memo")
     if not journal:
         journal = JournalDay(user_id=user.user_id, trade_date=day, content={}, status=body.status)
         db.add(journal)
@@ -162,6 +173,52 @@ def delete_journal(day: date, user: User = Depends(current_user), db: Session = 
     if journal:
         db.delete(journal)
         db.commit()
+
+
+class ReviewInput(BaseModel):
+    text: str = Field(min_length=1, max_length=5000, description="결과를 확인한 뒤에 배운 점", examples=["손절선을 지킨 것은 맞았다. 다음 날 반등했지만 규칙대로 판 것이다."])
+
+
+class JournalReviewRecord(BaseModel):
+    review_id: str
+    created_at: datetime = Field(description="복기를 쓴 시각. 일지를 쓴 시각(`updated_at`)과 따로 남는다.")
+    text: str
+
+
+def saved_journal(db: Session, user: User, day: date) -> JournalDay:
+    journal = db.scalar(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date == day))
+    if not journal:
+        raise ApiError(404, "journal_not_found", "day")
+    return journal
+
+
+@router.post("/journal/days/{day}/reviews", status_code=201, response_model=JournalReviewRecord)
+def add_review(day: date, body: ReviewInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Adds what was learned later to the journal of a day. The journal itself is not changed."""
+    journal = saved_journal(db, user, day)
+    text = body.text.strip()
+    if not text:
+        raise ApiError(422, "review_empty", "text")
+    if journal.status != "saved":
+        # A draft is still being written. There is no first judgement to keep yet.
+        raise ApiError(409, "journal_not_saved", "day")
+    if len(journal.reviews) >= REVIEW_LIMIT:
+        raise ApiError(409, "too_many_reviews", "text")
+    review = JournalReview(journal_id=journal.journal_id, text=text, created_at=now())
+    journal.reviews.append(review)
+    db.commit()
+    return review_body(review)
+
+
+@router.delete("/journal/days/{day}/reviews/{review_id}", status_code=204)
+def delete_review(day: date, review_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Removes one review. The journal of the day stays as it was first written."""
+    journal = saved_journal(db, user, day)
+    review = next((r for r in journal.reviews if str(r.review_id) == review_id), None)
+    if not review:
+        raise ApiError(404, "review_not_found", "review_id")
+    journal.reviews.remove(review)
+    db.commit()
 
 
 @router.get("/stocks")

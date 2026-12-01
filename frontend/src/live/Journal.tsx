@@ -4,7 +4,7 @@ import { FillTable } from '../FillTable'
 import { profitClass, signedWon } from '../portfolioData'
 import { Badge } from '../strategy/Table'
 import { BackLink, Crumb } from '../workspace/Frame'
-import { ApiError, api, explain, noComposingEnter, tableFill, todayKst } from './api'
+import { ApiError, api, explain, noComposingEnter, stamp, tableFill, todayKst } from './api'
 import type { FillRow } from './api'
 import { Icon } from './icons'
 import { TradeChart } from './TradeChart'
@@ -23,6 +23,13 @@ interface Day extends Entry {
   fills: FillRow[]
   realized_pnl_krw: number | null
   sell_count: number
+  reviews: Review[]
+}
+// What was learned later about the day. It has its own time and never changes the journal.
+interface Review {
+  review_id: string
+  created_at: string
+  text: string
 }
 const weekdays = ['일', '월', '화', '수', '목', '금', '토']
 const shift = (date: string, days: number) => new Date(Date.parse(date + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10)
@@ -38,6 +45,18 @@ function unsaved(date: string): Entry | null {
   } catch {
     return null
   }
+}
+// A review that was typed and not added yet stays in this browser too.
+const reviewKey = (date: string) => 'stockpilot:journal:review:' + date
+function draftReview(date: string, text?: string) {
+  try {
+    if (text === undefined) return localStorage.getItem(reviewKey(date)) ?? ''
+    if (text) localStorage.setItem(reviewKey(date), text)
+    else localStorage.removeItem(reviewKey(date))
+  } catch {
+    /* The text stays on screen for this visit. */
+  }
+  return text ?? ''
 }
 function keep(date: string, entry: Entry | null) {
   try {
@@ -82,12 +101,22 @@ export function Journal({ date }: { date: string }) {
   const [chart, setChart] = useState<DayChart | null>(null)
   const [chartError, setChartError] = useState('')
   const picker = useRef<HTMLInputElement>(null)
+  // The later review being typed, and the review about to be removed.
+  const [review, setReview] = useState('')
+  const [reviewError, setReviewError] = useState('')
+  const [reviewMessage, setReviewMessage] = useState('')
+  const [removing, setRemoving] = useState<Review | null>(null)
+  const reviewBox = useRef<HTMLTextAreaElement>(null)
+  const reviewRemover = useRef<HTMLDialogElement>(null)
+  const reviewStatus = useRef<HTMLParagraphElement>(null)
   function load(done = '') {
     setLoadError('')
     api<Day>('GET', '/journal/days/' + date).then(
       (next) => {
-        const local = unsaved(date)
+        // A journal with a review is not rewritten, so input kept for it is not brought back.
+        const local = next.reviews.length ? null : unsaved(date)
         setDay(next)
+        setReview(draftReview(date))
         setSymbol((now) => (next.fills.some((f) => f.symbol === now) ? now : (next.fills.at(-1)?.symbol ?? '')))
         setEntry(local ?? entryOf(next))
         setMessage(local && !same(local, entryOf(next)) ? '저장하지 않은 입력을 복구했습니다.' : done)
@@ -96,7 +125,7 @@ export function Journal({ date }: { date: string }) {
       (reason) => setLoadError(explain(reason)),
     )
   }
-  useEffect(() => (setSymbol(''), load()), [date])
+  useEffect(() => (setSymbol(''), setReviewError(''), setReviewMessage(''), load()), [date])
   useEffect(() => {
     setChart(null)
     setChartError('')
@@ -141,6 +170,35 @@ export function Journal({ date }: { date: string }) {
     } catch (reason) {
       // The input stays on screen and in this browser, so the same button tries again.
       setError((reason instanceof ApiError && reason.code === 'journal_empty' ? '저장할 내용이 없습니다.' : explain(reason)) + ' 입력한 내용은 그대로 있습니다. 다시 눌러 저장하세요.')
+    } finally {
+      setBusy('')
+    }
+  }
+  const locked = !!day && day.reviews.length > 0
+  async function addReview(event: FormEvent) {
+    event.preventDefault()
+    if (busy || !day) return
+    const text = review.trim()
+    if (!text) {
+      setReviewError('나중에 배운 점을 입력하세요.')
+      return reviewBox.current?.focus()
+    }
+    if (dirty) {
+      // The first review fixes the journal as it is stored. Edits that are not stored yet would be lost.
+      setReviewError('하루 일지에 저장하지 않은 입력이 있습니다. 먼저 저장하거나 되돌리세요.')
+      return
+    }
+    setBusy('review')
+    setReviewError('')
+    try {
+      const made = await api<Review>('POST', '/journal/days/' + date + '/reviews', { text })
+      draftReview(date, '')
+      setReview('')
+      setDay({ ...day, reviews: [...day.reviews, made] })
+      setReviewMessage('복기를 더했습니다. 하루 일지는 처음 쓴 그대로입니다.')
+      requestAnimationFrame(() => reviewStatus.current?.focus())
+    } catch (reason) {
+      setReviewError(explain(reason) + ' 입력한 내용은 그대로 있습니다.')
     } finally {
       setBusy('')
     }
@@ -278,20 +336,37 @@ export function Journal({ date }: { date: string }) {
                 ))}
               </ul>
             )}
-            <label>
-              오늘의 매매를 돌아보며
-              <textarea ref={memo} rows={6} maxLength={20000} value={entry.memo} aria-invalid={!!error} aria-describedby={error ? 'journal-error' : undefined} onChange={(e) => change({ ...entry, memo: e.target.value })} />
-            </label>
-            <label>
-              다음 거래일에 지킬 한 가지 <span className="optional">(선택)</span>
-              <input type="text" maxLength={500} value={entry.next_action} onKeyDown={noComposingEnter} onChange={(e) => change({ ...entry, next_action: e.target.value })} />
-            </label>
+            {locked && (
+              // The journal as it was first written. A review is attached to it, so it is read and not edited.
+              <div className="journal-original" role="group" aria-label="처음 쓴 일지">
+                {entry.memo && <p className="journal-written">{entry.memo}</p>}
+                {entry.next_action && (
+                  <p>
+                    <b>다음 거래일에 지킬 한 가지</b> {entry.next_action}
+                  </p>
+                )}
+                <p className="help">작성 {stamp(day.updated_at)}. 사후 복기가 붙은 일지는 고칠 수 없습니다. 처음 쓴 글을 그대로 둡니다.</p>
+              </div>
+            )}
+            {!locked && (
+              <label>
+                오늘의 매매를 돌아보며
+                <textarea ref={memo} rows={6} maxLength={20000} value={entry.memo} aria-invalid={!!error} aria-describedby={error ? 'journal-error' : undefined} onChange={(e) => change({ ...entry, memo: e.target.value })} />
+              </label>
+            )}
+            {!locked && (
+              <label>
+                다음 거래일에 지킬 한 가지 <span className="optional">(선택)</span>
+                <input type="text" maxLength={500} value={entry.next_action} onKeyDown={noComposingEnter} onChange={(e) => change({ ...entry, next_action: e.target.value })} />
+              </label>
+            )}
             {error && (
               <p id="journal-error" className="field-error" role="alert">
                 {error}
               </p>
             )}
-            <div className="work-actions">
+            {/* A journal with a review has nothing to save. */}
+            <div className="work-actions" style={locked ? { display: 'none' } : undefined}>
               <button className="primary" aria-disabled={!!busy || (!dirty && day.status === 'saved')}>
                 {busy === 'saved' ? '저장 중' : '저장'}
               </button>
@@ -321,9 +396,93 @@ export function Journal({ date }: { date: string }) {
           </form>
         </section>
       )}
+      {day && day.status === 'saved' && (
+        <section className="card" aria-labelledby="journal-review-title">
+          <div className="list-head">
+            <h2 id="journal-review-title">사후 복기</h2>
+            <small>결과를 확인한 뒤에 배운 점을 덧붙입니다</small>
+          </div>
+          {day.reviews.length > 0 && (
+            <ol className="review-list" aria-label="사후 복기 목록">
+              {day.reviews.map((r) => (
+                <li key={r.review_id}>
+                  <time dateTime={r.created_at}>복기 {stamp(r.created_at)}</time>
+                  <button type="button" className="icon-button danger" aria-label={'복기 삭제 ' + stamp(r.created_at)} title="복기 삭제" onClick={() => (setRemoving(r), reviewRemover.current?.showModal())}>
+                    <Icon name="trash" />
+                  </button>
+                  <p>{r.text}</p>
+                </li>
+              ))}
+            </ol>
+          )}
+          <form className="work-form" noValidate onSubmit={addReview}>
+            <label>
+              나중에 배운 점
+              <textarea
+                ref={reviewBox}
+                rows={3}
+                maxLength={5000}
+                value={review}
+                aria-invalid={!!reviewError}
+                aria-describedby={reviewError ? 'review-error' : 'review-help'}
+                onChange={(e) => (setReview(e.target.value), draftReview(date, e.target.value), setReviewError(''), setReviewMessage(''))}
+              />
+            </label>
+            <p id="review-help" className="help">
+              {locked ? '복기는 쓴 시각과 함께 따로 남습니다. 하루 일지는 바뀌지 않습니다.' : '복기를 더하면 하루 일지는 처음 쓴 그대로 남고 고칠 수 없습니다. 복기는 쓴 시각과 함께 따로 남습니다.'}
+            </p>
+            {reviewError && (
+              <p id="review-error" className="field-error" role="alert">
+                {reviewError}
+              </p>
+            )}
+            <div className="work-actions">
+              <button className="primary" aria-disabled={!!busy}>
+                {busy === 'review' ? '더하는 중' : '복기 추가'}
+              </button>
+            </div>
+            {/* The result takes the focus when it appears, so it is rendered only when there is one. */}
+            {reviewMessage && (
+              <p className="work-status" role="status" tabIndex={-1} ref={reviewStatus}>
+                {reviewMessage}
+              </p>
+            )}
+          </form>
+        </section>
+      )}
+      <dialog ref={reviewRemover} aria-labelledby="review-remove-title">
+        <h2 id="review-remove-title">복기 삭제</h2>
+        <p>{removing && stamp(removing.created_at)}에 쓴 복기를 삭제합니다. 되돌릴 수 없습니다. 하루 일지는 그대로 남습니다.</p>
+        <div className="work-actions">
+          <button type="button" autoFocus onClick={() => reviewRemover.current?.close()}>
+            취소
+          </button>
+          <button
+            type="button"
+            className="danger-fill"
+            onClick={async () => {
+              reviewRemover.current?.close()
+              if (!removing || !day) return
+              try {
+                await api('DELETE', '/journal/days/' + date + '/reviews/' + removing.review_id)
+                const left = day.reviews.filter((r) => r.review_id !== removing.review_id)
+                setDay({ ...day, reviews: left })
+                setReviewMessage(left.length ? '복기를 삭제했습니다.' : '복기를 삭제했습니다. 하루 일지를 다시 고칠 수 있습니다.')
+                setReviewError('')
+              } catch (reason) {
+                setReviewError(explain(reason))
+              }
+            }}
+          >
+            복기 삭제
+          </button>
+        </div>
+      </dialog>
       <dialog ref={remover} aria-labelledby="journal-remove-title">
         <h2 id="journal-remove-title">{title(date)} 일지 삭제</h2>
-        <p>이 날의 일지를 삭제합니다. 되돌릴 수 없습니다. 체결 기록은 그대로 남습니다.</p>
+        <p>
+          이 날의 일지를 삭제합니다. {locked && '사후 복기 ' + day.reviews.length + '개도 함께 삭제합니다. '}되돌릴 수 없습니다. 체결 기록은 그대로 남습니다.
+        </p>
         <div className="work-actions">
           <button type="button" autoFocus onClick={() => remover.current?.close()}>
             취소

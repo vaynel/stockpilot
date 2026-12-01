@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.db import session_factory
-from app.models import JournalDay, PositionDaily, Stock, WatchGroup
+from app.models import JournalDay, JournalReview, PositionDaily, Stock, WatchGroup
 from tests.test_history import KIWOOM, seed
 
 KST = timezone(timedelta(hours=9))
@@ -41,6 +41,48 @@ def test_journal_draft_then_saved_keeps_imported_notes(signed_in):
     tomorrow = (datetime.now(KST) + timedelta(days=1)).date().isoformat()
     assert signed_in.put(f"/api/journal/days/{tomorrow}", json={"memo": "x", "status": "draft"}).json()["code"] == "future_date"
     assert signed_in.delete(path).status_code == 204 and signed_in.get(path).json()["status"] == "none"
+
+
+def test_a_later_review_is_kept_beside_the_journal_and_the_journal_stays_as_written(signed_in):
+    path = "/api/journal/days/2026-11-03"
+    assert signed_in.post(path + "/reviews", json={"text": "나중에 본 것"}).json()["code"] == "journal_not_found"
+    signed_in.put(path, json={"memo": "돌파를 보고 샀다", "status": "draft"})
+    assert signed_in.post(path + "/reviews", json={"text": "나중에 본 것"}).json() == {"code": "journal_not_saved", "field": "day", "retryable": False}
+    written = signed_in.put(path, json={"memo": "돌파를 보고 샀다", "next_action": "손절 먼저", "status": "saved"}).json()
+    assert written["reviews"] == []
+    assert signed_in.post(path + "/reviews", json={"text": "   "}).json()["code"] == "review_empty"
+    assert signed_in.post(path + "/reviews", json={"text": "x" * 5001}).status_code == 422
+
+    first = signed_in.post(path + "/reviews", json={"text": " 다음 날 갭 하락. 거래량이 줄던 것을 놓쳤다 "})
+    assert first.status_code == 201 and first.json()["text"] == "다음 날 갭 하락. 거래량이 줄던 것을 놓쳤다" and first.json()["created_at"]
+    second = signed_in.post(path + "/reviews", json={"text": "한 주 뒤에 보니 손절은 맞았다"}).json()
+    day = signed_in.get(path).json()
+    # The journal is as it was written, with its own time. The reviews follow in the order they were written.
+    assert (day["memo"], day["next_action"], day["status"], day["updated_at"]) == ("돌파를 보고 샀다", "손절 먼저", "saved", written["updated_at"])
+    assert [r["text"] for r in day["reviews"]] == ["다음 날 갭 하락. 거래량이 줄던 것을 놓쳤다", "한 주 뒤에 보니 손절은 맞았다"]
+    assert day["reviews"][0]["created_at"] >= day["updated_at"] and day["reviews"][1]["review_id"] == second["review_id"]
+    # A journal that has a review can not be rewritten.
+    assert signed_in.put(path, json={"memo": "사실은 알고 있었다", "status": "saved"}).json() == {"code": "journal_reviewed", "field": "memo", "retryable": False}
+    assert signed_in.get(path).json()["memo"] == "돌파를 보고 샀다"
+
+    assert signed_in.delete(path + "/reviews/999999").json()["code"] == "review_not_found"
+    assert signed_in.delete(f"{path}/reviews/{first.json()['review_id']}").status_code == 204
+    assert [r["text"] for r in signed_in.get(path).json()["reviews"]] == ["한 주 뒤에 보니 손절은 맞았다"]
+    # A day takes twenty reviews.
+    with session_factory()() as db:
+        journal = db.query(JournalDay).one()
+        for n in range(19):
+            db.add(JournalReview(journal_id=journal.journal_id, text=f"복기 {n}"))
+        db.commit()
+    assert signed_in.post(path + "/reviews", json={"text": "스물한 번째"}).json()["code"] == "too_many_reviews"
+    # Deleting the journal takes its reviews with it. With the reviews gone a journal can be rewritten.
+    assert signed_in.delete(path).status_code == 204
+    with session_factory()() as db:
+        assert db.query(JournalReview).count() == 0
+    signed_in.put(path, json={"memo": "새 글", "status": "saved"})
+    kept = signed_in.post(path + "/reviews", json={"text": "복기"}).json()
+    assert signed_in.delete(f"{path}/reviews/{kept['review_id']}").status_code == 204
+    assert signed_in.put(path, json={"memo": "고친 글", "status": "saved"}).json()["memo"] == "고친 글"
 
 
 def test_watch_groups(signed_in, fake):

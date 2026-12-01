@@ -290,6 +290,22 @@ class JournalDay(Base):
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
     import_key: Mapped[str | None] = mapped_column(Text, unique=True)
+    reviews: Mapped[list["JournalReview"]] = relationship(order_by="JournalReview.review_id", cascade="all, delete-orphan")
+
+
+class JournalReview(Base):
+    """What the investor learned later about a day, written after the result was known.
+
+    A review is added beside the journal of the day and never changes it. While a journal has a review, the journal
+    itself can not be rewritten: what was first written stays as it was.
+    """
+
+    __tablename__ = "journal_reviews"
+    __table_args__ = (CheckConstraint("length(text) BETWEEN 1 AND 5000", name="ck_journal_reviews_text"),)
+    review_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    journal_id: Mapped[int] = mapped_column(ForeignKey("journal_days.journal_id", ondelete="CASCADE"), index=True)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
 class WatchGroup(Base):
