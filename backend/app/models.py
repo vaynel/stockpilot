@@ -413,6 +413,63 @@ class BacktestTrade(Base):
     return_pct: Mapped[Decimal] = mapped_column(Numeric)
 
 
+class ComboTrial(Base):
+    """A trial of rule combinations: every entry set with every exit, backtested over a chosen period and a later one that checks it."""
+
+    __tablename__ = "combo_trials"
+    __table_args__ = (CheckConstraint("status IN ('queued', 'running', 'succeeded', 'failed')", name="ck_combo_trials_status"),)
+    trial_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(Text, server_default="queued")
+    # What was asked: {"entries": ["cond.trend_up;u.roc.7>=1", ...], "exits": [{"hold_days": 0}, ...], "high_days", "select": [start, end],
+    # "check": [start, end], "universe": {"kind", "name", "symbols"}, "account": {...}}. The symbols are fixed when the trial starts.
+    request: Mapped[dict] = mapped_column(JSONB)
+    # One row a combination: {"index", "rules", "description", "hold_days", "select": {...}, "check": {...}, "reason", "strategy_id"}.
+    # reason is the first of select_loss, check_loss, drawdown, few_trades that holds, or null when none does.
+    results: Mapped[list | None] = mapped_column(JSONB)
+    progress_pct: Mapped[int] = mapped_column(server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(Time)
+
+
+class ResearchCandidate(Base):
+    """A rule the investor is looking into before it is a strategy: where it came from and what was changed for this market."""
+
+    __tablename__ = "research_candidates"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_research_candidates_user_name"),
+                      CheckConstraint("status IN ('open', 'adopted', 'rejected')", name="ck_research_candidates_status"))
+    candidate_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    # Where the rule was found (a repository, a paper, a book) and which revision of it was read.
+    source: Mapped[str] = mapped_column(Text)
+    revision: Mapped[str | None] = mapped_column(Text)
+    original_rule: Mapped[str] = mapped_column(Text)
+    # What was changed to use it on Korean stocks.
+    local_changes: Mapped[str | None] = mapped_column(Text)
+    hypothesis: Mapped[str | None] = mapped_column(Text)
+    # open: still being looked into. adopted or rejected: the investor's decision, with the time it was made.
+    status: Mapped[str] = mapped_column(Text, server_default="open")
+    decided_at: Mapped[datetime | None] = mapped_column(Time)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+    validations: Mapped[list["CandidateValidation"]] = relationship(order_by="CandidateValidation.validation_id", cascade="all, delete-orphan")
+
+
+class CandidateValidation(Base):
+    """One row of a candidate's validation table: a backtest of it, a backtest to compare with over the same period, and a case where it failed."""
+
+    __tablename__ = "candidate_validations"
+    validation_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("research_candidates.candidate_id", ondelete="CASCADE"), index=True)
+    # The runs go when their strategy is deleted. The row then keeps its words and loses its numbers.
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("backtest_runs.run_id", ondelete="SET NULL"), index=True)
+    compare_run_id: Mapped[int | None] = mapped_column(ForeignKey("backtest_runs.run_id", ondelete="SET NULL"), index=True)
+    counter_example: Mapped[str | None] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class SupplyLeader(Base):
     """A stock that institutions and foreigners both bought on a day, as recorded that morning."""
 
@@ -474,6 +531,26 @@ class StrategyAssignment(Base):
     max_positions: Mapped[int] = mapped_column()
     enabled: Mapped[bool] = mapped_column(server_default="true")
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class AccountRatioLimit(Base):
+    """The largest amount of one order as a share of what the account is worth. Without a row the fixed amount applies."""
+
+    __tablename__ = "account_ratio_limits"
+    __table_args__ = (CheckConstraint("max_order_pct > 0 AND max_order_pct <= 100", name="ck_account_ratio_limits_pct"),)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)
+    max_order_pct: Mapped[Decimal] = mapped_column(Numeric)
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class AssignmentRatioLimit(Base):
+    """The budget of an assignment as a share of what its account is worth. Without a row the fixed budget applies."""
+
+    __tablename__ = "assignment_ratio_limits"
+    __table_args__ = (CheckConstraint("budget_pct > 0 AND budget_pct <= 100", name="ck_assignment_ratio_limits_pct"),)
+    assignment_id: Mapped[int] = mapped_column(ForeignKey("strategy_assignments.assignment_id", ondelete="CASCADE"), primary_key=True)
+    budget_pct: Mapped[Decimal] = mapped_column(Numeric)
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
 class TradeCandidate(Base):
@@ -829,6 +906,26 @@ class FactorStat(Base):
     turnover_pct: Mapped[float | None] = mapped_column()
     # For a condition: how often it held and the mean return after a day it held and after the others. None for a value.
     condition: Mapped[dict | None] = mapped_column(JSONB)
+
+
+class UserFactor(Base):
+    """A factor an investor registered: one of the formulas of factors.TEMPLATES with a period and a name of their own.
+
+    What it computes is in its key (factors.custom_key), so a rule that names it needs no row to be read. The row
+    keeps the investor's name for it and makes it show among the factors a rule may use.
+    """
+
+    __tablename__ = "user_factors"
+    __table_args__ = (UniqueConstraint("user_id", "name", name="uq_user_factors_user_name"), UniqueConstraint("user_id", "formula", "period", name="uq_user_factors_user_formula_period"),
+                      CheckConstraint("period BETWEEN 2 AND 120", name="ck_user_factors_period"))
+    factor_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(Text)
+    formula: Mapped[str] = mapped_column(Text)
+    period: Mapped[int] = mapped_column()
+    # A changed definition would be a new version. So far a factor is registered once and not changed.
+    definition_version: Mapped[int] = mapped_column(server_default="1")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
 class CashFlow(Base):

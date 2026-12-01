@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import { DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
-import { api, explain, stamp } from './api'
+import { ApiError, api, explain, stamp } from './api'
+import { grouped, ungrouped } from './number'
 
 interface Stat {
   computed_at: string
@@ -31,6 +33,8 @@ interface Factor {
   period: string
   available: string
   strategies: { strategy_id: string; key: string; name: string }[]
+  // True for a factor the investor registered. It is not measured.
+  custom?: boolean
   stat: Stat | null
 }
 const signed = (value: number, digits = 2) => (value > 0 ? '+' : '') + value.toFixed(digits)
@@ -39,14 +43,28 @@ const dot = (day: string) => day.replaceAll('-', '.')
 // What followed, in one number: for a value the top group minus the bottom group, for a condition the days it held minus the others.
 const gapOf = (f: Factor) => f.stat?.condition?.gap_pct ?? f.stat?.spread_pct ?? null
 
+// A formula a factor of the investor's own may use, with "N" where the period goes.
+interface Template {
+  formula: string
+  name: string
+  group: string
+  unit: string
+  description: string
+}
 function useFactors() {
   const [factors, setFactors] = useState<Factor[] | null>(null)
+  const [templates, setTemplates] = useState<Template[]>([])
+  const [bounds, setBounds] = useState({ min: 2, max: 120 })
   const [error, setError] = useState('')
-  const load = () => api<{ factors: Factor[] }>('GET', '/factors').then((found) => (setFactors(found.factors), setError('')), (reason) => setError(explain(reason)))
+  const load = () =>
+    api<{ factors: Factor[]; templates?: Template[]; period_min?: number; period_max?: number }>('GET', '/factors').then(
+      (found) => (setFactors(found.factors), setTemplates(found.templates ?? []), setBounds({ min: found.period_min ?? 2, max: found.period_max ?? 120 }), setError('')),
+      (reason) => setError(explain(reason)),
+    )
   useEffect(() => {
     load()
   }, [])
-  return { factors, error, load }
+  return { factors, templates, bounds, error, load }
 }
 const Failed = ({ error, load }: { error: string; load: () => void }) => (
   <section className="card">
@@ -61,8 +79,40 @@ const Failed = ({ error, load }: { error: string; load: () => void }) => (
 
 // Every factor of the server's catalog with its newest measurement. A row opens the factor.
 export function FactorList({ params }: { params: URLSearchParams }) {
-  const { factors, error, load } = useFactors()
+  const { factors, templates, bounds, error, load } = useFactors()
   const measured = factors?.find((f) => f.stat)?.stat
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [draft, setDraft] = useState({ name: '', formula: '', period: '' })
+  const [problem, setProblem] = useState<{ field: string; text: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const chosen = templates.find((t) => t.formula === draft.formula)
+  const period = Number(draft.period)
+  const periodOk = Number.isInteger(period) && period >= bounds.min && period <= bounds.max
+  const invalid = (field: string) => ({ 'aria-invalid': problem?.field === field || undefined, 'aria-describedby': problem?.field === field ? 'factor-form-error' : undefined })
+  function open() {
+    setDraft({ name: '', formula: templates[0]?.formula ?? '', period: '' })
+    setProblem(null)
+    dialog.current?.showModal()
+  }
+  const fail = (field: string, text: string) => (setProblem({ field, text }), (dialog.current?.querySelector('[name="' + field + '"]') as HTMLElement | null)?.focus())
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!draft.name.trim()) return fail('name', '팩터의 이름을 입력하세요.')
+    if (!periodOk) return fail('period', '기간은 ' + bounds.min + '부터 ' + bounds.max + ' 사이의 정수로 입력하세요.')
+    setBusy(true)
+    try {
+      await api('POST', '/factors', { name: draft.name.trim(), formula: draft.formula, period })
+      dialog.current?.close()
+      setMessage(draft.name.trim() + ' 팩터를 등록했습니다. 전략 만들기의 조건에서 고를 수 있습니다.')
+      await load()
+    } catch (reason) {
+      const code = reason instanceof ApiError ? reason.code : ''
+      setProblem({ field: code === 'factor_name_taken' ? 'name' : code === 'factor_exists' ? 'period' : 'form', text: code === 'factor_name_taken' ? '같은 이름의 팩터가 있습니다. 다른 이름을 입력하세요.' : code === 'factor_exists' ? '같은 계산식과 기간의 팩터를 이미 등록했습니다.' : code === 'factor_limit' ? '팩터는 50개까지 등록합니다. 쓰지 않는 팩터를 지운 뒤 다시 등록하세요.' : explain(reason) })
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <Frame screen="factors" title="팩터" params={params} caption="">
       {error && !factors && <Failed error={error} load={load} />}
@@ -72,7 +122,53 @@ export function FactorList({ params }: { params: URLSearchParams }) {
             <h2 id="factor-list-title">
               팩터 목록 <small>{factors.length}개</small>
             </h2>
+            {templates.length > 0 && (
+              <button type="button" className="primary" onClick={open}>
+                팩터 등록
+              </button>
+            )}
           </div>
+          {message && <p role="status">{message}</p>}
+          <dialog ref={dialog} aria-labelledby="factor-form-title">
+            <h2 id="factor-form-title">팩터 등록</h2>
+            <form className="work-form" noValidate onSubmit={save}>
+              <label>
+                이름
+                <input name="name" type="text" maxLength={30} placeholder="7일 수익률" value={draft.name} onChange={(event) => (setDraft({ ...draft, name: event.target.value }), setProblem(null))} {...invalid('name')} />
+              </label>
+              <label>
+                계산식
+                <select name="formula" value={draft.formula} onChange={(event) => (setDraft({ ...draft, formula: event.target.value }), setProblem(null))}>
+                  {templates.map((t) => (
+                    <option key={t.formula} value={t.formula}>
+                      {t.name} ({t.group})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                기간 N (거래일)
+                <input name="period" type="text" inputMode="numeric" placeholder="7" value={grouped(draft.period)} onChange={(event) => (setDraft({ ...draft, period: ungrouped(event.target.value) }), setProblem(null))} {...invalid('period')} />
+              </label>
+              <p className="help">
+                {chosen ? (periodOk ? chosen.description.replaceAll('N', String(period)) : chosen.description) + '. 단위는 ' + (chosen.unit || '없음') + '입니다. ' : ''}
+                기간은 {bounds.min}일부터 {bounds.max}일까지입니다. 값은 그날 장 마감 뒤에 나오고 다음 거래일부터 조건에 씁니다. 등록한 팩터는 정보계수를 재지 않습니다.
+              </p>
+              {problem && (
+                <p id="factor-form-error" className="field-error" role="alert">
+                  {problem.text}
+                </p>
+              )}
+              <div className="work-actions">
+                <button type="button" onClick={() => dialog.current?.close()}>
+                  취소
+                </button>
+                <button className="primary" disabled={busy}>
+                  {busy ? '등록 중' : '등록'}
+                </button>
+              </div>
+            </form>
+          </dialog>
           <DataTable
             grid
             label="팩터 목록"
@@ -95,7 +191,7 @@ export function FactorList({ params }: { params: URLSearchParams }) {
                   <a className="text-link" href={href} aria-label={f.name + ' 팩터 상세'}>
                     {f.name}
                   </a>,
-                  f.kind === 'condition' ? '조건' : '값',
+                  f.custom ? '값 (내 팩터)' : f.kind === 'condition' ? '조건' : '값',
                   f.group,
                   f.stat?.ic == null ? none : <span className={tone(f.stat.ic)}>{signed(f.stat.ic, 3)}</span>,
                   gapOf(f) === null ? none : <span className={tone(gapOf(f))}>{signed(gapOf(f)!)}%p</span>,
@@ -124,6 +220,18 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
   const months = s?.monthly ?? []
   const high = Math.max(...months.map((m) => Math.abs(m.ic)), 0.01)
   const tall = Math.max(...(s?.fifths ?? []).map((v) => Math.abs(v ?? 0)), 0.01)
+  const removeDialog = useRef<HTMLDialogElement>(null)
+  const [removeError, setRemoveError] = useState('')
+  async function remove(factor: Factor) {
+    try {
+      await api('DELETE', '/factors/' + encodeURIComponent(factor.key))
+      removeDialog.current?.close()
+      location.hash = '#/factors'
+    } catch (reason) {
+      removeDialog.current?.close()
+      setRemoveError(reason instanceof ApiError && reason.code === 'factor_in_use' ? '내 전략의 조건이 쓰는 팩터는 지울 수 없습니다.' : explain(reason))
+    }
+  }
   return (
     <Frame screen="factor" title={f?.name ?? '팩터 상세'} params={params} caption={f?.key ?? ''}>
       {error && !factors && <Failed error={error} load={load} />}
@@ -160,6 +268,29 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                   </div>
                 ))}
               </dl>
+              {f.custom && (
+                <>
+                  {removeError && <p role="alert">{removeError}</p>}
+                  <div className="work-actions">
+                    <button type="button" disabled={f.strategies.length > 0} onClick={() => (setRemoveError(''), removeDialog.current?.showModal())}>
+                      팩터 삭제
+                    </button>
+                  </div>
+                  {f.strategies.length > 0 && <p className="help">내 전략의 조건이 쓰는 팩터는 지울 수 없습니다. 그 전략을 먼저 지우세요.</p>}
+                  <dialog ref={removeDialog} aria-labelledby="factor-remove-title">
+                    <h2 id="factor-remove-title">팩터 삭제</h2>
+                    <p>{f.name} 팩터를 삭제합니다. 같은 계산식과 기간으로 다시 등록할 수 있습니다.</p>
+                    <div className="work-actions">
+                      <button type="button" onClick={() => removeDialog.current?.close()}>
+                        취소
+                      </button>
+                      <button type="button" className="danger-fill" onClick={() => remove(f)}>
+                        삭제
+                      </button>
+                    </div>
+                  </dialog>
+                </>
+              )}
             </section>
             <section className="card" aria-labelledby="factor-use-title">
               <h2 id="factor-use-title">

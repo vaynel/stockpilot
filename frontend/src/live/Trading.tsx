@@ -16,6 +16,10 @@ interface TradingAccount {
   auto_enabled: boolean
   max_order_krw: string | null
   daily_loss_limit_krw: string | null
+  // The largest order as a share of what the account is worth, that worth, and the amount in force.
+  max_order_pct?: string | null
+  equity_krw?: string | null
+  max_order_applied_krw?: string | null
   stop: { stop_id: string; stop_type: 'daily_loss' | 'order_failures'; reason: string; occurred_at: string } | null
 }
 interface PlanOrder {
@@ -72,6 +76,12 @@ interface Assignment {
   candidates_today?: number | null
   candidates_ready?: boolean | null
   budget_krw: string
+  // The budget as a share of what the account is worth, and the amount in force.
+  budget_pct?: string | null
+  budget_applied_krw?: string | null
+  // What its open plans have at work, and what a new entry could still use.
+  used_krw?: string | null
+  available_krw?: string | null
   max_positions: number
   enabled: boolean
   plans_today: number
@@ -173,6 +183,72 @@ function Notices({ state }: { state: TradingState }) {
   )
 }
 
+interface HoldingCheck {
+  symbol: string
+  name: string
+  plan_qty: number
+  broker_qty: number
+  diff_qty: number
+  status: 'match' | 'broker_less' | 'broker_more' | 'outside'
+  plan_ids: string[]
+}
+interface Reconciliation {
+  mismatched: number
+  accounts: { account_id: string; account_alias: string; as_of: string | null; sync_error: string | null; mismatched: number; outside: number; holdings: HoldingCheck[] }[]
+}
+const checkNames = { match: '같음', broker_less: '증권사가 적음', broker_more: '증권사가 많음', outside: '직접 보유' } as const
+// What the open plans say they hold next to the balance read from the broker. It only shows: nothing here changes a plan or sends an order.
+function HoldingsCheck() {
+  const [data, setData] = useState<Reconciliation | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api<Reconciliation>('GET', '/trading/reconciliation').then(setData, (reason) => setError(explain(reason)))
+  }, [])
+  if (error) return null // The check is an extra: the plans above are shown whether or not it can be read.
+  if (!data) return null
+  // Stocks held without a plan are the investor's own and are only counted.
+  const rows = data.accounts.flatMap((a) => a.holdings.filter((h) => h.status !== 'outside').map((h) => ({ ...h, account: a.account_alias, account_id: a.account_id })))
+  const outside = data.accounts.reduce((sum, a) => sum + a.outside, 0)
+  const read = data.accounts.filter((a) => a.as_of).map((a) => a.account_alias + ' ' + kst(a.as_of!).time.slice(0, 5))
+  const failed = data.accounts.filter((a) => a.sync_error)
+  return (
+    <section className="card" aria-labelledby="holdings-check">
+      <div className="list-head">
+        <h2 id="holdings-check">증권사 잔고 대조</h2>
+        <Badge tone={data.mismatched ? 'bad' : 'ok'}>{data.mismatched ? '차이 ' + data.mismatched + '종목' : '차이 없음'}</Badge>
+      </div>
+      {failed.length > 0 && <p className="notice warn">{failed.map((a) => a.account_alias).join(', ')} 계좌의 마지막 잔고 읽기가 실패했습니다. 아래는 마지막으로 읽은 잔고와 견준 결과입니다.</p>}
+      {rows.length ? (
+        <DataTable
+          grid
+          label="계획의 보유와 증권사 잔고"
+          columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '계획 보유', numeric: true }, { label: '증권사 잔고', numeric: true }, { label: '차이', numeric: true }, { label: '결과' }]}
+          rows={rows.map((h) => ({
+            key: h.account_id + h.symbol,
+            href: h.plan_ids.length === 1 ? '#/monitor?plan=' + h.plan_ids[0] : undefined,
+            cells: [
+              <>
+                {h.name} <small>{h.symbol}</small>
+              </>,
+              h.account,
+              h.plan_qty + '주',
+              h.broker_qty + '주',
+              h.diff_qty ? (h.diff_qty > 0 ? '+' : '') + h.diff_qty + '주' : '0주',
+              <Badge tone={h.status === 'match' ? 'ok' : h.status === 'broker_less' ? 'bad' : 'none'}>{checkNames[h.status]}</Badge>,
+            ],
+          }))}
+        />
+      ) : (
+        <p className="muted">주식을 보유한 계획이 없습니다.</p>
+      )}
+      <p className="help">
+        열려 있는 계획이 보유한다고 적은 수량을 마지막으로 읽은 증권사 잔고와 견줍니다{read.length ? ' (' + read.join(', ') + ' 기준)' : ''}. 자동으로 고치지 않습니다.
+        {outside ? ' 계획 없이 계좌에만 있는 ' + outside + '종목은 직접 보유로 보고 차이로 세지 않습니다.' : ''}
+      </p>
+    </section>
+  )
+}
+
 // Today's trade plans: where each one stands, what its orders did, and why an order was held back.
 export function Monitor({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(15_000)
@@ -256,6 +332,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           )}
         </section>
       )}
+      {state && !plan && <HoldingsCheck />}
       {state && plan && (
         <>
           <section className="card" aria-labelledby="plan-title">
@@ -420,8 +497,13 @@ export function Assign({ params }: { params: URLSearchParams }) {
   const assignDialog = useRef<HTMLDialogElement>(null)
   const removeDialog = useRef<HTMLDialogElement>(null)
   const [editing, setEditing] = useState<TradingAccount | null>(null)
-  const [setting, setSetting] = useState({ on: false, order: '', loss: '' })
-  const [draft, setDraft] = useState({ id: '', account: '', version: '', group: '', budget: '', positions: '2', enabled: true })
+  const [setting, setSetting] = useState({ on: false, order: '', orderPct: '', loss: '' })
+  const [draft, setDraft] = useState({ id: '', account: '', version: '', group: '', budget: '', budgetPct: '', positions: '2', enabled: true })
+  // A share is more than 0 and at most 100. An empty one means the fixed amount.
+  const shareOk = (text: string) => !text || (Number(text) > 0 && Number(text) <= 100)
+  const shareOf = (text: string) => (text ? Number(text) : null)
+  // An amount with its share when one is set, on one line: "3,000,000원 (평가액의 30%)".
+  const withShare = (amount: string | null | undefined, pct: string | null | undefined) => won(Number(amount)) + (pct ? ' (평가액의 ' + Number(pct) + '%)' : '')
   const [removing, setRemoving] = useState<Assignment | null>(null)
   const [formError, setFormError] = useState<{ field: string; text: string } | null>(null)
   const loadAll = () =>
@@ -457,7 +539,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
   }
   function openAccount(account: TradingAccount) {
     setEditing(account)
-    setSetting({ on: account.auto_enabled, order: account.max_order_krw ? String(Number(account.max_order_krw)) : '', loss: account.daily_loss_limit_krw ? String(Number(account.daily_loss_limit_krw)) : '' })
+    setSetting({ on: account.auto_enabled, order: account.max_order_krw ? String(Number(account.max_order_krw)) : '', orderPct: account.max_order_pct ? String(Number(account.max_order_pct)) : '', loss: account.daily_loss_limit_krw ? String(Number(account.daily_loss_limit_krw)) : '' })
     setFormError(null)
     accountDialog.current?.showModal()
   }
@@ -465,9 +547,10 @@ export function Assign({ params }: { params: URLSearchParams }) {
     event.preventDefault()
     if (!editing) return
     if (!(Number(setting.order) > 0)) return fail(accountDialog.current, 'order', '주문 한 건의 최대 금액은 0보다 큰 숫자로 입력하세요.')
+    if (!shareOk(setting.orderPct)) return fail(accountDialog.current, 'orderPct', '비율은 0보다 크고 100 이하인 숫자로 입력하거나 비워 두세요.')
     if (setting.loss && !(Number(setting.loss) > 0)) return fail(accountDialog.current, 'loss', '하루 손실 한도는 0보다 큰 숫자로 입력하거나 비워 두세요.')
     try {
-      await api('PUT', '/accounts/' + editing.account_id + '/trading', { auto_enabled: setting.on, max_order_krw: Number(setting.order), daily_loss_limit_krw: setting.loss ? Number(setting.loss) : null })
+      await api('PUT', '/accounts/' + editing.account_id + '/trading', { auto_enabled: setting.on, max_order_krw: Number(setting.order), max_order_pct: shareOf(setting.orderPct), daily_loss_limit_krw: setting.loss ? Number(setting.loss) : null })
       accountDialog.current?.close()
       setMessage(editing.account_alias + ' 계좌의 자동매매 설정을 저장했습니다. 자동매매 ' + (setting.on ? '켜짐' : '꺼짐') + '.')
       await load()
@@ -481,8 +564,8 @@ export function Assign({ params }: { params: URLSearchParams }) {
   function openAssignment(a?: Assignment) {
     setDraft(
       a
-        ? { id: a.assignment_id, account: a.account_id, version: a.version_id, group: a.universe === WIDE ? WIDE : (a.watch_group_id ?? ''), budget: String(Number(a.budget_krw)), positions: String(a.max_positions), enabled: a.enabled }
-        : { id: '', account: tradable[0]?.account_id ?? '', version: passed[0]?.version_id ?? '', group: groups.find((g) => g.items.length && g.items.length <= groupLimit)?.group_id ?? '', budget: '', positions: '2', enabled: true },
+        ? { id: a.assignment_id, account: a.account_id, version: a.version_id, group: a.universe === WIDE ? WIDE : (a.watch_group_id ?? ''), budget: String(Number(a.budget_krw)), budgetPct: a.budget_pct ? String(Number(a.budget_pct)) : '', positions: String(a.max_positions), enabled: a.enabled }
+        : { id: '', account: tradable[0]?.account_id ?? '', version: passed[0]?.version_id ?? '', group: groups.find((g) => g.items.length && g.items.length <= groupLimit)?.group_id ?? '', budget: '', budgetPct: '', positions: '2', enabled: true },
     )
     setFormError(null)
     assignDialog.current?.showModal()
@@ -494,8 +577,9 @@ export function Assign({ params }: { params: URLSearchParams }) {
     if (!draft.group) return fail(assignDialog.current, 'group', '대상 종목을 고르세요.')
     if (draft.group === WIDE && !wideAllowed) return fail(assignDialog.current, 'group', '이 전략은 넓은 대상으로 돌릴 수 없습니다. 관심 그룹을 고르세요.')
     if (!(Number(draft.budget) > 0)) return fail(assignDialog.current, 'budget', '예산은 0보다 큰 숫자로 입력하세요.')
+    if (!shareOk(draft.budgetPct)) return fail(assignDialog.current, 'budgetPct', '비율은 0보다 크고 100 이하인 숫자로 입력하거나 비워 두세요.')
     if (!(Number(draft.positions) >= 1 && Number(draft.positions) <= 10 && Number.isInteger(Number(draft.positions)))) return fail(assignDialog.current, 'positions', '동시 보유 종목 수는 1부터 10 사이의 정수로 입력하세요.')
-    const body = { account_id: draft.account, version_id: draft.version, ...stocksOf(draft.group), budget_krw: Number(draft.budget), max_positions: Number(draft.positions), enabled: draft.enabled }
+    const body = { account_id: draft.account, version_id: draft.version, ...stocksOf(draft.group), budget_krw: Number(draft.budget), budget_pct: shareOf(draft.budgetPct), max_positions: Number(draft.positions), enabled: draft.enabled }
     try {
       await (draft.id ? api('PUT', '/assignments/' + draft.id, body) : api('POST', '/assignments', body))
       assignDialog.current?.close()
@@ -508,7 +592,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
   }
   async function toggleAssignment(a: Assignment) {
     try {
-      await api('PUT', '/assignments/' + a.assignment_id, { account_id: a.account_id, version_id: a.version_id, ...stocksOf(a.universe === WIDE ? WIDE : (a.watch_group_id ?? '')), budget_krw: Number(a.budget_krw), max_positions: a.max_positions, enabled: !a.enabled })
+      await api('PUT', '/assignments/' + a.assignment_id, { account_id: a.account_id, version_id: a.version_id, ...stocksOf(a.universe === WIDE ? WIDE : (a.watch_group_id ?? '')), budget_krw: Number(a.budget_krw), budget_pct: a.budget_pct ? Number(a.budget_pct) : null, max_positions: a.max_positions, enabled: !a.enabled })
       setMessage(a.strategy_name + ' v' + a.version_no + ' 배정을 ' + (a.enabled ? '껐습니다.' : '켰습니다.'))
       await loadAll()
     } catch (reason) {
@@ -573,7 +657,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                     ) : (
                       <span className="muted">{a.broker === 'kiwoom' ? '키움 주문 꺼 둠' : '주문 미지원'}</span>
                     ),
-                    a.max_order_krw ? won(Number(a.max_order_krw)) : none,
+                    a.max_order_krw ? withShare(a.max_order_applied_krw ?? a.max_order_krw, a.max_order_pct) : none,
                     a.daily_loss_limit_krw ? won(Number(a.daily_loss_limit_krw)) : none,
                     a.stop ? (
                       <>
@@ -645,7 +729,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                     </>,
                     a.account_alias,
                     targetOf(a),
-                    won(Number(a.budget_krw)),
+                    withShare(a.budget_applied_krw ?? a.budget_krw, a.budget_pct),
                     a.max_positions + '종목',
                     a.plans_today + '건',
                     <button type="button" role="switch" aria-checked={a.enabled} aria-label={a.strategy_name + ' v' + a.version_no + ' 배정 사용'} className="switch" onClick={() => toggleAssignment(a)}>
@@ -695,6 +779,14 @@ export function Assign({ params }: { params: URLSearchParams }) {
             주문 한 건의 최대 금액 (원)
             <input name="order" type="text" inputMode="numeric" value={grouped(setting.order)} onChange={(event) => (setSetting({ ...setting, order: ungrouped(event.target.value) }), setFormError(null))} {...invalid('order')} />
           </label>
+          <label>
+            계좌 평가액 대비 비율 (%) <span className="optional">(선택)</span>
+            <input name="orderPct" type="text" inputMode="decimal" placeholder="2" value={grouped(setting.orderPct)} onChange={(event) => (setSetting({ ...setting, orderPct: ungrouped(event.target.value) }), setFormError(null))} {...invalid('orderPct')} />
+          </label>
+          <p className="help">
+            비율을 적으면 주문 한 건의 최대 금액이 마지막으로 읽은 평가액의 그 비율이 됩니다.
+            {editing?.equity_krw && shareOk(setting.orderPct) && setting.orderPct ? ' 지금 평가액 ' + won(Number(editing.equity_krw)) + '의 ' + Number(setting.orderPct) + '%는 ' + won(Math.floor((Number(editing.equity_krw) * Number(setting.orderPct)) / 100)) + '입니다.' : ''} 비워 두면 위의 금액을 씁니다. 잔고를 읽지 못한 동안에도 위의 금액을 씁니다.
+          </p>
           <label>
             하루 손실 한도 (원) <span className="optional">(선택)</span>
             <input name="loss" type="text" inputMode="numeric" value={grouped(setting.loss)} onChange={(event) => (setSetting({ ...setting, loss: ungrouped(event.target.value) }), setFormError(null))} {...invalid('loss')} />
@@ -756,6 +848,22 @@ export function Assign({ params }: { params: URLSearchParams }) {
           <label>
             예산 (원)
             <input name="budget" type="text" inputMode="numeric" value={grouped(draft.budget)} onChange={(event) => (setDraft({ ...draft, budget: ungrouped(event.target.value) }), setFormError(null))} {...invalid('budget')} />
+          </label>
+          <label>
+            계좌 평가액 대비 비율 (%) <span className="optional">(선택)</span>
+            <input name="budgetPct" type="text" inputMode="decimal" placeholder="30" value={grouped(draft.budgetPct)} onChange={(event) => (setDraft({ ...draft, budgetPct: ungrouped(event.target.value) }), setFormError(null))} {...invalid('budgetPct')} aria-describedby={['budget-pct-help', invalid('budgetPct')['aria-describedby']].filter(Boolean).join(' ')} />
+            <small id="budget-pct-help">
+              비율을 적으면 예산이 마지막으로 읽은 평가액의 그 비율이 됩니다.
+              {(() => {
+                const equity = Number(state?.accounts.find((a) => a.account_id === draft.account)?.equity_krw)
+                return equity && draft.budgetPct && shareOk(draft.budgetPct) ? ' 지금 평가액 ' + won(equity) + '의 ' + Number(draft.budgetPct) + '%는 ' + won(Math.floor((equity * Number(draft.budgetPct)) / 100)) + '입니다.' : ''
+              })()}{' '}
+              비워 두면 위의 예산을 씁니다. 새로 만드는 계획부터 적용합니다.
+              {(() => {
+                const editing = assignments.find((a) => a.assignment_id === draft.id)
+                return editing?.available_krw != null ? ' 지금 이 배정은 ' + won(Number(editing.used_krw ?? 0)) + '을 운용 중이고, 새 진입에 쓸 수 있는 금액은 ' + won(Number(editing.available_krw)) + '입니다.' : ''
+              })()}
+            </small>
           </label>
           <label>
             동시 보유 종목 수

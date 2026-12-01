@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from . import cashflow, notify, sync
 from .market import daily, disclosures, investors, themes, series
 from .reports import checks
-from .trading import executor
+from .trading import executor, planner
 from .auth import now
 from .brokers import BrokerError
 from .brokers.base import KST
@@ -116,6 +116,13 @@ def main() -> None:
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
             print("report checks failed", type(error).__name__)
+        try:  # the record of passed-over candidates is kept for a while and then goes
+            pruned = planner.prune_skips(db, now().astimezone(KST).date())
+            if pruned:
+                print("old skipped candidates removed", pruned)
+        except Exception as error:  # noqa: BLE001  housekeeping must not fail the collection of accounts
+            db.rollback()
+            print("skipped candidates not pruned", type(error).__name__)
         try:
             read = investors.collect_due(db, now())
             if read:

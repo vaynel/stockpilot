@@ -20,6 +20,7 @@ from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..models import Account, AccountStop, AccountTradingSetting, Fill, Order, OrderIntent, Stock, StrategyAssignment, TradePlan, TradePlanEvent, TradingControl
 from ..security import decrypt_json
+from . import sizing
 
 OPEN_STATES = ("waiting", "entering", "holding", "exiting")
 # An intent still `sending` after this long was cut off mid-call. It is treated as unknown.
@@ -129,7 +130,7 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
         if setting.daily_loss_limit_krw is not None and day_pnl(db, account.account_id) <= -setting.daily_loss_limit_krw:
             stop_account(db, account, "daily_loss", f"day profit reached -{setting.daily_loss_limit_krw}", "하루 손실 한도 도달")
             return "hold", "account_stopped"
-        if amount > setting.max_order_krw:
+        if amount > sizing.max_order(db, setting):
             return "hold", "over_max_order"
         snapshot = sync.latest_snapshot(db, account.account_id)
         if not snapshot or snapshot.buying_power_krw is None or snapshot.buying_power_krw < amount:
@@ -143,7 +144,7 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
             pending = db.scalar(select(func.coalesce(func.sum(OrderIntent.limit_price_krw * (OrderIntent.qty - OrderIntent.applied_qty)), 0)).where(
                 OrderIntent.plan_id.in_([p.plan_id for p in others] or [0]), OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown", "accepted"))))
             used = sum(((p.avg_entry_krw or 0) * p.held_qty for p in others), Decimal(0)) + pending
-            if used + amount > assignment.budget_krw:
+            if used + amount > sizing.budget(db, assignment):
                 return "hold", "over_budget"
     else:
         # A plan sells what it bought and no more, and no more than the broker says can be sold.
