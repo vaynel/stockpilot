@@ -241,7 +241,7 @@ function Drawdown({ days }: { days: Facts['equity_days'] }) {
       <text x="328" y="116" textAnchor="end">
         {short(days[days.length - 1].date)}
       </text>
-      <text x={Math.min(Math.max(x(days.indexOf(worst)), 60), 270)} y="116" textAnchor="middle" className="wr-strong">
+      <text x={Math.min(Math.max(x(days.indexOf(worst)), 110), 220)} y="116" textAnchor="middle" className="wr-strong">
         가장 깊은 하락 −{(-deepest).toFixed(1)}%
       </text>
     </svg>
@@ -345,7 +345,9 @@ function Portfolio({ report }: { report: ReportDetail }) {
         <p className="pr-verdict">{body.verdict}</p>
       </section>
 
+      {/* Each part's chapters flow in one column on a phone, two on a tablet, three on a desktop. */}
       <h2 className="pr-part">현황</h2>
+      <div className="pr-cols">
       <Chapter no={1} name="구성" text={c.composition} caption="평가자산에서 종목과 현금이 차지하는 비중">
         <WeightBar parts={weights({}, totals.cash_pct)} label="종목과 현금의 비중" />
       </Chapter>
@@ -364,8 +366,10 @@ function Portfolio({ report }: { report: ReportDetail }) {
           />
         )}
       </Chapter>
+      </div>
 
       <h2 className="pr-part">위험</h2>
+      <div className="pr-cols">
       <Chapter no={4} name="집중 위험" status={status('concentration')} text={c.concentration} />
       <Chapter no={5} name="동조 위험" status={status('correlation')} text={c.correlation} caption={f.correlation ? '종목끼리의 60거래일 상관. ' + t.correlation + '을 넘는 칸에 표시' : undefined}>
         {f.correlation && <Correlation data={f.correlation} names={names} line={t.correlation} />}
@@ -388,8 +392,10 @@ function Portfolio({ report }: { report: ReportDetail }) {
         />
       </Chapter>
       <Chapter no={9} name="종목 고유 위험" status={status('specific')} text={c.specific} />
+      </div>
 
       <h2 className="pr-part">점검</h2>
+      <div className="pr-cols">
       <Chapter no={10} name="한도와 여력" text={c.limits} caption={f.limits.days.length ? '날마다의 손실을 하루 손실 한도로 나눈 값' : undefined}>
         {!!f.limits.days.length && <LimitDays days={f.limits.days} />}
       </Chapter>
@@ -427,6 +433,7 @@ function Portfolio({ report }: { report: ReportDetail }) {
           </ul>
         </section>
       )}
+      </div>
       <p className="muted wr-foot">
         숫자와 리밸런싱의 종목, 수량은 서버가 규칙으로 계산했고 문장은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : report.writer + '가'} 썼습니다. 기준은 눈에 띄게 하려고 둔 선입니다. 이 리포트는 주문을 내지 않습니다.
         {report.warnings?.includes('themes') ? ' 테마 쏠림과 공시는 아직 읽지 않습니다.' : ''} 잔고 기준 {f.as_of ? stamp(f.as_of) : '미확인'}, 작성 {stamp(report.finished_at)}.

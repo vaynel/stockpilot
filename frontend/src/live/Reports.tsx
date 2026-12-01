@@ -598,7 +598,8 @@ function Weekly({ report }: { report: ReportDetail }) {
 
       <Card id="wr-trades" no={5} name="내 매매" side={'청산 ' + trades.count + '건, 자동 계획 ' + plans.total + '건'} title={t.trades}>
         {!!trades.count && (
-          <>
+          <div className="wr-split">
+            <div>
             <p className="wr-dots" role="img" aria-label={trades.wins + '승 ' + trades.losses + '패'}>
               {trades.results.slice(0, 40).map((win, i) => (
                 <i key={i} className={win ? 'wr-up' : 'wr-down'} />
@@ -612,8 +613,9 @@ function Weekly({ report }: { report: ReportDetail }) {
                 ['직접 매매의 실현손익', trades.personal_pnl_krw === null ? none : signedWon(trades.personal_pnl_krw), tone(trades.personal_pnl_krw)],
               ]}
             />
+            </div>
             {!!trades.rows?.length && (
-              <>
+              <div>
                 <h3 className="wr-sub">청산한 매매 {trades.rows.length}건</h3>
                 <ol className="wr-grid wr-grid-4">
                   {trades.rows.slice(0, 30).map((r, i) => (
@@ -625,9 +627,9 @@ function Weekly({ report }: { report: ReportDetail }) {
                     </li>
                   ))}
                 </ol>
-              </>
+              </div>
             )}
-          </>
+          </div>
         )}
         {!!plans.total && (
           <>

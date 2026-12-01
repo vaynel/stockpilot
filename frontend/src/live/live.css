@@ -395,6 +395,58 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .weekly-report .wr-dots i { width: 18px; height: 18px; }
 .weekly-report .wr-planbar small { font-size: 13px; }
 .weekly-report + .wr-foot, .weekly-report .wr-foot { font-size: 14px; line-height: 1.5; }
+/* Three layouts of a report. A phone reads one column. A tablet reads two and a desktop three: a card stays about as wide
+   as a phone, so what is inside it is laid out once. Cards fill a column downward, in their numbered order. */
+.pr-cols { display: grid; gap: 12px; }
+@media (min-width: 768px) {
+  .weekly-report { display: block; max-width: none; columns: 2; column-gap: 16px; }
+  .weekly-report > .wr-card { display: inline-block; width: 100%; margin: 0 0 16px; break-inside: avoid; vertical-align: top; }
+  .weekly-report > .wr-foot { column-span: all; }
+  .portfolio-report { max-width: none; }
+  /* Chapters sit in rows whose cards share a top and a bottom. The rebalancing chapter is the long one: it runs beside the two short ones of its part. */
+  .pr-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pr-cols > .card:last-child:nth-child(odd):not([aria-labelledby="pr-12"]) { grid-column: 1 / -1; }
+  .pr-cols > [aria-labelledby="pr-11"] { grid-row: span 2; }
+  .pr-head p { max-width: 70ch; }
+  .pr-risks { display: grid; grid-template-columns: 1fr 1fr; column-gap: 28px; }
+  .pr-risks li:nth-child(2) { border-top: 0; padding-top: 0; }
+}
+@media (min-width: 1200px) {
+  /* A desktop puts the two short cards in the first column beside the two long ones, and the trades card across two columns under them. */
+  .weekly-report { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; columns: auto; }
+  .weekly-report > .wr-card { display: block; margin: 0; }
+  .weekly-report > .wr-card:nth-child(1) { grid-area: 1 / 1; }
+  .weekly-report > .wr-card:nth-child(2) { grid-area: 2 / 1; }
+  .weekly-report > .wr-card:nth-child(3) { grid-area: 1 / 2 / span 2; }
+  .weekly-report > .wr-card:nth-child(4) { grid-area: 1 / 3 / span 2; }
+  .weekly-report > .wr-card:nth-child(5) { grid-area: 3 / 1 / auto / span 2; }
+  .weekly-report > .wr-card:nth-child(6) { grid-area: 3 / 3; }
+  .weekly-report > .wr-foot { grid-column: 1 / -1; }
+  .wr-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; }
+  .wr-split > div > .wr-sub:first-child { margin-top: 14px; }
+  .pr-cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pr-cols > .card:last-child:nth-child(odd):not([aria-labelledby="pr-12"]) { grid-column: auto; }
+  .pr-cols > [aria-labelledby="pr-11"] { grid-column: span 2; }
+  .pr-risks { grid-template-columns: repeat(3, 1fr); }
+  .pr-risks li:nth-child(3) { border-top: 0; padding-top: 0; }
+}
+/* Reading sizes of the portfolio report, the same as the weekly report's. A figure is never wider than a phone draws it, so its letters keep their size. */
+.pr-head p, .pr-chapter > p { font-size: 16px; }
+.pr-part { font-size: 14px; }
+.pr-chapter h2 { font-size: 18px; }
+.pr-caption { font-size: 14px; }
+.pr-risks b { font-size: 16px; }
+.pr-risks p { font-size: 15px; }
+.pr-risks small { font-size: 14px; }
+.pr-verdict { font-size: 16px; }
+.pr-weights ul { font-size: 14px; }
+.pr-corr table { font-size: 14px; }
+.pr-corr td { width: 58px; height: 32px; }
+.portfolio-report .wr-chart { max-width: 420px; }
+.portfolio-report .wr-chart text { font-size: 12px; }
+.portfolio-report .wr-stats dt { font-size: 14px; }
+.portfolio-report .wr-points li { font-size: 15px; line-height: 1.5; margin-top: 6px; }
+.portfolio-report .wr-foot { font-size: 14px; line-height: 1.5; }
 /* A name on the left, its value on the right. */
 .wr-rows { margin: 14px 0 0; }
 .wr-rows div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider); }
