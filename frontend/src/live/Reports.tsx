@@ -215,23 +215,6 @@ export function ReportList({ params }: { params: URLSearchParams }) {
   )
 }
 
-function Card({ id, no, name, side, title, children }: { id: string; no: number; name: string; side?: ReactNode; title: string | undefined; children: ReactNode }) {
-  return (
-    <section className="card wr-card" aria-labelledby={id}>
-      <div className="wr-kicker">
-        <span>
-          {no} {name}
-        </span>
-        {side && <small>{side}</small>}
-      </div>
-      <h2 id={id} className="wr-title">
-        {title ?? name}
-      </h2>
-      {children}
-    </section>
-  )
-}
-
 const Unread = ({ children }: { children: ReactNode }) => <p className="wr-unread">{children}</p>
 
 // A name on the left and its value on the right, one line each: what a phone reads fastest.
@@ -404,7 +387,8 @@ function PlanBar({ plans }: { plans: WeeklyFacts['plans'] }) {
   )
 }
 
-function Weekly({ report }: { report: ReportDetail }) {
+function Weekly({ report, params }: { report: ReportDetail; params: URLSearchParams }) {
+  const mode = useMode()
   const f = report.facts!
   const t = report.body?.titles ?? {}
   const { goal, weeks, trades, plans } = f
@@ -417,18 +401,20 @@ function Weekly({ report }: { report: ReportDetail }) {
   // One theme led every day: say it once instead of five times.
   const sameTheme = led.length > 1 && led.every((name) => name === led[0]) ? led[0] : null
   const ranks = f.market.theme_ranks
-  return (
-    <div className="weekly-report">
-      <Card id="wr-goal" no={1} name="목표 달성" side={goal.goal_pct === null ? '목표 없음' : '목표 ' + goal.goal_pct + '%'} title={t.goal}>
-        {goal.return_pct === null ? (
-          <Unread>이 주의 자산 기록이 없어 수익률을 계산하지 못했습니다. 계좌를 연결하면 날마다 기록됩니다.</Unread>
-        ) : (
-          <>
-            <div className="wr-hero">
-              <strong className={tone(goal.return_pct)}>{pct(goal.return_pct, 2)}</strong>
-              {goal.gap_pct !== null && <Badge tone={goal.reached ? 'ok' : 'none'}>{goal.reached ? '달성' : Math.abs(goal.gap_pct) + '%p 부족'}</Badge>}
-            </div>
-            <GoalBar value={goal.return_pct} goal={goal.goal_pct} />
+  // The pieces of the report. Each is the same on every device: what differs is where the frame puts them.
+  const known = goal.return_pct !== null
+  const hero = !known ? (
+    <Unread>이 주의 자산 기록이 없어 수익률을 계산하지 못했습니다. 계좌를 연결하면 날마다 기록됩니다.</Unread>
+  ) : (
+    <>
+      <div className="wr-hero">
+        <strong className={tone(goal.return_pct)}>{pct(goal.return_pct!, 2)}</strong>
+        {goal.gap_pct !== null && <Badge tone={goal.reached ? 'ok' : 'none'}>{goal.reached ? '달성' : Math.abs(goal.gap_pct) + '%p 부족'}</Badge>}
+      </div>
+      <GoalBar value={goal.return_pct!} goal={goal.goal_pct} />
+    </>
+  )
+  const goalRows = known && (
             <Rows
               rows={[
                 ['이번 주 손익', goal.profit_krw === null ? none : signedWon(goal.profit_krw), tone(goal.profit_krw)],
@@ -436,22 +422,20 @@ function Weekly({ report }: { report: ReportDetail }) {
                 ['넣고 뺀 돈', goal.net_transfer_krw === null ? none : signedWon(goal.net_transfer_krw).replace(/^\+0/, '0')],
               ]}
             />
-            {!!goal.days.length && (
+  )
+  const dayBars = known && !!goal.days.length && (
               <>
                 <h3 className="wr-sub">요일별 손익</h3>
                 <SignedBars rows={goal.days.map((d) => ({ name: weekday(d.date) + ' ' + short(d.date), value: d.profit_krw ?? 0, text: d.profit_krw === null ? '없음' : signedWon(d.profit_krw) }))} />
               </>
-            )}
-          </>
-        )}
-        {goal.goal_pct === null && (
+  )
+  const goalHint = goal.goal_pct === null && (
           <p className="muted">
             주간 목표를 정하면 달성했는지를 함께 봅니다. <a href={onward('weekly', 'goal', new URLSearchParams())}>주간 목표 정하기</a>
           </p>
-        )}
-      </Card>
-
-      <Card id="wr-weeks" no={2} name={'이번 주와 최근 ' + weeks.rows.length + '주'} side="막대는 주간 수익률" title={t.weeks}>
+  )
+  const weeksPart = (
+    <>
         <WeeksChart rows={weeks.rows} goal={goal.goal_pct} />
         {!!measured.length && (
           <Rows
@@ -464,9 +448,10 @@ function Weekly({ report }: { report: ReportDetail }) {
             ]}
           />
         )}
-      </Card>
-
-      <Card id="wr-market" no={3} name="이번 주 증시" side={f.market.indices ? '내 수익률과 견줌' : undefined} title={t.market}>
+    </>
+  )
+  const versus = (
+    <>
         {f.market.indices && (
           <SignedBars
             rows={[
@@ -490,7 +475,9 @@ function Weekly({ report }: { report: ReportDetail }) {
             ))}
           </ol>
         )}
-        {f.market.investors && (
+    </>
+  )
+  const investors = f.market.investors && (
           <>
             <h3 className="wr-sub">누가 샀나 (코스피와 코스닥)</h3>
             <ol className="wr-grid wr-grid-3">
@@ -513,24 +500,23 @@ function Weekly({ report }: { report: ReportDetail }) {
               </li>
             </ol>
           </>
-        )}
-        {f.market.tiles && (
+  )
+  const quotes = f.market.tiles && (
           <>
             <h3 className="wr-sub">환율, 금리, 미국 증시</h3>
             <Tiles tiles={f.market.tiles} />
           </>
-        )}
-        {(!f.market.indices || !f.market.investors || !f.market.tiles) && (
+  )
+  const marketUnread = (!f.market.indices || !f.market.investors || !f.market.tiles) && (
           <Unread>
             {[!f.market.indices && '지수', !f.market.investors && '외국인과 기관의 순매수', !f.market.tiles && '환율, 금리, 미국 증시, 야간선물'].filter(Boolean).join(', ')}
             은 읽지 못했습니다. 한국투자 계좌가 연결돼 있어야 읽습니다.
           </Unread>
-        )}
-      </Card>
-
-      <Card id="wr-movers" no={4} name="이번 주에 움직인 것" title={t.movers}>
-        {ranks && (ranks.up.length > 0 || ranks.down.length > 0) ? (
+  )
+  const themes =
+        ranks && (ranks.up.length > 0 || ranks.down.length > 0) ? (
           <>
+            <div className="wk-pair">
             {(
               [
                 ['많이 오른 테마', ranks.up],
@@ -555,6 +541,7 @@ function Weekly({ report }: { report: ReportDetail }) {
                   </div>
                 ),
             )}
+            </div>
             <p className="wr-note">테마의 등락은 그 주 날마다의 종가 등락을 더한 값입니다.</p>
           </>
         ) : f.movers.length ? (
@@ -570,10 +557,9 @@ function Weekly({ report }: { report: ReportDetail }) {
           </ul>
         ) : (
           <p className="muted">이번 주의 테마 기록과 청산한 매매가 없습니다.</p>
-        )}
-        {!!f.holdings?.length && (
+        )
+  const holdings = !!f.holdings?.length && (
           <>
-            <h3 className="wr-sub">내 보유 종목의 한 주</h3>
             <ol className="wr-grid wr-grid-3">
               <li className="wr-grid-head">
                 <span />
@@ -584,7 +570,7 @@ function Weekly({ report }: { report: ReportDetail }) {
                 <li key={h.symbol}>
                   <span className="wr-named">
                     <span>{h.name}</span>
-                    {h.new && <em>새로 삼</em>}
+                    {h.new && <em title="이번 주에 새로 산 종목">신규</em>}
                   </span>
                   <b className={tone(h.change_pct)}>{h.change_pct === null ? '없음' : pct(h.change_pct)}</b>
                   <b className={tone(h.pnl_krw)}>{h.pnl_krw === null ? '없음' : signedWon(h.pnl_krw)}</b>
@@ -592,14 +578,10 @@ function Weekly({ report }: { report: ReportDetail }) {
               ))}
             </ol>
           </>
-        )}
-        <Unread>움직인 까닭은 뉴스를 읽어야 붙습니다. 뉴스는 아직 읽지 못합니다.</Unread>
-      </Card>
-
-      <Card id="wr-trades" no={5} name="내 매매" side={'청산 ' + trades.count + '건, 자동 계획 ' + plans.total + '건'} title={t.trades}>
-        {!!trades.count && (
-          <div className="wr-split">
-            <div>
+  )
+  const moversUnread = <Unread>움직인 까닭은 뉴스를 읽어야 붙습니다. 뉴스는 아직 읽지 못합니다.</Unread>
+  const tradeStats = !!trades.count && (
+          <>
             <p className="wr-dots" role="img" aria-label={trades.wins + '승 ' + trades.losses + '패'}>
               {trades.results.slice(0, 40).map((win, i) => (
                 <i key={i} className={win ? 'wr-up' : 'wr-down'} />
@@ -613,9 +595,10 @@ function Weekly({ report }: { report: ReportDetail }) {
                 ['직접 매매의 실현손익', trades.personal_pnl_krw === null ? none : signedWon(trades.personal_pnl_krw), tone(trades.personal_pnl_krw)],
               ]}
             />
-            </div>
-            {!!trades.rows?.length && (
-              <div>
+          </>
+  )
+  const tradeList = !!trades.rows?.length && (
+              <>
                 <h3 className="wr-sub">청산한 매매 {trades.rows.length}건</h3>
                 <ol className="wr-grid wr-grid-4">
                   {trades.rows.slice(0, 30).map((r, i) => (
@@ -627,10 +610,10 @@ function Weekly({ report }: { report: ReportDetail }) {
                     </li>
                   ))}
                 </ol>
-              </div>
-            )}
-          </div>
-        )}
+              </>
+  )
+  const tradeNotes = (
+    <>
         {!!plans.total && (
           <>
             <h3 className="wr-sub">자동매매 계획 {plans.total}건은 어떻게 됐나</h3>
@@ -655,9 +638,10 @@ function Weekly({ report }: { report: ReportDetail }) {
             </li>
           )}
         </ul>
-      </Card>
-
-      <Card id="wr-next" no={6} name="다음 주" side={short(f.next.start) + ' 시작'} title={t.next}>
+    </>
+  )
+  const nextPart = (
+    <>
         {f.next.schedule.length ? (
           <ul className="wr-schedule">
             {f.next.schedule.map((s) => (
@@ -702,12 +686,196 @@ function Weekly({ report }: { report: ReportDetail }) {
           </p>
         )}
         <Unread>{f.next.night_futures_pct === null ? '야간선물과 ' : ''}경제 지표 발표 일정은 아직 읽지 못합니다.</Unread>
-      </Card>
+    </>
+  )
+  const foot = (
       <p className="wr-foot muted">
         {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : report.writer + '가'} 썼습니다. 작성 {stamp(report.finished_at)}.
       </p>
+  )
+
+  // The five figures the week is judged by. A desktop shows all five across its top, a phone and a tablet three under the headline.
+  const kospi = f.market.indices?.find((i) => i.key === 'kospi')
+  const ahead = known && kospi ? goal.return_pct! - kospi.change : null
+  const cash = f.next.carry?.cash_pct
+  const kpis: [string, ReactNode, string | undefined, string][] = [
+    ['주간 수익률', known ? pct(goal.return_pct!, 2) : '없음', tone(goal.return_pct),
+      goal.goal_pct === null ? '목표 없음' : goal.reached ? '목표 ' + goal.goal_pct + '% 달성' : '목표 ' + goal.goal_pct + '%에 ' + Math.abs(goal.gap_pct ?? 0) + '%p 부족'],
+    ['이번 주 손익', goal.profit_krw === null ? '없음' : signedWon(goal.profit_krw), tone(goal.profit_krw), goal.base_equity_krw === null ? '주초 자산 없음' : '주초 ' + Math.round(goal.base_equity_krw / 10000).toLocaleString('ko-KR') + '만원'],
+    ['코스피 대비', ahead === null ? '없음' : (ahead > 0 ? '+' : ahead < 0 ? '−' : '') + Math.abs(ahead).toFixed(1) + '%p', tone(ahead), kospi ? '코스피 ' + pct(kospi.change) : '지수를 읽지 못함'],
+    ['청산한 매매', trades.count ? trades.wins + '승 ' + trades.losses + '패' : '없음', undefined, trades.win_rate_pct === null ? '이번 주에 청산 없음' : '승률 ' + trades.win_rate_pct + '%'],
+    ['현금의 비중', cash == null ? '없음' : cash + '%', undefined, f.holdings ? '보유 ' + f.holdings.length + '종목' : '보유 기록 없음'],
+  ]
+  const figures = (list: typeof kpis) => (
+    <dl className="wk-kpis">
+      {list.map(([label, value, cls, note]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className={cls}>{value}</dd>
+          <small>{note}</small>
+        </div>
+      ))}
+    </dl>
+  )
+  const sections = [
+    { key: 'result', name: '성과', title: t.weeks, body: <>{goalRows}{dayBars}<h3 className="wr-sub">최근 {weeks.rows.length}주의 주간 수익률</h3>{weeksPart}{goalHint}</> },
+    { key: 'market', name: '증시', title: t.market, body: <>{versus}<div className="wk-pair"><div>{investors}</div><div>{quotes}</div></div>{marketUnread}</> },
+    { key: 'stocks', name: '종목', title: t.movers, body: <>{themes}{holdings && <h3 className="wr-sub">내 보유 종목의 한 주</h3>}{holdings}{moversUnread}</> },
+    { key: 'trades', name: '매매', title: t.trades, body: <><div className="wk-pair"><div>{tradeStats}</div><div>{tradeList}</div></div>{tradeNotes}</> },
+    { key: 'next', name: '다음 주', title: t.next, body: nextPart },
+  ]
+  const headline = (
+    <section className="card wk-hero" aria-labelledby="wk-headline">
+      <p className="wr-kicker">
+        <span>{f.week.label} 주간 운용</span>
+        <small>{goal.goal_pct === null ? '목표 없음' : '목표 ' + goal.goal_pct + '%'}</small>
+      </p>
+      <h2 id="wk-headline" className="wr-title">
+        {t.goal}
+      </h2>
+      {hero}
+      {figures(kpis.slice(1, 4))}
+    </section>
+  )
+
+  // A desktop is a board: every part is on the screen at once, sized by how much it holds.
+  if (mode === 'desktop')
+    return (
+      <div className="weekly-report wk wk-desktop">
+        {figures(kpis)}
+        <div className="wk-board">
+          <Panel span={7} name="목표와 요일별 손익" title={t.goal}>
+            <div className="wk-pair">
+              <div>
+                {/* The return is already the first figure of the strip above: here only its bar against the goal. */}
+                {known ? <GoalBar value={goal.return_pct!} goal={goal.goal_pct} /> : hero}
+                {goalRows}
+              </div>
+              <div>{dayBars}</div>
+            </div>
+            {goalHint}
+          </Panel>
+          <Panel span={5} name={'최근 ' + weeks.rows.length + '주'} title={t.weeks}>
+            {weeksPart}
+          </Panel>
+          <Panel span={12} name="이번 주 증시" title={t.market}>
+            <div className="wk-trio">
+              <div>{versus}</div>
+              <div>{investors}</div>
+              <div>{quotes}</div>
+            </div>
+            {marketUnread}
+          </Panel>
+          <Panel span={7} name="이번 주에 움직인 테마" title={t.movers}>
+            {themes}
+            {moversUnread}
+          </Panel>
+          <Panel span={5} name="내 보유 종목의 한 주" title={f.holdings?.length ? '보유 ' + f.holdings.length + '종목의 주간 등락' : '보유 기록이 없습니다'}>
+            {holdings}
+          </Panel>
+          <Panel span={8} name="내 매매" title={t.trades}>
+            <div className="wk-pair">
+              <div>{tradeStats}</div>
+              <div>{tradeList}</div>
+            </div>
+            {tradeNotes}
+          </Panel>
+          <Panel span={4} name="다음 주" title={t.next}>
+            {nextPart}
+          </Panel>
+        </div>
+        {foot}
+      </div>
+    )
+  // A tablet keeps the result in a rail on the left and turns the rest over in tabs beside it.
+  // A phone shows the headline, then one part at a time under tabs that stay at the top.
+  const tabbed = mode === 'tablet' ? sections.slice(1) : sections
+  const active = tabbed.find((s) => s.key === params.get('tab')) ?? tabbed[0]
+  const pick = (key: string) => {
+    const query = new URLSearchParams(params)
+    query.set('tab', key)
+    location.replace('#/weekly?' + query)
+  }
+  const tabs = (
+    <>
+      <div className="wk-tabs" role="tablist" aria-label="리포트의 부분">
+        {tabbed.map((s, i) => (
+          <button
+            type="button"
+            role="tab"
+            key={s.key}
+            id={'wk-tab-' + s.key}
+            aria-selected={s === active}
+            aria-controls="wk-panel"
+            tabIndex={s === active ? 0 : -1}
+            onClick={() => pick(s.key)}
+            onKeyDown={(event) => {
+              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
+              if (!step) return
+              const next = tabbed[(i + step + tabbed.length) % tabbed.length]
+              pick(next.key)
+              requestAnimationFrame(() => document.getElementById('wk-tab-' + next.key)?.focus())
+            }}
+          >
+            {s.name}
+          </button>
+        ))}
+      </div>
+      <section className="card wk-panel" role="tabpanel" id="wk-panel" aria-labelledby={'wk-tab-' + active.key}>
+        <h2 className="wr-title">{active.title ?? active.name}</h2>
+        {active.body}
+      </section>
+    </>
+  )
+  if (mode === 'tablet')
+    return (
+      <div className="weekly-report wk wk-tablet">
+        <aside>
+          {headline}
+          <section className="card wk-panel" aria-labelledby="wk-result">
+            <h2 id="wk-result" className="wr-title">
+              {sections[0].title ?? sections[0].name}
+            </h2>
+            {sections[0].body}
+          </section>
+        </aside>
+        <div>{tabs}</div>
+        {foot}
+      </div>
+    )
+  return (
+    <div className="weekly-report wk wk-phone">
+      {headline}
+      {tabs}
+      {foot}
     </div>
   )
+}
+
+function Panel({ span, name, title, children }: { span: number; name: string; title: string | undefined; children: ReactNode }) {
+  return (
+    <section className={'card wk-panel wk-span-' + span} aria-label={name}>
+      <p className="wr-kicker">
+        <span>{name}</span>
+      </p>
+      <h2 className="wr-title">{title ?? name}</h2>
+      {children}
+    </section>
+  )
+}
+
+type Mode = 'phone' | 'tablet' | 'desktop'
+const modeNow = (): Mode => (matchMedia('(min-width: 1200px)').matches ? 'desktop' : matchMedia('(min-width: 768px)').matches ? 'tablet' : 'phone')
+// Which of the three frames fits the window. The frame is chosen in code, not hidden by CSS: each device gets its own structure, not one structure bent three ways.
+function useMode() {
+  const [mode, setMode] = useState<Mode>(modeNow)
+  useEffect(() => {
+    const queries = [matchMedia('(min-width: 1200px)'), matchMedia('(min-width: 768px)')]
+    const update = () => setMode(modeNow())
+    queries.forEach((q) => q.addEventListener('change', update))
+    return () => queries.forEach((q) => q.removeEventListener('change', update))
+  }, [])
+  return mode
 }
 
 // The report named in the address, or the newest of its kind without one.
@@ -768,7 +936,7 @@ export function WeeklyReport({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="weekly" title={facts ? facts.week.label + ' 주간 운용 리포트' : '주간 운용 리포트'} params={params} caption={facts ? short(facts.week.start) + ' ~ ' + short(facts.week.end) : ''}>
       <ReportState report={report} failed={failed} none={none} name="주간 리포트" />
-      {report?.status === 'done' && facts && <Weekly report={report} />}
+      {report?.status === 'done' && facts && <Weekly report={report} params={params} />}
     </Frame>
   )
 }
