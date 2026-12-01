@@ -46,3 +46,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/data.py "$(git rev-parse --short 
 | 1.3 | 2026-12-01 | 사용할 AI(`user_settings.ai_provider`, `ai_model`)를 더했다. 외부 서비스 키의 서비스가 여섯 개가 됐다. |
 | 1.4 | 2026-12-01 | 리포트(`reports`)를 더했다. 표 43개. |
 | 1.5 | 2026-12-01 | 시장 지표(`market_quotes`)와 시장 전체의 투자자별 매매(`market_investor_days`)를 더했다. 표 45개. |
+| 1.6 | 2026-12-01 | 계획이 되지 않은 후보와 그 사유(`trade_plan_skips`)를 더했다. 표 46개. |

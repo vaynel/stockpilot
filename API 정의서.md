@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.8 |
+| 문서 버전 | 1.9 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `1909c2c` |
+| 기준 커밋 | `74896fb` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 76개 |
+| 경로의 수 | 77개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -117,6 +117,7 @@
 | GET | [`/api/backtests`](#get-apibacktests) | 백테스트 실행의 목록이다 |
 | GET | [`/api/backtests/{run_id}`](#get-apibacktestsrun_id) | 백테스트 실행 한 건과 그 거래다 |
 | GET | [`/api/trading/plans`](#get-apitradingplans) | 매매 계획의 기록이다 |
+| GET | [`/api/trading/skipped-candidates`](#get-apitradingskipped-candidates) | 후보였지만 매매 계획이 되지 않은 종목과 그 사유다 |
 | GET | [`/api/trading/plans/{plan_id}`](#get-apitradingplansplan_id) | 계획 한 건의 판단 기록이다 |
 | POST | [`/api/trading/plans/{plan_id}/replays`](#post-apitradingplansplan_idreplays) | 계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다 |
 | GET | [`/api/trading`](#get-apitrading) | 자동매매의 상태다 |
@@ -640,16 +641,19 @@
 
 ### DELETE /api/strategies/{strategy_id}
 
-내가 만든 전략을 지운다.
+내가 만든 전략을 지운다. 전략의 버전과 그 버전으로 돌린 백테스트 실행, 실행의 거래가 함께 지워진다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `strategy_id` | 경로 | string | 필수 | |
 
 - **응답** `204` (성공, 본문 없음): 본문 없음
-- **오류**: `404 strategy_not_found`, `409 strategy_in_use`
-- 백테스트를 돌렸거나 배정했거나 계획이 생긴 전략은 지울 수 없다 (`strategy_in_use`).
-- 코드에 있는 전략은 지울 수 없다 (`strategy_not_found`).
+- **오류**: `404 strategy_not_found`, `409 strategy_built_in`, `409 strategy_assigned`, `409 strategy_has_plans`, `409 backtest_running`
+- 배정이 있는 전략은 지울 수 없다 (`strategy_assigned`). 꺼 둔 배정도 배정이다. 배정을 먼저 삭제한다.
+- 매매 계획이 생긴 적이 있는 전략은 지울 수 없다 (`strategy_has_plans`). 회차 이력이 그 버전을 가리킨다.
+- 대기 중이거나 돌고 있는 백테스트가 있으면 끝난 뒤에 지운다 (`backtest_running`).
+- 코드에 있는 전략은 지울 수 없다 (`strategy_built_in`).
+- 감사 로그에 전략의 이름, 지운 버전 수와 백테스트 실행 수가 남는다.
 
 ### POST /api/strategies/{strategy_id}/versions
 
@@ -725,6 +729,26 @@
 - **오류**: `422 invalid_period`, `404 account_not_found`
 - 날짜를 주지 않으면 최근 7일이다. 한 번에 92일까지 묻는다 (`invalid_period`).
 - `account_id`로 계좌를 좁힌다.
+
+### GET /api/trading/skipped-candidates
+
+후보였지만 매매 계획이 되지 않은 종목과 그 사유다. 배정이 그날 볼 수 있었던 종목 가운데 계획이 생기지 않은 것이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `start` | 쿼리 | string | 선택 | |
+| `end` | 쿼리 | string | 선택 | |
+| `account_id` | 쿼리 | string | 선택 | |
+| `reason` | 쿼리 | string | 선택 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `start`, `end`, `total`, `counts`, `skips[]`
+- **오류**: `422 invalid_period`, `404 account_not_found`
+- 날짜를 주지 않으면 최근 7일이다. 한 번에 92일까지 묻는다 (`invalid_period`).
+- 사유는 여덟 가지다. `restricted`(거래정지, 관리종목, 정리매매), `not_eligible`(전략이 종목의 지난 날에 거는 조건에 맞지 않음), `price_break`(액면분할처럼 가격 기준이 바뀜), `no_history`(일봉이 모자라 손절 폭을 정하지 못함), `held`(계좌의 열린 계획이 이미 그 종목을 가짐), `over_limit`(배정이 볼 수 있는 종목이나 계획의 수를 넘음), `not_near`(넓은 대상의 후보가 선의 3% 안에 오지 않음), `no_quote`(시세를 읽지 못함).
+- 한 종목에 그날 마지막으로 본 때의 사유 하나가 남는다. 나중에 계획이 생긴 종목은 목록에서 빠진다.
+- 하루 안에서는 드문 사유가 먼저 오고 `not_near`가 마지막이다. `counts`는 `reason`으로 좁히기 전의 수다.
+- 배정이 돌지 않은 날은 줄이 없다. 전체 정지, 꺼진 계좌, 휴장일, 진입 마감 뒤, 전략의 시장 조건에 맞지 않은 날이 그렇다.
 
 ### GET /api/trading/plans/{plan_id}
 
@@ -1104,3 +1128,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.6 | 2026-12-01 | 리포트의 경로 4개(`GET`, `POST /reports`, `GET`, `DELETE /reports/{report_id}`)를 더했다. |
 | 1.7 | 2026-12-01 | `POST /reports`가 포트폴리오 리포트(`portfolio`)를 받는다. 그 `facts`와 `body`의 항목을 적었다. |
 | 1.8 | 2026-12-01 | 키 없이 쓰는 AI(`claude_code`, `codex`)를 더했다. 서비스에 `access`와 `installed`가 생겼고, 주간 리포트의 `facts`에 테마 순위와 보유 종목의 주간 등락이 생겼다. |
+| 1.9 | 2026-12-01 | 계획이 되지 않은 후보와 사유(`GET /trading/skipped-candidates`)를 더했다. `DELETE /strategies/{strategy_id}`가 백테스트 실행을 함께 지우고, 오류가 `strategy_assigned`, `strategy_has_plans`, `strategy_built_in`, `backtest_running`으로 나뉘었다. |

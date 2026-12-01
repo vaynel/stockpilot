@@ -9,7 +9,7 @@ GROUPS = [
     ("주문과 체결 기록", "증권사에 있는 주문과 체결을 그대로 옮긴 기록, 매수와 매도를 짝지은 실현손익, 매매일지다.", ["orders", "fills", "realized_matches", "journal_days"]),
     ("종목과 관심종목", "상장 종목의 이름과 상태, 휴장일, 사용자가 묶어 둔 관심 그룹이다.", ["stocks", "market_days", "watch_groups", "watch_items"]),
     ("전략과 백테스트", "전략과 숫자를 고정한 버전, 백테스트 실행과 그 거래, 참고용으로 옮긴 예전 룰이다.", ["strategies", "strategy_versions", "backtest_runs", "backtest_trades", "myfin_rules"]),
-    ("자동매매", "스위치와 한도, 전략을 계좌에 건 배정, 매매 계획과 그 계획이 내려는 주문, 계획에 일어난 일이다.", ["trading_control", "account_trading_settings", "account_stops", "strategy_assignments", "trade_candidates", "trade_plans", "order_intents", "trade_plan_events"]),
+    ("자동매매", "스위치와 한도, 전략을 계좌에 건 배정, 매매 계획과 그 계획이 내려는 주문, 계획에 일어난 일이다.", ["trading_control", "account_trading_settings", "account_stops", "strategy_assignments", "trade_candidates", "trade_plans", "trade_plan_skips", "order_intents", "trade_plan_events"]),
     ("알림", "알림을 보낼 주소와, 보내려고 쌓아 둔 알림이다.", ["notification_channels", "notifications"]),
     ("리포트", "서버가 사용자에게 써 주는 리포트다.", ["reports"]),
     ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마, 시장 전체의 지표다. 사용자와 계좌에 묶이지 않는다.", ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "supply_leaders", "theme_days", "market_quotes", "market_investor_days"]),
@@ -51,6 +51,9 @@ TABLES = {
     "trade_candidates": ("오늘의 후보", "넓은 대상을 건 배정이 오늘 살 수 있는 종목과, 그 종목이 넘어야 할 가격이다. 아침에 일봉으로 한 번 고른다.", ["후보가 선의 3% 안으로 다가오면 `trade_plans`에 계획이 생긴다. 후보로 남은 종목은 주문을 내지 않는다.", "배정을 지우면 함께 지워진다."]),
     "trade_plans": ("매매 계획", "한 계좌에서 한 종목을 사고파는 시도 한 번이다. 계획은 자기가 산 것만 판다.", ["`(assignment_id, symbol, trade_date)`가 유일하다. 하루에 같은 배정이 같은 종목의 계획을 둘 만들지 않는다.", "`state`는 `waiting`, `entering`, `holding`, `exiting`, `closed` 순으로 간다. 사지 못한 계획은 `waiting`에서 바로 `closed`가 된다.", "계획의 수량과 금액은 증권사가 알려 준 체결로만 바뀐다."]),
     "order_intents": ("주문 의도", "계획이 내려는 주문 한 건이다. 보내기 전에 저장하고, 한 번만 보낸다.", ["`(plan_id, purpose, sequence)`가 유일하다.", "응답 없이 끝난 주문은 다시 보내지 않는다. 증권사의 주문 내역과 대조해 정한다."]),
+    "trade_plan_skips": ("계획이 되지 않은 후보", "배정이 그날 볼 수 있었지만 매매 계획이 생기지 않은 종목과 그 사유다. 계획 생성이 종목을 넘길 때 적는다.",
+                         ["`(assignment_id, symbol, trade_date)`가 유일하다. 한 종목에 그날 마지막으로 본 때의 사유 하나가 남는다.", "나중에 계획이 생긴 종목의 행은 지운다. 하루가 끝나면 계획이 되지 않은 후보만 남는다.",
+                          "배정을 지워도 행은 남고 `assignment_id`가 비워진다. 전략 버전을 지우면 함께 지워진다.", "이 표는 기록이다. 어떤 종목에 계획을 만들지는 이 표를 읽지 않고 정한다."]),
     "trade_plan_events": ("계획의 사건", "계획에 일어난 일이다. 상태 변화, 보류된 주문과 그 사유, 체결을 시간순으로 남긴다.", []),
     "notification_channels": ("알림 채널", "알림을 받을 Discord나 Slack의 웹훅 주소다. 주소를 아는 사람은 누구나 그곳에 글을 쓸 수 있으므로 암호화해 저장한다.", []),
     "notifications": ("알림", "사용자에게 알릴 일이다. 그 일을 일으킨 변경과 같은 트랜잭션에서 저장하고, 전송은 나중에 한다.", ["`dedupe_key`가 같은 알림은 한 번만 저장된다."]),
@@ -71,6 +74,10 @@ C = {  # column texts shared by tables
     "return_pct": "수익률 (%)", "close_krw": "종가", "enabled": "켜져 있는지", "kind": "종류", "reason": "사유", "plan_id": "매매 계획", "hold_days": "산 날 뒤에 더 보유할 수 있는 거래일 수. 0이면 단타",
 }
 T = {  # texts of one table's column
+    "trade_plan_skips.skip_id": "기록 번호", "trade_plan_skips.account_id": "배정이 걸린 계좌", "trade_plan_skips.assignment_id": "종목을 본 배정. 배정을 지우면 비워진다", "trade_plan_skips.version_id": "배정의 전략 버전",
+    "trade_plan_skips.trade_date": "후보였던 날", "trade_plan_skips.symbol": "종목 코드", "trade_plan_skips.name": "종목 이름",
+    "trade_plan_skips.reason": "`restricted`(거래정지, 관리종목, 정리매매), `not_eligible`(전략의 종목 조건에 맞지 않음), `price_break`(가격 기준이 바뀜), `no_history`(일봉이 모자람), `held`(계좌가 이미 보유), `over_limit`(볼 수 있는 수를 넘음), `not_near`(선 근처에 오지 않음), `no_quote`(시세를 읽지 못함)",
+    "trade_plan_skips.detail": "사유를 잰 기준. 넘어야 했던 선(`line_krw`)이나 상한(`limit`)", "trade_plan_skips.created_at": "처음 적은 시각", "trade_plan_skips.updated_at": "지금의 사유를 적은 시각",
     "audit_events.audit_id": "기록 번호", "users.user_id": "사용자 번호", "accounts.account_id": "계좌 번호", "accounts.user_id": "소유한 사용자", "trade_plans.plan_id": "계획 번호",
     "account_stops.reason": "멈춘 사유를 적은 글", "trade_plan_events.kind": "`created`, `signal`, `signal_skipped`, `order_accepted`, `order_held`, `order_rejected`, `order_unknown`, `order_found`, `order_not_found`, `filled`, `exit_signal`, `exit_reduced`, `cancel_requested`, `cancel_failed`, `closed`", "theme_days.source": "`kiwoom` 또는 `myfin`",
     "notifications.status": "`pending`, `sent`, `failed`, `skipped`", "accounts.created_at": "연결한 시각", "strategy_assignments.enabled": "이 배정을 쓰는지", "notification_channels.enabled": "이 채널로 보내는지",
@@ -157,7 +164,7 @@ def main(commit, head, out):
     listed = [n for _, _, names in GROUPS for n in names]
     assert sorted(listed) == sorted(tables), set(tables) ^ set(listed)
     lines = ["# 데이터 설계서", "", "StockPilot 서버가 저장하는 자료의 구조다. 표와 열, 표 사이의 관계, 표 밖에 있는 자료를 적는다. 열을 찾아볼 때 쓰는 문서다.", "",
-             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.5 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
+             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.6 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
              f"| 표의 수 | {len(tables)}개 |", "| 데이터베이스 | PostgreSQL |", "",
              "이 문서는 코드의 모델(`backend/app/models.py`)에서 만든다. 표나 열을 바꾸면 마이그레이션을 만든 뒤 이 문서를 다시 만든다. 설계 단계의 계획은 [테이블 정의서](<테이블 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다.", "",
              "## 공통 규칙", "",
