@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.3 |
+| 문서 버전 | 1.4 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `6b15ed4` |
+| 기준 커밋 | `1c806ec` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 69개 |
+| 경로의 수 | 71개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -134,10 +134,12 @@
 | GET | [`/api/settings/criteria`](#get-apisettingscriteria) | 백테스트의 통과 기준이다 |
 | PUT | [`/api/settings/criteria`](#put-apisettingscriteria) | 백테스트의 통과 기준을 저장한다 |
 | DELETE | [`/api/settings/criteria`](#delete-apisettingscriteria) | 통과 기준을 코드의 기본값으로 되돌린다 |
-| GET | [`/api/settings/service-keys`](#get-apisettingsservice-keys) | 증권사가 아닌 바깥 서비스와 그 키의 상태다 |
+| GET | [`/api/settings/service-keys`](#get-apisettingsservice-keys) | 증권사가 아닌 바깥 서비스와 그 키의 상태, 그리고 고른 AI다 |
 | PUT | [`/api/settings/service-keys/{provider}`](#put-apisettingsservice-keysprovider) | 서비스의 키를 저장한다 |
 | DELETE | [`/api/settings/service-keys/{provider}`](#delete-apisettingsservice-keysprovider) | 저장한 키를 지운다 |
 | POST | [`/api/settings/service-keys/{provider}/checks`](#post-apisettingsservice-keysproviderchecks) | 저장한 키로 서비스에 다시 물어 확인한다 |
+| GET | [`/api/settings/service-keys/{provider}/models`](#get-apisettingsservice-keysprovidermodels) | 저장한 키로 쓸 수 있는 모델을 그 서비스에 물어 온다 |
+| PUT | [`/api/settings/ai`](#put-apisettingsai) | 리포트와 판단에 쓸 AI 서비스와 모델을 고른다 |
 | GET | [`/api/health`](#get-apihealth) | 서버가 살아 있는지 묻는다 |
 
 ## 접속
@@ -918,9 +920,9 @@
 
 ### GET /api/settings/service-keys
 
-증권사가 아닌 바깥 서비스와 그 키의 상태다. 지금은 DART 전자공시뿐이다.
+증권사가 아닌 바깥 서비스와 그 키의 상태, 그리고 고른 AI다. 자료 서비스는 DART, Tavily, Finnhub이고 AI는 Anthropic, OpenAI, Google이다.
 
-- **응답** `200` (성공): `services[]`: `provider`, `name`, `purpose`, `configured`, `key_hint`, `verified_at`
+- **응답** `200` (성공): `services[]`(`provider`, `name`, `category`, `purpose`, `configured`, `key_hint`, `verified_at`), `ai`(`provider`, `model`)
 - 키는 응답에 나오지 않는다. 가려진 키만 나온다.
 
 ### PUT /api/settings/service-keys/{provider}
@@ -958,7 +960,34 @@
 | `provider` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): 서비스 한 개
-- **오류**: `404 service_key_not_found`, `404 service_not_found`
+- **오류**: `404 service_key_not_found`
+
+### GET /api/settings/service-keys/{provider}/models
+
+저장한 키로 쓸 수 있는 모델을 그 서비스에 물어 온다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `provider` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `models[]`: `id`, `name`
+- **오류**: `422 not_a_language_model`, `404 service_key_not_found`
+- AI 서비스에만 쓴다. 자료 서비스에 물으면 `not_a_language_model`이다.
+
+### PUT /api/settings/ai
+
+리포트와 판단에 쓸 AI 서비스와 모델을 고른다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `provider` | 본문 | string | 선택 |  |
+| `model` | 본문 | string | 선택 |  |
+
+- **응답** `200` (성공): `provider`, `model`
+- **오류**: `422 invalid_input`, `422 not_a_language_model`, `404 service_not_found`, `404 service_key_not_found`
+- 키를 저장한 서비스만 고를 수 있다 (`service_key_not_found`).
+- 둘 다 비워 보내면 고른 것을 없앤다.
+- 고른 서비스의 키를 지우면 고른 것도 없어진다.
 
 ## 상태
 
@@ -987,3 +1016,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.1 | 2026-12-01 | 배정의 대상에 넓은 대상을 더했다. `universe`, `candidates_today`, `candidates_ready`, `wide_symbol_count`, `wide_strategy_keys`, 오류 `wide_not_supported`. |
 | 1.2 | 2026-12-01 | Swagger 화면을 열었다. 경로의 글을 `backend/app/apidoc.py`로 옮겨 OpenAPI 문서와 함께 쓴다. 같은 파일의 도우미가 내는 오류도 경로의 오류에 적는다. |
 | 1.3 | 2026-12-01 | 설정(주간 목표, 통과 기준, 외부 서비스 키), 회차 기록과 재생, 전략 만들기의 경로 15개를 더했다. 금액이 문자열로 온다는 설명을 숫자로 고쳤다. |
+| 1.4 | 2026-12-01 | 외부 서비스에 Tavily, Finnhub, Anthropic, OpenAI, Google을 더했다. 모델 목록(`GET /settings/service-keys/{provider}/models`)과 사용할 AI(`PUT /settings/ai`)를 더했다. |
