@@ -16,7 +16,7 @@ from ..db import session_factory
 from .. import external
 from ..market import disclosures, series
 from ..models import Report, User
-from . import portfolio, weekly, writer
+from . import causes, portfolio, weekly, writer
 
 # A report still being written after this long is taken as failed.
 STALE_MINUTES = 10
@@ -105,13 +105,19 @@ def write(db: Session, report: Report) -> None:
             db.rollback()
         found = weekly.facts(db, user, report.period_start, today)
         # The rule writes the titles first. A chosen language model then rewrites them, and each of its titles is kept only if its numbers are ours.
+        # With a Tavily key the week's news is read for what moved most. Without one the report is written as before.
+        picked, news_doubts = causes.read_news(db, user, found, today)
         titles, answer, doubts = writer.titles(db, user, found, weekly.titles(found))
+        explained, why_doubts = causes.explain(db, user, found, picked) if picked is not None else (None, [])
         report.facts, report.body = jsonable_encoder(found), {"titles": titles}
+        report.sources = jsonable_encoder(causes.sources(picked)) if picked is not None else None
         report.title = titles["goal"]
         report.warnings = [name for name, value in (("indices", found["market"]["indices"]), ("investors", found["market"]["investors"]),
-                                                    ("tiles", found["market"]["tiles"]), ("news", None), ("night_futures", found["next"]["night_futures_pct"])) if value is None] + doubts
-        report.ai_provider, report.ai_model = (answer.provider, answer.model) if answer else ("rule", None)
-        report.input_tokens, report.output_tokens = (answer.input_tokens, answer.output_tokens) if answer else (None, None)
+                                                    ("tiles", found["market"]["tiles"]), ("news", picked), ("night_futures", found["next"]["night_futures_pct"])) if value is None] + news_doubts + doubts + why_doubts
+        wrote = [a for a in (answer, explained) if a]
+        report.ai_provider, report.ai_model = (wrote[0].provider, wrote[0].model) if wrote else ("rule", None)
+        report.input_tokens = sum(a.input_tokens or 0 for a in wrote) if wrote else None
+        report.output_tokens = sum(a.output_tokens or 0 for a in wrote) if wrote else None
         report.status, report.error = "done", None
     except Exception as error:  # noqa: BLE001  a broken report must not take the server down
         db.rollback()

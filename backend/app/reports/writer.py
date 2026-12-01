@@ -25,6 +25,12 @@ SYSTEM = (
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 
 
+def numbers(sheet: str) -> set[str]:
+    """The numbers a sentence may hold: the ones in what the model was given. A whole number may be written without its ".0"."""
+    found = set(NUMBER.findall(sheet))
+    return found | {n[:-2] for n in found if n.endswith(".0")}
+
+
 def brief(f: dict) -> dict:
     """The facts a title is written from: returns, counts and names. No amount of money and no account."""
     goal, trades, market = f["goal"], f["trades"], f["market"]
@@ -84,9 +90,7 @@ def titles(db: Session, user: User, facts: dict, by_rule: dict) -> tuple[dict, a
         written = _object(answer.text)
     except ValueError:
         return by_rule, None, ["ai:not_json"]
-    allowed = set(NUMBER.findall(sheet)) | {n for title in by_rule.values() for n in NUMBER.findall(title)}
-    # A whole number may be written without its ".0".
-    allowed |= {n[:-2] for n in allowed if n.endswith(".0")}
+    allowed = numbers(sheet + " " + " ".join(by_rule.values()))
     found, warnings = dict(by_rule), []
     for key in TITLE_KEYS:
         title = written.get(key)
