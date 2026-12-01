@@ -8,7 +8,7 @@
 | 설정 | `/srv/stockpilot-infra/api.env` | 데이터베이스 주소, 암호화 키, 그 밖의 설정이다. git에 올리지 않는다. |
 | 백업 | `stockpilot-backup.timer` | 데이터베이스를 정해진 시각에 덤프한다. 절차는 [운영 및 장애 복구 문서](<운영%C2%B7장애 복구서.md>)에 있다. |
 
-분봉은 2026-11-26까지 MyFin이 약 1,000종목을 넣었다. 그 뒤로는 StockPilot이 넣는다. 관심종목은 감시 프로세스가 장중에 넣고, 나머지 종목은 넓은 종목 수집 타이머가 장 마감 뒤에 넣는다.
+분봉은 2026-11-26까지 MyFin이 약 1,000종목을 넣었다. 그 뒤로는 StockPilot이 넣는다. 관심종목은 감시 프로세스가 장중에 넣고, 나머지 종목은 넓은 종목 수집 타이머가 장 마감 뒤에 넣는다. 연결된 한국투자와 키움 계좌를 번갈아 불러 읽고, 두 증권사의 분봉은 같다.
 
 ## 자료가 들어오는 길
 
@@ -43,3 +43,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/data.py "$(git rev-parse --short 
 | 1.0 | 2026-12-01 | 처음 작성. 표 39개. |
 | 1.1 | 2026-12-01 | 넓은 대상 배정. `strategy_assignments.universe`와 `trade_candidates`를 더했다. 표 40개. |
 | 1.2 | 2026-12-01 | 사용자 설정(`user_settings`), 외부 서비스 키(`service_keys`), 조립한 전략의 주인(`strategies.owner_user_id`)을 더했다. 표 42개. |
+| 1.3 | 2026-12-01 | 사용할 AI(`user_settings.ai_provider`, `ai_model`)를 더했다. 외부 서비스 키의 서비스가 여섯 개가 됐다. |

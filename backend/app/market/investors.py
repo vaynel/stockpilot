@@ -26,7 +26,7 @@ FINAL_FROM = "18:00"
 
 def update(db: Session, symbols: list[str], days: int, today: date, include_today: bool) -> dict[str, int]:
     """Reads back `days` calendar days for each symbol and stores what is new or changed."""
-    quotes = feed.quote_api(db)
+    quotes = feed.quote_api(db, "investor_daily")
     count = {"symbols": 0, "rows": 0, "failed": 0}
     if not quotes:
         return count

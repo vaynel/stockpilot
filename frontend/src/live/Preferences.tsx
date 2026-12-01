@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { won } from '../orders'
-import { Badge } from '../strategy/Table'
+import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { ApiError, api, explain, stamp } from './api'
+import { Icon } from './icons'
 import { readOnly } from './session'
 
 const decimal = (text: string) => (/^\d+(\.\d+)?$/.test(text.trim()) ? Number(text) : NaN)
@@ -210,133 +211,258 @@ export function CriteriaPage({ params }: { params: URLSearchParams }) {
 interface Service {
   provider: string
   name: string
+  category: 'data' | 'ai'
   purpose: string
   configured: boolean
   key_hint: string | null
   verified_at: string | null
 }
-// What each key is used for today, in the investor's words. The server names the service; this says what the screens do with it.
-const serviceUse: Record<string, string> = {
-  dart: '공시와 재무 자료를 읽는 데 씁니다. 지금은 키를 확인해 저장만 합니다. 이 키로 읽은 자료는 리포트에서 보여 줄 예정입니다.',
+interface AiChoice {
+  provider: string | null
+  model: string | null
 }
-const keyHelp: Record<string, string> = { dart: 'opendart.fss.or.kr에서 받은 40자 인증키입니다. 저장할 때 DART에 한 번 물어 확인합니다.' }
+const categoryNames = { data: '자료', ai: 'AI' } as const
+// Where each key comes from and what it looks like, for the key dialog.
+const keyHelp: Record<string, string> = {
+  dart: 'opendart.fss.or.kr에서 받은 40자 인증키입니다.',
+  tavily: 'app.tavily.com에서 받은 키입니다. tvly로 시작합니다.',
+  finnhub: 'finnhub.io의 대시보드에 있는 API 키입니다.',
+  anthropic: 'console.anthropic.com에서 만든 API 키입니다.',
+  openai: 'platform.openai.com에서 만든 API 키입니다.',
+  google: 'aistudio.google.com에서 만든 Gemini API 키입니다.',
+}
 
-// Keys of outside services that are not brokers. A key is shown only by its last four characters.
+// Every outside service that is not a broker, in one table: its key, and for the language models which one to use.
 export function Services({ params }: { params: URLSearchParams }) {
   const [services, setServices] = useState<Service[] | null>(null)
-  const [keys, setKeys] = useState<Record<string, string>>({})
-  const [error, setError] = useState<{ provider: string; text: string } | null>(null)
+  const [ai, setAi] = useState<AiChoice>({ provider: null, model: null })
+  const [pick, setPick] = useState<AiChoice>({ provider: null, model: null })
+  const [models, setModels] = useState<{ id: string; name: string }[] | null>(null)
+  const [editing, setEditing] = useState<Service | null>(null)
+  const [removing, setRemoving] = useState<Service | null>(null)
+  const [key, setKey] = useState('')
+  const [formError, setFormError] = useState('')
+  const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState('')
+  const dialog = useRef<HTMLDialogElement>(null)
+  const removeDialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLInputElement>(null)
   const viewer = readOnly()
-  const put = (next: Service) => setServices((list) => (list ?? []).map((s) => (s.provider === next.provider ? next : s)))
+  const told = (reason: unknown) => explain(reason) + (reason instanceof ApiError && reason.detail ? ' (' + reason.detail + ')' : '')
+  const load = () =>
+    api<{ services: Service[]; ai: AiChoice }>('GET', '/settings/service-keys').then(
+      (r) => (setServices(r.services), setAi(r.ai), setPick(r.ai)),
+      (reason) => (setServices([]), setError(explain(reason))),
+    )
   useEffect(() => {
-    api<{ services: Service[] }>('GET', '/settings/service-keys')
-      .then((r) => setServices(r.services))
-      .catch((reason) => (setServices([]), setError({ provider: '', text: explain(reason) })))
+    load()
   }, [])
-  async function run(provider: string, work: () => Promise<void>) {
-    setBusy(provider)
-    setError(null)
-    setMessage('')
+  // The models of a service are asked from the service itself, with the stored key.
+  useEffect(() => {
+    setModels(null)
+    if (!pick.provider) return
+    let current = true
+    api<{ models: { id: string; name: string }[] }>('GET', '/settings/service-keys/' + pick.provider + '/models').then(
+      (r) => current && setModels(r.models),
+      (reason) => current && (setModels([]), setError(told(reason))),
+    )
+    return () => {
+      current = false
+    }
+  }, [pick.provider])
+  function open(s: Service) {
+    setEditing(s)
+    setKey('')
+    setFormError('')
+    dialog.current?.showModal()
+  }
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!editing) return
+    if (!key.trim()) return (setFormError('키를 입력하세요.'), field.current?.focus())
+    setBusy(editing.provider)
     try {
-      await work()
+      await api<Service>('PUT', '/settings/service-keys/' + editing.provider, { api_key: key.trim() })
+      dialog.current?.close()
+      setKey('')
+      setError('')
+      setMessage(editing.name + ' 키를 확인하고 저장했습니다.')
+      await load()
     } catch (reason) {
-      const detail = reason instanceof ApiError && reason.detail ? ' (' + reason.detail + ')' : ''
-      setError({ provider, text: explain(reason) + detail })
-      document.querySelector<HTMLInputElement>('#key-' + provider)?.focus()
+      setFormError(told(reason))
+      field.current?.focus()
     } finally {
       setBusy('')
     }
   }
-  const save = (s: Service) => (event: FormEvent) => {
-    event.preventDefault()
-    const key = (keys[s.provider] ?? '').trim()
-    if (!key) return (setError({ provider: s.provider, text: '키를 입력하세요.' }), document.querySelector<HTMLInputElement>('#key-' + s.provider)?.focus())
-    run(s.provider, async () => {
-      put(await api<Service>('PUT', '/settings/service-keys/' + s.provider, { api_key: key }))
-      setKeys({ ...keys, [s.provider]: '' })
-      setMessage(s.name + ' 키를 확인하고 저장했습니다.')
-    })
+  async function act(s: Service, work: () => Promise<unknown>, done: string) {
+    setBusy(s.provider)
+    setError('')
+    setMessage('')
+    try {
+      await work()
+      setMessage(done)
+      await load()
+    } catch (reason) {
+      setError(s.name + ': ' + told(reason))
+    } finally {
+      setBusy('')
+    }
   }
-  const check = (s: Service) =>
-    run(s.provider, async () => {
-      put(await api<Service>('POST', '/settings/service-keys/' + s.provider + '/checks'))
-      setMessage(s.name + '가 저장한 키를 받아 주었습니다.')
-    })
-  const remove = (s: Service) =>
-    run(s.provider, async () => {
-      await api('DELETE', '/settings/service-keys/' + s.provider)
-      put({ ...s, configured: false, key_hint: null, verified_at: null })
-      setMessage(s.name + ' 키를 지웠습니다.')
-    })
+  async function saveAi(event: FormEvent) {
+    event.preventDefault()
+    if (pick.provider && !pick.model) return setError('모델을 고르세요.')
+    try {
+      const saved = await api<AiChoice>('PUT', '/settings/ai', { provider: pick.provider, model: pick.provider ? pick.model : null })
+      setAi(saved)
+      setPick(saved)
+      setError('')
+      setMessage(saved.provider ? '리포트와 판단에 ' + (services ?? []).find((s) => s.provider === saved.provider)?.name + '의 ' + saved.model + '을(를) 씁니다.' : 'AI를 고르지 않은 상태로 저장했습니다.')
+    } catch (reason) {
+      setError(told(reason))
+    }
+  }
+  const usable = (services ?? []).filter((s) => s.category === 'ai' && s.configured)
+  const changed = pick.provider !== ai.provider || pick.model !== ai.model
   return (
-    <Frame screen="services" title="외부 서비스" params={params} caption="증권사가 아닌 서비스의 키입니다. 증권사 키는 계좌 연결에 있습니다">
-      {error && !error.provider && (
-        <p className="field-error" role="alert">
-          {error.text}
+    <Frame screen="services" title="외부 서비스 연동" params={params} caption="증권사 키는 계좌 연결에, 알림 주소는 알림에 있습니다">
+      <section className="card" aria-labelledby="services-title">
+        <div className="list-head">
+          <h2 id="services-title">서비스와 키</h2>
+          <small>키는 저장할 때 그 서비스에 물어 확인하고, 마지막 네 글자만 보여 줍니다.</small>
+        </div>
+        {services === null ? (
+          <p role="status">불러오는 중입니다.</p>
+        ) : (
+          <DataTable
+            grid
+            label="외부 서비스"
+            columns={[{ label: '서비스' }, { label: '구분', detail: true }, { label: '용도', detail: true }, { label: '상태' }, { label: '키', detail: true }, { label: '마지막 확인', detail: true }, { label: '관리', end: true }]}
+            rows={services.map((s) => ({
+              key: s.provider,
+              cells: [
+                <strong>{s.name}</strong>,
+                categoryNames[s.category],
+                s.purpose,
+                <Badge tone={s.configured ? 'ok' : 'none'}>{s.configured ? '연결됨' : '키 없음'}</Badge>,
+                s.key_hint ?? none,
+                s.verified_at ? stamp(s.verified_at) : none,
+                viewer ? (
+                  none
+                ) : (
+                  <span className="row-tools">
+                    <button type="button" className="icon-button" aria-label={s.name + (s.configured ? ' 키 바꾸기' : ' 키 입력')} title={s.configured ? '키 바꾸기' : '키 입력'} onClick={() => open(s)}>
+                      <Icon name="key" />
+                    </button>
+                    <button type="button" className="icon-button" aria-label={s.name + ' 연결 확인'} title="연결 확인" disabled={!s.configured || busy === s.provider}
+                      onClick={() => act(s, () => api('POST', '/settings/service-keys/' + s.provider + '/checks'), s.name + '가 저장한 키를 받아 주었습니다.')}>
+                      <Icon name="refresh" />
+                    </button>
+                    <button type="button" className="icon-button danger" aria-label={s.name + ' 키 삭제'} title="키 삭제" disabled={!s.configured || busy === s.provider} onClick={() => (setRemoving(s), removeDialog.current?.showModal())}>
+                      <Icon name="trash" />
+                    </button>
+                  </span>
+                ),
+              ],
+            }))}
+          />
+        )}
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        <p className="work-status" role="status">
+          {message}
         </p>
-      )}
-      {(services ?? []).map((s) => (
-        <section key={s.provider} className="card form-card" aria-labelledby={'service-' + s.provider}>
-          <h2 id={'service-' + s.provider}>
-            {s.name} <Badge tone={s.configured ? 'ok' : 'none'}>{s.configured ? '키 저장됨' : '키 없음'}</Badge>
+      </section>
+      <section className="card" aria-labelledby="ai-title">
+        <div className="list-head">
+          <h2 id="ai-title">
+            사용할 AI <Badge tone={ai.provider ? 'ok' : 'none'}>{ai.provider ? (services ?? []).find((s) => s.provider === ai.provider)?.name + ', ' + ai.model : '고르지 않음'}</Badge>
           </h2>
-          <p>{serviceUse[s.provider] ?? s.purpose}</p>
-          {s.configured && (
-            <dl className="work-facts">
-              <div>
-                <dt>저장한 키</dt>
-                <dd>{s.key_hint}</dd>
-              </div>
-              <div>
-                <dt>마지막 확인</dt>
-                <dd>{s.verified_at ? stamp(s.verified_at) : '없음'}</dd>
-              </div>
-            </dl>
-          )}
-          {!viewer && (
-            <form className="work-form" noValidate onSubmit={save(s)}>
-              <label htmlFor={'key-' + s.provider}>{s.configured ? '새 인증키' : '인증키'}</label>
-              <input
-                id={'key-' + s.provider}
-                type="password"
-                autoComplete="off"
-                value={keys[s.provider] ?? ''}
-                aria-invalid={error?.provider === s.provider || undefined}
-                aria-describedby={'key-help-' + s.provider + (error?.provider === s.provider ? ' key-error-' + s.provider : '')}
-                onChange={(e) => (setKeys({ ...keys, [s.provider]: e.target.value }), setError(null), setMessage(''))}
-              />
-              <p id={'key-help-' + s.provider} className="help">
-                {keyHelp[s.provider] ?? '저장할 때 서비스에 한 번 물어 확인합니다.'}
-              </p>
-              {error?.provider === s.provider && (
-                <p id={'key-error-' + s.provider} className="field-error" role="alert">
-                  {error.text}
-                </p>
-              )}
+          <small>리포트와 판단에 씁니다. 지금은 이 값을 쓰는 기능이 없고 리포트를 만들 때부터 씁니다.</small>
+        </div>
+        {!usable.length ? (
+          <p className="muted">키를 저장한 AI 서비스가 없습니다. 위 표에서 Anthropic, OpenAI, Google 가운데 하나의 키를 넣으면 모델을 고를 수 있습니다.</p>
+        ) : (
+          <form className="run-form" noValidate onSubmit={saveAi}>
+            <div className="run-fields">
+              <label>
+                AI 서비스
+                <select value={pick.provider ?? ''} disabled={viewer} onChange={(e) => (setPick({ provider: e.target.value || null, model: null }), setError(''), setMessage(''))}>
+                  <option value="">고르지 않음</option>
+                  {usable.map((s) => (
+                    <option key={s.provider} value={s.provider}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                모델
+                <select value={pick.model ?? ''} disabled={viewer || !pick.provider || !models?.length} onChange={(e) => (setPick({ ...pick, model: e.target.value || null }), setError(''), setMessage(''))}>
+                  <option value="">{!pick.provider ? '서비스를 먼저 고르세요' : models === null ? '모델을 불러오는 중' : '모델을 고르세요'}</option>
+                  {/* A saved model the service no longer lists stays visible, so the choice is not lost silently. */}
+                  {pick.model && models && !models.some((m) => m.id === pick.model) && <option value={pick.model}>{pick.model}</option>}
+                  {(models ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name === m.id ? m.id : m.name + ' (' + m.id + ')'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {!viewer && (
               <div className="work-actions">
-                {s.configured && (
-                  <button type="button" className="danger" disabled={busy === s.provider} onClick={() => remove(s)}>
-                    키 삭제
-                  </button>
-                )}
-                {s.configured && (
-                  <button type="button" disabled={busy === s.provider} onClick={() => check(s)}>
-                    연결 확인
-                  </button>
-                )}
-                <button className="primary" disabled={busy === s.provider}>
-                  {busy === s.provider ? '확인 중' : s.configured ? '키 바꾸기' : '키 저장'}
+                <button className="primary" disabled={!changed}>
+                  AI 저장
                 </button>
               </div>
-            </form>
+            )}
+          </form>
+        )}
+      </section>
+      <dialog ref={dialog} aria-labelledby="service-key-title">
+        <h2 id="service-key-title">{editing ? editing.name + (editing.configured ? ' 키 바꾸기' : ' 키 입력') : ''}</h2>
+        <form className="work-form" noValidate onSubmit={save}>
+          <label>
+            {editing?.category === 'ai' ? 'API 키' : '인증키'}
+            <input ref={field} type="password" autoComplete="off" spellCheck={false} value={key} aria-invalid={!!formError || undefined} aria-describedby={'service-key-help' + (formError ? ' service-key-error' : '')} onChange={(e) => (setKey(e.target.value), setFormError(''))} />
+          </label>
+          <p id="service-key-help" className="help">
+            {editing ? keyHelp[editing.provider] : ''} 저장할 때 서비스에 한 번 물어 확인합니다. 틀린 키는 저장하지 않습니다.
+          </p>
+          {formError && (
+            <p id="service-key-error" className="field-error" role="alert">
+              {formError}
+            </p>
           )}
-        </section>
-      ))}
-      <p className="work-status" role="status">
-        {message}
-      </p>
+          <div className="work-actions">
+            <button type="button" onClick={() => dialog.current?.close()}>
+              취소
+            </button>
+            <button className="primary" disabled={!!busy}>
+              {busy ? '확인 중' : '확인하고 저장'}
+            </button>
+          </div>
+        </form>
+      </dialog>
+      <dialog ref={removeDialog} aria-labelledby="service-remove-title">
+        <h2 id="service-remove-title">키 삭제</h2>
+        <p>
+          {removing?.name} 키를 삭제합니다.{removing && removing.provider === ai.provider ? ' 이 서비스를 사용할 AI로 골라 두었으므로 그 선택도 없어집니다.' : ''}
+        </p>
+        <div className="work-actions">
+          <button type="button" autoFocus onClick={() => removeDialog.current?.close()}>
+            취소
+          </button>
+          <button type="button" className="danger-fill" onClick={() => (removeDialog.current?.close(), removing && act(removing, () => api('DELETE', '/settings/service-keys/' + removing.provider), removing.name + ' 키를 지웠습니다.'))}>
+            삭제
+          </button>
+        </div>
+      </dialog>
     </Frame>
   )
 }

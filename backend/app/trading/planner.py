@@ -33,7 +33,7 @@ def market_open(db: Session, day: date) -> bool:
     known = db.get(MarketDay, day)
     if known:
         return known.is_open
-    quotes = feed.quote_api(db)
+    quotes = feed.quote_api(db, "trading_days")
     if quotes:
         try:
             listed = quotes[0].trading_days(quotes[1], day)

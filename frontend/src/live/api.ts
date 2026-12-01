@@ -70,6 +70,7 @@ const messages: Record<string, string> = {
   key_refused: '서비스가 이 키를 받아 주지 않았습니다. 키를 다시 확인하세요.',
   service_busy: '서비스의 하루 호출 수를 넘겼습니다. 내일 다시 시도하세요.',
   service_unavailable: '서비스가 답하지 않습니다. 잠시 뒤에 다시 시도하세요.',
+  not_a_language_model: '이 서비스는 AI가 아니라 모델이 없습니다.',
   service_key_not_found: '저장한 키가 없습니다.',
   strategy_name_taken: '같은 이름의 전략이 이미 있습니다.',
   invalid_rules: '조건을 읽을 수 없습니다. 조건 팩터는 그대로, 값 팩터는 기준값과 함께 고르세요.',

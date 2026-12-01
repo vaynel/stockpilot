@@ -76,14 +76,14 @@ const strategyScreens = {
   // With a server, the account connection and the login are the real ones.
   settings: demo ? AccountSettings : LiveAccounts,
   alerts: demo ? AlertSettings : LiveAlerts,
-  model: ModelSettings,
+  model: demo ? ModelSettings : moved('services'),
   goal: demo ? GoalSettings : LiveGoal,
   ...(demo ? {} : { services: LiveServices }),
   login: demo ? Login : LiveLogin,
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'log', 'decision', 'replay', 'compare', 'builder', 'research', 'result', 'assignment', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'log', 'decision', 'replay', 'compare', 'builder', 'research', 'result', 'assignment', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

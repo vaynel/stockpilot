@@ -61,14 +61,14 @@ class Kiwoom:
         expires = datetime.strptime(data["expires_dt"], "%Y%m%d%H%M%S").replace(tzinfo=KST)
         return Token(data["token"], expires)
 
-    def _call(self, token: str, api_id: str, body: dict, path: str = "/api/dostk/acnt") -> list[dict]:
-        """One TR, following cont-yn until the last page."""
+    def _call(self, token: str, api_id: str, body: dict, path: str = "/api/dostk/acnt", more=None) -> list[dict]:
+        """One TR, following cont-yn until the last page. `more(page)` may say after a page that no older page is wanted."""
         pages: list[dict] = []
         headers = {"authorization": "Bearer " + token, "api-id": api_id}
         for _ in range(MAX_PAGES):
             response = self._post(path, body, headers)
             pages.append(response.json())
-            if response.headers.get("cont-yn") != "Y":
+            if response.headers.get("cont-yn") != "Y" or (more and not more(pages[-1])):
                 break
             headers = {**headers, "cont-yn": "Y", "next-key": response.headers.get("next-key", "")}
         return pages
@@ -78,6 +78,68 @@ class Kiwoom:
         # "A005930": one letter for the kind of security, then the six-character code.
         text = str(code or "").strip()
         return text[1:] if len(text) == 7 and text[0].isalpha() else text
+
+    def use(self, secret: dict) -> None:
+        """Kiwoom needs nothing but the token on a quote call. Here so that every broker can be prepared the same way."""
+
+    @staticmethod
+    def _price(raw: object) -> float:
+        """A quoted number without its sign: the sign says up or down from the day before. An empty one is 0."""
+        text = str(raw or "").strip().replace(",", "").lstrip("+-")
+        try:
+            return float(text) if text else 0.0
+        except ValueError:
+            raise BrokerError("broker_response_invalid", "a quote is not a number") from None
+
+    @classmethod
+    def _bars(cls, page: dict, day: str) -> list[tuple]:
+        """(YYYYMMDD, HHMM, open, high, low, close, volume) of one day."""
+        found = []
+        for row in page.get("stk_min_pole_chart_qry") or []:
+            stamp = str(row.get("cntr_tm", "")).strip()
+            close = cls._price(row.get("cur_prc"))
+            if len(stamp) < 12 or stamp[:8] != day or close <= 0:
+                continue
+            found.append((day, stamp[8:12], cls._price(row.get("open_pric")) or close, cls._price(row.get("high_pric")) or close, cls._price(row.get("low_pric")) or close, close, int(cls._price(row.get("trde_qty")))))
+        return found
+
+    def _minutes(self, token: str, symbol: str, day: date, pages: int) -> list[tuple]:
+        """One-minute bars of a day, newest first from the broker, oldest first here. ka10080 with the day as base_dt."""
+        key = day.strftime("%Y%m%d")
+        left = [pages]
+
+        def more(page: dict) -> bool:
+            left[0] -= 1
+            rows = page.get("stk_min_pole_chart_qry") or []
+            # Older pages belong to earlier days once a page ends before this day.
+            return left[0] > 0 and bool(rows) and str(rows[-1].get("cntr_tm", ""))[:8] >= key
+
+        found = {}
+        for page in self._call(token, "ka10080", {"stk_cd": symbol, "tic_scope": "1", "upd_stkpc_tp": "1", "base_dt": key}, "/api/dostk/chart", more):
+            found.update({bar[1]: bar for bar in self._bars(page, key)})
+        return [found[clock] for clock in sorted(found)]
+
+    def minute_bars(self, token: str, symbol: str, until: str) -> list[tuple]:
+        """The newest one-minute bars of today that start at or before `until` (HHMMSS): one page."""
+        return [bar for bar in self._minutes(token, symbol, datetime.now(KST).date(), 1) if bar[1] <= until[:4]]
+
+    def day_bars(self, token: str, symbol: str, day: date, until: str = "153000") -> list[tuple]:
+        """Every one-minute bar of a past or running day up to a time."""
+        return [bar for bar in self._minutes(token, symbol, day, MAX_PAGES) if bar[1] <= until[:4]]
+
+    # How many stocks go into one call of `prices`.
+    PRICES_AT_ONCE = 100
+
+    def prices(self, token: str, symbols: list[str]) -> dict[str, dict]:
+        """The running day of many stocks at once: last price, high of the day and name. ka10095, the codes joined by "|"."""
+        found: dict[str, dict] = {}
+        for start in range(0, len(symbols), self.PRICES_AT_ONCE):
+            for page in self._call(token, "ka10095", {"stk_cd": "|".join(symbols[start: start + self.PRICES_AT_ONCE])}, "/api/dostk/stkinfo"):
+                for row in page.get("atn_stk_infr") or []:
+                    symbol, price, high = self._symbol(row.get("stk_cd")), self._price(row.get("cur_prc")), self._price(row.get("high_pric"))
+                    if symbol and price > 0 and high > 0:
+                        found[symbol] = {"price": price, "high": high, "name": str(row.get("stk_nm", "")).strip()}
+        return found
 
     def orders(self, token: str, day: date) -> list[BrokerOrder]:
         """Every order of one day (kt00007), filled or not."""

@@ -4,6 +4,8 @@ A key is tried against its service before it is stored, so a wrong key is refuse
 later by the job that needs it.
 """
 import re
+from dataclasses import dataclass
+from typing import Callable
 
 import httpx
 from sqlalchemy.orm import Session
@@ -11,8 +13,9 @@ from sqlalchemy.orm import Session
 from .models import ServiceKey
 from .security import decrypt_json
 
-# Tests replace this to answer without the network.
+# Tests replace these to answer without the network. Anthropic's client takes a transport of its own library.
 transport = None
+anthropic_transport = None
 DART = "https://opendart.fss.or.kr/api"
 
 
@@ -47,9 +50,94 @@ def check_dart(key: str) -> None:
     raise ServiceError("service_unavailable", f"HTTP {response.status_code} DART {status}")
 
 
-# provider -> (name, what the key is for, the check). The order is the order of the screen.
-PROVIDERS = {
-    "dart": ("DART 전자공시", "금융감독원 전자공시의 공시와 재무 자료를 읽는다. opendart.fss.or.kr에서 인증키를 받는다.", check_dart),
+def _ask(method: str, url: str, **kwargs) -> httpx.Response:
+    try:
+        with httpx.Client(transport=transport, timeout=15) as client:
+            return client.request(method, url, **kwargs)
+    except httpx.HTTPError as error:
+        raise ServiceError("service_unavailable", type(error).__name__) from None
+
+
+def _judge(response: httpx.Response, refused: tuple[int, ...] = (400, 401, 403)) -> None:
+    """Raises unless the service answered 200. What the service wrote is not passed on: some services repeat the key in it."""
+    if response.status_code == 200:
+        return
+    if response.status_code in refused:
+        raise ServiceError("key_refused", f"HTTP {response.status_code}")
+    if response.status_code == 429:
+        raise ServiceError("service_busy", "HTTP 429")
+    raise ServiceError("service_unavailable", f"HTTP {response.status_code}")
+
+
+def check_tavily(key: str) -> None:
+    """Asks Tavily how much of the key's allowance is used. The question costs no search."""
+    _judge(_ask("GET", "https://api.tavily.com/usage", headers={"Authorization": "Bearer " + key}))
+
+
+def check_finnhub(key: str) -> None:
+    """Asks Finnhub for one quote."""
+    _judge(_ask("GET", "https://finnhub.io/api/v1/quote", params={"symbol": "AAPL", "token": key}))
+
+
+def anthropic_models(key: str) -> list[dict]:
+    """The models the key can use, newest first, through Anthropic's own client. Listing models costs nothing."""
+    import anthropic
+    import httpx2  # the HTTP library Anthropic's client is built on
+
+    try:
+        with anthropic.Anthropic(api_key=key, max_retries=0, timeout=15, http_client=httpx2.Client(transport=anthropic_transport) if anthropic_transport else None) as client:
+            return [{"id": m.id, "name": m.display_name} for m in client.models.list(limit=100)]
+    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as error:
+        raise ServiceError("key_refused", f"HTTP {error.status_code}") from None
+    except anthropic.RateLimitError:
+        raise ServiceError("service_busy", "HTTP 429") from None
+    except anthropic.APIStatusError as error:
+        raise ServiceError("service_unavailable", f"HTTP {error.status_code}") from None
+    except anthropic.APIConnectionError as error:
+        raise ServiceError("service_unavailable", type(error).__name__) from None
+
+
+def openai_models(key: str) -> list[dict]:
+    response = _ask("GET", "https://api.openai.com/v1/models", headers={"Authorization": "Bearer " + key})
+    _judge(response)
+    # The list holds every kind of model. The ones that write text start with gpt, o or chatgpt.
+    found = sorted((m for m in response.json().get("data", []) if str(m.get("id", "")).startswith(("gpt-", "o1", "o3", "o4", "chatgpt-"))), key=lambda m: -int(m.get("created", 0)))
+    return [{"id": m["id"], "name": m["id"]} for m in found]
+
+
+def google_models(key: str) -> list[dict]:
+    response = _ask("GET", "https://generativelanguage.googleapis.com/v1beta/models", params={"pageSize": "200"}, headers={"x-goog-api-key": key})
+    _judge(response)
+    found = [m for m in response.json().get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])]
+    return [{"id": str(m["name"]).removeprefix("models/"), "name": m.get("displayName") or m["name"]} for m in found]
+
+
+@dataclass(frozen=True)
+class Provider:
+    name: str
+    # data: a source of market or company data. ai: a language model.
+    category: str
+    purpose: str
+    check: Callable[[str], None]
+    # For a language model: the models the key can use. Asking for them is also the check of the key.
+    models: Callable[[str], list[dict]] | None = None
+
+
+def _listing(models: Callable[[str], list[dict]]) -> Callable[[str], None]:
+    def check(key: str) -> None:
+        models(key)
+
+    return check
+
+
+# The order is the order of the screen.
+PROVIDERS: dict[str, Provider] = {
+    "dart": Provider("DART 전자공시", "data", "국내 종목의 공시와 재무 자료", check_dart),
+    "tavily": Provider("Tavily", "data", "뉴스와 웹 검색", check_tavily),
+    "finnhub": Provider("Finnhub", "data", "미국 종목의 재무 지표", check_finnhub),
+    "anthropic": Provider("Anthropic Claude", "ai", "리포트와 판단에 쓰는 AI", _listing(anthropic_models), anthropic_models),
+    "openai": Provider("OpenAI", "ai", "리포트와 판단에 쓰는 AI", _listing(openai_models), openai_models),
+    "google": Provider("Google Gemini", "ai", "리포트와 판단에 쓰는 AI", _listing(google_models), google_models),
 }
 
 

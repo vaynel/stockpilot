@@ -9,6 +9,7 @@ missed. The other stocks, about nine hundred, are read once a day after the clos
 (deploy/stockpilot-widefill.timer): the wide backtests and the wide assignments need their daily bars the next morning.
 """
 import argparse
+import itertools
 import json
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -29,15 +30,64 @@ from . import bars, daily
 Bar = tuple  # (YYYYMMDD, HHMM, open, high, low, close, volume)
 
 
-def quote_api(db: Session):
-    """A broker client that can read quotes, with a token: the first connected KIS account. None when there is none."""
-    for account in db.scalars(select(Account).where(Account.broker == "kis", Account.connection_status == "connected").order_by(Account.account_id)):
-        if account.credential:
+# Counts the calls handed out, so that the next one starts at the next account.
+_turn = itertools.count()
+
+
+class Quotes:
+    """The connected accounts that can answer one kind of quote call, taken in turn.
+
+    Every broker counts calls per account, so the load is spread over all of them and no single account carries it.
+    A call an account can not answer is tried at the next one.
+    """
+
+    def __init__(self, db: Session, need: str):
+        self.members: list[tuple] = []
+        for account in db.scalars(select(Account).where(Account.connection_status == "connected").order_by(Account.account_id)):
+            if not account.credential or not hasattr(brokers.BROKERS[account.broker], need):
+                continue
             secret = decrypt_json(account.credential.secret_ciphertext)
             api = brokers.client(account.broker, account.environment)
             api.use(secret)
-            return api, sync._token(db, account, secret, api)
-    return None
+            try:
+                self.members.append((api, sync._token(db, account, secret, api)))
+            except BrokerError:
+                continue  # An account whose token can not be had now answers nothing. The others carry on.
+
+    def __bool__(self) -> bool:
+        return bool(self.members)
+
+    def pick(self) -> tuple:
+        return self.members[next(_turn) % len(self.members)]
+
+    def call(self, ask):
+        """`ask(api, token)` at the account whose turn it is, then at the others when it fails. Raises the last failure."""
+        start = next(_turn)
+        for n in range(len(self.members)):
+            try:
+                return ask(*self.members[(start + n) % len(self.members)])
+            except BrokerError as error:
+                failed = error
+        raise failed if self.members else BrokerError("broker_unavailable", "no account can read quotes")
+
+
+def quote_api(db: Session, need: str = "minute_bars"):
+    """A broker client that can answer `need`, with a token: the connected accounts in turn. None when there is none."""
+    found = Quotes(db, need)
+    return found.pick() if found else None
+
+
+def prices(db: Session, symbols: list[str]) -> dict[str, dict]:
+    """The running day of many stocks: the list is cut into parts and each part goes to the next account."""
+    pool = Quotes(db, "prices")
+    found: dict[str, dict] = {}
+    if not pool or not symbols:
+        return found
+    size = max(1, -(-len(symbols) // len(pool.members)))
+    for start in range(0, len(symbols), size):
+        part = symbols[start: start + size]
+        found.update(pool.call(lambda api, token: api.prices(token, part)))
+    return found
 
 
 def store(rows: dict[str, list[Bar]], client: httpx.Client | None = None) -> int:
@@ -66,6 +116,8 @@ def store(rows: dict[str, list[Bar]], client: httpx.Client | None = None) -> int
 
 def day_of(api, token: str, symbol: str, day: date, until: str = "153000") -> list[Bar]:
     """Every bar of one past or running day up to a time, read 120 at a time from the end."""
+    if hasattr(api, "day_bars"):
+        return api.day_bars(token, symbol, day, until)  # Kiwoom gives the whole day at once.
     found: dict[str, Bar] = {}
     cursor = until
     for _ in range(5):
@@ -86,17 +138,16 @@ def watch_symbols(db: Session) -> list[str]:
 
 
 def backfill(db: Session, days: int) -> dict[str, int]:
-    quotes = quote_api(db)
-    if not quotes:
-        raise SystemExit("no connected KIS account to read quotes with")
-    api, token = quotes
+    pool = Quotes(db, "minute_bars")
+    if not pool:
+        raise SystemExit("no connected account to read quotes with")
     today = datetime.now(KST).date()
     wanted = [today - timedelta(days=n) for n in range(days) if (today - timedelta(days=n)).weekday() < 5]
     count = {"symbols": 0, "bars": 0, "failed": 0}
     with httpx.Client(base_url=settings().elasticsearch_url, timeout=60) as client:
         for symbol in watch_symbols(db):
             try:
-                rows = [bar for day in wanted for bar in day_of(api, token, symbol, day)]
+                rows = pool.call(lambda api, token: [bar for day in wanted for bar in day_of(api, token, symbol, day)])
             except BrokerError:
                 count["failed"] += 1
                 continue
@@ -113,10 +164,9 @@ def forget_cached(symbol: str, days: list[date]) -> None:
 
 def fill_wide(db: Session, days: list[date]) -> dict[str, int]:
     """Reads the given days for every stock that has bars and is in no watch group, then builds their daily bars."""
-    quotes = quote_api(db)
-    if not quotes:
-        raise SystemExit("no connected KIS account to read quotes with")
-    api, token = quotes
+    pool = Quotes(db, "minute_bars")
+    if not pool:
+        raise SystemExit("no connected account to read quotes with")
     watched = set(watch_symbols(db))
     count = {"symbols": 0, "bars": 0, "failed": 0}
     with httpx.Client(base_url=settings().elasticsearch_url, timeout=60, transport=bars.transport) as client:
@@ -124,7 +174,7 @@ def fill_wide(db: Session, days: list[date]) -> dict[str, int]:
             if symbol in watched:
                 continue
             try:
-                rows = [bar for day in days for bar in day_of(api, token, symbol, day)]
+                rows = pool.call(lambda api, token: [bar for day in days for bar in day_of(api, token, symbol, day)])
             except BrokerError:
                 count["failed"] += 1
                 continue

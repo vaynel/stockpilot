@@ -23,6 +23,7 @@ class FakeBrokers:
 
     def __init__(self):
         # symbol -> (last price, high of the day), for the call that reads many stocks at once.
+        self.kiwoom_bars: dict[str, list[tuple]] = {}
         self.prices: dict[str, tuple[int, int]] = {}
         self.calls: list[tuple[str, str]] = []
         self.good_keys = {"good-key": "good-secret"}
@@ -99,6 +100,15 @@ class FakeBrokers:
             return httpx.Response(200, json={"trst_ovrl_trde_prps_array": [r for r in self.cash_flows if data["strt_dt"] <= r["trde_dt"] <= data["end_dt"]], "return_code": 0})
         if api == "ka10073":
             return httpx.Response(200, json={"dt_stk_rlzt_pl": [r for r in self.realized if data["strt_dt"] <= r["dt"] <= data["end_dt"]], "return_code": 0})
+        if api == "ka10080" and request.url.path == "/api/dostk/chart":
+            # One-minute bars of a stock, newest first. `self.kiwoom_bars[symbol]` holds (HHMM, open, high, low, close, volume) of the asked day.
+            day = data.get("base_dt")
+            rows = [{"cntr_tm": f"{day}{clock}00", "open_pric": f"+{o}", "high_pric": f"+{h}", "low_pric": f"-{low}", "cur_prc": f"-{c}", "trde_qty": str(v)}
+                    for clock, o, h, low, c, v in sorted(self.kiwoom_bars.get(data.get("stk_cd"), []), reverse=True)]
+            return httpx.Response(200, json={"stk_min_pole_chart_qry": rows, "return_code": 0})
+        if api == "ka10095" and request.url.path == "/api/dostk/stkinfo":
+            return httpx.Response(200, json={"return_code": 0, "atn_stk_infr": [{"stk_cd": s, "stk_nm": "종목" + s, "cur_prc": f"+{self.prices[s][0]}", "high_pric": f"+{self.prices[s][1]}"}
+                                                                                 for s in str(data.get("stk_cd", "")).split("|") if s in self.prices]})
         if api == "ka10099":
             return httpx.Response(200, json={"list": self.stocks.get(data.get("mrkt_tp"), []), "return_code": 0}) if request.url.path == "/api/dostk/stkinfo" else httpx.Response(404, json={})
         return httpx.Response(404, json={})

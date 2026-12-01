@@ -44,7 +44,7 @@ def due_slot(db: Session, moment: datetime) -> str | None:
 
 def read(db: Session, moment: datetime, slot: str) -> int:
     """Reads every ranking once and stores the stocks under `slot`. Returns how many stocks were stored."""
-    quotes = feed.quote_api(db)
+    quotes = feed.quote_api(db, "supply_ranking")
     if not quotes:
         return 0
     api, token = quotes

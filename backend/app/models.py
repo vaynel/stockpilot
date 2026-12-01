@@ -36,6 +36,9 @@ class UserSetting(Base):
     weekly_goal_pct: Mapped[Decimal | None] = mapped_column(Numeric)
     # {"min_trades": ..., "min_return_pct": ..., "min_profit_factor": ..., "max_drawdown_pct": ...}. None: the defaults of the code.
     criteria: Mapped[dict | None] = mapped_column(JSONB)
+    # The language model reports and decisions use: the service (anthropic, openai, google) and its model. None: not chosen.
+    ai_provider: Mapped[str | None] = mapped_column(Text)
+    ai_model: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now(), onupdate=func.now())
 
 

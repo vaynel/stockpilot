@@ -64,14 +64,16 @@ class Feed:
         local = moment.astimezone(KST)
         if self.day != local.date():
             self.day, self.today, self.past, self.chosen = local.date(), {}, {}, {}
-        quotes = feed.quote_api(self.db)
-        if not quotes or not symbols:
+        pool = feed.Quotes(self.db, "minute_bars") if symbols else None
+        if not pool:
             return
-        api, token = quotes
+        clock_text = local.strftime("%H%M%S")
         fresh: dict[str, list] = {}
         for symbol in symbols:
+            whole = symbol in full and symbol not in self.today
             try:
-                rows = feed.day_of(api, token, symbol, self.day, local.strftime("%H%M%S")) if symbol in full and symbol not in self.today else api.minute_bars(token, symbol, local.strftime("%H%M%S"))
+                # Each stock goes to the next account, so the calls are shared between the brokers.
+                rows = pool.call(lambda api, token: feed.day_of(api, token, symbol, self.day, clock_text) if whole else api.minute_bars(token, symbol, clock_text))
             except BrokerError:
                 continue
             rows = [r for r in rows if r[0] == self.day.strftime("%Y%m%d")]
@@ -84,12 +86,9 @@ class Feed:
             pass
 
     def prices(self, symbols: list[str]) -> dict[str, dict]:
-        """The running day of many stocks in a few calls. Empty when the broker can not be read: nothing is planned then."""
-        quotes = feed.quote_api(self.db)
-        if not quotes or not symbols or not hasattr(quotes[0], "prices"):
-            return {}
+        """The running day of many stocks in a few calls. Empty when no broker can be read: nothing is planned then."""
         try:
-            return quotes[0].prices(quotes[1], symbols)
+            return feed.prices(self.db, symbols)
         except BrokerError:
             return {}
 
