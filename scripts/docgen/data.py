@@ -1,0 +1,212 @@
+"""Writes 데이터 설계서.md from the models, with the Korean text kept here. Fails when a table or a column has no text."""
+import subprocess, sys
+from datetime import date
+from app.models import Base
+
+GROUPS = [
+    ("사용자와 접속", "로그인하는 사람, 그 로그인의 유효 기간, 설정을 바꾼 기록이다.", ["users", "login_sessions", "audit_events"]),
+    ("계좌와 잔고", "연결한 증권사 계좌와 그 키, 읽어 온 잔고, 하루 끝의 자산, 입출금이다.", ["accounts", "account_credentials", "broker_tokens", "account_snapshots", "position_snapshots", "account_daily", "position_daily", "cash_flows"]),
+    ("주문과 체결 기록", "증권사에 있는 주문과 체결을 그대로 옮긴 기록, 매수와 매도를 짝지은 실현손익, 매매일지다.", ["orders", "fills", "realized_matches", "journal_days"]),
+    ("종목과 관심종목", "상장 종목의 이름과 상태, 휴장일, 사용자가 묶어 둔 관심 그룹이다.", ["stocks", "market_days", "watch_groups", "watch_items"]),
+    ("전략과 백테스트", "전략과 숫자를 고정한 버전, 백테스트 실행과 그 거래, 참고용으로 옮긴 예전 룰이다.", ["strategies", "strategy_versions", "backtest_runs", "backtest_trades", "myfin_rules"]),
+    ("자동매매", "스위치와 한도, 전략을 계좌에 건 배정, 매매 계획과 그 계획이 내려는 주문, 계획에 일어난 일이다.", ["trading_control", "account_trading_settings", "account_stops", "strategy_assignments", "trade_plans", "order_intents", "trade_plan_events"]),
+    ("알림", "알림을 보낼 주소와, 보내려고 쌓아 둔 알림이다.", ["notification_channels", "notifications"]),
+    ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마다. 사용자와 계좌에 묶이지 않는다.", ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "supply_leaders", "theme_days"]),
+]
+TABLES = {
+    "users": ("사용자", "로그인하는 사람 한 명이다. 조회 전용 계정도 여기에 있고, `views_user_id`가 보는 대상을 가리킨다.", ["조회 전용 계정(`role`이 `viewer`)은 GET과 로그인, 로그아웃만 할 수 있다."]),
+    "login_sessions": ("로그인 세션", "로그인 한 번이다. 쿠키의 값은 저장하지 않고 그 해시만 저장한다.", ["만료 시각이 지났거나 `revoked_at`이 있으면 쓸 수 없다."]),
+    "audit_events": ("감사 로그", "로그인, 계좌 연결, 스위치와 한도 변경처럼 되짚어 볼 일을 한 줄씩 남긴다. 고치거나 지우지 않는다.", ["`changes`에 키, 토큰, 비밀번호를 넣지 않는다.", "화면의 종류 필터는 `action`의 점 앞부분으로 거른다."]),
+    "accounts": ("계좌", "사용자가 연결한 증권사 계좌 한 개다.", ["같은 사용자가 같은 증권사의 같은 계좌를 두 번 연결할 수 없다.", "계좌번호 전체는 저장하지 않는다. 가려진 번호와, 중복을 막는 `broker_account_key`만 있다."]),
+    "account_credentials": ("계좌의 키", "계좌의 증권사 API 키다. 암호화해 저장하고, 연결을 해제하면 행을 지운다.", ["행이 있으면 연결된 계좌다."]),
+    "broker_tokens": ("증권사 토큰", "증권사가 발급한 접근 토큰이다. 발급 횟수 제한 때문에 만료될 때까지 다시 쓴다.", []),
+    "account_snapshots": ("잔고 스냅숏", "잔고를 한 번 읽은 결과다. 가장 최근 행이 화면의 현재 잔고다.", []),
+    "position_snapshots": ("보유 종목 스냅숏", "잔고 스냅숏 한 번에 들어 있던 보유 종목이다.", []),
+    "account_daily": ("계좌의 일별 자산", "하루가 끝났을 때의 계좌다. 자산 추이와 이번 주 수익률의 재료다.", ["계좌와 날짜마다 한 행이고, 같은 날 다시 읽으면 고쳐 쓴다."]),
+    "position_daily": ("종목의 일별 보유", "하루가 끝났을 때의 보유 종목이다. 종목 한 개의 손익 추이에 쓴다.", []),
+    "cash_flows": ("입출금", "매매 없이 계좌에 들어오거나 나간 돈이다. 이체는 수익이 아니므로 수익률에서 빼고, 배당과 이자는 수익으로 남긴다.", ["증권사의 행은 `(account_id, source, broker_ref)`로 한 번만 저장한다.", "직접 적은 행은 `source`가 `manual`이고 `broker_ref`가 없다. 이 행만 지울 수 있다.", "`amount_krw`는 항상 양수이고 방향은 `direction`에 있다."]),
+    "orders": ("주문", "증권사에 있는 주문 한 건이다. 사람이 낸 주문과 자동매매가 낸 주문을 함께 담는다.", ["`(account_id, broker_order_date, broker_order_no)`가 유일하다. 같은 주문을 다시 읽으면 고쳐 쓴다.", "`import_key`가 있는 행은 MyFin에서 옮긴 기록이다."]),
+    "fills": ("체결", "증권사가 알려 준 체결이다.", ["`granularity`가 `order_total`이면 주문 한 건의 체결 합계이고, `single`이면 개별 체결이다. 지금 있는 행은 모두 `order_total`이다.", "`(account_id, fill_key)`가 유일하다."]),
+    "realized_matches": ("실현손익", "판 수량을 그 수량의 매수와 짝지은 한 쌍과 그 손익이다. 달력의 실현손익은 이 표의 합이다.", ["`net_pnl_krw`는 수수료와 세금을 뺀 값이다."]),
+    "journal_days": ("매매일지", "사용자가 하루에 쓴 일지다. 총평과 종목별 메모를 화면이 쓴 모양 그대로 `content`에 둔다.", ["사용자와 날짜마다 한 행이다."]),
+    "stocks": ("종목", "상장 종목의 이름과 거래 상태다. 검색과, 주문 직전의 거래정지 확인에 쓴다.", []),
+    "market_days": ("개장일", "증권사의 달력이 알려 준 날의 개장 여부다. 달력에 없는 날은 행이 없고, 그런 날은 평일이면 여는 날로 본다.", []),
+    "watch_groups": ("관심 그룹", "사용자가 이름을 붙여 묶은 종목 목록이다. 백테스트와 배정의 대상이 된다.", ["한 사용자 안에서 이름이 유일하다."]),
+    "watch_items": ("관심 종목", "관심 그룹에 든 종목이다.", []),
+    "strategies": ("전략", "이름이 있는 매매 방식이다. 규칙은 코드(`app/strategy`)에 있고 이 표에는 이름과 설명만 있다.", ["`key`가 코드의 모듈과 이어진다."]),
+    "strategy_versions": ("전략 버전", "전략의 숫자를 모두 고정한 것이다. 숫자를 바꾸면 새 버전이고, 새 버전은 자기 검증을 통과해야 한다.", ["`status`는 가장 최근 정식 검증의 판정이다. `passed`인 버전만 배정할 수 있다.", "`params`의 항목은 전략마다 다르다. 코드의 `Params`가 정한다."]),
+    "backtest_runs": ("백테스트 실행", "전략 버전을 한 기간에 다시 돌린 한 번이다. 대상 종목, 가상 계좌의 조건, 판정 기준을 함께 남긴다.", ["`purpose`가 `formal`인 실행이 끝나면 그 판정이 버전의 `status`가 된다.", "`universe`에 종목 목록 전체가 들어 있어, 나중에 그룹이 바뀌어도 무엇으로 돌렸는지 남는다."]),
+    "backtest_trades": ("백테스트 거래", "백테스트 실행 한 번에서 나온 거래다.", ["`exit_date`가 비어 있으면 산 날에 판 거래다."]),
+    "myfin_rules": ("예전 룰", "MyFin의 매매 룰과 그 검증 결과를 참고용으로 옮긴 것이다. 이 표의 행으로는 매매하지 않는다.", []),
+    "trading_control": ("전체 정지", "모든 자동 주문 위의 스위치다. 행은 하나다. 정지 중에는 어느 계좌에서도 주문이 나가지 않는다.", ["`watcher_seen_at`은 감시 프로세스가 마지막으로 돈 시각이다. 3분 넘게 멈추면 화면과 알림이 경고한다."]),
+    "account_trading_settings": ("계좌의 자동매매 설정", "자동매매가 한 계좌에서 할 수 있는 일이다. 행이 없으면 그 계좌는 아무것도 매매하지 않는다.", []),
+    "account_stops": ("계좌의 자동 중지", "계좌 하나가 자동으로 멈춘 한 번이다. 사용자가 확인하고 풀 때까지 새 진입을 거절한다.", ["`resolved_at`이 비어 있으면 아직 멈춰 있다."]),
+    "strategy_assignments": ("전략 배정", "전략 버전을 계좌에 건 것이다. 예산, 고를 수 있는 종목, 동시에 들 수 있는 종목 수를 정한다.", ["관심 그룹을 지우면 `watch_group_id`가 비고, 그 배정은 계획을 만들지 않는다."]),
+    "trade_plans": ("매매 계획", "한 계좌에서 한 종목을 사고파는 시도 한 번이다. 계획은 자기가 산 것만 판다.", ["`(assignment_id, symbol, trade_date)`가 유일하다. 하루에 같은 배정이 같은 종목의 계획을 둘 만들지 않는다.", "`state`는 `waiting`, `entering`, `holding`, `exiting`, `closed` 순으로 간다. 사지 못한 계획은 `waiting`에서 바로 `closed`가 된다.", "계획의 수량과 금액은 증권사가 알려 준 체결로만 바뀐다."]),
+    "order_intents": ("주문 의도", "계획이 내려는 주문 한 건이다. 보내기 전에 저장하고, 한 번만 보낸다.", ["`(plan_id, purpose, sequence)`가 유일하다.", "응답 없이 끝난 주문은 다시 보내지 않는다. 증권사의 주문 내역과 대조해 정한다."]),
+    "trade_plan_events": ("계획의 사건", "계획에 일어난 일이다. 상태 변화, 보류된 주문과 그 사유, 체결을 시간순으로 남긴다.", []),
+    "notification_channels": ("알림 채널", "알림을 받을 Discord나 Slack의 웹훅 주소다. 주소를 아는 사람은 누구나 그곳에 글을 쓸 수 있으므로 암호화해 저장한다.", []),
+    "notifications": ("알림", "사용자에게 알릴 일이다. 그 일을 일으킨 변경과 같은 트랜잭션에서 저장하고, 전송은 나중에 한다.", ["`dedupe_key`가 같은 알림은 한 번만 저장된다."]),
+    "daily_bars": ("일봉", "분봉의 09:00부터 15:30까지를 하루로 묶은 것이다. 팩터 계산의 재료다.", []),
+    "factor_stats": ("팩터 측정", "팩터가 종목을 얼마나 가려냈는지를 연구용 종목에서 잰 결과다. 팩터마다 가장 최근 측정 한 행이다.", ["검증용 종목은 이 측정에 넣지 않는다."]),
+    "investor_daily": ("투자자별 매매", "외국인과 기관이 하루에 순매수한 양이다. 장 마감 뒤 증권사가 알려 준 값이다.", []),
+    "supply_snapshots": ("장중 수급", "장중 특정 시각까지 외국인과 기관이 산 양이다. 그 시각에 증권사가 추정한 값이다.", []),
+    "supply_leaders": ("수급 주도 종목", "그날 외국인과 기관이 함께 산 종목이다. MyFin이 남긴 기록이다.", []),
+    "theme_days": ("테마", "증권사가 매긴 테마 한 개의 하루다. 주도 테마는 저장하지 않고, 읽을 때 `0930`의 거래대금 순으로 고른다.", []),
+}
+C = {  # column texts shared by tables
+    "user_id": "소유한 사용자", "account_id": "계좌", "symbol": "종목 코드", "name": "이름", "created_at": "만든 시각", "updated_at": "마지막으로 고친 시각",
+    "trade_date": "거래일", "side": "`buy` 또는 `sell`", "qty": "수량", "import_key": "MyFin에서 옮긴 행의 원래 키. 다시 옮겨도 같은 행을 고쳐 쓴다", "broker_raw": "증권사가 준 원래 행",
+    "status": "상태", "source": "출처", "as_of": "증권사에서 읽은 시각", "cash_krw": "예수금", "equity_krw": "평가자산", "position_qty": "보유 수량", "avg_price_krw": "평균 매입가",
+    "value_krw": "평가금액", "valuation_pnl_krw": "평가손익", "price_krw": "현재가", "version_id": "전략 버전", "stop_pct": "손절 폭 (%)", "trail_pct": "추적 청산 폭 (%)",
+    "sort_order": "화면의 순서", "broker_order_no": "증권사의 주문번호", "broker_order_date": "증권사의 주문일", "order_id": "이 행이 가리키는 주문", "foreign_qty": "외국인 순매수 수량",
+    "institution_qty": "기관 순매수 수량", "foreign_mkrw": "외국인 순매수 금액 (백만 원)", "institution_mkrw": "기관 순매수 금액 (백만 원)", "slot": "읽은 시각의 이름", "net_pnl_krw": "비용을 뺀 손익",
+    "return_pct": "수익률 (%)", "close_krw": "종가", "enabled": "켜져 있는지", "kind": "종류", "reason": "사유", "plan_id": "매매 계획", "hold_days": "산 날 뒤에 더 보유할 수 있는 거래일 수. 0이면 단타",
+}
+T = {  # texts of one table's column
+    "audit_events.audit_id": "기록 번호", "users.user_id": "사용자 번호", "accounts.account_id": "계좌 번호", "accounts.user_id": "소유한 사용자", "trade_plans.plan_id": "계획 번호",
+    "account_stops.reason": "멈춘 사유를 적은 글", "trade_plan_events.kind": "`created`, `signal`, `signal_skipped`, `order_accepted`, `order_held`, `order_rejected`, `order_unknown`, `order_found`, `order_not_found`, `filled`, `exit_signal`, `exit_reduced`, `cancel_requested`, `cancel_failed`, `closed`", "theme_days.source": "`kiwoom` 또는 `myfin`",
+    "notifications.status": "`pending`, `sent`, `failed`, `skipped`", "accounts.created_at": "연결한 시각", "strategy_assignments.enabled": "이 배정을 쓰는지", "notification_channels.enabled": "이 채널로 보내는지",
+    "users.login_name": "로그인 이름", "users.password_hash": "비밀번호의 해시. 비밀번호는 저장하지 않는다", "users.role": "`owner` 또는 `viewer`", "users.views_user_id": "조회 전용 계정이 보는 사용자",
+    "login_sessions.session_key_hash": "세션 쿠키 값의 해시", "login_sessions.expires_at": "만료 시각", "login_sessions.revoked_at": "로그아웃한 시각",
+    "audit_events.event_key": "행의 고유 키", "audit_events.request_id": "요청을 묶는 키", "audit_events.occurred_at": "일어난 시각", "audit_events.owner_user_id": "이 기록이 속한 사용자",
+    "audit_events.actor_type": "`user`, `viewer`, `anonymous`", "audit_events.actor_id": "한 사람의 사용자 번호", "audit_events.account_id": "관련 계좌. 계좌가 지워져도 번호는 남는다",
+    "audit_events.action": "한 일. `trading.resume`처럼 종류와 동작을 점으로 잇는다", "audit_events.target_type": "대상의 종류", "audit_events.target_id": "대상의 번호",
+    "audit_events.outcome": "`succeeded` 또는 `failed`", "audit_events.reason_code": "실패한 사유의 코드", "audit_events.changes": "바뀐 항목과 전후 값. `{항목: [전, 후]}`",
+    "accounts.broker": "`kiwoom` 또는 `kis`", "accounts.environment": "`real` 또는 `paper`", "accounts.broker_account_key": "같은 계좌를 다시 연결하는 것을 막는 키", "accounts.account_number_masked": "가려진 계좌번호",
+    "accounts.account_alias": "사용자가 붙인 이름", "accounts.connection_status": "`connected`, `disconnected`, `check_failed`", "accounts.sync_status": "`never`, `succeeded`, `failed`",
+    "accounts.sync_error": "마지막 잔고 읽기가 실패한 사유", "accounts.last_sync_attempt_at": "마지막으로 잔고를 읽으려 한 시각",
+    "account_credentials.secret_ciphertext": "암호화한 키", "account_credentials.key_ref": "암호화에 쓴 키의 이름", "account_credentials.masked_key": "화면에 보이는 가려진 키", "account_credentials.verified_at": "키가 동작하는 것을 확인한 시각",
+    "broker_tokens.token_ciphertext": "암호화한 토큰", "broker_tokens.expires_at": "만료 시각",
+    "account_snapshots.snapshot_id": "스냅숏 번호", "account_snapshots.buying_power_krw": "매수 가능 금액", "position_snapshots.snapshot_id": "스냅숏", "position_snapshots.sellable_qty": "매도 가능 수량",
+    "position_daily.close_price_krw": "그날의 종가",
+    "cash_flows.flow_id": "입출금 번호", "cash_flows.flow_date": "돈이 움직인 날", "cash_flows.direction": "`in` 또는 `out`", "cash_flows.category": "`transfer`(이체) 또는 `income`(배당, 이자 등)",
+    "cash_flows.amount_krw": "금액. 항상 양수", "cash_flows.remark": "증권사가 적은 내용, 또는 사용자의 메모", "cash_flows.source": "`kiwoom` 또는 `manual`", "cash_flows.broker_ref": "증권사의 거래일과 거래번호",
+    "orders.order_id": "주문 번호", "orders.source": "누가 냈는지. `auto`(프로그램), `personal`(사람이 증권사 앱에서), `unknown`", "orders.origin": "어디서 먼저 기록했는지. `myfin`(옮긴 기록), `broker`(증권사 내역에서 찾음), `stockpilot`", "orders.channel": "주문을 낸 매체",
+    "orders.status": "`sent`, `acceptance_pending`, `accepted`, `rejected`, `partially_filled`, `filled`, `cancel_pending`, `cancelled`, `expired`(장 마감까지 미체결), `send_failed`(증권사에 닿지 못함)", "orders.ordered_at": "주문 시각", "orders.order_price_krw": "주문 가격", "orders.order_qty": "주문 수량", "orders.filled_qty": "체결된 수량",
+    "orders.avg_fill_price_krw": "평균 체결가", "orders.filled_at": "마지막 체결 시각",
+    "fills.fill_id": "체결 번호", "fills.fill_key": "같은 체결을 두 번 저장하지 않게 하는 키", "fills.executed_at": "체결 시각", "fills.price_krw": "체결가", "fills.amount_krw": "체결 금액",
+    "fills.source": "`auto`, `personal`, `unknown`", "fills.granularity": "`single`(개별 체결) 또는 `order_total`(주문 한 건의 합계)",
+    "realized_matches.match_id": "짝 번호", "realized_matches.entry_order_id": "매수 주문", "realized_matches.exit_order_id": "매도 주문", "realized_matches.entry_source": "매수의 출처", "realized_matches.exit_source": "매도의 출처",
+    "realized_matches.method": "매매 방식. `auto`, `personal`, `mixed`(매수와 매도의 출처가 다름), `unknown`", "realized_matches.entry_at": "매수 시각", "realized_matches.exit_at": "매도 시각", "realized_matches.entry_price_krw": "매수가",
+    "realized_matches.exit_price_krw": "매도가", "realized_matches.gross_pnl_krw": "비용을 빼기 전 손익", "realized_matches.fee_krw": "수수료", "realized_matches.tax_krw": "세금",
+    "journal_days.journal_id": "일지 번호", "journal_days.content": "총평, 다음 거래일 계획, 종목별 메모", "journal_days.trades_snapshot": "저장할 때 그날의 체결", "journal_days.status": "`draft` 또는 `saved`",
+    "stocks.market": "`KOSPI` 또는 `KOSDAQ`", "stocks.is_trading": "거래되는 종목인지. 목록에서 사라지면 거짓", "stocks.trading_status": "`normal`, `halted`(거래정지), `delisted`(목록에서 사라짐)", "stocks.is_managed": "관리종목인지",
+    "stocks.caution": "증권사가 붙인 주의 표시. 투자주의, 투자경고, 단기과열, 정리매매 등", "stocks.status_checked_at": "거래 상태를 마지막으로 확인한 시각",
+    "market_days.day": "날짜", "market_days.is_open": "여는 날인지", "market_days.checked_at": "확인한 시각",
+    "watch_groups.group_id": "그룹 번호", "watch_items.group_id": "그룹", "watch_items.memo": "메모", "watch_items.registered_price_krw": "그룹에 넣은 날의 가격", "watch_items.added_at": "넣은 시각",
+    "strategies.strategy_id": "전략 번호", "strategies.key": "코드의 모듈을 가리키는 키", "strategies.description": "설명",
+    "strategy_versions.version_id": "버전 번호", "strategy_versions.strategy_id": "전략", "strategy_versions.version_no": "전략 안에서의 순번", "strategy_versions.params": "고정한 숫자들",
+    "strategy_versions.note": "메모", "strategy_versions.status": "`untested`, `passed`, `failed`",
+    "backtest_runs.run_id": "실행 번호", "backtest_runs.user_id": "실행한 사용자", "backtest_runs.purpose": "`research`(판정만 본다) 또는 `formal`(판정을 버전에 기록한다)",
+    "backtest_runs.status": "`queued`, `running`, `succeeded`, `failed`", "backtest_runs.start_date": "기간의 첫날", "backtest_runs.end_date": "기간의 마지막 날",
+    "backtest_runs.universe": "대상 종목. `kind`, `name`, `symbols`", "backtest_runs.supply_filter": "수급 주도 종목만 볼지", "backtest_runs.account": "가상 계좌의 예산, 주문 최대 금액, 동시 보유 수, 비용",
+    "backtest_runs.criteria": "판정 기준", "backtest_runs.metrics": "거래 수, 수익률, 승률, 손익비, 최대 낙폭, 건너뛴 신호", "backtest_runs.verdict": "`passed` 또는 `failed`",
+    "backtest_runs.verdict_detail": "기준마다 잰 값과 통과 여부", "backtest_runs.progress_pct": "진행률", "backtest_runs.error": "실행이 실패한 사유", "backtest_runs.finished_at": "끝난 시각",
+    "backtest_trades.run_id": "실행", "backtest_trades.seq": "실행 안에서의 순번", "backtest_trades.trade_date": "산 날", "backtest_trades.signal_at": "신호가 난 시각 (HH:MM)", "backtest_trades.entry_at": "산 시각",
+    "backtest_trades.exit_at": "판 시각", "backtest_trades.exit_date": "판 날. 산 날과 같으면 비어 있다", "backtest_trades.entry_price_krw": "매수가", "backtest_trades.exit_price_krw": "매도가",
+    "backtest_trades.exit_reason": "`stop`, `trail`, `time`",
+    "myfin_rules.rule_key": "룰의 키", "myfin_rules.timeframe": "`DAILY` 또는 `INTRADAY`", "myfin_rules.lifecycle": "MyFin에서의 운용 단계", "myfin_rules.validation_status": "`PASSED`, `FAILED`, `PENDING`",
+    "myfin_rules.description": "설명", "myfin_rules.definition": "룰의 조건과 청산", "myfin_rules.sample_size": "검증의 거래 수", "myfin_rules.profit_factor": "손익비", "myfin_rules.mdd_pct": "최대 낙폭 (%)",
+    "myfin_rules.avg_return_pct": "거래당 평균 수익률 (%)", "myfin_rules.stress_return_pct": "비용을 높여 잰 수익률 (%)", "myfin_rules.window_start": "검증 기간의 첫날", "myfin_rules.window_end": "검증 기간의 마지막 날",
+    "myfin_rules.metrics": "그 밖의 검증 숫자", "myfin_rules.real_trades": "실제 거래 수", "myfin_rules.real_net_pnl_krw": "실제 손익", "myfin_rules.real_avg_return_pct": "실제 거래당 평균 수익률 (%)",
+    "trading_control.control_id": "항상 1", "trading_control.halted": "정지 중인지. 처음에는 참", "trading_control.reason": "정지한 사유", "trading_control.changed_at": "마지막으로 바꾼 시각",
+    "trading_control.watcher_seen_at": "감시 프로세스가 마지막으로 돈 시각",
+    "account_trading_settings.auto_enabled": "이 계좌의 자동매매를 켰는지", "account_trading_settings.max_order_krw": "주문 한 건의 최대 금액", "account_trading_settings.daily_loss_limit_krw": "하루 손실 한도. 비어 있으면 한도가 없다",
+    "account_stops.stop_id": "중지 번호", "account_stops.stop_type": "`daily_loss`(하루 손실 한도) 또는 `order_failures`(주문 거절 3회 연속)", "account_stops.occurred_at": "멈춘 시각", "account_stops.resolved_at": "사용자가 푼 시각",
+    "strategy_assignments.assignment_id": "배정 번호", "strategy_assignments.watch_group_id": "대상 관심 그룹", "strategy_assignments.budget_krw": "이 배정이 쓸 수 있는 돈", "strategy_assignments.max_positions": "동시에 들 수 있는 종목 수",
+    "trade_plans.assignment_id": "계획을 만든 배정", "trade_plans.state": "`waiting`, `entering`, `holding`, `exiting`, `closed`", "trade_plans.close_reason": "끝난 사유", "trade_plans.budget_krw": "계획을 만들 때의 배정 예산",
+    "trade_plans.line_price_krw": "넘어야 하는 선의 가격", "trade_plans.chase_limit_krw": "이 가격을 넘으면 사지 않는다", "trade_plans.exit_time": "마지막 날에 모두 파는 시각", "trade_plans.held_qty": "지금 들고 있는 수량",
+    "trade_plans.avg_entry_krw": "평균 매수가", "trade_plans.highest_krw": "산 뒤의 최고가. 추적 청산의 기준", "trade_plans.bought_krw": "산 금액의 합", "trade_plans.sold_krw": "판 금액의 합", "trade_plans.closed_at": "끝난 시각",
+    "order_intents.intent_id": "의도 번호", "order_intents.purpose": "`entry` 또는 `exit`", "order_intents.sequence": "같은 목적 안에서의 순번", "order_intents.limit_price_krw": "지정가",
+    "order_intents.status": "`created`(아직 시도 안 함), `held`(확인이 막음, 다시 시도 가능), `sending`(보내는 중), `unknown`(응답 없이 끝남), `accepted`(주문번호 받음), `rejected`, `cancelled`(보내기 전에 거둠), `done`(체결 반영을 마침)", "order_intents.hold_reason": "보류한 사유", "order_intents.broker_ref": "증권사가 준 접수 정보",
+    "order_intents.applied_qty": "계획에 반영한 체결 수량", "order_intents.applied_krw": "계획에 반영한 체결 금액", "order_intents.reason": "주문을 낸 까닭. `stop`, `trail`, `time`", "order_intents.cancel_requested_at": "취소를 요청한 시각",
+    "order_intents.sent_at": "보낸 시각",
+    "trade_plan_events.event_id": "사건 번호", "trade_plan_events.at": "일어난 시각", "trade_plan_events.detail": "사건의 내용",
+    "notification_channels.channel_id": "채널 번호", "notification_channels.kind": "`discord` 또는 `slack`", "notification_channels.url_ciphertext": "암호화한 웹훅 주소", "notification_channels.url_hint": "화면에 보이는 주소의 끝부분",
+    "notification_channels.events": "이 채널로 보낼 알림의 종류", "notification_channels.last_sent_at": "마지막으로 보낸 시각", "notification_channels.last_error": "마지막 전송이 실패한 사유",
+    "notifications.notification_id": "알림 번호", "notifications.account_id": "관련 계좌", "notifications.kind": "`order_accepted`, `order_rejected`, `filled`, `account_stopped`, `watcher_stalled`", "notifications.text": "보낼 글",
+    "notifications.dedupe_key": "같은 알림을 한 번만 쌓게 하는 키", "notifications.status": "`pending`, `sent`, `failed`, `skipped`", "notifications.attempts": "보내려 한 횟수", "notifications.sent_at": "보낸 시각", "notifications.error": "실패한 사유",
+    "daily_bars.open_krw": "시가", "daily_bars.high_krw": "고가", "daily_bars.low_krw": "저가", "daily_bars.volume": "거래량", "daily_bars.turnover_krw": "거래대금. 분마다 종가에 거래량을 곱해 더한 값",
+    "factor_stats.factor_key": "팩터의 키", "factor_stats.computed_at": "잰 시각", "factor_stats.start_date": "잰 기간의 첫날", "factor_stats.end_date": "잰 기간의 마지막 날", "factor_stats.symbol_count": "잰 종목 수",
+    "factor_stats.day_count": "잰 거래일 수", "factor_stats.horizon_days": "값이 나온 뒤 보유한 거래일 수", "factor_stats.ic": "정보계수의 평균", "factor_stats.ic_ir": "정보계수의 평균을 흔들림으로 나눈 값",
+    "factor_stats.fifths": "다섯 묶음의 이후 수익률 (%)", "factor_stats.monthly": "월별 값. `[{month, ic}]`", "factor_stats.turnover_pct": "가장 큰 묶음이 하루 사이에 바뀌는 비율 (%)", "factor_stats.condition": "조건 팩터의 결과. 맞은 횟수와 비율, 맞은 날과 아닌 날의 수익률",
+    "supply_snapshots.slot": "읽은 시각. `0935`, `1005`, `1125`, `1325`, `1435`, `1535`", "supply_snapshots.taken_at": "읽은 시각", "supply_leaders.source": "기록한 곳. 지금은 `myfin:scalp_radar`뿐이다",
+    "theme_days.slot": "`0930` 또는 `close`", "theme_days.theme_code": "증권사의 테마 코드", "theme_days.stock_count": "구성 종목 수", "theme_days.rising_count": "오른 종목 수", "theme_days.falling_count": "내린 종목 수",
+    "theme_days.change_pct": "등락률 (%)", "theme_days.period_return_pct": "기간 수익률 (%)", "theme_days.main_stocks": "주요 종목", "theme_days.turnover_krw": "구성 종목의 거래대금 합",
+}
+TYPES = {"BIGINT": "정수(64비트)", "INTEGER": "정수", "NUMERIC": "수", "TEXT": "문자열", "VARCHAR": "문자열", "DATE": "날짜", "DATETIME": "시각", "BOOLEAN": "참거짓", "JSONB": "JSON", "BLOB": "바이트", "DOUBLE PRECISION": "실수", "DOUBLE_PRECISION": "실수", "FLOAT": "실수"}
+
+
+def kind(col):
+    name = str(col.type).upper()
+    if name.startswith(("DATETIME", "TIMESTAMP")):
+        return "시각"
+    return next((v for k, v in TYPES.items() if name.startswith(k)), name)
+
+
+def main(commit, head, out):
+    tables = {t.name: t for t in Base.metadata.sorted_tables}
+    listed = [n for _, _, names in GROUPS for n in names]
+    assert sorted(listed) == sorted(tables), set(tables) ^ set(listed)
+    lines = ["# 데이터 설계서", "", "StockPilot 서버가 저장하는 자료의 구조다. 표와 열, 표 사이의 관계, 표 밖에 있는 자료를 적는다. 열을 찾아볼 때 쓰는 문서다.", "",
+             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.0 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
+             f"| 표의 수 | {len(tables)}개 |", "| 데이터베이스 | PostgreSQL |", "",
+             "이 문서는 코드의 모델(`backend/app/models.py`)에서 만든다. 표나 열을 바꾸면 마이그레이션을 만든 뒤 이 문서를 다시 만든다. 설계 단계의 계획은 [테이블 정의서](<테이블 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다.", "",
+             "## 공통 규칙", "",
+             "- **시각**은 모두 시간대가 있는 값(`timestamptz`)이고 UTC로 저장한다. 거래일과 장중 시각은 한국 시간으로 판단한다.",
+             "- **금액과 가격**은 `numeric`이다. 원 단위이고 열 이름이 `_krw`로 끝난다. `_mkrw`는 백만 원 단위다.",
+             "- **번호**는 데이터베이스가 매기는 64비트 정수다. 중간에 빈 번호가 있을 수 있다.",
+             "- **상태 값**은 문자열이다. 값의 목록은 각 열의 설명에 있다.",
+             "- **비밀 값**(증권사 키, 토큰, 웹훅 주소)은 Fernet으로 암호화한 바이트로 저장한다. 비밀번호와 세션 쿠키는 해시만 저장한다.",
+             "- **계좌를 지우면** 그 계좌의 잔고, 주문, 체결, 계획이 함께 지워진다. 감사 로그는 남는다.",
+             "- **같은 자료를 다시 읽어도 늘지 않게** 증권사의 번호로 유일 제약을 둔다. 주문, 체결, 입출금이 그렇다.", "",
+             "## 표의 묶음", "", "| 묶음 | 표 |", "| --- | --- |"]
+    for title, _, names in GROUPS:
+        lines.append(f"| [{title}](#{title.replace(' ', '-')}) | " + ", ".join(f"`{n}`" for n in names) + " |")
+    lines += ["", "## 관계", "", "화살표는 다른 표를 가리키는 열이다. 시장 자료의 표는 다른 표를 가리키지 않는다.", "", "```mermaid", "erDiagram"]
+    seen = set()
+    for t in tables.values():
+        for c in t.columns:
+            for f in c.foreign_keys:
+                edge = (f.column.table.name, t.name)
+                if edge not in seen and edge[0] != edge[1]:
+                    seen.add(edge)
+                    lines.append(f"    {edge[0]} ||--o{{ {edge[1]} : \"\"")
+    lines += ["```", ""]
+    for title, intro, names in GROUPS:
+        lines += [f"## {title}", "", intro, ""]
+        for name in names:
+            t = tables[name]
+            label, purpose, rules = TABLES[name]
+            lines += [f"### {name}", "", f"{label}. {purpose}", "", "| 열 | 형식 | 필수 | 키 | 설명 |", "| --- | --- | --- | --- | --- |"]
+            for c in t.columns:
+                text = T.get(f"{name}.{c.name}") or C.get(c.name)
+                assert text, f"{name}.{c.name}"
+                keys = ["PK"] if c.primary_key else []
+                keys += [f"FK `{f.column.table.name}`" for f in c.foreign_keys]
+                default = c.server_default.arg if c.server_default is not None and hasattr(c.server_default, "arg") else None
+                if default is not None and "now" not in str(default):
+                    text += f". 기본값 `{default}`"
+                lines.append(f"| `{c.name}` | {kind(c)} | {'선택' if c.nullable else '필수'} | {', '.join(keys)} | {text} |")
+            extra = []
+            for con in t.constraints:
+                n = type(con).__name__
+                if n == "UniqueConstraint":
+                    extra.append("유일: (" + ", ".join(f"`{c.name}`" for c in con.columns) + ")")
+                if n == "CheckConstraint":
+                    extra.append(f"검사: `{con.sqltext}`")
+            for i in t.indexes:
+                extra.append("인덱스: (" + ", ".join(f"`{c.name}`" for c in i.columns) + ")")
+            lines.append("")
+            for row in sorted(extra) + rules:
+                lines.append(f"- {row}")
+            if extra or rules:
+                lines.append("")
+    lines += open(sys.path[0] + "/data_tail.md").read().rstrip().split("\n") + [""]
+    open(out, "w").write("\n".join(lines))
+    print("tables", len(tables), "lines", len(lines))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:4])

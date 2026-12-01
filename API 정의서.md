@@ -1,0 +1,792 @@
+# API 정의서
+
+웹 화면이 StockPilot 서버에 묻는 API다. 경로마다 요청과 응답, 오류를 적는다. 경로를 찾아볼 때 쓰는 문서다.
+
+| 항목 | 값 |
+| --- | --- |
+| 문서 버전 | 1.0 |
+| 작성일 | 2026-12-01 |
+| 기준 커밋 | `b13acba` |
+| API 버전 | 버전 표시 없음 (`/api`) |
+| 경로의 수 | 54개 |
+| 서버 | FastAPI |
+
+이 문서는 실행 중인 코드의 경로 목록에서 만든다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
+
+## 공통 규칙
+
+### 주소와 형식
+
+- 모든 경로는 `/api`로 시작한다. 웹과 같은 주소에서 nginx가 서버로 넘긴다.
+- 요청과 응답의 본문은 JSON이다.
+- 금액과 가격은 정밀도를 잃지 않게 문자열로 온다 (`"4428000"`). 화면이 숫자로 바꿔 쓴다. 수익률과 개수는 숫자다.
+- 날짜는 `YYYY-MM-DD`, 시각은 시간대가 붙은 ISO 8601이다. 장중 시각은 `HH:MM`이다.
+- 번호(`account_id`, `run_id` 등)는 문자열로 온다.
+- API에 버전 표시가 없다. 화면과 서버를 함께 배포하므로 호환을 깨는 변경도 같은 배포에 넣는다.
+
+### 로그인
+
+- 로그인하면 서버가 `stockpilot_session` 쿠키를 준다. `HttpOnly`이고 `SameSite=Lax`다. HTTPS에서는 `Secure`가 붙는다.
+- 쿠키는 12시간 동안 유효하다.
+- `GET /api/setup`, `POST /api/users`, `POST /api/sessions`, `GET /api/health`만 로그인 없이 부를 수 있다. 나머지는 쿠키가 없거나 만료되면 `401`이다.
+- 틀린 로그인이 같은 이름과 주소에서 5번 이어지면 5분 동안 막는다 (`429 too_many_attempts`).
+
+### 쓰기 요청의 보호
+
+- 조회 전용 계정은 `GET`과 로그인, 로그아웃만 할 수 있다. 다른 요청은 `403 read_only`다. 이 확인은 모든 경로에 한 번에 걸려 있어, 새 쓰기 경로도 따로 막지 않아도 막힌다.
+- 브라우저가 보낸 `Origin`이 서버의 주소와 다르면 쓰기 요청을 거절한다 (`403 cross_site_request`).
+- 다른 사용자의 자료는 없는 것처럼 답한다. 남의 계좌를 물으면 `403`이 아니라 `404`다.
+
+### 오류의 모양
+
+오류는 모두 같은 모양이다.
+
+```json
+{"code": "version_not_passed", "field": "version_id", "retryable": false, "detail": "선택 사항"}
+```
+
+| 항목 | 뜻 |
+| --- | --- |
+| `code` | 오류의 이름. 화면이 이 값으로 문구를 고른다. |
+| `field` | 문제가 된 입력의 이름. 없으면 `null`이다. |
+| `retryable` | 같은 요청을 다시 보내 볼 만한지 |
+| `detail` | 덧붙이는 글. 증권사의 메시지나 겹친 값이 온다. 없을 수 있다. |
+
+| 상태 | 쓰는 때 |
+| --- | --- |
+| `401` | 로그인하지 않았거나 세션이 만료됨 (`authentication_failed`, `session_expired`) |
+| `403` | 로그인은 했지만 할 수 없음 (`read_only`, `cross_site_request`, `signup_closed`) |
+| `404` | 대상이 없거나 내 것이 아님 (`..._not_found`) |
+| `409` | 지금 상태와 맞지 않음. 이미 있음, 쓰이는 중, 실행 중 |
+| `422` | 입력이 틀림. 형식이 틀리면 `invalid_input`이고 `field`에 항목 이름이 온다. |
+| `429` | 로그인 시도가 너무 잦음 |
+| `502`, `503` | 증권사나 알림 서비스가 답하지 않음 (`broker_unavailable`, `broker_response_invalid`, `notification_failed`) |
+
+증권사를 부르는 경로(계좌 연결, 연결 확인, 잔고 다시 읽기)는 증권사의 오류를 `broker_auth_failed`(`422`), `account_mismatch`(`422`), `broker_unavailable`(`503`), `broker_response_invalid`(`502`)로 돌려준다.
+
+아래 경로별 오류에는 그 경로가 직접 내는 것만 적는다. `401`, `403 read_only`, `403 cross_site_request`, `422 invalid_input`은 모든 경로에 해당하므로 다시 적지 않는다.
+
+## 목록
+
+| 방법 | 경로 | 하는 일 |
+| --- | --- | --- |
+| GET | [`/api/setup`](#get-apisetup) | 로그인 화면이 가입을 받아도 되는지 묻는다 |
+| POST | [`/api/users`](#post-apiusers) | 사용자를 만들고 바로 로그인시킨다 |
+| POST | [`/api/sessions`](#post-apisessions) | 로그인한다 |
+| GET | [`/api/sessions/current`](#get-apisessionscurrent) | 지금 로그인한 사람이 누구인지 묻는다 |
+| DELETE | [`/api/sessions/current`](#delete-apisessionscurrent) | 로그아웃한다 |
+| GET | [`/api/accounts/{account_id}/cash-flows`](#get-apiaccountsaccount_idcash-flows) | 계좌의 입출금 기록이다 |
+| POST | [`/api/accounts/{account_id}/cash-flows`](#post-apiaccountsaccount_idcash-flows) | 이체를 직접 적는다 |
+| DELETE | [`/api/accounts/{account_id}/cash-flows/{flow_id}`](#delete-apiaccountsaccount_idcash-flowsflow_id) | 직접 적은 행을 지운다 |
+| GET | [`/api/accounts`](#get-apiaccounts) | 연결한 계좌의 목록이다 |
+| POST | [`/api/accounts`](#post-apiaccounts) | 증권사 계좌를 연결한다 |
+| GET | [`/api/accounts/{account_id}`](#get-apiaccountsaccount_id) | 계좌 한 개와 가장 최근 잔고다 |
+| DELETE | [`/api/accounts/{account_id}`](#delete-apiaccountsaccount_id) | 계좌와 그 기록을 지운다 |
+| PUT | [`/api/accounts/{account_id}/credentials/current`](#put-apiaccountsaccount_idcredentialscurrent) | 계좌의 키를 바꾼다 |
+| DELETE | [`/api/accounts/{account_id}/credentials/current`](#delete-apiaccountsaccount_idcredentialscurrent) | 연결을 해제한다 |
+| POST | [`/api/accounts/{account_id}/connection-checks`](#post-apiaccountsaccount_idconnection-checks) | 저장한 키로 잔고를 한 번 읽어 연결을 확인한다 |
+| POST | [`/api/accounts/{account_id}/sync-runs`](#post-apiaccountsaccount_idsync-runs) | 잔고를 다시 읽는다 |
+| GET | [`/api/portfolio`](#get-apiportfolio) | 고른 계좌들의 보유 종목을 종목별로 합친다 |
+| GET | [`/api/positions/{symbol}/history`](#get-apipositionssymbolhistory) | 종목 한 개의 날마다의 보유와 평가손익이다 |
+| GET | [`/api/fills`](#get-apifills) | 기간의 체결이다 |
+| GET | [`/api/orders/{order_id}`](#get-apiordersorder_id) | 주문 한 건과 그 체결, 실현손익이다 |
+| GET | [`/api/dashboard`](#get-apidashboard) | 대시보드를 한 번에 준다 |
+| GET | [`/api/journal/days/{day}`](#get-apijournaldaysday) | 하루의 매매일지와 그날의 체결이다 |
+| PUT | [`/api/journal/days/{day}`](#put-apijournaldaysday) | 하루의 매매일지를 쓴다 |
+| DELETE | [`/api/journal/days/{day}`](#delete-apijournaldaysday) | 하루의 매매일지를 지운다 |
+| GET | [`/api/stocks`](#get-apistocks) | 이름이나 코드로 종목을 찾는다 |
+| GET | [`/api/watch-groups`](#get-apiwatch-groups) | 관심 그룹과 그 종목이다 |
+| POST | [`/api/watch-groups`](#post-apiwatch-groups) | 관심 그룹을 만든다 |
+| DELETE | [`/api/watch-groups/{group_id}`](#delete-apiwatch-groupsgroup_id) | 관심 그룹을 지운다 |
+| POST | [`/api/watch-groups/{group_id}/items`](#post-apiwatch-groupsgroup_iditems) | 그룹에 종목을 넣는다 |
+| DELETE | [`/api/watch-groups/{group_id}/items/{symbol}`](#delete-apiwatch-groupsgroup_iditemssymbol) | 그룹에서 종목을 뺀다 |
+| GET | [`/api/factors`](#get-apifactors) | 팩터 목록과 팩터마다의 가장 최근 측정이다 |
+| GET | [`/api/factors/{key}`](#get-apifactorskey) | 팩터 한 개다 |
+| GET | [`/api/myfin-rules`](#get-apimyfin-rules) | 참고용으로 옮긴 예전 룰이다 |
+| GET | [`/api/strategies`](#get-apistrategies) | 전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다 |
+| POST | [`/api/strategies/{strategy_id}/versions`](#post-apistrategiesstrategy_idversions) | 숫자를 바꾼 새 버전을 만든다 |
+| POST | [`/api/backtests`](#post-apibacktests) | 백테스트를 요청한다 |
+| GET | [`/api/backtests`](#get-apibacktests) | 백테스트 실행의 목록이다 |
+| GET | [`/api/backtests/{run_id}`](#get-apibacktestsrun_id) | 백테스트 실행 한 건과 그 거래다 |
+| GET | [`/api/trading`](#get-apitrading) | 자동매매의 상태다 |
+| PUT | [`/api/trading/control`](#put-apitradingcontrol) | 모든 자동 주문을 멈추거나, 멈춤을 푼다 |
+| PUT | [`/api/accounts/{account_id}/trading`](#put-apiaccountsaccount_idtrading) | 계좌의 자동매매 스위치와 한도를 정한다 |
+| POST | [`/api/accounts/{account_id}/trading/stops/{stop_id}/resolution`](#post-apiaccountsaccount_idtradingstopsstop_idresolution) | 사용자가 자동 중지를 확인하고 계좌가 다시 매매하게 한다 |
+| GET | [`/api/assignments`](#get-apiassignments) | 전략 배정의 목록이다 |
+| POST | [`/api/assignments`](#post-apiassignments) | 전략 버전을 계좌에 배정한다 |
+| PUT | [`/api/assignments/{assignment_id}`](#put-apiassignmentsassignment_id) | 배정의 예산, 동시 보유 수, 대상 그룹, 스위치를 바꾼다 |
+| DELETE | [`/api/assignments/{assignment_id}`](#delete-apiassignmentsassignment_id) | 배정을 지운다 |
+| GET | [`/api/audit`](#get-apiaudit) | 사용자의 기록이다 |
+| GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 기록 한 건이다 |
+| GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근에 보낸 알림이다 |
+| POST | [`/api/notifications/channels`](#post-apinotificationschannels) | 알림 채널을 더한다 |
+| PUT | [`/api/notifications/channels/{channel_id}`](#put-apinotificationschannelschannel_id) | 채널의 알림 종류와 스위치, 주소를 바꾼다 |
+| DELETE | [`/api/notifications/channels/{channel_id}`](#delete-apinotificationschannelschannel_id) | 채널을 지운다 |
+| POST | [`/api/notifications/channels/{channel_id}/test`](#post-apinotificationschannelschannel_idtest) | 지금 시험 글을 한 번 보낸다 |
+| GET | [`/api/health`](#get-apihealth) | 서버가 살아 있는지 묻는다 |
+
+## 접속
+
+### GET /api/setup
+
+로그인 화면이 가입을 받아도 되는지 묻는다. 로그인 없이 부른다.
+
+- **응답** `200` (성공): `signup_open`
+
+### POST /api/users
+
+사용자를 만들고 바로 로그인시킨다. 로그인 없이 부른다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `username` | 본문 | string | 필수 | 최대 길이 64 |
+| `password` | 본문 | string | 필수 | 최대 길이 256 |
+
+- **응답** `201` (만듦): `user_id`, `username`, `role`
+- **오류**: `403 signup_closed`, `422 invalid_username`, `422 password_too_short`, `409 username_taken`
+- 설정의 가입 방식이 `first_user`이면 사용자가 한 명도 없을 때만 된다.
+
+### POST /api/sessions
+
+로그인한다. 세션 쿠키를 준다. 로그인 없이 부른다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `username` | 본문 | string | 필수 | 최대 길이 64 |
+| `password` | 본문 | string | 필수 | 최대 길이 256 |
+
+- **응답** `201` (만듦): `user_id`, `username`, `role`, `viewing`
+- **오류**: `401 authentication_failed`
+- 틀린 시도가 이어지면 잠시 막는다 (`too_many_attempts`).
+- 이름이 틀렸는지 비밀번호가 틀렸는지 구분해 주지 않는다.
+
+### GET /api/sessions/current
+
+지금 로그인한 사람이 누구인지 묻는다.
+
+- **응답** `200` (성공): `user_id`, `username`, `role`(`owner` 또는 `viewer`), `viewing`(조회 전용 계정이 보는 사용자의 이름)
+
+### DELETE /api/sessions/current
+
+로그아웃한다. 세션을 끝내고 쿠키를 지운다.
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- 조회 전용 계정도 부를 수 있다.
+
+## 계좌
+
+### GET /api/accounts/{account_id}/cash-flows
+
+계좌의 입출금 기록이다. 최근 200건이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `collected`(증권사가 내역을 주는지), `cash_flows[]`: `flow_id`, `flow_date`, `direction`, `category`, `amount_krw`, `remark`, `source`
+- **오류**: `404 account_not_found`
+
+### POST /api/accounts/{account_id}/cash-flows
+
+이체를 직접 적는다. 증권사가 입출금 내역을 주지 않는 계좌에 쓴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `flow_date` | 본문 | date | 필수 |  |
+| `direction` | 본문 | string | 필수 |  |
+| `amount_krw` | 본문 | number, string | 필수 |  |
+| `remark` | 본문 | string | 선택 | 최대 길이 100 |
+
+- **응답** `201` (만듦): 만든 행
+- **오류**: `422 invalid_direction`, `422 invalid_date`, `404 account_not_found`
+- 만든 행의 `category`는 항상 `transfer`이고 `source`는 `manual`이다.
+- 감사 로그에 남는다.
+
+### DELETE /api/accounts/{account_id}/cash-flows/{flow_id}
+
+직접 적은 행을 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `flow_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 cash_flow_not_found`, `409 cash_flow_from_broker`, `404 account_not_found`
+- 증권사에서 읽은 행은 지울 수 없다 (`cash_flow_from_broker`). 다음에 읽으면 다시 생기기 때문이다.
+
+### GET /api/accounts
+
+연결한 계좌의 목록이다.
+
+- **응답** `200` (성공): `accounts[]`: `account_id`, `account_alias`, `broker`, `environment`, `account_number_masked`, `masked_key`, `connection_status`, `verified_at`, `sync_status`, `sync_error`, `last_successful_sync_at`, `auto_enabled`
+
+### POST /api/accounts
+
+증권사 계좌를 연결한다. 키로 조회만 하는 호출을 먼저 해 보고, 실패하면 아무것도 저장하지 않는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `app_key` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 512 |
+| `app_secret` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 512 |
+| `broker` | 본문 | string | 필수 |  |
+| `environment` | 본문 | string | 선택 | 기본값 `real` |
+| `account_alias` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 30 |
+| `account_number` | 본문 | string | 선택 | 최대 길이 20 |
+
+- **응답** `201` (만듦): 계좌 상세와 같다
+- **오류**: `422 invalid_account_number`, `409 account_already_connected`
+- 키와 비밀 값은 응답에 다시 나오지 않는다. 가려진 키만 나온다.
+- 증권사가 거절하면 `broker_auth_failed`, 닿지 않으면 `broker_unavailable`이다.
+
+### GET /api/accounts/{account_id}
+
+계좌 한 개와 가장 최근 잔고다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 목록의 항목에 `as_of`, `cash_krw`, `equity_krw`, `buying_power_krw`, `positions[]`(`symbol`, `name`, `position_qty`, `sellable_qty`, `avg_price_krw`, `price_krw`, `value_krw`, `valuation_pnl_krw`)를 더한 것
+- **오류**: `404 account_not_found`
+
+### DELETE /api/accounts/{account_id}
+
+계좌와 그 기록을 지운다. 연결을 해제한 계좌만 지울 수 있다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `409 account_still_connected`, `404 account_not_found`
+
+### PUT /api/accounts/{account_id}/credentials/current
+
+계좌의 키를 바꾼다. 새 키가 같은 계좌에 닿아야 하고, 아니면 예전 연결이 그대로 남는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `app_key` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 512 |
+| `app_secret` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 512 |
+
+- **응답** `200` (성공): 계좌 상세와 같다
+- **오류**: `409 account_number_unknown`, `404 account_not_found`
+
+### DELETE /api/accounts/{account_id}/credentials/current
+
+연결을 해제한다. 키와 토큰을 지우고 기록은 남긴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 계좌 상세와 같다
+- **오류**: `404 account_not_found`
+
+### POST /api/accounts/{account_id}/connection-checks
+
+저장한 키로 잔고를 한 번 읽어 연결을 확인한다. 주문은 내지 않는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 계좌 상세와 같다
+- **오류**: `404 account_not_found`
+
+### POST /api/accounts/{account_id}/sync-runs
+
+잔고를 다시 읽는다. 요청 안에서 끝나므로 응답이 곧 결과다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 계좌 상세와 같다
+- **오류**: `404 account_not_found`
+
+### GET /api/portfolio
+
+고른 계좌들의 보유 종목을 종목별로 합친다. `account_ids`가 없으면 모든 계좌다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_ids` | 쿼리 | array | 선택 | |
+
+- **응답** `200` (성공): `as_of`, `cash_krw`, `equity_krw`, `buying_power_krw`, `positions[]`(`symbol`, `name`, `position_qty`, `sellable_qty`, `cost_krw`, `avg_price_krw`, `price_krw`, `value_krw`, `valuation_pnl_krw`, `lots`, `trading_status`, `is_managed`, `caution`), `accounts[]`
+- **오류**: `404 account_not_found`
+
+### GET /api/positions/{symbol}/history
+
+종목 한 개의 날마다의 보유와 평가손익이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 경로 | string | 필수 | |
+| `account_ids` | 쿼리 | array | 선택 | |
+| `start` | 쿼리 | string | 선택 | |
+| `end` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`)
+- **오류**: `404 account_not_found`
+
+## 주문과 체결 기록
+
+### GET /api/fills
+
+기간의 체결이다. 최근 것부터 나온다. 기간은 한국 날짜로 양 끝을 포함한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `start` | 쿼리 | date | 필수 | |
+| `end` | 쿼리 | date | 필수 | |
+| `account_ids` | 쿼리 | array | 선택 | |
+| `source` | 쿼리 | string | 선택 | |
+| `q` | 쿼리 | string | 선택 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `total`, `buy_amount_krw`, `sell_amount_krw`, `fills[]`(`fill_id`, `order_id`, `account_id`, `account_alias`, `executed_at`, `symbol`, `name`, `side`, `source`, `qty`, `price_krw`, `amount_krw`, `granularity`, `realized_pnl_krw`), `accounts[]`
+- **오류**: `422 invalid_period`
+
+### GET /api/orders/{order_id}
+
+주문 한 건과 그 체결, 실현손익이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `order_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `order_id`, `account_id`, `account_alias`, `symbol`, `name`, `side`, `source`, `origin`, `channel`, `status`, `ordered_at`, `order_price_krw`, `order_qty`, `filled_qty`, `avg_fill_price_krw`, `open_qty`, `broker_order_no`, `broker_order_date`, `fills[]`, `realized[]`, `realized_pnl_krw`, `realized_by_day`
+- **오류**: `404 order_not_found`
+
+### GET /api/dashboard
+
+대시보드를 한 번에 준다. 자산은 연결한 계좌에서, 체결과 손익은 사용자의 모든 계좌에서 온다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `month` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `today`, `has_accounts`, `has_connected`, `as_of`, `equity_krw`, `cash_krw`, `stock_value_krw`, `positions[]`, `today_realized_pnl_krw`, `today_sell_count`, `week`(`start`, `base_equity_krw`, `days[]`), `month`, `days[]`, `themes[]`, `recommendations`, `first_month`, `recent_fills[]`
+- `week.days[]`의 `return_pct`는 이체한 돈을 뺀 수익률이다. `net_transfer_krw`와 `profit_krw`가 함께 온다.
+- `themes[]`는 그 달의 날마다의 주도 테마다. 09:30까지의 거래대금 순으로 3개까지이고, 최소 거래대금에 못 미치면 빠진다.
+- `recommendations`는 아직 `{ready: false, stocks: []}`다.
+
+### GET /api/journal/days/{day}
+
+하루의 매매일지와 그날의 체결이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+
+- **응답** `200` (성공): `date`, `status`, `updated_at`, `memo`, `next_action`, `stock_notes`, `legacy_notes[]`, `fills[]`, `realized_pnl_krw`, `sell_count`
+
+### PUT /api/journal/days/{day}
+
+하루의 매매일지를 쓴다. 있으면 고쳐 쓴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+| `memo` | 본문 | string | 선택 | 최대 길이 20000 |
+| `next_action` | 본문 | string | 선택 | 최대 길이 500 |
+| `stock_notes` | 본문 | object | 선택 |  |
+| `status` | 본문 | string | 필수 |  |
+
+- **응답** `200` (성공): 읽기와 같다
+- **오류**: `422 future_date`, `422 invalid_input`, `422 journal_empty`
+- `status`가 `draft`이면 임시 저장, `saved`이면 저장이다.
+- 내용이 하나도 없으면 거절한다 (`journal_empty`).
+
+### DELETE /api/journal/days/{day}
+
+하루의 매매일지를 지운다. 체결 기록은 남는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+
+## 종목과 관심종목
+
+### GET /api/stocks
+
+이름이나 코드로 종목을 찾는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `q` | 쿼리 | string | 필수 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `stocks[]`: `symbol`, `name`, `market`, 거래 상태
+
+### GET /api/watch-groups
+
+관심 그룹과 그 종목이다.
+
+- **응답** `200` (성공): `groups[]`(`group_id`, `name`, `items[]`), `limit`(그룹 하나에 넣을 수 있는 종목 수)
+- `items[]`의 `price_krw`는 보유 종목이면 잔고의 현재가, 아니면 수집한 분봉의 마지막 종가다.
+
+### POST /api/watch-groups
+
+관심 그룹을 만든다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `name` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 20 |
+
+- **응답** `201` (만듦): 만든 그룹
+- **오류**: `422 invalid_input`, `409 group_name_taken`
+
+### DELETE /api/watch-groups/{group_id}
+
+관심 그룹을 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `group_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 group_not_found`
+- 배정이 쓰고 있는 그룹은 지울 수 없다.
+
+### POST /api/watch-groups/{group_id}/items
+
+그룹에 종목을 넣는다. 여러 개를 한 번에 넣는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `group_id` | 경로 | string | 필수 | |
+| `symbols` | 본문 | array | 필수 |  |
+
+- **응답** `200` (성공): 바뀐 그룹
+- **오류**: `422 group_full`, `422 unknown_symbol`, `404 group_not_found`
+- 이미 있는 종목은 건너뛴다.
+- 종목 목록에 없는 코드가 하나라도 있으면 아무것도 넣지 않는다 (`unknown_symbol`).
+
+### DELETE /api/watch-groups/{group_id}/items/{symbol}
+
+그룹에서 종목을 뺀다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `group_id` | 경로 | string | 필수 | |
+| `symbol` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 바뀐 그룹
+- **오류**: `404 group_not_found`
+
+## 전략과 백테스트
+
+### GET /api/factors
+
+팩터 목록과 팩터마다의 가장 최근 측정이다.
+
+- **응답** `200` (성공): `factors[]`: `key`, `name`, `group`, `source`, `formula`, `unit`, `kind`(`value` 또는 `condition`), `period`, `available`, `strategies[]`, `stat`
+- `stat`은 재지 않은 팩터에서 `null`이다.
+- 측정은 연구용 종목에서만 한다.
+
+### GET /api/factors/{key}
+
+팩터 한 개다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `key` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 목록의 항목과 같다. `stat`에 `ic`, `ic_ir`, `fifths`, `monthly`, `turnover_pct`, `spread_pct`, `condition`이 있다
+- **오류**: `404 factor_not_found`
+
+### GET /api/myfin-rules
+
+참고용으로 옮긴 예전 룰이다. 통과한 것부터 나온다.
+
+- **응답** `200` (성공): `rules[]`: `rule_key`, `name`, `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자
+
+### GET /api/strategies
+
+전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다.
+
+- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
+- `backtest`는 버전마다 가장 최근에 끝난 실행 가운데 수익률이 가장 높은 것이다. 정식 검증이 연구 실행보다 먼저다.
+- `real`은 그 전략의 버전이 만든 닫힌 계획의 합이다. 수수료와 세금을 빼기 전이다.
+
+### POST /api/strategies/{strategy_id}/versions
+
+숫자를 바꾼 새 버전을 만든다. 새 버전은 `untested`로 시작한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `strategy_id` | 경로 | string | 필수 | |
+| `params` | 본문 | object | 필수 |  |
+| `note` | 본문 | string | 선택 | 최대 길이 200 |
+
+- **응답** `201` (만듦): 만든 버전
+- **오류**: `404 strategy_not_found`, `422 invalid_params`, `409 version_exists`
+- 숫자가 같은 버전이 이미 있으면 거절한다 (`version_exists`).
+
+### POST /api/backtests
+
+백테스트를 요청한다. 바로 `202`로 답하고 서버가 뒤에서 돌린다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `version_id` | 본문 | string | 필수 |  |
+| `start_date` | 본문 | date | 필수 |  |
+| `end_date` | 본문 | date | 필수 |  |
+| `universe` | 본문 | 객체(`kind`, `group_id`, `symbols`) | 필수 |  |
+| `supply_filter` | 본문 | boolean | 선택 | 기본값 `false` |
+| `purpose` | 본문 | string | 선택 | 기본값 `research` |
+| `account` | 본문 | object | 선택 |  |
+| `criteria` | 본문 | object | 선택 |  |
+
+- **응답** `202` (받음, 뒤에서 실행): 실행 한 건. `status`가 `queued`다
+- **오류**: `404 version_not_found`, `422 invalid_purpose`, `422 invalid_period`, `404 group_not_found`, `422 invalid_universe`, `422 universe_empty`, `422 invalid_account`, `409 backtest_running`
+- `universe.kind`는 `watch_group`, `watch_all`(모든 관심종목), `bars_all`(분봉이 있는 전체 종목), `symbols` 가운데 하나다.
+- `purpose`가 `formal`이면 끝났을 때의 판정이 버전의 상태가 된다.
+- 돌고 있는 실행이 있으면 거절한다 (`backtest_running`).
+- 직접 보낸 종목은 300개까지, 서버가 만드는 넓은 대상은 3,000개까지다. 넘으면 `universe_too_large`다.
+
+### GET /api/backtests
+
+백테스트 실행의 목록이다. 최근 100건이다. `version_id`로 좁힌다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `version_id` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `backtests[]`: `run_id`, `strategy_key`, `strategy_name`, `version_id`, `version_no`, `purpose`, `status`, `progress_pct`, `error`, `start_date`, `end_date`, `universe`, `supply_filter`, `account`, `criteria`, `metrics`, `verdict`, `verdict_detail`, `created_at`, `finished_at`
+
+### GET /api/backtests/{run_id}
+
+백테스트 실행 한 건과 그 거래다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `run_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 목록의 항목에 `params`, `trades[]`, `daily[]`를 더한 것
+- **오류**: `404 backtest_not_found`
+- 진행 중이면 `progress_pct`를 보고 다시 묻는다.
+
+## 자동매매
+
+### GET /api/trading
+
+자동매매의 상태다. 전체 정지, 계좌마다의 스위치와 한도, 오늘의 계획이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`, `max_order_krw`, `daily_loss_limit_krw`, `stop`), `plans[]`
+- `plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.
+
+### PUT /api/trading/control
+
+모든 자동 주문을 멈추거나, 멈춤을 푼다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `halted` | 본문 | boolean | 필수 |  |
+| `reason` | 본문 | string | 선택 | 최대 길이 200 |
+
+- **응답** `200` (성공): `GET /trading`과 같다
+- 멈춤을 풀어도 그것만으로는 주문이 나가지 않는다. 계좌마다 스위치가 따로 있다.
+- 감사 로그에 남는다.
+
+### PUT /api/accounts/{account_id}/trading
+
+계좌의 자동매매 스위치와 한도를 정한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `auto_enabled` | 본문 | boolean | 필수 |  |
+| `max_order_krw` | 본문 | number, string | 필수 |  |
+| `daily_loss_limit_krw` | 본문 | number, string | 선택 |  |
+
+- **응답** `200` (성공): `GET /trading`의 `accounts[]` 항목과 같다
+- **오류**: `422 broker_orders_unsupported`, `409 account_disconnected`, `404 account_not_found`
+- 주문을 지원하지 않는 증권사의 계좌는 켤 수 없다.
+- 감사 로그에 전후 값이 남는다.
+
+### POST /api/accounts/{account_id}/trading/stops/{stop_id}/resolution
+
+사용자가 자동 중지를 확인하고 계좌가 다시 매매하게 한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `stop_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `GET /trading`의 `accounts[]` 항목과 같다
+- **오류**: `404 stop_not_found`, `404 account_not_found`
+
+### GET /api/assignments
+
+전략 배정의 목록이다.
+
+- **응답** `200` (성공): `assignments[]`, `group_limit`(한 배정이 보는 종목 수의 상한)
+
+### POST /api/assignments
+
+전략 버전을 계좌에 배정한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 본문 | string | 필수 |  |
+| `version_id` | 본문 | string | 필수 |  |
+| `watch_group_id` | 본문 | string | 필수 |  |
+| `budget_krw` | 본문 | number, string | 필수 |  |
+| `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
+| `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
+
+- **응답** `201` (만듦): 만든 배정
+- **오류**: `409 assignment_exists`
+- 정식 검증을 통과한 버전만 배정할 수 있다 (`version_not_passed`).
+- 같은 계좌에 같은 버전을 두 번 배정할 수 없다 (`assignment_exists`).
+- 관심 그룹의 종목이 상한보다 많으면 거절한다 (`group_too_large`).
+
+### PUT /api/assignments/{assignment_id}
+
+배정의 예산, 동시 보유 수, 대상 그룹, 스위치를 바꾼다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `assignment_id` | 경로 | string | 필수 | |
+| `account_id` | 본문 | string | 필수 |  |
+| `version_id` | 본문 | string | 필수 |  |
+| `watch_group_id` | 본문 | string | 필수 |  |
+| `budget_krw` | 본문 | number, string | 필수 |  |
+| `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
+| `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
+
+- **응답** `200` (성공): 바뀐 배정
+- **오류**: `422 assignment_fixed`
+- 계좌와 버전은 바꿀 수 없다. 다른 버전은 다른 배정이다 (`assignment_fixed`).
+
+### DELETE /api/assignments/{assignment_id}
+
+배정을 지운다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `assignment_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `409 assignment_busy`
+- 열려 있는 계획이 있으면 지울 수 없다 (`assignment_busy`).
+
+## 알림과 기록
+
+### GET /api/audit
+
+사용자의 기록이다. 최근 것부터 50건씩 나온다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `group` | 쿼리 | string | 선택 | |
+| `before` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `viewer`), `next_before`, `groups[]`
+- **오류**: `422 invalid_input`
+- 다음 쪽은 `before`에 앞 쪽의 `next_before`를 넣어 묻는다.
+- `group`으로 종류를 좁힌다.
+
+### GET /api/audit/{audit_id}
+
+기록 한 건이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `audit_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 목록의 항목과 같다
+- **오류**: `404 audit_not_found`
+
+### GET /api/notifications
+
+알림 채널과 최근에 보낸 알림이다.
+
+- **응답** `200` (성공): `channels[]`(`channel_id`, `kind`, `url_hint`, `events`, `enabled`, `created_at`, `last_sent_at`, `last_error`), `kinds[]`, `channel_limit`, `recent[]`
+- 웹훅 주소는 다시 나오지 않는다. 끝부분(`url_hint`)만 나온다.
+
+### POST /api/notifications/channels
+
+알림 채널을 더한다. Discord와 Slack의 웹훅 주소만 받는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `url` | 본문 | string | 필수 | 최대 길이 500 |
+| `events` | 본문 | array | 필수 |  |
+| `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
+
+- **응답** `201` (만듦): 만든 채널
+- **오류**: `422 invalid_webhook`, `409 too_many_channels`
+
+### PUT /api/notifications/channels/{channel_id}
+
+채널의 알림 종류와 스위치, 주소를 바꾼다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `channel_id` | 경로 | string | 필수 | |
+| `url` | 본문 | string | 선택 |  |
+| `events` | 본문 | array | 필수 |  |
+| `enabled` | 본문 | boolean | 필수 |  |
+
+- **응답** `200` (성공): 바뀐 채널
+- **오류**: `422 invalid_webhook`
+
+### DELETE /api/notifications/channels/{channel_id}
+
+채널을 지운다. 보낸 알림의 기록은 남는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `channel_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+
+### POST /api/notifications/channels/{channel_id}/test
+
+지금 시험 글을 한 번 보낸다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `channel_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): `sent`
+- **오류**: `502 notification_failed`
+- 전송이 실패하면 `502 notification_failed`이고 `detail`에 사유가 있다.
+
+## 상태
+
+### GET /api/health
+
+서버가 살아 있는지 묻는다. 로그인 없이 부른다.
+
+- **응답** `200` (성공): `status`
+
+## 다시 만드는 방법
+
+```bash
+cd backend
+PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short HEAD)" "../API 정의서.md"
+```
+
+경로에 설명이 없거나, 설명에 있는 경로가 코드에 없으면 이 명령이 실패한다. 요청 항목과 오류 코드는 코드에서 읽고, 하는 일과 응답 항목의 글은 같은 스크립트 안에 있다.
+
+서버를 띄우면 `/api/docs`에서 같은 경로를 바로 불러 볼 수 있다. 그 화면은 응답 항목을 보여 주지 않는다.
+
+## 변경 이력
+
+| 버전 | 날짜 | 내용 |
+| --- | --- | --- |
+| 1.0 | 2026-12-01 | 처음 작성. 경로 54개. |

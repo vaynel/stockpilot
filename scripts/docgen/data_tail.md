@@ -1,0 +1,42 @@
+## 데이터베이스 밖의 자료
+
+| 자료 | 위치 | 내용 |
+| --- | --- | --- |
+| 분봉 | Elasticsearch `myfin-ohlcv-min-YYYYMM` | 종목의 1분봉이다. 필드는 `ticker`, `trade_date`, `bar_time`, `open`, `high`, `low`, `close`, `volume`, `source`다. 문서의 ID는 종목과 시각이라 같은 봉을 다시 넣으면 고쳐 쓴다. 2025년 7월부터 있다. |
+| 분봉 캐시 | `/var/cache/stockpilot/bars/<YYYYMM>/<종목>` | Elasticsearch에서 읽은 분봉을 종목과 달로 나눠 둔 파일이다. 백테스트가 같은 달을 다시 읽지 않게 한다. 지워도 다시 만들어진다. |
+| 검증용 종목 | `/srv/stockpilot-infra/holdout-symbols.json` | 정식 검증에만 쓰는 266종목이다. 연구 실행과 팩터 측정은 이 종목을 읽지 않는다. |
+| 설정 | `/srv/stockpilot-infra/api.env` | 데이터베이스 주소, 암호화 키, 그 밖의 설정이다. git에 올리지 않는다. |
+| 백업 | `stockpilot-backup.timer` | 데이터베이스를 정해진 시각에 덤프한다. 절차는 [운영 및 장애 복구 문서](<운영%C2%B7장애 복구서.md>)에 있다. |
+
+분봉은 2026-11-26까지 MyFin이 약 1,000종목을 넣었다. 그 뒤로는 StockPilot이 관심종목만 넣는다. 넓은 종목의 수집은 아직 없다.
+
+## 자료가 들어오는 길
+
+| 표 | 넣는 곳 | 때 |
+| --- | --- | --- |
+| `account_snapshots`, `position_snapshots`, `account_daily`, `position_daily` | 수집 타이머 (`app.collect`) | 평일 07:50부터 20:10까지 5분마다 |
+| `orders`, `fills`, `realized_matches` | 수집 타이머, 감시 프로세스 | 5분마다, 그리고 자동 주문의 체결을 확인할 때 |
+| `cash_flows` | 수집 타이머, 화면 | 18:00 뒤에 하루 한 번 (키움). 한국투자는 사용자가 적는다 |
+| `trade_plans`, `order_intents`, `trade_plan_events` | 감시 프로세스 (`app.trading`) | 평일 08:55부터 15:40까지 1분마다 |
+| `daily_bars` | 수집 타이머 | 16:00 뒤에 하루 한 번 |
+| `supply_snapshots` | 감시 프로세스 | 하루 6번 |
+| `investor_daily` | 수집 타이머 | 18:00 뒤에 하루 한 번 |
+| `theme_days` | 수집 타이머 | 09:30과 15:45 뒤 |
+| `factor_stats` | 명령 (`python -m app.factors`) | 사람이 실행할 때 |
+| `backtest_runs`, `backtest_trades` | API 서버, 연구 스크립트 | 백테스트를 요청할 때 |
+| `notifications` | 주문 실행부, 수집 타이머 | 알릴 일이 생긴 그 트랜잭션에서 |
+
+## 다시 만드는 방법
+
+```bash
+cd backend
+PYTHONPATH=. ./run.sh python ../scripts/docgen/data.py "$(git rev-parse --short HEAD)" "$(./run.sh alembic current | tail -1 | cut -d' ' -f1)" "../데이터 설계서.md"
+```
+
+표나 열에 설명이 없으면 이 명령이 실패한다. 설명은 같은 스크립트 안에 있다.
+
+## 변경 이력
+
+| 버전 | 날짜 | 내용 |
+| --- | --- | --- |
+| 1.0 | 2026-12-01 | 처음 작성. 표 39개. |
