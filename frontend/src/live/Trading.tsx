@@ -92,8 +92,8 @@ interface Version {
   status: string
 }
 
-const stateNames = { waiting: '진입 대기', entering: '진입 주문 중', holding: '보유', exiting: '청산 주문 중', closed: '종료' } as const
-const closeNames: Record<string, string> = { expired: '신호 없이 마감', unfilled: '진입 미체결', stop: '손절', trail: '추적 청산', time: '시간 청산', manual: '직접 종료', refused: '주문 불가', chase: '추격 상한 초과', size: '한 주도 못 삼' }
+export const stateNames = { waiting: '진입 대기', entering: '진입 주문 중', holding: '보유', exiting: '청산 주문 중', closed: '종료' } as const
+export const closeNames: Record<string, string> = { expired: '신호 없이 마감', unfilled: '진입 미체결', stop: '손절', trail: '추적 청산', time: '시간 청산', manual: '직접 종료', refused: '주문 불가', chase: '추격 상한 초과', size: '한 주도 못 삼' }
 // Why an order was held back or refused, in the investor's words.
 const holdNames: Record<string, string> = {
   halted: '전체 정지 중',
@@ -114,7 +114,7 @@ const holdNames: Record<string, string> = {
   broker_auth_failed: '증권사가 키를 거부',
 }
 const orderStatusNames: Record<string, string> = { created: '대기', held: '보류', sending: '전송 중', unknown: '접수 확인 중', accepted: '접수', rejected: '거절', cancelled: '취소', done: '완료' }
-const eventNames: Record<string, string> = {
+export const eventNames: Record<string, string> = {
   created: '계획 생성', signal: '진입 신호', signal_skipped: '신호를 건너뜀', order_held: '주문 보류', order_accepted: '주문 접수', order_rejected: '주문 거절', order_unknown: '접수 확인 필요',
   order_found: '증권사에서 주문 확인', order_not_found: '증권사에 주문 없음', filled: '체결', cancel_requested: '잔량 취소 요청', cancel_failed: '취소 실패', exit_signal: '청산 신호', exit_reduced: '매도 수량 줄임', closed: '계획 종료',
 }
@@ -129,7 +129,7 @@ function watcherLate(seen: string | null) {
   const working = now.getUTCDay() >= 1 && now.getUTCDay() <= 5 && minutes >= 8 * 60 + 58 && minutes <= 15 * 60 + 40
   return working && (!seen || Date.now() - Date.parse(seen) > 3 * 60_000)
 }
-function detailText(kind: string, detail: Record<string, unknown> | null) {
+export function detailText(kind: string, detail: Record<string, unknown> | null) {
   if (!detail) return ''
   const reason = String(detail.reason ?? '')
   if (kind === 'order_held') return holdNames[reason] ?? reason

@@ -9,6 +9,7 @@ import { sampleDate } from './orders'
 import { Crumb } from './workspace/Frame'
 import { backLink, logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
+import { PlanCompare as LivePlanCompare, PlanDecision as LivePlanDecision, PlanLog as LivePlanLog, PlanReplay as LivePlanReplay } from './live/Plans'
 import { CriteriaPage as LiveCriteria, Goal as LiveGoal, Services as LiveServices } from './live/Preferences'
 import { AccountSettings, AlertSettings, GoalSettings, Login, ModelSettings } from './settings/Settings'
 import type { Section } from './workspace/nav'
@@ -55,11 +56,11 @@ const strategyScreens = {
   bar: demo ? BarPage : LiveCriteria,
   research: Research,
   result: Result,
-  replay: Replay,
-  compare: Compare,
+  replay: demo ? Replay : LivePlanReplay,
+  compare: demo ? Compare : LivePlanCompare,
   watch: demo ? Watch : LiveWatch,
-  decision: Decision,
-  log: SessionLog,
+  decision: demo ? Decision : LivePlanDecision,
+  log: demo ? SessionLog : LivePlanLog,
   audit: demo ? AuditLog : LiveAuditLog,
   auditDetails: demo ? AuditDetail : LiveAuditDetail,
   reports: ReportList,
@@ -75,7 +76,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'log', 'decision', 'replay', 'compare', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

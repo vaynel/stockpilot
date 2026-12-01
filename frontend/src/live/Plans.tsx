@@ -1,0 +1,353 @@
+import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { won } from '../orders'
+import { Badge, DataTable, none } from '../strategy/Table'
+import { Frame } from '../workspace/Frame'
+import { backLink, onward } from '../workspace/nav'
+import { api, explain, kst } from './api'
+import { FilterBar } from './FilterBar'
+import { closeNames, detailText, eventNames, stateNames } from './Trading'
+
+// One plan is one attempt of a strategy at one stock on one day. The screens call it a round.
+interface PlanRow {
+  plan_id: string
+  trade_date: string
+  account_alias: string
+  symbol: string
+  name: string
+  strategy_name: string | null
+  version_no: number | null
+  state: keyof typeof stateNames
+  close_reason: string | null
+  signal_at: string | null
+  entry_qty: number
+  bought_krw: number
+  sold_krw: number
+  pnl_krw: number | null
+}
+interface PlanRecord extends PlanRow {
+  budget_krw: number
+  line_price_krw: number | null
+  candidate_line_krw: number | null
+  chase_limit_krw: number | null
+  atr_pct: number | null
+  stop_pct: number
+  trail_pct: number
+  exit_time: string
+  hold_days: number
+  avg_entry_krw: number | null
+  avg_exit_krw: number | null
+  signal_price_krw: number | null
+  skip_reason: string | null
+  created_at: string
+  events: { at: string; kind: string; detail: Record<string, unknown> | null }[]
+  orders: { intent_id: string; purpose: string; qty: number; filled_qty: number; status: string; order_id: string | null }[]
+}
+interface Replay {
+  ready: boolean
+  missing: string | null
+  traded: boolean
+  skipped: Record<string, number>
+  rows: { label: string; actual: string; replayed: string; verdict: 'same' | 'different' | 'info' }[]
+  first_difference: string | null
+}
+
+const day = (date: string) => date.slice(5).replace('-', '.')
+const money = (value: number | null) => (value === null ? none : won(Math.round(Number(value))))
+const signed = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + won(Math.abs(Math.round(value)))
+const strategyOf = (p: PlanRow) => (p.strategy_name ? p.strategy_name + ' v' + p.version_no : '직접 만든 계획')
+const titleOf = (p: PlanRow) => p.name + ', ' + day(p.trade_date) + ' 회차'
+// What became of a plan, in one word for the list.
+function outcome(p: PlanRow) {
+  if (p.state !== 'closed') return <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>
+  return <Badge tone={p.entry_qty ? 'ok' : 'none'}>{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge>
+}
+const reasonName = (text: string) => closeNames[text] ?? text
+const missingNames: Record<string, string> = { no_version: '직접 만든 계획이라 다시 돌릴 전략 버전이 없습니다.', no_bars: '그날의 분봉이 저장돼 있지 않습니다.' }
+const periods: [string, string][] = [['1', '오늘'], ['7', '최근 7일'], ['30', '최근 30일'], ['90', '최근 90일']]
+
+function Facts({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="work-facts">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+function usePlan(params: URLSearchParams) {
+  const id = params.get('run') ?? ''
+  const [plan, setPlan] = useState<PlanRecord | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setPlan(null)
+    setError('')
+    api<PlanRecord>('GET', '/trading/plans/' + encodeURIComponent(id)).then(setPlan, (reason) => setError(explain(reason)))
+  }, [id])
+  return { id, plan, error }
+}
+function Missing({ screen, title, params, error }: { screen: string; title: string; params: URLSearchParams; error: string }) {
+  return (
+    <Frame screen={screen} title={title} params={params} caption="">
+      <section className="card">
+        {error ? (
+          <>
+            <p role="alert">회차를 찾을 수 없습니다. {error}</p>
+            <div className="work-actions">
+              <a href="#/log">회차 실행 이력</a>
+            </div>
+          </>
+        ) : (
+          <p role="status">불러오는 중입니다.</p>
+        )}
+      </section>
+    </Frame>
+  )
+}
+
+// Every plan of the chosen days: what the strategy tried and what came of it.
+export function PlanLog({ params }: { params: URLSearchParams }) {
+  const days = periods.some(([key]) => key === params.get('days')) ? params.get('days')! : '7'
+  const [plans, setPlans] = useState<PlanRow[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setPlans(null)
+    const end = kst(new Date().toISOString()).date
+    const start = new Date(Date.parse(end + 'T00:00:00Z') - (Number(days) - 1) * 86_400_000).toISOString().slice(0, 10)
+    api<{ plans: PlanRow[] }>('GET', '/trading/plans?start=' + start + '&end=' + end).then(
+      (r) => (setPlans(r.plans), setError('')),
+      (reason) => (setPlans([]), setError(explain(reason))),
+    )
+  }, [days])
+  const traded = (plans ?? []).filter((p) => p.entry_qty > 0).length
+  return (
+    <Frame screen="log" title="회차 실행 이력" params={params} caption="전략이 하루에 한 종목을 사고파는 시도 한 번이 한 회차입니다">
+      <section className="card" aria-labelledby="plan-log-title">
+        <FilterBar
+          title="회차 조회"
+          label="기간"
+          value={days}
+          options={periods}
+          onApply={(value) => {
+            const query = new URLSearchParams(params)
+            if (value === '7') query.delete('days')
+            else query.set('days', value)
+            location.replace('#/log' + (query.size ? '?' + query : ''))
+          }}
+        />
+        <div className="list-head">
+          <h2 id="plan-log-title">회차</h2>
+          <small role="status">{plans === null ? '불러오는 중' : plans.length + '건, 매매한 회차 ' + traded + '건'}</small>
+        </div>
+        {error && (
+          <p className="field-error" role="alert">
+            {error}
+          </p>
+        )}
+        {plans !== null && !plans.length && !error && <p className="muted">이 기간에 만든 회차가 없습니다. 배정이 켜져 있고 시장 조건이 맞는 날에 회차가 생깁니다.</p>}
+        {!!plans?.length && (
+          <DataTable
+            grid
+            label="회차 실행 이력"
+            columns={[{ label: '날짜' }, { label: '종목' }, { label: '전략', detail: true }, { label: '계좌', detail: true }, { label: '결과' }, { label: '신호', detail: true }, { label: '수량', numeric: true, detail: true }, { label: '손익', numeric: true }]}
+            rows={plans.map((p) => ({
+              key: p.plan_id,
+              href: onward('log', 'decision', params, { run: p.plan_id }),
+              cells: [
+                day(p.trade_date),
+                <a href={onward('log', 'decision', params, { run: p.plan_id })}>
+                  <strong>{p.name}</strong> <small className="muted">{p.symbol}</small>
+                </a>,
+                strategyOf(p),
+                p.account_alias,
+                outcome(p),
+                p.signal_at ?? none,
+                p.entry_qty ? p.entry_qty.toLocaleString('ko-KR') + '주' : none,
+                p.pnl_krw === null ? none : <span className={p.pnl_krw > 0 ? 'buy' : p.pnl_krw < 0 ? 'sell' : undefined}>{signed(p.pnl_krw)}</span>,
+              ],
+            }))}
+          />
+        )}
+      </section>
+    </Frame>
+  )
+}
+
+// What one plan decided: the line it waited for, how it sized its stops, and what it did.
+export function PlanDecision({ params }: { params: URLSearchParams }) {
+  const { id, plan, error } = usePlan(params)
+  if (!plan) return <Missing screen="decision" title="회차 판단 기록" params={params} error={error} />
+  const order = plan.orders.find((o) => o.order_id)
+  return (
+    <Frame screen="decision" title="회차 판단 기록" params={params} caption="">
+      <div className="card-row work-panels">
+        <section className="card" aria-labelledby="decision-title">
+          <h2 id="decision-title">
+            {titleOf(plan)} {outcome(plan)}
+          </h2>
+          <div className="work-metric">
+            <small>산 수량</small>
+            <strong>{plan.entry_qty ? plan.entry_qty.toLocaleString('ko-KR') + '주' : '사지 않음'}</strong>
+          </div>
+          <Facts
+            items={[
+              ['계좌', plan.account_alias],
+              ['전략과 버전', strategyOf(plan)],
+              ['신호 시각', plan.signal_at ?? (plan.skip_reason ? '신호는 났지만 건너뜀' : none)],
+              ['평균 매수가', money(plan.avg_entry_krw)],
+              ['평균 매도가', money(plan.avg_exit_krw)],
+              ['손익 (수수료와 세금 전)', plan.pnl_krw === null ? none : <span className={plan.pnl_krw > 0 ? 'buy' : plan.pnl_krw < 0 ? 'sell' : undefined}>{signed(plan.pnl_krw)}</span>],
+            ]}
+          />
+        </section>
+        <section className="card" aria-labelledby="evidence-title">
+          <h2 id="evidence-title">판단 근거</h2>
+          <Facts
+            items={[
+              ['넘어야 한 선', money(plan.line_price_krw ?? plan.candidate_line_krw)],
+              ['신호가 난 분의 종가', money(plan.signal_price_krw)],
+              ['추격 상한', money(plan.chase_limit_krw)],
+              ['건너뛴 까닭', plan.skip_reason ? reasonName(plan.skip_reason) : none],
+              ['ATR 비율', plan.atr_pct === null ? none : Number(plan.atr_pct).toFixed(2) + '%'],
+              ['손절 폭과 추적 폭', Number(plan.stop_pct).toFixed(2) + '%, ' + Number(plan.trail_pct).toFixed(2) + '%'],
+              ['청산 시각', plan.hold_days ? plan.hold_days + '거래일 뒤 ' + plan.exit_time : '당일 ' + plan.exit_time],
+              ['배정 예산', money(plan.budget_krw)],
+            ]}
+          />
+          <div className="work-actions">
+            {order && <a href={'#/orders/' + order.order_id}>주문 상세</a>}
+            <a href={onward('decision', 'replay', params, { run: id })}>전략 연구에서 회차 재생</a>
+          </div>
+        </section>
+      </div>
+      <section className="card" aria-labelledby="plan-events-title">
+        <h2 id="plan-events-title">일어난 일</h2>
+        <DataTable
+          grid
+          label="회차에 일어난 일"
+          columns={[{ label: '시각' }, { label: '사건' }, { label: '내용', wide: true }]}
+          rows={plan.events.map((e, i) => ({ key: String(i), cells: [kst(e.at).time.slice(0, 5), eventNames[e.kind] ?? e.kind, detailText(e.kind, e.detail) || none] }))}
+        />
+      </section>
+    </Frame>
+  )
+}
+
+// The plan beside what is needed to play its day again.
+export function PlanReplay({ params }: { params: URLSearchParams }) {
+  const { id, plan, error } = usePlan(params)
+  if (!plan) return <Missing screen="replay" title="회차 재생" params={params} error={error} />
+  const fromDecision = backLink('replay', params)?.[0].startsWith('#/decision')
+  const playable = plan.strategy_name !== null
+  return (
+    <Frame screen="replay" title="회차 재생" params={params} caption="">
+      <div className="card-row work-panels">
+        <section className="card" aria-labelledby="replay-origin">
+          <h2 id="replay-origin">
+            {titleOf(plan)} <Badge tone="none">실계좌 기록</Badge>
+          </h2>
+          <div className="work-metric">
+            <small>실제 체결</small>
+            <strong>{plan.entry_qty ? plan.entry_qty.toLocaleString('ko-KR') + '주' : '사지 않음'}</strong>
+          </div>
+          <Facts
+            items={[
+              ['계좌', plan.account_alias],
+              ['적용 버전', strategyOf(plan)],
+              ['신호 시각', plan.signal_at ?? none],
+              ['평균 매수가', money(plan.avg_entry_krw)],
+            ]}
+          />
+          {!fromDecision && (
+            <div className="work-actions">
+              <a href={onward('replay', 'decision', params, { run: id })}>회차 판단 기록</a>
+            </div>
+          )}
+        </section>
+        <section className="card" aria-labelledby="replay-input">
+          <h2 id="replay-input">
+            재생 자료 <Badge tone={playable ? 'ok' : 'bad'}>{playable ? '재생 가능' : '재생 불가'}</Badge>
+          </h2>
+          <p>저장된 분봉으로 그날의 신호와 수량, 청산을 백테스트와 같은 방법으로 다시 계산합니다. 주문은 보내지 않고 결과도 저장하지 않습니다.</p>
+          <Facts
+            items={[
+              ['전략 버전', playable ? '확보' : '없음'],
+              ['예산과 주문 한도', '계획의 예산 ' + won(Math.round(Number(plan.budget_krw)))],
+              ['분봉', '재생할 때 확인'],
+            ]}
+          />
+          {playable ? (
+            <div className="work-actions">
+              <a className="primary" href={onward('replay', 'compare', params, { run: id })}>
+                재생하고 실전과 비교
+              </a>
+            </div>
+          ) : (
+            <p className="notice">{missingNames.no_version}</p>
+          )}
+        </section>
+      </div>
+    </Frame>
+  )
+}
+
+// The replay laid beside the record, line by line. The first line that differs is named.
+export function PlanCompare({ params }: { params: URLSearchParams }) {
+  const { id, plan, error } = usePlan(params)
+  const [replay, setReplay] = useState<Replay | null>(null)
+  const [failed, setFailed] = useState('')
+  useEffect(() => {
+    setReplay(null)
+    setFailed('')
+    if (plan) api<Replay>('POST', '/trading/plans/' + id + '/replays').then(setReplay, (reason) => setFailed(explain(reason)))
+  }, [plan?.plan_id])
+  if (!plan) return <Missing screen="compare" title="실전과 재생 비교" params={params} error={error} />
+  const first = replay?.first_difference ?? null
+  const text = (label: string, value: string) => (label === '청산 사유' ? reasonName(value) : value)
+  const skipped = Object.entries(replay?.skipped ?? {})
+  return (
+    <Frame screen="compare" title="실전과 재생 비교" params={params} caption="">
+      <section className="card" aria-labelledby="compare-title">
+        <h2 id="compare-title">
+          {titleOf(plan)} {replay?.ready && <Badge tone={first ? 'bad' : 'ok'}>{first ? '첫 불일치: ' + first : '모든 항목 일치'}</Badge>}
+        </h2>
+        {failed && (
+          <p className="field-error" role="alert">
+            {failed}
+          </p>
+        )}
+        {!replay && !failed && <p role="status">재생하는 중입니다.</p>}
+        {replay && !replay.ready && <p className="notice">재생하지 못했습니다. {missingNames[replay.missing ?? ''] ?? replay.missing}</p>}
+        {replay?.ready && (
+          <>
+            <p>{first ? first + '부터 달라졌습니다. 그 앞의 항목은 실전과 같습니다.' : '재생 결과가 실전 기록과 같습니다.'} 가격은 0.5% 안이면 같다고 봅니다.</p>
+            <DataTable
+              compact
+              grid
+              label="실전과 재생 비교"
+              columns={[{ label: '비교 항목' }, { label: '실전 기록', numeric: true }, { label: '재생 결과', numeric: true }, { label: '판정' }]}
+              rows={replay.rows.map((r) => ({
+                key: r.label,
+                tone: r.verdict === 'different' ? ('diff' as const) : undefined,
+                cells: [
+                  r.label,
+                  text(r.label, r.actual),
+                  text(r.label, r.replayed),
+                  r.verdict === 'info' ? <Badge tone="none">견주지 않음</Badge> : <Badge tone={r.verdict === 'same' ? 'ok' : 'bad'}>{r.verdict === 'same' ? '일치' : r.label === first ? '첫 불일치' : '불일치'}</Badge>,
+                ],
+              }))}
+            />
+            <p className="help">손익은 견주지 않습니다. 실전 값은 수수료와 세금을 빼기 전이고, 재생 값은 뺀 뒤입니다.</p>
+            {!!skipped.length && <p className="help">재생이 버린 신호: {skipped.map(([reason, count]) => reasonName(reason) + ' ' + count + '건').join(', ')}</p>}
+          </>
+        )}
+        <div className="work-actions">
+          <a href={onward('compare', 'decision', params, { run: id })}>회차 판단 기록</a>
+        </div>
+      </section>
+    </Frame>
+  )
+}

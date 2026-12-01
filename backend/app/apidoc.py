@@ -78,6 +78,9 @@ R = {
     "PUT /settings/service-keys/{provider}": ("서비스의 키를 저장한다. 그 서비스에 한 번 물어 키가 맞을 때만 저장한다.", "서비스 한 개", ["키의 모양이 틀리면 `key_format`, 서비스가 키를 거절하면 `key_refused`다. `detail`에 서비스의 답이 온다.", "서비스가 답하지 않거나 하루 호출 수를 넘겼으면 `503`이고 저장하지 않는다. 저장해 둔 키는 그대로 남는다.", "감사 로그에 남는다. 키는 기록하지 않는다."]),
     "POST /settings/service-keys/{provider}/checks": ("저장한 키로 서비스에 다시 물어 확인한다.", "서비스 한 개", []),
     "DELETE /settings/service-keys/{provider}": ("저장한 키를 지운다.", "본문 없음", []),
+    "GET /trading/plans": ("매매 계획의 기록이다. 계획은 전략이 하루에 한 종목을 사고파는 시도 한 번이고, 화면에서는 회차라고 부른다.", "`start`, `end`, `plans[]`", ["날짜를 주지 않으면 최근 7일이다. 한 번에 92일까지 묻는다 (`invalid_period`).", "`account_id`로 계좌를 좁힌다."]),
+    "GET /trading/plans/{plan_id}": ("계획 한 건의 판단 기록이다. 넘어야 했던 선, 손절과 추적 폭, 주문과 사건을 준다.", "계획 한 건", ["`candidate_line_krw`는 넓은 대상 배정이 아침에 고른 선이다. 관심 그룹의 계획에는 없다."]),
+    "POST /trading/plans/{plan_id}/replays": ("계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다. 주문을 보내지 않고 아무것도 저장하지 않는다.", "`ready`, `missing`, `traded`, `skipped`, `rows[]`(`label`, `actual`, `replayed`, `verdict`), `first_difference`", ["백테스트 엔진을 그 종목과 그 날에 계획의 버전과 예산으로 돌린다.", "가격은 0.5% 안이면 같다고 본다. 재생은 분봉의 시가에 체결하고 실제는 호가에 체결하기 때문이다.", "손익은 견주지 않는다. 실제 값은 수수료와 세금을 빼기 전이고 재생 값은 뺀 뒤다.", "직접 만든 계획은 버전이 없어 재생하지 못한다 (`missing`이 `no_version`)."]),
     "GET /health": ("서버가 살아 있는지 묻는다. 로그인 없이 부른다.", "`status`", []),
 }
 HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found"}
