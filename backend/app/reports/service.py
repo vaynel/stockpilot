@@ -62,6 +62,7 @@ def read_disclosures(db: Session, user: User, today: date) -> list[str]:
         disclosures.refresh_corps(db, key)
         held = [symbol for symbol, users in disclosures.held_by(db).items() if user.user_id in users]
         found = disclosures.read(db, key, held, today, every=timedelta(hours=1))
+        disclosures.alert(db, found["new_risk"], today)  # the same message the collector would store, once
         return ["disclosures:" + found["error"]] if found["error"] else []
     except disclosures.DartError as error:
         db.rollback()

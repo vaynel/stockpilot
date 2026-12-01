@@ -227,3 +227,49 @@ def test_a_risk_disclosure_keeps_a_stock_out_of_the_plans_only_when_the_investor
         db.get(UserSetting, db.scalar(select(User.user_id))).exclude_risk_disclosures = False
         db.commit()
         assert disclosures.candidates(db, date.today()) == set()
+
+
+def test_a_new_risk_disclosure_of_a_held_stock_is_told_once_to_the_channels_that_ask_for_it(signed_in, fake, dart):
+    import json
+
+    from app import notify
+    from app.models import Notification, Stock
+
+    sent = []
+
+    def webhook(request: httpx.Request) -> httpx.Response:
+        sent.append((request.url.host, json.loads(request.content).get("content")))
+        return httpx.Response(204)
+
+    notify.transport = httpx.MockTransport(webhook)
+    try:
+        connect(signed_in)  # holds NAVER and 삼성전자
+        group = signed_in.post("/api/watch-groups", json={"name": "반도체"}).json()["group_id"]
+        with session_factory()() as db:
+            db.merge(Stock(symbol="000660", name="SK하이닉스", market="KOSPI"))
+            db.commit()
+        signed_in.post(f"/api/watch-groups/{group}/items", json={"symbols": ["000660"]})
+        signed_in.put("/api/settings/service-keys/dart", json={"api_key": GOOD})
+        assert "risk_disclosure" in signed_in.get("/api/notifications").json()["kinds"]
+        wanted = signed_in.post("/api/notifications/channels", json={"url": "https://discord.com/api/webhooks/123456/abcdefWXYZ", "events": ["risk_disclosure"]})
+        other = signed_in.post("/api/notifications/channels", json={"url": "https://hooks.slack.com/services/T000/B000/secretTAIL", "events": ["filled"]})
+        assert wanted.status_code == 201 and wanted.json()["events"] == ["risk_disclosure"] and other.status_code == 201
+        # A held stock files a capital reduction today and filed a rights offering twenty days ago. A watched stock files an embezzlement charge.
+        dart["filings"] = {"00126380": [(0, "20261201000001", "감자결정"), (20, "20261111000002", "유상증자결정"), (1, "20261130000005", "분기보고서")], "00164779": [(0, "20261201000003", "횡령ㆍ배임혐의발생")]}
+        with session_factory()() as db:
+            found = disclosures.collect_due(db, now())
+            assert (len(found["new_risk"]), found["alerts"]) == (3, 1)
+            notes = db.scalars(select(Notification)).all()
+            today = now().astimezone(KST).date()
+            # Only the held stock, and only the filing of the last three days: the first reading of a stock goes back thirty.
+            assert [(n.kind, n.text) for n in notes] == [("risk_disclosure", f"[보유 종목 위험 공시] 회사(005930) {today.month}월 {today.day}일 접수: 감자결정. 위험 낱말: 감자. https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000001")]
+            assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0}
+            assert [host for host, _ in sent] == ["discord.com"]
+            # Reading again finds nothing new and tells nothing twice, even if the same filing is handed over again.
+            for corp in db.scalars(select(DartCorp)):
+                corp.checked_at = None
+            db.commit()
+            assert disclosures.collect_due(db, now())["alerts"] == 0
+            assert disclosures.alert(db, found["new_risk"], today) == 1 and len(db.scalars(select(Notification)).all()) == 1
+    finally:
+        notify.transport = None

@@ -1,4 +1,4 @@
-"""Messages to the investor's Discord or Slack: orders, fills, automatic stops and a watcher that stopped.
+"""Messages to the investor's Discord or Slack: orders, fills, automatic stops, a watcher that stopped and a risk disclosure of a held stock.
 
 A notification is stored in the transaction of the change that caused it (`emit`), so it exists exactly when the change
 does. `deliver` sends the stored ones afterwards. The watcher calls it every minute and the collector every five, so a
@@ -18,7 +18,7 @@ from .models import Notification, NotificationChannel
 from .security import decrypt_json, encrypt_json, mask_tail
 
 # What a channel can ask for, in the order the screen lists them.
-KINDS = ("order_sent", "order_accepted", "order_rejected", "filled", "order_cancelled", "account_stopped", "watcher_stalled")
+KINDS = ("order_sent", "order_accepted", "order_rejected", "filled", "order_cancelled", "account_stopped", "watcher_stalled", "risk_disclosure")
 # A message that failed this often is given up.
 ATTEMPTS = 5
 # A message older than this is not sent any more: by then it would mislead more than it tells.

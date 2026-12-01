@@ -39,6 +39,7 @@ export const kindNames: Record<string, [string, string]> = {
   order_cancelled: ['주문 취소', '증권사에서 잔량 취소가 확정됐을 때. 취소된 수량과 이미 체결된 수량을 보냅니다'],
   account_stopped: ['계좌 자동 중지', '하루 손실 한도에 닿았거나 주문이 3회 연속 거절됐을 때'],
   watcher_stalled: ['감시 프로세스 멈춤', '장중에 감시가 3분 넘게 돌지 않을 때. 5분마다 확인합니다'],
+  risk_disclosure: ['보유 종목 위험 공시', '보유 종목에 유상증자, 감자, 거래정지 같은 위험 공시가 접수됐을 때. DART 키가 있어야 하고 종목마다 6시간에 한 번 확인합니다'],
 }
 const sentNames = { pending: '전송 대기', sent: '전송', failed: '전송 실패', skipped: '보내지 않음' } as const
 const nameOf = (c: Channel) => channelNames[c.kind] + ' ' + c.url_hint

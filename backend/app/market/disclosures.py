@@ -22,7 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .. import external
+from .. import external, notify
 from ..auth import now
 from ..brokers.base import KST
 from ..db import session_factory
@@ -39,6 +39,8 @@ CORP_LIST_EVERY = timedelta(days=7)
 # Calls one run of the collector may make, so a long list of stocks does not hold the run up.
 PER_RUN = 150
 PAGE = 100
+# A risk disclosure received longer ago than this is stored without telling anyone: the first reading of a stock goes back 30 days.
+ALERT_DAYS = 3
 VIEWER = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo="
 
 
@@ -158,6 +160,20 @@ def held_by(db: Session) -> dict[str, set[int]]:
     return found
 
 
+def alert(db: Session, new_risk: list[dict], today: date) -> int:
+    """Stores a notification for each investor who holds a stock with a new risk disclosure. One per investor and filing, whoever read it first."""
+    held, count = held_by(db), 0
+    for row in new_risk:
+        if row["rcept_dt"] < today - timedelta(days=ALERT_DAYS):
+            continue
+        for user_id in sorted(held.get(row["symbol"], ())):
+            notify.emit(db, user_id, "risk_disclosure", f"[보유 종목 위험 공시] {row['corp_name']}({row['symbol']}) {row['rcept_dt'].month}월 {row['rcept_dt'].day}일 접수: {row['report_nm']}. "
+                        f"위험 낱말: {row['risk_words']}. {VIEWER}{row['rcept_no']}", dedupe=f"risk_disclosure:{user_id}:{row['rcept_no']}")
+            count += 1
+    db.commit()
+    return count
+
+
 def followed(db: Session, user_id: int | None = None) -> list[str]:
     """The stocks whose filings are read: held or in a watch group. Of one investor, or of everyone."""
     held = held_by(db)
@@ -188,7 +204,7 @@ def collect_due(db: Session, moment: datetime, force: bool = False) -> dict | No
     listed = refresh_corps(db, key)
     today = moment.astimezone(KST).date()
     found = read(db, key, sorted(set(followed(db)) | candidates(db, today)), today, every=timedelta(0) if force else EVERY, limit=None if force else PER_RUN)
-    return {**found, "listed": listed}
+    return {**found, "listed": listed, "alerts": alert(db, found["new_risk"], today)}
 
 
 def between(db: Session, symbols: list[str], start: date, end: date, risk_only: bool = False, limit: int | None = None) -> list[Disclosure]:
