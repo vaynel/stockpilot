@@ -20,7 +20,7 @@ export function FactorList({ params }: { params: URLSearchParams }) {
   const [form, setForm] = useState({ name: '', kind: '계산식' as Factor['kind'], formula: '', period: '일봉', available: '전날 장 마감 뒤', trainedTo: sampleDate })
   const [error, setError] = useState('')
   return (
-    <Frame screen="factors" title="팩터" params={params} caption="전략의 조건에 쓰는 값입니다">
+    <Frame screen="factors" title="팩터" params={params} caption="">
       <section className="card" aria-labelledby="factor-list-title">
         <div className="list-head">
           <h2 id="factor-list-title">

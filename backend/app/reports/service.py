@@ -15,7 +15,7 @@ from ..brokers.base import KST
 from ..db import session_factory
 from ..market import series
 from ..models import Report, User
-from . import weekly
+from . import portfolio, weekly
 
 # A report still being written after this long is taken as failed.
 STALE_MINUTES = 10
@@ -38,10 +38,41 @@ def create_weekly(db: Session, user: User, monday: date) -> Report:
     return report
 
 
+def create_portfolio(db: Session, user: User, today: date) -> Report:
+    """One portfolio report per investor and day: asking again on the same day rewrites the same row."""
+    report = db.scalar(select(Report).where(Report.user_id == user.user_id, Report.kind == "portfolio", Report.period_end == today))
+    if report is None:
+        report = Report(user_id=user.user_id, kind="portfolio", period_start=today - timedelta(days=7 * portfolio.WEEKS), period_end=today, title="포트폴리오 종합 리포트")
+        db.add(report)
+    report.status, report.error, report.finished_at, report.created_at = "writing", None, None, now()
+    db.flush()
+    return report
+
+
+def write_portfolio(db: Session, report: Report, user: User) -> None:
+    today = report.period_end
+    try:  # beta and the eight weeks need KOSPI for about five months
+        series.refresh_index(db, "kospi", today - timedelta(days=160), today)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+    found = portfolio.facts(db, user, today)
+    body = portfolio.text(found)
+    report.facts, report.body, report.title = jsonable_encoder(found), body, body["conclusion"]
+    report.warnings = ["themes", "disclosures"] + [name for name, missing in (("kospi", found["risk"]["beta"] is None), ("versus", found["versus"] is None), ("bars", bool(found["unpriced"]))) if missing]
+    # The sentences came from the rule in portfolio.text, not from a language model.
+    report.ai_provider, report.ai_model = "rule", None
+    report.status, report.error = "done", None
+
+
 def write(db: Session, report: Report) -> None:
     """Fills the report in place. A failure is recorded on the row, never raised."""
     try:
         user = db.get(User, report.user_id)
+        if report.kind == "portfolio":
+            write_portfolio(db, report, user)
+            report.finished_at = now()
+            db.commit()
+            return
         if report.kind != "weekly":
             raise ValueError(f"unknown report kind {report.kind}")
         today = now().astimezone(KST).date()

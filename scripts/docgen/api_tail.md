@@ -20,3 +20,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.4 | 2026-12-01 | 외부 서비스에 Tavily, Finnhub, Anthropic, OpenAI, Google을 더했다. 모델 목록(`GET /settings/service-keys/{provider}/models`)과 사용할 AI(`PUT /settings/ai`)를 더했다. |
 | 1.5 | 2026-12-01 | 매매일지의 차트(`GET /journal/days/{day}/chart`)를 더했다. |
 | 1.6 | 2026-12-01 | 리포트의 경로 4개(`GET`, `POST /reports`, `GET`, `DELETE /reports/{report_id}`)를 더했다. |
+| 1.7 | 2026-12-01 | `POST /reports`가 포트폴리오 리포트(`portfolio`)를 받는다. 그 `facts`와 `body`의 항목을 적었다. |

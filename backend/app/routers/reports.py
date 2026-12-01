@@ -37,7 +37,7 @@ class ReportList(BaseModel):
 
 class ReportDetail(ReportRow):
     facts: dict | None = Field(description="서버가 계산한 숫자. 리포트의 종류마다 모양이 다르다. 작성 중에는 `null`일 수 있다.")
-    body: dict | None = Field(description="제목과 문장. 주간 리포트는 `titles`에 카드 여섯 장의 제목이 있다.")
+    body: dict | None = Field(description="제목과 문장. 주간 리포트는 `titles`에 카드 여섯 장의 제목이 있다. 포트폴리오 리포트는 `conclusion`, `summary`, `verdict`, `risks`, `chapters`, `checks`가 있다.")
     sources: list | None = Field(description="읽은 공시와 뉴스")
     checks: list | None = Field(description="확인할 조건과 그 결과")
     warnings: list | None = Field(description="읽지 못한 자료의 이름")
@@ -78,9 +78,15 @@ def list_reports(kind: Kind | None = None, limit: int = Query(default=50, ge=1, 
 
 @router.post("/reports", response_model=ReportDetail, status_code=202)
 def request_report(body: ReportRequest, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    today = now().astimezone(KST).date()
+    if body.kind == "portfolio":
+        report = service.create_portfolio(db, user, today)
+        audit.record(db, action="report.request", outcome="succeeded", user_id=user.user_id, target_type="report", target_id=str(report.report_id), changes={"kind": [None, "portfolio"]})
+        db.commit()
+        service.start(report.report_id)
+        return detail(report)
     if body.kind != "weekly":
         raise ApiError(422, "report_kind_not_ready", "kind")
-    today = now().astimezone(KST).date()
     monday = weekly.monday_of(body.week) if body.week else service.week_to_report(today)
     if monday > today:
         raise ApiError(422, "week_not_started", "week")

@@ -64,7 +64,7 @@ export function FactorList({ params }: { params: URLSearchParams }) {
   const { factors, error, load } = useFactors()
   const measured = factors?.find((f) => f.stat)?.stat
   return (
-    <Frame screen="factors" title="팩터" params={params} caption="전략의 조건에 쓰는 값입니다">
+    <Frame screen="factors" title="팩터" params={params} caption="">
       {error && !factors && <Failed error={error} load={load} />}
       {factors && (
         <section className="card" aria-labelledby="factor-list-title">

@@ -78,9 +78,9 @@ interface WeeklyFacts {
   journal: { date: string; next_action: string }[]
   next: { start: string; schedule: { date: string; label: string }[]; night_futures_pct: number | null }
 }
-interface ReportDetail extends ReportRow {
+export interface ReportDetail extends ReportRow {
   facts: WeeklyFacts | null
-  body: { titles?: Record<string, string> } | null
+  body: ({ titles?: Record<string, string> } & Record<string, unknown>) | null
   warnings: string[] | null
   writer: string | null
   ai_model: string | null
@@ -98,7 +98,7 @@ const tone = (value: number | null | undefined) => (value ? (value > 0 ? 'buy' :
 const exitNames: Record<string, string> = { trail: '추적 청산', stop: '손절', time: '시간 청산', manual: '직접 청산', unfilled: '미체결' }
 
 // Reads again every two seconds while the server is still writing.
-function useReport(id: string | null) {
+export function useReport(id: string | null) {
   const [report, setReport] = useState<ReportDetail | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -143,22 +143,31 @@ export function ReportList({ params }: { params: URLSearchParams }) {
     const timer = window.setTimeout(read, 2000)
     return () => window.clearTimeout(timer)
   }, [writing, reports])
+  const [kind, setKind] = useState<Kind>('weekly')
   const ask = () => {
     setAsking(true)
-    api<ReportRow>('POST', '/reports', { kind: 'weekly' })
+    api<ReportRow>('POST', '/reports', { kind })
       .then(read, (reason) => setError(explain(reason)))
       .finally(() => setAsking(false))
   }
-  const link = (r: ReportRow) => (r.kind === 'weekly' ? onward('reports', 'weekly', params, { report: r.report_id }) : undefined)
+  const screens: Partial<Record<Kind, string>> = { weekly: 'weekly', portfolio: 'holdingsReport' }
+  const link = (r: ReportRow) => (screens[r.kind] ? onward('reports', screens[r.kind]!, params, { report: r.report_id }) : undefined)
   return (
-    <Frame screen="reports" title="리포트" params={params} caption="숫자는 서버가 계산합니다">
+    <Frame screen="reports" title="리포트" params={params} caption="">
       <section className="card" aria-labelledby="report-list-title">
         <div className="list-head">
           <h2 id="report-list-title">리포트</h2>
           <small role="status">{reports === null ? '불러오는 중' : reports.length + '편'}</small>
-          <button type="button" className="primary" onClick={ask} disabled={asking || writing}>
-            주간 리포트 만들기
-          </button>
+          {/* The kind is chosen beside the button that makes it. A stock report is asked for from a stock, so it is not here. */}
+          <div className="report-make">
+            <select aria-label="만들 리포트의 유형" value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
+              <option value="weekly">{kindNames.weekly}</option>
+              <option value="portfolio">{kindNames.portfolio}</option>
+            </select>
+            <button type="button" className="primary" onClick={ask} disabled={asking || writing}>
+              리포트 만들기
+            </button>
+          </div>
         </div>
         {error && (
           <p className="field-error" role="alert">
@@ -166,6 +175,11 @@ export function ReportList({ params }: { params: URLSearchParams }) {
           </p>
         )}
         {reports !== null && !reports.length && !error && <p className="muted">아직 리포트가 없습니다. 주간 리포트는 토요일 아침에 자동으로 만들어지고, 지금 만들 수도 있습니다.</p>}
+        {writing && (
+          <p className="muted" role="status">
+            리포트를 쓰는 중입니다. 끝나면 상태가 완료로 바뀝니다.
+          </p>
+        )}
         {!!reports?.length && (
           <DataTable
             grid
@@ -175,7 +189,8 @@ export function ReportList({ params }: { params: URLSearchParams }) {
               key: r.report_id,
               href: link(r),
               cells: [
-                stamp(r.created_at),
+                // The day is enough to tell reports apart. The report itself says the time it was written.
+                short(new Date(new Date(r.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)),
                 kindNames[r.kind],
                 link(r) ? (
                   <a href={link(r)}>
@@ -539,31 +554,34 @@ function Weekly({ report }: { report: ReportDetail }) {
   )
 }
 
-export function WeeklyReport({ params }: { params: URLSearchParams }) {
+// The report named in the address, or the newest of its kind without one.
+export function useOpened(kind: Kind, params: URLSearchParams) {
   const chosen = params.get('report')
   const [latest, setLatest] = useState<string | null | undefined>(chosen ?? undefined)
   const [listError, setListError] = useState('')
-  // Without a report in the address, the newest weekly report opens.
   useEffect(() => {
     if (chosen) return setLatest(chosen)
-    api<{ reports: ReportRow[] }>('GET', '/reports?kind=weekly&limit=1').then(
+    api<{ reports: ReportRow[] }>('GET', '/reports?kind=' + kind + '&limit=1').then(
       (r) => setLatest(r.reports[0]?.report_id ?? null),
       (reason) => (setLatest(null), setListError(explain(reason))),
     )
-  }, [chosen])
+  }, [chosen, kind])
   const { report, error } = useReport(latest ?? null)
-  const failed = error || listError
-  const facts = report?.facts
+  return { report, failed: error || listError, none: latest === null }
+}
+
+// What a report screen shows instead of the report: an error, nothing made yet, still writing, or failed.
+export function ReportState({ report, failed, none, name }: { report: ReportDetail | null; failed: string; none: boolean; name: string }) {
   return (
-    <Frame screen="weekly" title={facts ? facts.week.label + ' 주간 운용 리포트' : '주간 운용 리포트'} params={params} caption={facts ? short(facts.week.start) + ' ~ ' + short(facts.week.end) : ''}>
+    <>
       {failed && (
         <p className="field-error" role="alert">
           {failed}
         </p>
       )}
-      {latest === null && !failed && (
+      {none && !failed && (
         <section className="card">
-          <p className="muted">아직 주간 리포트가 없습니다. 리포트 목록에서 만들 수 있습니다.</p>
+          <p className="muted">아직 {name}가 없습니다. 리포트 목록에서 만들 수 있습니다.</p>
           <div className="work-actions">
             <a href="#/reports">리포트 목록</a>
           </div>
@@ -584,6 +602,16 @@ export function WeeklyReport({ params }: { params: URLSearchParams }) {
           </div>
         </section>
       )}
+    </>
+  )
+}
+
+export function WeeklyReport({ params }: { params: URLSearchParams }) {
+  const { report, failed, none } = useOpened('weekly', params)
+  const facts = report?.kind === 'weekly' ? report.facts : null
+  return (
+    <Frame screen="weekly" title={facts ? facts.week.label + ' 주간 운용 리포트' : '주간 운용 리포트'} params={params} caption={facts ? short(facts.week.start) + ' ~ ' + short(facts.week.end) : ''}>
+      <ReportState report={report} failed={failed} none={none} name="주간 리포트" />
       {report?.status === 'done' && facts && <Weekly report={report} />}
     </Frame>
   )

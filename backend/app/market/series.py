@@ -87,6 +87,24 @@ def refresh(db: Session, start: date, end: date) -> dict[str, int]:
     return stored
 
 
+def refresh_index(db: Session, name: str, start: date, end: date) -> int:
+    """Stores a Korean index for a long range. The broker answers about fifty days a call, so the range is read in pieces."""
+    found = reader(db)
+    if not found:
+        return 0
+    api, token = found
+    stored, since = 0, start
+    while since <= end:
+        until = min(since + timedelta(days=59), end)
+        try:
+            stored += _keep(db, name, api.index_days(token, INDICES[name][0], since, until))
+            db.commit()
+        except (BrokerError, ValueError, KeyError):
+            db.rollback()
+        since = until + timedelta(days=1)
+    return stored
+
+
 def collect_due(db: Session, moment) -> dict[str, int]:
     """Reads once in the morning, after the night session and the US close, and once after the Korean close.
 

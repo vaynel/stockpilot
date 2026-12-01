@@ -175,3 +175,87 @@ def test_the_market_card_reads_indices_rates_and_the_night_futures_through_the_b
     assert report["body"]["titles"]["market"] == "코스피 +1.1%, 코스닥 -0.8%, 주도 테마는 3일 동안 반도체"
     assert report["body"]["titles"]["next"].startswith("야간선물 +0.6%")
     assert report["warnings"] == ["news"]
+
+
+def seed_portfolio(account: int) -> list[date]:
+    """A million won: 40% in A, 20% in B that moves exactly with A, 10% in C under management, the rest cash. Seventy days of bars."""
+    from app.models import AccountSnapshot, AccountTradingSetting, DailyBar, PositionSnapshot
+
+    today = now().astimezone(KST).date()
+    days = [d for d in (today - timedelta(days=n) for n in range(110)) if d.weekday() < 5][:70][::-1]
+    with session_factory()() as db:
+        snapshot = AccountSnapshot(account_id=account, as_of=now() + timedelta(seconds=5), cash_krw=300_000, buying_power_krw=300_000, equity_krw=1_000_000)
+        for symbol, name, qty, price in (("AAA", "가나전자", 5, 80_000), ("BBB", "다라반도체", 20, 10_000), ("CCC", "마바제약", 10, 10_000)):
+            snapshot.positions.append(PositionSnapshot(symbol=symbol, name=name, position_qty=qty, sellable_qty=qty, avg_price_krw=price, price_krw=price, value_krw=qty * price,
+                                                       valuation_pnl_krw={"AAA": 30_000, "BBB": -8_000, "CCC": 0}[symbol]))
+            db.merge(Stock(symbol=symbol, name=name, market="KOSPI", is_managed=symbol == "CCC"))
+        db.add(snapshot)
+        db.merge(AccountTradingSetting(account_id=account, auto_enabled=False, max_order_krw=100_000, daily_loss_limit_krw=10_000))
+        a = b = c = 1.0
+        for n, day in enumerate(days):
+            together = 0.02 if n % 2 else -0.015
+            a, b, c = a * (1 + together), b * (1 + together), c * (1 + (0.01 if n % 3 == 0 else -0.004))
+            for symbol, base, level in (("AAA", 80_000, a), ("BBB", 10_000, b), ("CCC", 10_000, c)):
+                close = round(base * level)
+                db.add(DailyBar(symbol=symbol, trade_date=day, open_krw=close, high_krw=close * 1.01, low_krw=close * 0.99, close_krw=close, volume=1000, turnover_krw=close * 1000))
+        for n, day in enumerate(days[-21:]):
+            db.merge(AccountDaily(account_id=account, trade_date=day, equity_krw=1_000_000 - (8_000 if n == 10 else 0), cash_krw=300_000, as_of=now()))
+        db.commit()
+    return days
+
+
+def test_the_portfolio_report_measures_risk_and_trims_only_what_is_over_the_line(signed_in, fake, monkeypatch):
+    from app.reports import portfolio
+
+    account = connect(signed_in)
+    days = seed_portfolio(account)
+    level, market = 5000.0, []
+    for n, day in enumerate(days):
+        level *= 1 + (0.01 if n % 2 else -0.0075)
+        market.append((day.strftime("%Y%m%d"), round(level, 2)))
+    fake.market = {"0001": market}
+    monkeypatch.setattr(service, "start", service.execute)
+    asked = signed_in.post("/api/reports", json={"kind": "portfolio"})
+    assert asked.status_code == 202 and asked.json()["kind"] == "portfolio"
+    report = signed_in.get(f"/api/reports/{asked.json()['report_id']}").json()
+    assert report["status"] == "done" and report["writer"] == "rule" and report["error"] is None
+    f, body = report["facts"], report["body"]
+    assert f["totals"] | {"pnl_krw": None} == {"equity_krw": 1_000_000.0, "stock_krw": 700_000.0, "cash_krw": 300_000.0, "pnl_krw": None, "stock_pct": 70.0, "cash_pct": 30.0}
+    assert [(h["name"], h["weight_pct"]) for h in f["holdings"]] == [("가나전자", 40.0), ("다라반도체", 20.0), ("마바제약", 10.0)]
+    risk = f["risk"]
+    assert (risk["top_stock_pct"], risk["top3_pct"], risk["correlated_pct"]) == (40.0, 70.0, 60.0)
+    # Weights of 4, 2 and 1 sevenths of the stocks: 49 over 21.
+    assert risk["effective_count"] == 2.3 and risk["top_stock_drop_krw"] == 120_000.0
+    assert [(p["a"], p["b"]) for p in f["correlation"]["high"]] == [("AAA", "BBB")] and f["correlation"]["high"][0]["value"] == 1.0
+    # A and B moved twice as far as the index and are 60% of the assets. C hardly moves with it.
+    assert risk["beta"] == 1.21 and 60_000 < risk["market_drop_krw"] < 61_000 and risk["var_krw"] > 0 and risk["swing_pct"] > 2
+    assert {r["key"]: r["status"] for r in f["risks"]} == {"concentration": "caution", "correlation": "caution", "volatility": "caution", "market": "caution", "liquidity": "ok", "specific": "caution"}
+    assert [(s["name"], s["reasons"]) for s in f["specific"]] == [("마바제약", ["관리종목"])]
+    # One day lost 8,000 against a limit of 10,000.
+    assert f["limits"]["worst_used_pct"] == 80.0 and f["limits"]["daily_loss_limit_krw"] == 10_000.0 and f["max_drawdown_pct"] == -0.8
+    # 40% to 30% takes two shares of 80,000. The pair is then 44% against 40%, which takes one more.
+    reb = f["rebalance"]
+    assert reb["needed"] is True and [(t["name"], t["sell_qty"], t["amount_krw"], t["after_weight_pct"]) for t in reb["trades"]] == [("가나전자", 3, 240_000.0, 16.0)]
+    assert reb["cash_pct_after"] == 54.0 and reb["after"]["top_stock_pct"] == 20.0 and reb["after"]["correlated_pct"] == 36.0
+    assert report["title"] == "여섯 위험 가운데 5가지가 기준을 넘었다: 집중, 동조, 변동, 시장, 종목 고유"
+    assert body["verdict"] == "리밸런싱이 필요합니다. 매도 1주문, 240,000원."
+    assert "가나전자 3주(240,000원)을 줄이면 가장 큰 종목의 비중은 20.0%" in body["chapters"]["rebalance"]
+    assert body["chapters"]["concentration"].startswith("가나전자 한 종목이 평가자산의 40.0%다. 기준 30%를 넘었다.")
+    assert "마바제약: 관리종목. 제안에 넣지 않았다. 직접 판단한다." in body["checks"]
+    assert [r["name"] for r in body["risks"]] == ["집중", "동조", "변동", "시장", "유동성", "종목 고유"]
+    assert report["warnings"] == ["themes", "disclosures"]
+    # Shares a trade plan holds are not offered for sale: one free share of A goes, and B makes up the 12% the pair is still over.
+    with session_factory()() as db:
+        db.add(TradePlan(account_id=account, trade_date=days[-1], symbol="AAA", state="holding", budget_krw=400_000, stop_pct=2, trail_pct=3, held_qty=4, bought_krw=320_000))
+        db.commit()
+        again = portfolio.facts(db, db.scalar(select(User)), days[-1] if days[-1] >= now().astimezone(KST).date() else now().astimezone(KST).date())
+    assert [(t["symbol"], t["sell_qty"]) for t in again["rebalance"]["trades"]] == [("AAA", 1), ("BBB", 12)] and again["rebalance"]["planned"] == {"AAA": 4}
+    # The same day again rewrites the same report.
+    assert signed_in.post("/api/reports", json={"kind": "portfolio"}).json()["report_id"] == report["report_id"]
+
+
+def test_a_portfolio_without_holdings_still_makes_a_report(signed_in, fake, monkeypatch):
+    monkeypatch.setattr(service, "start", service.execute)
+    report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "portfolio"}).json()["report_id"]).json()
+    assert report["status"] == "done" and report["facts"]["holdings"] == [] and report["facts"]["rebalance"]["needed"] is False
+    assert report["title"] == "잔고 기록이 없습니다" and report["body"]["chapters"] == {}

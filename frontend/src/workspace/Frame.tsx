@@ -94,7 +94,8 @@ export function Frame({
         <h1 ref={heading} tabIndex={-1}>
           {title}
         </h1>
-        {scope ? <div className="head-scope">{scope}</div> : <small>{caption}</small>}
+        {/* A screen without a caption keeps no empty line for one. */}
+        {scope ? <div className="head-scope">{scope}</div> : caption ? <small>{caption}</small> : null}
         {tabs && <SectionTabs screen={screen} params={params} />}
       </div>
       {children}
