@@ -166,7 +166,7 @@ def main(commit, head, out):
     listed = [n for _, _, names in GROUPS for n in names]
     assert sorted(listed) == sorted(tables), set(tables) ^ set(listed)
     lines = ["# 데이터 설계서", "", "StockPilot 서버가 저장하는 자료의 구조다. 표와 열, 표 사이의 관계, 표 밖에 있는 자료를 적는다. 열을 찾아볼 때 쓰는 문서다.", "",
-             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.6 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
+             "| 항목 | 값 |", "| --- | --- |", "| 문서 버전 | 1.7 |", f"| 작성일 | {date.today().isoformat()} |", f"| 기준 커밋 | `{commit}` |", f"| 스키마 버전 (Alembic) | `{head}` |",
              f"| 표의 수 | {len(tables)}개 |", "| 데이터베이스 | PostgreSQL |", "",
              "이 문서는 코드의 모델(`backend/app/models.py`)에서 만든다. 표나 열을 바꾸면 마이그레이션을 만든 뒤 이 문서를 다시 만든다. 설계 단계의 계획은 [테이블 정의서](<테이블 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다.", "",
              "## 공통 규칙", "",

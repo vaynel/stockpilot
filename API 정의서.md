@@ -4,11 +4,11 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 1.9 |
+| 문서 버전 | 2.0 |
 | 작성일 | 2026-12-01 |
-| 기준 커밋 | `74896fb` |
+| 기준 커밋 | `bb78893` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 77개 |
+| 경로의 수 | 81개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -95,6 +95,8 @@
 | PUT | [`/api/journal/days/{day}`](#put-apijournaldaysday) | 하루의 매매일지를 쓴다 |
 | DELETE | [`/api/journal/days/{day}`](#delete-apijournaldaysday) | 하루의 매매일지를 지운다 |
 | GET | [`/api/journal/days/{day}/chart`](#get-apijournaldaysdaychart) | 그날 한 종목의 분봉과 그 위에 놓을 내 체결이다 |
+| POST | [`/api/journal/days/{day}/reviews`](#post-apijournaldaysdayreviews) | 하루의 일지에 사후 복기를 더한다 |
+| DELETE | [`/api/journal/days/{day}/reviews/{review_id}`](#delete-apijournaldaysdayreviewsreview_id) | 사후 복기 한 개를 지운다 |
 | GET | [`/api/reports`](#get-apireports) | 리포트의 목록이다 |
 | POST | [`/api/reports`](#post-apireports) | 리포트를 요청한다 |
 | GET | [`/api/reports/{report_id}`](#get-apireportsreport_id) | 리포트 한 편이다 |
@@ -119,6 +121,7 @@
 | GET | [`/api/trading/plans`](#get-apitradingplans) | 매매 계획의 기록이다 |
 | GET | [`/api/trading/skipped-candidates`](#get-apitradingskipped-candidates) | 후보였지만 매매 계획이 되지 않은 종목과 그 사유다 |
 | GET | [`/api/trading/plans/{plan_id}`](#get-apitradingplansplan_id) | 계획 한 건의 판단 기록이다 |
+| GET | [`/api/trading/execution-prices`](#get-apitradingexecution-prices) | 자동 주문의 체결가를 판단할 때 본 가격과 견준다 |
 | POST | [`/api/trading/plans/{plan_id}/replays`](#post-apitradingplansplan_idreplays) | 계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다 |
 | GET | [`/api/trading`](#get-apitrading) | 자동매매의 상태다 |
 | PUT | [`/api/trading/control`](#put-apitradingcontrol) | 모든 자동 주문을 멈추거나, 멈춤을 푼다 |
@@ -135,6 +138,7 @@
 | PUT | [`/api/notifications/channels/{channel_id}`](#put-apinotificationschannelschannel_id) | 채널의 알림 종류와 스위치, 주소를 바꾼다 |
 | DELETE | [`/api/notifications/channels/{channel_id}`](#delete-apinotificationschannelschannel_id) | 채널을 지운다 |
 | POST | [`/api/notifications/channels/{channel_id}/test`](#post-apinotificationschannelschannel_idtest) | 지금 시험 글을 한 번 보낸다 |
+| POST | [`/api/notifications/{notification_id}/deliveries`](#post-apinotificationsnotification_iddeliveries) | 전송에 실패한 알림 한 건을 지금 다시 보낸다 |
 | GET | [`/api/settings/goal`](#get-apisettingsgoal) | 주간 목표 수익률이다 |
 | PUT | [`/api/settings/goal`](#put-apisettingsgoal) | 주간 목표 수익률을 정한다 |
 | GET | [`/api/settings/criteria`](#get-apisettingscriteria) | 백테스트의 통과 기준이다 |
@@ -407,7 +411,8 @@
 | --- | --- | --- | --- | --- |
 | `day` | 경로 | date | 필수 | |
 
-- **응답** `200` (성공): `date`, `status`, `updated_at`, `memo`, `next_action`, `stock_notes`, `legacy_notes[]`, `fills[]`, `realized_pnl_krw`, `sell_count`
+- **응답** `200` (성공): `date`, `status`, `updated_at`, `memo`, `next_action`, `stock_notes`, `legacy_notes[]`, `fills[]`, `realized_pnl_krw`, `sell_count`, `reviews[]`(`review_id`, `created_at`, `text`)
+- `updated_at`은 일지를 쓴 시각이고, `reviews[]`의 `created_at`은 사후 복기를 쓴 시각이다. 복기는 쓴 순서로 온다.
 
 ### PUT /api/journal/days/{day}
 
@@ -422,9 +427,10 @@
 | `status` | 본문 | string | 필수 |  |
 
 - **응답** `200` (성공): 읽기와 같다
-- **오류**: `422 future_date`, `422 invalid_input`, `422 journal_empty`
+- **오류**: `422 future_date`, `422 invalid_input`, `422 journal_empty`, `409 journal_reviewed`
 - `status`가 `draft`이면 임시 저장, `saved`이면 저장이다.
 - 내용이 하나도 없으면 거절한다 (`journal_empty`).
+- 사후 복기가 붙은 일지는 고쳐 쓸 수 없다 (`409 journal_reviewed`). 처음 쓴 글을 그대로 둔다.
 
 ### DELETE /api/journal/days/{day}
 
@@ -435,6 +441,7 @@
 | `day` | 경로 | date | 필수 | |
 
 - **응답** `204` (성공, 본문 없음): 본문 없음
+- 그날의 사후 복기도 함께 지운다.
 
 ### GET /api/journal/days/{day}/chart
 
@@ -448,6 +455,33 @@
 - **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)
 - 저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.
 - 분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다.
+
+### POST /api/journal/days/{day}/reviews
+
+하루의 일지에 사후 복기를 더한다. 일지는 바뀌지 않는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+| `text` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 5000 |
+
+- **응답** `201` (만듦): 더한 복기
+- **오류**: `422 review_empty`, `409 journal_not_saved`, `409 too_many_reviews`, `404 journal_not_found`
+- 저장한 일지에만 더한다. 일지가 없으면 `404 journal_not_found`, 임시 저장이면 `409 journal_not_saved`다.
+- 하루에 20개까지다 (`409 too_many_reviews`). 복기는 고치지 않는다. 지우고 다시 쓴다.
+
+### DELETE /api/journal/days/{day}/reviews/{review_id}
+
+사후 복기 한 개를 지운다. 일지는 남는다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `day` | 경로 | date | 필수 | |
+| `review_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 review_not_found`, `404 journal_not_found`
+- 복기가 모두 지워지면 일지를 다시 고쳐 쓸 수 있다.
 
 ## 리포트
 
@@ -762,6 +796,27 @@
 - **오류**: `404 plan_not_found`
 - `candidate_line_krw`는 넓은 대상 배정이 아침에 고른 선이다. 관심 그룹의 계획에는 없다.
 
+### GET /api/trading/execution-prices
+
+자동 주문의 체결가를 판단할 때 본 가격과 견준다. 전략 버전마다의 합계와 체결마다의 차이를 준다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `start` | 쿼리 | string | 선택 | |
+| `end` | 쿼리 | string | 선택 | |
+| `account_id` | 쿼리 | string | 선택 | |
+| `version_id` | 쿼리 | string | 선택 | |
+| `symbol` | 쿼리 | string | 선택 | |
+| `limit` | 쿼리 | integer | 선택 | |
+
+- **응답** `200` (성공): `start`, `end`, `total`, `versions[]`, `comparisons[]`
+- **오류**: `422 invalid_period`, `404 account_not_found`
+- 날짜는 체결일이다. 주지 않으면 최근 30일이고, 한 번에 92일까지 묻는다 (`invalid_period`).
+- 예상가는 주문을 부른 분의 종가다 (`order_intents.expected_price_krw`). 지정가가 아니다.
+- 차이는 불리한 쪽이 양수다. 매수는 예상가보다 비싸게 산 만큼, 매도는 예상가보다 싸게 판 만큼이다.
+- 예상가가 없는 주문의 체결은 `missing`이 `no_expected_price`이고 합계에서 빠진다. 직접 만든 계획의 주문이 그렇다.
+- 계획이 낸 주문의 체결만 나온다. 증권사 앱에서 직접 낸 주문은 판단 가격이 없으므로 나오지 않는다.
+
 ### POST /api/trading/plans/{plan_id}/replays
 
 계획의 날을 저장된 분봉으로 다시 돌려 실제와 견준다. 주문을 보내지 않고 아무것도 저장하지 않는다.
@@ -973,6 +1028,20 @@
 - **오류**: `502 notification_failed`, `404 channel_not_found`
 - 전송이 실패하면 `502 notification_failed`이고 `detail`에 사유가 있다.
 
+### POST /api/notifications/{notification_id}/deliveries
+
+전송에 실패한 알림 한 건을 지금 다시 보낸다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `notification_id` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 다시 보낸 알림
+- **오류**: `404 notification_not_found`, `409 notification_not_failed`, `409 no_channel_for_kind`, `502 notification_failed`
+- `failed` 상태의 알림만 다시 보낸다. 그 종류를 받는 켜진 채널이 없으면 `409 no_channel_for_kind`다.
+- 메시지만 다시 간다. 주문, 체결, 원장은 바뀌지 않는다.
+- 한 채널에라도 닿으면 `sent`가 된다. 모두 실패하면 `502 notification_failed`이고 알림은 `failed`로 남는다.
+
 ## 설정
 
 ### GET /api/settings/goal
@@ -1129,3 +1198,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 1.7 | 2026-12-01 | `POST /reports`가 포트폴리오 리포트(`portfolio`)를 받는다. 그 `facts`와 `body`의 항목을 적었다. |
 | 1.8 | 2026-12-01 | 키 없이 쓰는 AI(`claude_code`, `codex`)를 더했다. 서비스에 `access`와 `installed`가 생겼고, 주간 리포트의 `facts`에 테마 순위와 보유 종목의 주간 등락이 생겼다. |
 | 1.9 | 2026-12-01 | 계획이 되지 않은 후보와 사유(`GET /trading/skipped-candidates`)를 더했다. `DELETE /strategies/{strategy_id}`가 백테스트 실행을 함께 지우고, 오류가 `strategy_assigned`, `strategy_has_plans`, `strategy_built_in`, `backtest_running`으로 나뉘었다. |
+| 2.0 | 2026-12-01 | 실패한 알림 다시 보내기(`POST /notifications/{notification_id}/deliveries`), 사후 복기(`POST /journal/days/{day}/reviews`, `DELETE /journal/days/{day}/reviews/{review_id}`), 체결 가격 차이(`GET /trading/execution-prices`)를 더했다. 알림의 종류에 `order_sent`와 `order_cancelled`가 생겼다. 일지의 응답에 `reviews`가 생겼고, 복기가 붙은 일지의 `PUT`은 `journal_reviewed`로 거절한다. |
