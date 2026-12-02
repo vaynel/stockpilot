@@ -787,6 +787,14 @@ journalctl -u stockpilot-widefill -n 5       # 실행 결과: wide {'symbols': 9
 
 장중에 일어나는 조건(시초 레인지 돌파, 돌파 시각의 거래량)은 아직 팩터로 만들지 않았다. 전략 모듈이 팩터의 함수를 직접 불러 쓰게 바꾸는 일과, 조건을 묶어 전략을 만드는 기능도 아직 없다.
 
+## 서버 작업 실패 알림
+
+알림 화면에서 기존 채널을 편집하고 **서버 작업 실패**를 선택해 저장한다. 같은 실패가 반복되면 사용자마다 한 시간에 한 번 알린다. 메시지에는 로그를 확인할 작업 이름이 나온다.
+
+수집, 넓은 종목 수집, 백업, 리포트, API, 감시 서비스에 `deploy/stockpilot-job-failure.conf`를 systemd 드롭인으로 설치한다. `stockpilot-notify@.service`, `stockpilot-daily-check.service`, `stockpilot-daily-check.timer`도 설치한다. `systemctl daemon-reload` 후 `systemctl enable --now stockpilot-daily-check.timer`를 실행한다.
+
+거래일 21:15에 전 거래일 대비 일봉 종목 수 98%, 오전 테마, 최근 24시간의 DB 백업, Elasticsearch의 green 상태를 확인한다. 서버 자체가 멈춘 경우에는 외부 장비에서 `/api/health` 응답을 감시해야 알 수 있다. 이 경로는 DB에 연결할 수 없을 때 HTTP 503을 반환한다.
+
 ## 테마 수집
 
 키움의 테마 그룹 조회(`ka90001`)로 그날 모든 테마의 등락을 읽고, 테마마다 구성 종목 조회(`ka90002`)로 거래대금을 계산해 `theme_days`에 그대로 쌓는다 (`app/market/themes.py`). 거래대금은 구성 종목의 현재가에 누적 거래량을 곱해 더한 값이다. 자동 수집이 평일 09:30부터 09:45 사이에 한 번(`0930`), 15:45 뒤에 한 번(`close`) 읽는다. 한 번에 호출이 143번이다. MyFin이 2026-06-28부터 쌓은 기록도 같은 표에 옮겼다.
