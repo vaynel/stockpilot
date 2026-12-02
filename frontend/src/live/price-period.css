@@ -1,0 +1,14 @@
+.price-period { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; margin: 0; }
+.price-period label { display: grid; min-width: 0; gap: 3px; font-size: 13px; color: var(--secondary); }
+.price-period input { min-width: 0; max-width: 100%; width: 9.75rem; box-sizing: border-box; }
+.price-period .field-error { flex-basis: 100%; margin: 0; }
+.holding-detail .price-period { margin-top: 20px; }
+@media (max-width: 560px) {
+  .price-period { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; }
+  .price-period input { width: 100%; }
+  .price-period .field-error { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .price-period { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .price-period button { grid-column: 1 / -1; }
+}

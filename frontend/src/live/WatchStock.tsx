@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { won } from '../orders'
 import { Frame } from '../workspace/Frame'
-import { api, explain } from './api'
+import { PricePeriod, type TradingPeriod } from './PricePeriod'
+import { api, explain, todayKst } from './api'
 import { Key, PriceChart, signedPct, type PricePoint } from './StockCharts'
 import { StockState, type TradingState } from './StockState'
 import './watch-stock.css'
@@ -15,6 +16,7 @@ interface Quote extends TradingState {
   name: string
   market: string | null
   days: Day[]
+  previous_close_krw?: number | null
 }
 
 export function WatchStock({ symbol, params, item, reportHref }: {
@@ -26,23 +28,25 @@ export function WatchStock({ symbol, params, item, reportHref }: {
   const [quote, setQuote] = useState<Quote>()
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
-  const [period, setPeriod] = useState(20)
+  const [period, setPeriod] = useState<TradingPeriod>()
   useEffect(() => {
     let active = true
     setError('')
-    api<Quote>('GET', '/stocks/' + encodeURIComponent(symbol) + '/daily-prices').then(
+    setQuote(undefined)
+    api<Quote>('GET', '/stocks/' + encodeURIComponent(symbol) + '/daily-prices' + (period ? '?' + new URLSearchParams(period) : '')).then(
       (data) => { if (active) setQuote(data) },
       (reason) => { if (active) setError(explain(reason)) },
     )
     return () => { active = false }
-  }, [symbol, retry])
+  }, [symbol, retry, period])
   const group = params.get('group')
   const days = quote?.days ?? []
   const latest = days.at(-1)
-  const previous = days.at(-2)
-  const prices = days.slice(-period)
+  const previous = quote?.previous_close_krw ?? days.at(-2)?.close_krw
+  const prices = period ? days : days.slice(-20)
+  const active = period ?? { start: prices[0]?.date ?? todayKst(), end: latest?.date ?? todayKst() }
   const name = quote?.name ?? item?.name ?? symbol
-  const delta = latest && previous ? latest.close_krw - previous.close_krw : null
+  const delta = latest && previous ? latest.close_krw - previous : null
   return (
     <Frame screen="watch" title={name} params={params} caption="">
       <div className="ws-detail">
@@ -51,18 +55,18 @@ export function WatchStock({ symbol, params, item, reportHref }: {
           <div className="ws-meta">{[quote?.market, symbol].filter(Boolean).join(' / ')} {quote && <StockState stock={quote} all />}</div>
           {latest && <>
             <div className="ws-close"><strong>{won(latest.close_krw)}</strong>
-              {delta !== null && previous && previous.close_krw > 0 && <span className={delta > 0 ? 'buy' : delta < 0 ? 'sell' : ''}>전일 대비 {delta > 0 ? '+' : ''}{won(delta)} ({signedPct(delta / previous.close_krw * 100)})</span>}
+              {delta !== null && previous && previous > 0 && <span className={delta > 0 ? 'buy' : delta < 0 ? 'sell' : ''}>전일 대비 {delta > 0 ? '+' : ''}{won(delta)} ({signedPct(delta / previous * 100)})</span>}
             </div>
             <p className="muted">{latest.date} 종가 기준</p>
           </>}
+          <div className="ws-chart-head"><h2>최근 주가</h2>
+            {(quote || period) && <PricePeriod key={active.start + active.end} initial={active} onApply={setPeriod} />}
+          </div>
           {error ? <div role="alert">{error} <button type="button" onClick={() => setRetry(n => n + 1)}>다시 시도</button></div>
             : !quote ? <p role="status">시세를 불러오는 중입니다.</p>
-            : !latest ? <p>수집된 일봉이 없습니다.</p> : <>
-              <div className="ws-chart-head"><h2>최근 주가</h2><div className="ws-period" role="group" aria-label="차트 기간">
-                {[5, 20, 60].map(n => <button type="button" key={n} aria-pressed={period === n} onClick={() => setPeriod(n)}>{n}거래일</button>)}
-              </div></div>
-              {prices.length > 1 ? <figure key={period}>
-                <PriceChart name={name} price={prices} priceAxis cloud={null} summary={'최근 ' + prices.length + '거래일 종가와 거래량'} />
+            : !latest ? <p>이 기간에 수집된 일봉이 없습니다.</p> : <>
+              {prices.length > 1 ? <figure key={active.start + active.end}>
+                <PriceChart name={name} price={prices} priceAxis cloud={null} summary={prices.length + '거래일 종가와 거래량'} />
                 <figcaption><Key items={[['price', '종가'], ...(prices.some(d => d.ma20 !== null) ? [['average', '20일 이동평균'] as [string, string]] : []), ['volume', '거래량']]} /></figcaption>
               </figure> : <p>일봉이 하루치만 있습니다. 두 거래일부터 추이를 표시합니다.</p>}
               <dl className="ws-values">

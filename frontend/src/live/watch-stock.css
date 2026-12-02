@@ -6,9 +6,6 @@
 .ws-close strong { font-size: clamp(26px, 4vw, 36px); font-variant-numeric: tabular-nums; }
 .ws-price > .muted { margin: 2px 0 0; }
 .ws-chart-head { align-items: center; justify-content: space-between; margin: 24px 0 16px; }
-.ws-period { display: flex; gap: 4px; }
-.ws-period button { padding: 5px 9px; font-size: 13px; }
-.ws-detail .ws-period button[aria-pressed=true] { background: #d9f1ed; border-color: #6caaa1; color: #15594f; font-weight: 700; }
 .ws-back { justify-self: start; }
 .ws-detail figure { margin: 0; min-width: 0; }
 .ws-detail figcaption { margin: 8px 0 16px; }

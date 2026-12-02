@@ -33,19 +33,31 @@ class StockPrices(BaseModel):
     is_managed: bool
     caution: str | None
     days: list[TradingDay]
+    previous_close_krw: float | None
 
 
 @router.get("/stocks/{symbol}/daily-prices", response_model=StockPrices)
-def daily_prices(symbol: str, _: User = Depends(current_user), db: Session = Depends(get_db)):
+def daily_prices(symbol: str, start: date | None = None, end: date | None = None, _: User = Depends(current_user), db: Session = Depends(get_db)):
     stock = db.get(Stock, symbol)
     if stock is None:
         raise ApiError(404, "unknown_symbol", "symbol")
-    # Keep 19 preceding closes to calculate the first visible 20-day average.
-    query = select(DailyBar).where(DailyBar.symbol == symbol, DailyBar.trade_date <= now().astimezone(KST).date())
-    rows = list(reversed(db.scalars(query.order_by(DailyBar.trade_date.desc()).limit(79)).all()))
+    today = now().astimezone(KST).date()
+    until = end or today
+    if until > today or (start and start > until):
+        raise ApiError(422, "invalid_input", "end")
+    query = select(DailyBar).where(DailyBar.symbol == symbol)
+    visible = query.where(DailyBar.trade_date <= until)
+    if start:
+        rows = list(db.scalars(visible.where(DailyBar.trade_date >= start).order_by(DailyBar.trade_date)))
+    else:
+        rows = list(reversed(db.scalars(visible.order_by(DailyBar.trade_date.desc()).limit(60)).all()))
+    # Earlier closes contribute to the moving average without appearing in the requested range.
+    warmup = list(reversed(db.scalars(query.where(DailyBar.trade_date < rows[0].trade_date)
+                                      .order_by(DailyBar.trade_date.desc()).limit(19)).all())) if rows else []
+    history = warmup + rows
     days = [TradingDay(date=row.trade_date, open_krw=row.open_krw, high_krw=row.high_krw, low_krw=row.low_krw,
                        close_krw=row.close_krw, volume=row.volume,
-                       ma20=sum(r.close_krw for r in rows[i-19:i+1]) / 20 if i >= 19 else None)
-            for i, row in enumerate(rows) if i >= len(rows) - 60]
+                       ma20=sum(r.close_krw for r in history[i-19:i+1]) / 20 if i >= 19 else None)
+            for i, row in enumerate(rows, start=len(warmup))]
     return StockPrices(symbol=symbol, name=stock.name, market=stock.market, trading_status=stock.trading_status,
-                      is_managed=stock.is_managed, caution=stock.caution, days=days)
+                      is_managed=stock.is_managed, caution=stock.caution, days=days, previous_close_krw=history[-2].close_krw if len(history) >= 2 else None)

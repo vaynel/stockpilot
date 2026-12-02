@@ -21,7 +21,7 @@ interface Props {
   orderSource?: boolean
 }
 
-function DateRangeFields({
+export function DateRangeFields({
   draft,
   change,
   error,
@@ -29,8 +29,8 @@ function DateRangeFields({
   maxDate,
   endRef,
 }: {
-  draft: QueryConditions
-  change: (field: keyof QueryConditions, value: string) => void
+  draft: Pick<QueryConditions, 'start' | 'end'>
+  change: (field: 'start' | 'end', value: string) => void
   error: string
   errorId: string
   maxDate: string

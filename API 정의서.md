@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-03 |
-| 기준 커밋 | `e996526` |
+| 기준 커밋 | `44523e7` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 106개 |
 | 서버 | FastAPI |
@@ -110,7 +110,7 @@
 | DELETE | [`/api/watch-groups/{group_id}`](#delete-apiwatch-groupsgroup_id) | 관심 그룹을 지운다 |
 | POST | [`/api/watch-groups/{group_id}/items`](#post-apiwatch-groupsgroup_iditems) | 그룹에 종목을 넣는다 |
 | DELETE | [`/api/watch-groups/{group_id}/items/{symbol}`](#delete-apiwatch-groupsgroup_iditemssymbol) | 그룹에서 종목을 뺀다 |
-| GET | [`/api/stocks/{symbol}/daily-prices`](#get-apistockssymboldaily-prices) | 종목의 최근 일봉을 조회한다 |
+| GET | [`/api/stocks/{symbol}/daily-prices`](#get-apistockssymboldaily-prices) | 종목의 기간별 일봉을 조회한다 |
 | GET | [`/api/disclosures`](#get-apidisclosures) | 보유 종목과 관심 종목의 공시다 |
 | GET | [`/api/factors`](#get-apifactors) | 팩터 목록과 팩터마다의 가장 최근 측정이다 |
 | POST | [`/api/factors`](#post-apifactors) | 내 팩터를 등록한다 |
@@ -703,15 +703,17 @@
 
 ### GET /api/stocks/{symbol}/daily-prices
 
-종목의 최근 일봉을 조회한다.
+종목의 기간별 일봉을 조회한다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `symbol` | 경로 | string | 필수 | |
+| `start` | 쿼리 | string | 선택 | |
+| `end` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): 종목명, 시장, 거래 상태와 날짜순 일봉 최대 60개
-- **오류**: `404 unknown_symbol`
-- 각 일봉에 시가, 고가, 저가, 종가(원), 거래량(주), 20거래일 평균 종가가 있다. 수집한 일봉이 없으면 `days`는 빈 배열이다.
+- **응답** `200` (성공): 종목명, 시장, 거래 상태, 날짜순 일봉과 마지막 거래일의 직전 종가
+- **오류**: `404 unknown_symbol`, `422 invalid_input`
+- 시작일과 종료일을 모두 포함한다. 시작일을 생략하면 종료일까지 최근 60거래일을 반환한다. 종료일 기본값은 한국 날짜로 오늘이다. 각 일봉에 시가, 고가, 저가, 종가(원), 거래량(주), 20거래일 평균 종가가 있다. 수집한 일봉이 없으면 `days`는 빈 배열이다.
 
 ### GET /api/disclosures
 

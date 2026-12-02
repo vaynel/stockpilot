@@ -17,12 +17,12 @@ export interface PriceHistory {
 const amount = (n: Price) => won(Number(n))
 const tradeDay = (date: string) => date.replaceAll('-', '.')
 
-export function HoldingPrices({ history, start, average }: { history: PriceHistory; start: string; average: number }) {
+export function HoldingPrices({ history, start, end, average }: { history: PriceHistory; start: string; end: string; average: number }) {
   const [ref, width] = useChartWidth()
   const [hoverDay, setHoverDay] = useState('')
   const [picked, setPicked] = useState('')
-  const prices = (history.prices ?? []).filter(p => p.date >= start)
-  const buys = (history.buys ?? []).filter(b => b.date >= start)
+  const prices = (history.prices ?? []).filter(p => p.date >= start && p.date <= end)
+  const buys = (history.buys ?? []).filter(b => b.date >= start && b.date <= end)
   const lines = history.sell_lines ?? []
   const active = buys.find(b => b.id === picked) ?? buys.at(-1)
   const dates = [...new Set([...prices.map(p => p.date), ...buys.map(b => b.date)])].sort()
@@ -41,7 +41,7 @@ export function HoldingPrices({ history, start, average }: { history: PriceHisto
   const y = (price: Price) => priceScale(Number(price))
   const selectedDay = slots.has(hoverDay) ? hoverDay : prices.at(-1)?.date
   const quote = prices.find(p => p.date === selectedDay)
-  const latestBuy = history.buys?.at(-1)
+  const latestBuy = history.buys?.filter(b => b.date <= end).at(-1)
   function pickDay(event: React.PointerEvent<SVGSVGElement>) {
     const px = event.clientX - event.currentTarget.getBoundingClientRect().left
     const index = Math.round((px - left) / (right - left) * (dates.length - 1))

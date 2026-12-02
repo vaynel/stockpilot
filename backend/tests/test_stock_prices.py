@@ -20,3 +20,10 @@ def test_stock_prices_without_a_holding(signed_in):
     assert result["name"] == "테스트 종목" and len(days) == 60
     assert days[0]["date"] == "2020-01-21" and days[0]["ma20"] == 111.5
     assert days[-1]["close_krw"] == 180 and days[-1]["volume"] == 279
+    selected = signed_in.get(path, params={"start": "2020-01-10", "end": "2020-03-15"}).json()
+    assert len(selected["days"]) == 66
+    assert selected["days"][0]["date"] == "2020-01-10" and selected["days"][-1]["date"] == "2020-03-15"
+    only = signed_in.get(path, params={"start": "2020-01-21", "end": "2020-01-21"}).json()
+    assert only["days"] == days[:1] and only["previous_close_krw"] == 120
+    assert signed_in.get(path, params={"start": "2010-01-01", "end": "2010-01-03"}).json()["days"] == []
+    assert signed_in.get(path, params={"start": "2020-03-15", "end": "2020-01-10"}).status_code == 422

@@ -129,7 +129,7 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
       return json(200, { symbol: '005930', name: '삼성전자', market: 'KOSPI', first_date: '2026-11-02', last_date: '2026-11-04',
         prices: [{ date: '2026-11-02', close: 80000, source: 'daily' }, { date: '2026-11-03', close: 82000, source: 'daily' }],
         buys: [{ id: '1', at: '2026-11-03T01:00:00Z', date: '2026-11-03', account: '예시 계좌', qty: 2, price: 81000, amount: 162000, granularity: 'single' }],
-        sell_lines: [{ id: '1', account: '예시 계좌', strategy: '테스트 전략', qty: 2, price: 79000, reason: 'stop' }],
+        sell_lines: new URL(request.url()).searchParams.has('end') ? [] : [{ id: '1', account: '예시 계좌', strategy: '테스트 전략', qty: 2, price: 79000, reason: 'stop' }],
         days: [['2026-11-02', 0], ['2026-11-03', 48000], ['2026-11-04', 72000]].map(([date, pnl]) => ({ date, position_qty: 24, value_krw: 2028000, valuation_pnl_krw: pnl, close_price_krw: 84500 })) })
     const stocks = [{ symbol: '000660', name: 'SK하이닉스', market: 'KOSPI' }, { symbol: '005930', name: '삼성전자', market: 'KOSPI' }]
     if (path === '/stocks') return json(200, { stocks: stocks.filter((s) => s.name.includes(new URL(request.url()).searchParams.get('q')!)) })
@@ -791,13 +791,16 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(detail.locator('.metrics')).toContainText('+72,000원')
   await expect(detail.locator('.metrics')).toContainText('24주')
   await expect(detail.getByRole('region', { name: '평가손익 추이' })).toContainText('2026-11-02 ~ 2026-11-04')
-  await detail.getByRole('button', { name: '전체', exact: true }).click()
+  await expect(detail.getByRole('region', { name: '주가 차트' })).toContainText('현재 손절선 79,000원')
+  await detail.getByLabel('시작일').fill('2026-11-02')
+  await detail.getByLabel('종료일').fill('2026-11-04')
+  await detail.getByRole('button', { name: '조회', exact: true }).click()
   const prices = detail.getByRole('region', { name: '주가 차트' })
   await prices.getByRole('img').press('ArrowLeft')
   await expect(prices).toContainText('2026.11.02 종가 80,000원')
   await expect(prices.getByLabel('매수 체결 선택')).toBeVisible()
   await expect(prices).toContainText('매수금액 162,000원')
-  await expect(prices).toContainText('현재 손절선 79,000원')
+  await expect(prices).not.toContainText('현재 손절선')
   await expect(detail.getByRole('table', { name: '계좌별 보유 내역' }).getByRole('row')).toHaveCount(2)
   await expect(detail.getByRole('link', { name: '이 종목의 체결' })).toHaveAttribute('href', /#\/orders\?q=005930&start=2026-11-02/)
   await portfolio.getByRole('link', { name: '포트폴리오로' }).click()
@@ -2873,19 +2876,27 @@ test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', as
     date: '2026-11-' + String(i + 1).padStart(2, '0'), open_krw: 10000 + i * 10, high_krw: 10200 + i * 10,
     low_krw: 9850 + i * 10, close_krw: 10100 + i * 10, volume: 25000 + i, ma20: null,
   }))
-  await page.route('**/api/stocks/000660/daily-prices', route => route.fulfill({ json: {
-    symbol: '000660', name: 'SK하이닉스', market: 'KOSPI', trading_status: 'normal', days,
-  } }))
+  await page.route('**/api/stocks/000660/daily-prices*', route => {
+    const params = new URL(route.request().url()).searchParams
+    const filtered = days.filter(d => d.date >= (params.get('start') ?? '') && d.date <= (params.get('end') ?? '9999'))
+    return route.fulfill({ json: { symbol: '000660', name: 'SK하이닉스', market: 'KOSPI', trading_status: 'normal', days: filtered } })
+  })
   await page.goto('/#/watch?group=7')
   await page.getByRole('link', { name: 'SK하이닉스 관심종목 상세' }).press('Enter')
   await expect(page).toHaveURL(/group=7&stock=000660/)
   await expect(page.getByText('미보유', { exact: true })).toBeVisible()
-  const chart = page.getByRole('img', { name: /최근 20거래일 종가와 거래량/ })
+  const chart = page.getByRole('img', { name: /20거래일 종가와 거래량/ })
   await expect(chart).toBeVisible()
   await chart.press('ArrowLeft')
   await expect(page.getByRole('status').filter({ hasText: '종가' })).toBeVisible()
-  await page.getByRole('button', { name: '5거래일', exact: true }).click()
-  await expect(page.getByRole('img', { name: /최근 5거래일/ })).toBeVisible()
+  const form = page.getByRole('form', { name: '주가 조회 기간' })
+  await form.getByLabel('시작일').fill('2026-11-11')
+  await form.getByLabel('종료일').fill('2026-11-05')
+  await form.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(form.getByRole('alert')).toContainText('종료일을 시작일과 같거나 이후로')
+  await form.getByLabel('시작일').fill('2026-11-01')
+  await form.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(page.getByRole('img', { name: /5거래일 종가와 거래량/ })).toBeVisible()
   const widths = await page.locator('.ws-detail figure').evaluate(el => [el.clientWidth, el.querySelector('svg')!.getBoundingClientRect().width, document.documentElement.scrollWidth, innerWidth])
   expect(Math.abs(widths[0] - widths[1])).toBeLessThan(2)
   expect(widths[2]).toBeLessThanOrEqual(widths[3])
