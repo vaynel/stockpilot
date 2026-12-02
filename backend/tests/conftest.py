@@ -1,8 +1,11 @@
 import os
+from pathlib import Path
 
 # Tests never touch the real database: they run on TEST_DATABASE_URL and stop if it is missing.
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ.setdefault("CREDENTIAL_KEY", "tNw8sVn0Qx2lH3dQe0k5aC0mY4r7b1uJ9pZ6fXcGk3E=")
+# The rules of the investor are not in the repository. The tests run on two example strategies instead.
+os.environ.setdefault("STOCKPILOT_STRATEGY_DIR", str(Path(__file__).parent / "strategies"))
 os.environ["SIGNUP_MODE"] = "first_user"
 # The test client speaks plain HTTP, which would not send back a cookie marked Secure.
 os.environ["COOKIE_SECURE"] = "false"
@@ -16,6 +19,14 @@ from app.market import bars
 from app.auth import throttle
 from app.db import Base, engine
 from app.main import app
+from app import strategy
+from app.backtest import service
+
+# The examples can be imported also when the tests run on the strategies of a server.
+if str(Path(__file__).parent / "strategies") not in strategy.__path__:
+    strategy.__path__.append(str(Path(__file__).parent / "strategies"))
+    from app.strategy import example_high, example_range
+    service.STRATEGIES.update({m.KEY: m for m in (example_high, example_range)})
 
 
 class FakeBrokers:

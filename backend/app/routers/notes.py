@@ -24,7 +24,7 @@ class Note(BaseModel):
     kind: Literal["plan", "trade_day", "journal_questions"]
     date: date
     plan_id: str | None = Field(description="설명한 계획. 하루의 설명과 복기 질문은 `null`이다.")
-    lines: list[str] = Field(description="설명의 문장이나 복기 질문. 읽는 순서다. 아직 만들지 않았으면 빈 배열이다.", examples=[["전일 고가 돌파 v1 전략이 2026-11-30에 삼성전자 종목의 계획을 만들었다.", "마감할 때까지 진입 신호가 나지 않아 사지 않았다."]])
+    lines: list[str] = Field(description="설명의 문장이나 복기 질문. 읽는 순서다. 아직 만들지 않았으면 빈 배열이다.", examples=[["예시 고가 돌파 v1 전략이 2026-11-30에 삼성전자 종목의 계획을 만들었다.", "마감할 때까지 진입 신호가 나지 않아 사지 않았다."]])
     writer: Literal["rule", "ai"] | None = Field(description="쓴 쪽. `rule`은 서버의 규칙, `ai`는 고른 AI다. 아직 만들지 않았으면 `null`이다.")
     ai_provider: str | None
     ai_model: str | None

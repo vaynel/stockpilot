@@ -40,7 +40,8 @@ def users_of(db: Session) -> dict[str, list[dict]]:
     service.ensure_strategies(db)
     found: dict[str, list[dict]] = {}
     for strategy in db.scalars(select(Strategy).order_by(Strategy.strategy_id)):
-        for key in factors.USED_BY.get(strategy.key, []):
+        module = service.STRATEGIES.get(strategy.key)
+        for key in getattr(module, "FACTORS", []):
             found.setdefault(key, []).append({"strategy_id": str(strategy.strategy_id), "key": strategy.key, "name": strategy.name})
     return found
 

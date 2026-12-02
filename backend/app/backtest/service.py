@@ -10,15 +10,14 @@ from ..auth import now
 from ..db import session_factory
 from ..models import BacktestRun, BacktestTrade, Strategy, StrategyVersion, SupplyLeader
 from ..market import investors
-from ..strategy import composed, foreign_buy, ma5_reclaim, oversold_rebound, prev_high_breakout, trend_follow
-from ..strategy import supply_breakout as sb
+from ..strategy import composed, private_modules
 from . import engine
 
 # What a version has to show before it may trade. The investor can ask for stricter numbers on a run.
 CRITERIA = {"min_trades": 30, "min_return_pct": 0.0, "min_profit_factor": 1.1, "max_drawdown_pct": 10.0}
 # MyFin made the list of supply leaders at 09:30 each day. A signal may use it from the next minute.
 LEADERS_KNOWN_FROM = "09:31"
-# Every strategy is a module of app/strategy with KEY, NAME, DESCRIPTION, Params, history_days and find_entry.
+# Every strategy is a module (app/strategy/__init__.py says where) with KEY, NAME, DESCRIPTION, Params, history_days and find_entry.
 class Registry(dict):
     """Strategy modules by key. A strategy the investor put together has a key of its own, composed:<number>, and the rules of composed.py."""
 
@@ -27,8 +26,11 @@ class Registry(dict):
             return composed
         raise KeyError(key)
 
+    def has(self, key: str) -> bool:
+        return key in self or key.startswith(composed.KEY + ":")
 
-STRATEGIES = Registry({module.KEY: module for module in (sb, prev_high_breakout, trend_follow, oversold_rebound, foreign_buy, ma5_reclaim)})
+
+STRATEGIES = Registry({module.KEY: module for module in private_modules()})
 
 
 def ensure_strategies(db: Session) -> None:

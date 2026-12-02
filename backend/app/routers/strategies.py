@@ -15,7 +15,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..market import bars
 from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
-from ..strategy import composed
+from ..strategy import composed, myfin_screens
 from . import factors as registered_factors
 from . import settings
 
@@ -73,7 +73,8 @@ def myfin_rules(user: User = Depends(current_user), db: Session = Depends(get_db
     """The rules MyFin validated, passed ones first. Reference only."""
     order = {"PASSED": 0, "FAILED": 1, "PENDING": 2}
     found = sorted(db.scalars(select(MyfinRule)), key=lambda r: (order.get(r.validation_status, 3), -(r.profit_factor or 0)))
-    return {"rules": [{"rule_key": r.rule_key, "name": r.name, "timeframe": r.timeframe, "lifecycle": r.lifecycle, "validation_status": r.validation_status, "description": r.description,
+    screens, moved = myfin_screens()
+    return {"rules": [{"rule_key": r.rule_key, "name": r.name, "screen": screens.get(r.rule_key), "moved_to": moved.get(r.rule_key), "timeframe": r.timeframe, "lifecycle": r.lifecycle, "validation_status": r.validation_status, "description": r.description,
                        "definition": r.definition, "sample_size": r.sample_size, "profit_factor": r.profit_factor, "mdd_pct": r.mdd_pct, "avg_return_pct": r.avg_return_pct,
                        "stress_return_pct": r.stress_return_pct, "window_start": r.window_start, "window_end": r.window_end,
                        "ticker_count": (r.metrics or {}).get("ticker_count"), "benchmark": (r.metrics or {}).get("benchmark"), "without_top_ticker_pf": (r.metrics or {}).get("without_top_ticker_pf"),
@@ -85,7 +86,9 @@ def list_strategies(user: User = Depends(current_user), db: Session = Depends(ge
     service.ensure_strategies(db)
     first, last = service.leader_range(db)
     found = db.scalars(select(Strategy).where(Strategy.owner_user_id.is_(None) | (Strategy.owner_user_id == user.user_id)).order_by(Strategy.strategy_id)).all()
-    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "built": s.owner_user_id is not None, "name": s.name, "description": s.description, **performance(db, user, s),
+    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "built": s.owner_user_id is not None, "name": s.name, "description": s.description,
+                            # How the screens describe the rules: {"entry", "art", "fields"}. None when the server has no module of them.
+                            "screen": getattr(service.STRATEGIES.get(s.key), "SCREEN", None), **performance(db, user, s),
                             "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
                                          for v in s.versions]} for s in found],
             "criteria": settings.criteria_of(db, user), "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last,

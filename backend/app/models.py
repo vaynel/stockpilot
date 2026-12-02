@@ -339,7 +339,7 @@ class Strategy(Base):
 
     __tablename__ = "strategies"
     strategy_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
-    # Names the module of the rules: supply_breakout.
+    # Names the module of the rules: example_high.
     key: Mapped[str] = mapped_column(Text, unique=True)
     name: Mapped[str] = mapped_column(Text)
     description: Mapped[str] = mapped_column(Text, server_default="")

@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-02 |
-| 기준 커밋 | `9215f1a` |
+| 기준 커밋 | `1121300` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 105개 |
 | 서버 | FastAPI |
@@ -771,13 +771,14 @@
 
 참고용으로 옮긴 예전 룰이다. 통과한 것부터 나온다.
 
-- **응답** `200` (성공): `rules[]`: `rule_key`, `name`, `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자
+- **응답** `200` (성공): `rules[]`: `rule_key`, `name`, `screen`, `moved_to`(이 서버에서 같은 룰을 돌리는 전략의 키), `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자
 
 ### GET /api/strategies
 
 전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다.
 
-- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
+- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `screen`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
+- `screen`은 화면이 전략을 설명하는 글과 값의 이름이다(`entry`, `art`, `fields[]`). 규칙은 저장소 밖의 폴더에 있고, 그 모듈이 없으면 `null`이다.
 - `backtest`는 버전마다 가장 최근에 끝난 실행 가운데 수익률이 가장 높은 것이다. 정식 검증이 연구 실행보다 먼저다.
 - `real`은 그 전략의 버전이 만든 닫힌 계획의 합이다. 수수료와 세금을 빼기 전이다.
 

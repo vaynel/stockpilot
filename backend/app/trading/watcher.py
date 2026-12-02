@@ -27,7 +27,7 @@ from ..db import session_factory
 from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
-from ..strategy import supply_breakout as sb
+from ..strategy import common as sb
 from . import executor, planner, sizing
 from .ticks import floor_price
 
@@ -147,7 +147,10 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
     if not plan.version_id or has_active(db, plan, "entry"):
         return  # A plan made by hand sent its entry when it was made.
     version = db.get(StrategyVersion, plan.version_id)
-    module = service.STRATEGIES[db.get(Strategy, version.strategy_id).key]
+    key = db.get(Strategy, version.strategy_id).key
+    if not service.STRATEGIES.has(key):
+        return  # Its rules are not on this server: no entry. Exits read the plan itself and go on.
+    module = service.STRATEGIES[key]
     params = module.Params(**version.params)
     if last > slot_of(params.entry_until) or last >= closing:
         executor.close(db, plan, "expired")

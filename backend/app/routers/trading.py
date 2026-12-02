@@ -287,7 +287,7 @@ def list_assignments(user: User = Depends(current_user), db: Session = Depends(g
     found = db.scalars(select(StrategyAssignment).where(StrategyAssignment.account_id.in_(ids or [0])).order_by(StrategyAssignment.assignment_id)).all()
     return {"assignments": [assignment_body(db, a) for a in found], "group_limit": planner.GROUP_LIMIT,
             # What a wide assignment would cover, and which strategies can run wide.
-            "wide_symbol_count": len(bars.symbols(date.today())), "wide_strategy_keys": sorted(key for key in db.scalars(select(Strategy.key)) if screen.supports(service.STRATEGIES[key]))}
+            "wide_symbol_count": len(bars.symbols(date.today())), "wide_strategy_keys": sorted(key for key in db.scalars(select(Strategy.key)) if service.STRATEGIES.has(key) and screen.supports(service.STRATEGIES[key]))}
 
 
 @router.post("/assignments", status_code=201)

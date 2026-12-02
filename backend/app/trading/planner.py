@@ -22,7 +22,7 @@ from ..brokers.base import KST
 from ..market import bars, disclosures, feed, investors
 from ..market.bars import slot_of
 from ..models import Account, AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, UserSetting, WatchGroup
-from ..strategy import supply_breakout as sb
+from ..strategy import common as sb
 from . import executor, screen, sizing
 
 log = logging.getLogger(__name__)
@@ -102,7 +102,10 @@ def working(db: Session, moment: datetime, history, universe: str):
         # A version that lost its pass after it was assigned makes no new plans. Plans already open run to their end.
         if not (setting and setting.auto_enabled) or version.status != "passed" or executor.open_stop(db, assignment.account_id):
             continue
-        module = service.STRATEGIES[db.get(Strategy, version.strategy_id).key]
+        key = db.get(Strategy, version.strategy_id).key
+        if not service.STRATEGIES.has(key):
+            continue  # Its rules are not on this server. Nothing is planned for it, and the other assignments go on.
+        module = service.STRATEGIES[key]
         params = module.Params(**version.params)
         if minute > slot_of(params.entry_until):
             continue
