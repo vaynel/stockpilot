@@ -70,9 +70,9 @@ function WeekLine({ days, goal }: { days: Board['week']['days']; goal: number | 
           </text>
         </>
       )}
-      <polyline points={values.map((v, i) => x(i) + ',' + y(v)).join(' ')} fill="none" stroke={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} strokeWidth="2" />
+      <polyline points={values.map((v, i) => x(i) + ',' + y(v)).join(' ')} fill="none" stroke={last >= 0 ? 'var(--up)' : 'var(--down)'} strokeWidth="2" />
       {values.map((v, i) => (
-        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 4 : 2.5} fill={last >= 0 ? 'var(--buy, #dc2626)' : 'var(--sell, #2563eb)'} />
+        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 4 : 2.5} fill={last >= 0 ? 'var(--up)' : 'var(--down)'} />
       ))}
     </svg>
   )

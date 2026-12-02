@@ -2476,7 +2476,7 @@ test('the plan log lays the fills of automatic orders beside the price the decis
   await expect(fills.getByRole('row')).toHaveCount(4)
   const bought = fills.getByRole('row').filter({ hasText: '09:22' })
   await expect(bought).toContainText('10,200원')
-  await expect(bought).toContainText('−10원')
+  await expect(bought).toContainText('-10원')
   if (desktop) await expect(bought).toContainText('진입 매수')
   if (desktop) await expect(bought).toContainText('10,210원')
   await expect(fills.getByRole('row').filter({ hasText: '10:11' })).toContainText('+10원')
@@ -2493,4 +2493,39 @@ test('the plan log lays the fills of automatic orders beside the price the decis
   await main.getByLabel('기간').selectOption('1')
   await main.getByRole('button', { name: '조회' }).click()
   await expect(main.getByRole('region', { name: '체결 가격 차이' })).toContainText('이 기간에 자동 주문의 체결이 없습니다.')
+})
+
+test('one look across the screens: a record that is not there says so, the save button is last, links are underlined, a disabled button looks disabled, and fills stay on one line', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [], versions: [], backtests: [] }
+  await serve(page, state)
+  // A round that is not there is not a server error.
+  await page.goto('/#/decision?run=999')
+  await expect(page.locator('main[data-screen="decision"]').getByRole('alert')).toHaveText('회차를 찾을 수 없습니다.')
+  // A run that is not there: the list that loads after it does not wipe the message, and a link leads back.
+  await page.route('**/api/backtests/999', (route) => route.fulfill({ status: 404, json: { code: 'backtest_not_found', field: null, retryable: false } }))
+  await page.goto('/#/backtests?run=999')
+  const missing = page.locator('main[data-screen="backtests"]')
+  await page.waitForLoadState('networkidle')
+  await expect(missing.getByRole('alert')).toHaveText('백테스트를 찾을 수 없습니다.')
+  await missing.getByRole('link', { name: '실행 기록' }).click()
+  await expect(missing.getByRole('alert')).toHaveCount(0)
+  // The journal saves at the right end, like every other form.
+  await page.goto('/#/journal/2026-11-04')
+  const save = page.getByRole('button', { name: '저장', exact: true })
+  const draft = page.getByRole('button', { name: '임시 저장' })
+  expect((await save.boundingBox())!.x).toBeGreaterThan((await draft.boundingBox())!.x)
+  // A link beside a title carries the underline of its text. A button that can not be used is faint.
+  await page.goto('/#/monitor')
+  const link = page.locator('main[data-screen="monitor"] .head-link').first()
+  expect(await link.evaluate((e) => getComputedStyle(e).textDecorationColor === getComputedStyle(e).color)).toBe(true)
+  await page.goto('/#/bar')
+  await expect(page.getByRole('button', { name: '기본값으로 되돌리기' })).toHaveCSS('opacity', '0.45')
+  // The fills of the order list: one line each, the date included, also with a long name and a large amount.
+  const long = { fill_id: '21', order_id: '21', account_id: '1', account_alias: '키움 주계좌', executed_at: '2026-11-03T05:00:00Z', symbol: '100790', name: '미래에셋벤처투자', side: 'sell', source: 'personal', qty: 61, price_krw: 91200, amount_krw: 5565000, granularity: 'order_total', realized_pnl_krw: 0 }
+  await page.route('**/api/fills?*', (route) => route.fulfill({ json: { total: 1, buy_amount_krw: 0, sell_amount_krw: 5565000, fills: [long], accounts: [] } }))
+  await page.goto('/#/orders')
+  const fills = page.getByRole('table', { name: '체결 내역' })
+  const cell = fills.locator('tbody tr').first().locator('td').first()
+  await expect(cell).toBeVisible()
+  expect(await cell.evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.bottom))).size })).toBe(1)
 })

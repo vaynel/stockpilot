@@ -74,10 +74,11 @@
 .review-list time { color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .review-list p { grid-column: 1 / -1; margin: 0; }
 /* A written note: the explanation of a round or a day, or the questions of a day. Sentences to read, one to a line. */
-.note-card { max-width: 880px; }
+.note-lines li { max-width: 840px; }
 .note-card .list-head select { width: auto; min-width: 0; margin-left: auto; }
 .note-card .list-head select + button { margin-left: 0; }
 .note-card .list-head > button { height: 40px; min-height: 40px; padding-block: 0; white-space: nowrap; }
+@media (max-width: 620px) { main .note-card .list-head > :is(button, select) { height: 44px; min-height: 44px; } }
 .note-lines { margin: 0; padding: 12px 16px; list-style: none; display: grid; gap: 8px; background: var(--divider); border-radius: 8px; line-height: 1.6; overflow-wrap: anywhere; }
 .note-lines.numbered { padding-left: 40px; list-style: decimal; }
 .note-card > .help:empty { display: none; }
@@ -89,7 +90,7 @@
 
 /* Backtest: the request is a grid of labelled fields, two to a row on a wide screen. */
 .backtest-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; align-items: end; }
-.backtest-form label { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.backtest-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; }
 .backtest-form label.check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 40px; font-weight: 400; grid-column: 1 / -1; }
 .backtest-form label.check input { width: 16px; height: 16px; margin: 0; }
 .backtest-form label.check small { color: var(--secondary); }
@@ -110,7 +111,7 @@
 dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: auto; }
 .version-dialog fieldset { border: 0; padding: 0; margin: 16px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; align-items: start; }
 .version-dialog legend { padding: 0; margin-bottom: 8px; font-size: 14px; font-weight: 700; }
-.version-dialog label { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
+.version-dialog label { display: grid; gap: 4px; font-size: 12px; font-weight: 500; }
 .version-field { display: grid; gap: 4px; align-content: start; }
 .version-field small { color: var(--secondary); }
 .version-dialog input, .version-dialog select { height: 40px; line-height: 24px; }

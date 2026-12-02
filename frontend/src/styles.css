@@ -59,7 +59,7 @@ tr > :last-child { padding-right: 0; }
 th { height: 32px; color: var(--secondary); font-size: 12px; font-weight: 500; }
 td { height: 52px; }
 tr > :nth-last-child(-n+2) { text-align: right; }
-a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); }
+a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: currentColor; }
 td a { display: inline-block; padding-block: 8px; }
 tbody tr.row-link:hover { background-color: #f1f5f9; }
 .buy { color: var(--up); } .sell { color: var(--down); }
@@ -131,13 +131,6 @@ body > #root > header { position: sticky; top: 0; z-index: 5; }
 .query-actions, .portfolio-heading { display: flex; align-items: center; gap: 8px; }
 .portfolio-heading { flex-wrap: wrap; gap: 16px; }
 .portfolio-filters { grid-template-columns: minmax(168px,2fr) repeat(2,minmax(132px,1fr)) auto; }
-table[aria-label="체결 내역"] { table-layout: fixed; }
-table[aria-label="체결 내역"] th:nth-child(1) { width: 25%; }
-table[aria-label="체결 내역"] th:nth-child(2) { width: 15%; }
-table[aria-label="체결 내역"] th:nth-child(3) { width: 17%; }
-table[aria-label="체결 내역"] th:nth-child(4) { width: 9%; }
-table[aria-label="체결 내역"] th:nth-child(5) { width: 11%; }
-table[aria-label="체결 내역"] th:nth-child(6) { width: 7%; }
 .query-hint { margin-top: 8px; font-size: 12px; color: var(--secondary); }
 .brand { text-decoration: none; width: fit-content; }
 .portfolio-overview { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 24px; gap: 24px; }

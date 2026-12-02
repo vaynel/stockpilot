@@ -90,6 +90,7 @@ button.work-parent { height: auto; text-decoration: underline; text-underline-of
 .notice { padding: 12px 16px; border-radius: 8px; background: var(--divider); border-left: 3px solid var(--secondary); }
 .muted, .help { color: var(--secondary); }
 .help { font-size: 13px; margin-top: -4px !important; }
+.work-page .card > :is(p, dl, .fifths, .empty-state) + .help, .work-page .card .state-grid + .help { margin-top: 12px !important; }
 .button-link, .work-actions a { display: inline-flex; align-items: center; min-height: 40px; border: 1px solid var(--border); border-radius: 8px; padding: 0 14px; text-decoration: none; background: var(--card); font-weight: 500; }
 .button-link:hover, .work-actions a:hover, .work-page button:not(.primary, .text-button, .clear-search, .quiet, .work-parent):hover { background: var(--divider); text-decoration: none; }
 .button-link.primary, .work-actions a.primary { background: var(--text); border-color: var(--text); color: var(--card); }
@@ -225,7 +226,7 @@ main button.work-parent { height: auto; min-height: 40px; padding: 0; border: 0;
 .card { box-shadow: 0 1px 2px rgb(15 23 42 / 4%); }
 main button:not(.quiet, .clear-search, .work-parent, .text-button), .replay-detail { font-weight: 500; padding-inline: 16px; }
 main button.primary { background: var(--text); border-color: var(--text); color: var(--card); }
-main button.primary:disabled { opacity: .45; cursor: not-allowed; }
+main button:not(.icon-button):disabled { opacity: .45; cursor: not-allowed; }
 main button:disabled { cursor: not-allowed; }
 main textarea { font-size: 14px; font-weight: 400; color: var(--text); }
 .dashboard .data-table-wrap, .daily-journal .data-table-wrap { margin: 0; }
@@ -550,6 +551,10 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
   .review-fills .data-table-wrap.grid .data-table tr > :nth-last-child(1 of :not(.col-detail)) { padding-right: 12px; }
   .review-fills .stock-choice { margin-right: 4px; }
   .data-table-wrap.grid .year { display: none; }
+  /* A fill is one line: its date and time stay together, and a long stock name is cut. */
+  .fill-table.grid .stamp, .fill-table.grid .stamp > span { display: inline; white-space: nowrap; }
+  .fill-table.grid td:first-child, .fill-table.grid td.title { white-space: nowrap; }
+  .fill-table.grid td.title .text-link { display: block; max-width: 88px; overflow: hidden; text-overflow: ellipsis; }
   .data-table-wrap.grid .cell small { display: block; margin: 0; font-size: 11px; line-height: 14px; }
   .data-table-wrap.grid td a { padding-block: 0; }
   .data-table-wrap.grid .data-table { table-layout: auto; white-space: normal; word-break: keep-all; overflow-wrap: normal; }
@@ -889,6 +894,7 @@ dialog.stock-add input[type=search] { width: 100%; }
 .list-head > .head-link { display: inline-flex; align-items: center; min-height: 40px; font-size: 14px; font-weight: 500; white-space: nowrap; }
 @media (max-width: 620px) { .list-head { gap: 8px; } .list-head > button, main .list-head > button, .list-head > .button-link { padding-inline: 12px; } }
 .list-head > button, main .list-head > button, .list-head > .button-link { height: 40px; min-height: 40px; padding-inline: 16px; }
+@media (max-width: 620px) { main .list-head > button:not(.icon-button, .switch), .list-head > .button-link { height: 44px; min-height: 44px; } }
 @media (max-width: 620px) { .group-list a { min-height: 44px; } .group-list button.quiet, main .group-list button.quiet { width: 40px; height: 40px; } }
 
 /* Quant area: condition rows of the builder, month bars, and the action row above a card grid. */

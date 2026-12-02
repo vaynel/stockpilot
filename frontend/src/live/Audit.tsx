@@ -27,7 +27,7 @@ interface Page {
   groups: string[]
 }
 
-const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', account: '계좌 연결', cash_flow: '입출금 기록', notification: '알림 채널', service_key: '외부 서비스 키', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
+const groupNames: Record<string, string> = { trading: '자동매매 스위치와 한도', assignment: '전략 배정', strategy: '전략', account: '계좌 연결', cash_flow: '입출금 기록', notification: '알림 채널', service_key: '외부 서비스 키', session: '로그인', viewer: '조회 전용 계정', user: '계정' }
 const actionNames: Record<string, string> = {
   'trading.halt': '전체 정지',
   'trading.resume': '전체 정지 풀기',
@@ -49,6 +49,22 @@ const actionNames: Record<string, string> = {
   'session.log_in': '로그인',
   'session.log_out': '로그아웃',
   'user.sign_up': '계정 만들기',
+  'user.goal': '주간 목표 저장',
+  'user.criteria': '검증 기준 저장',
+  'user.entry_filters': '위험 공시 제외 설정',
+  'trading.max_order_pct': '주문 한 건의 최대 비율',
+  'service_key.save': '외부 서비스 키 저장',
+  'service_key.delete': '외부 서비스 키 삭제',
+  'service_key.ai': '사용할 AI 저장',
+  'report.request': '리포트 만들기',
+  'report.delete': '리포트 삭제',
+  'strategy.build': '전략 만들기',
+  'strategy.delete': '전략 삭제',
+  'factor.register': '팩터 등록',
+  'factor.remove': '팩터 삭제',
+  'candidate.create': '연구 후보 추가',
+  'candidate.decide': '연구 후보 판정',
+  'candidate.delete': '연구 후보 삭제',
   'viewer.add': '조회 전용 계정 추가',
   'viewer.remove': '조회 전용 계정 삭제',
 }

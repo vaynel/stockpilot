@@ -143,7 +143,7 @@ function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearch
       backtest: { label: '백테스트 수익률', value: s.backtest?.return_pct ?? null, href: s.backtest ? '#/backtests?run=' + s.backtest.run_id : undefined },
       real: { label: '실제 수익률', value: s.real.trades ? s.real.return_pct : null },
       basis:
-        (s.backtest ? '기간 전체, ' + purposeNames[s.backtest.purpose] + ', 거래 ' + s.backtest.trades + '건, 최대 낙폭 ' + (s.backtest.max_drawdown_pct ?? 0) + '%' : '아직 백테스트를 돌리지 않았습니다') +
+        (s.backtest ? '기간 전체, ' + purposeNames[s.backtest.purpose] + ', 거래 ' + s.backtest.trades.toLocaleString('ko-KR') + '건, 최대 낙폭 ' + (s.backtest.max_drawdown_pct ?? 0) + '%' : '아직 백테스트를 돌리지 않았습니다') +
         '. ' +
         (s.real.trades ? '실제 거래 ' + s.real.trades + '건' : '실제 거래는 아직 없습니다'),
       detail: onward('strategies', 'strategy', params, { strategy: s.strategy_id, version: shown.version_id }),

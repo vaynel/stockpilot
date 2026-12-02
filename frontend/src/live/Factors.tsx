@@ -37,8 +37,10 @@ interface Factor {
   custom?: boolean
   stat: Stat | null
 }
-const signed = (value: number, digits = 2) => (value > 0 ? '+' : '') + value.toFixed(digits)
-const tone = (value: number | null | undefined) => ((value ?? 0) > 0 ? 'buy' : (value ?? 0) < 0 ? 'sell' : undefined)
+// A value that shows as zero has no sign and no colour.
+const shown = (value: number, digits: number) => Number(value.toFixed(digits)) || 0
+const signed = (value: number, digits = 2) => (shown(value, digits) > 0 ? '+' : '') + shown(value, digits).toFixed(digits)
+const tone = (value: number | null | undefined, digits = 2) => (shown(value ?? 0, digits) > 0 ? 'buy' : shown(value ?? 0, digits) < 0 ? 'sell' : undefined)
 const dot = (day: string) => day.replaceAll('-', '.')
 // What followed, in one number: for a value the top group minus the bottom group, for a condition the days it held minus the others.
 const gapOf = (f: Factor) => f.stat?.condition?.gap_pct ?? f.stat?.spread_pct ?? null
@@ -193,7 +195,7 @@ export function FactorList({ params }: { params: URLSearchParams }) {
                   </a>,
                   f.custom ? '값 (내 팩터)' : f.kind === 'condition' ? '조건' : '값',
                   f.group,
-                  f.stat?.ic == null ? none : <span className={tone(f.stat.ic)}>{signed(f.stat.ic, 3)}</span>,
+                  f.stat?.ic == null ? none : <span className={tone(f.stat.ic, 3)}>{signed(f.stat.ic, 3)}</span>,
                   gapOf(f) === null ? none : <span className={tone(gapOf(f))}>{signed(gapOf(f)!)}%p</span>,
                   f.stat?.condition ? f.stat.condition.share_pct.toFixed(1) + '%' : none,
                   f.strategies.length + '개',
@@ -384,7 +386,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                   <dl className="state-grid">
                     <div>
                       <dt>평균 정보계수</dt>
-                      <dd className={tone(s.ic)}>{signed(s.ic, 3)}</dd>
+                      <dd className={tone(s.ic, 3)}>{signed(s.ic, 3)}</dd>
                     </div>
                     <div>
                       <dt>꾸준함</dt>

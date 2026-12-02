@@ -54,7 +54,7 @@ export function NoteCard({ id, title, path, make, empty, numbered, control, foot
         <h2 id={id}>{title}</h2>
         {!!lines.length && note && <small>{writerText(note)}</small>}
         {control}
-        <button type="button" className={lines.length ? undefined : 'primary'} aria-disabled={busy} onClick={write}>
+        <button type="button" aria-disabled={busy} onClick={write}>
           {busy ? '만드는 중' : lines.length ? '다시 만들기' : make}
         </button>
       </div>

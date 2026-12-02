@@ -136,8 +136,8 @@ export function Alerts({ params }: { params: URLSearchParams }) {
           <section className="card alert-list" aria-labelledby="channels-title">
             <div className="list-head">
               <h2 id="channels-title">알림 채널</h2>
-              <button type="button" disabled={full} onClick={() => open()}>
-                채널 추가
+              <button type="button" className="primary" disabled={full} onClick={() => open()}>
+                <span className="plus" aria-hidden="true">+</span>채널 추가
               </button>
               {full && <span className="muted">채널은 {data.channel_limit}개까지 등록할 수 있습니다.</span>}
             </div>

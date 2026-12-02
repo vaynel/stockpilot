@@ -55,7 +55,7 @@ interface Replay {
 
 const day = (date: string) => date.slice(5).replace('-', '.')
 const money = (value: number | null) => (value === null ? none : won(Math.round(Number(value))))
-const signed = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + won(Math.abs(Math.round(value)))
+const signed = (value: number) => (value > 0 ? '+' : value < 0 ? '-' : '') + won(Math.abs(Math.round(value)))
 const strategyOf = (p: PlanRow) => (p.strategy_name ? p.strategy_name + ' v' + p.version_no : '직접 만든 계획')
 const titleOf = (p: PlanRow) => p.name + ', ' + day(p.trade_date) + ' 회차'
 // What became of a plan, in one word for the list.
@@ -104,7 +104,7 @@ function Missing({ screen, title, params, error }: { screen: string; title: stri
       <section className="card">
         {error ? (
           <>
-            <p role="alert">회차를 찾을 수 없습니다. {error}</p>
+            <p role="alert">{error}</p>
             <div className="work-actions">
               <a href="#/log">회차 실행 이력</a>
             </div>
@@ -249,7 +249,7 @@ interface PriceList {
   comparisons: PriceRow[]
 }
 const pricePage = 20
-const percent = (value: number | null) => (value === null ? none : (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(Number(value)).toFixed(2) + '%')
+const percent = (value: number | null) => (value === null ? none : (value > 0 ? '+' : value < 0 ? '-' : '') + Math.abs(Number(value)).toFixed(2) + '%')
 const cost = (value: number | null) => (value === null ? none : signed(Number(value)))
 const missingPrice = '주문에 판단할 때의 가격이 남아 있지 않습니다. 직접 만든 계획의 주문이 그렇습니다.'
 

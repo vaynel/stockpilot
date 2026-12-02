@@ -257,7 +257,7 @@ export function Services({ params }: { params: URLSearchParams }) {
   const load = () =>
     api<{ services: Service[]; ai: AiChoice }>('GET', '/settings/service-keys').then(
       (r) => (setServices(r.services), setAi(r.ai), setPick(r.ai)),
-      (reason) => (setServices([]), setError(explain(reason))),
+      (reason) => setError(explain(reason)),
     )
   useEffect(() => {
     load()
@@ -337,7 +337,7 @@ export function Services({ params }: { params: URLSearchParams }) {
           <small>키는 저장할 때 그 서비스에 물어 확인하고, 마지막 네 글자만 보여 줍니다. Claude Code, Codex, Gemini CLI는 키 없이 서버에 로그인된 것을 씁니다.</small>
         </div>
         {services === null ? (
-          <p role="status">불러오는 중입니다.</p>
+          !error && <p role="status">불러오는 중입니다.</p>
         ) : (
           <DataTable
             grid
@@ -390,7 +390,13 @@ export function Services({ params }: { params: URLSearchParams }) {
           </h2>
           <small>리포트와 판단에 씁니다. 지금은 이 값을 쓰는 기능이 없고 리포트를 만들 때부터 씁니다.</small>
         </div>
-        {!usable.length ? (
+        {services === null ? (
+          error && (
+            <button type="button" onClick={() => (setError(''), load())}>
+              다시 시도
+            </button>
+          )
+        ) : !usable.length ? (
           <p className="muted">키를 저장한 AI 서비스가 없습니다. 위 표에서 Anthropic, OpenAI, Google 가운데 하나의 키를 넣으면 모델을 고를 수 있습니다.</p>
         ) : (
           <form className="run-form" noValidate onSubmit={saveAi}>

@@ -368,14 +368,6 @@ export function Journal({ date }: { date: string }) {
             )}
             {/* A journal with a review has nothing to save. */}
             <div className="work-actions" style={locked ? { display: 'none' } : undefined}>
-              <button className="primary" aria-disabled={!!busy || (!dirty && day.status === 'saved')}>
-                {busy === 'saved' ? '저장 중' : '저장'}
-              </button>
-              {day.status !== 'saved' && (
-                <button type="button" aria-disabled={!!busy || !dirty} onClick={() => dirty && save('draft')}>
-                  {busy === 'draft' ? '저장 중' : '임시 저장'}
-                </button>
-              )}
               {dirty && (
                 <button
                   type="button"
@@ -390,6 +382,14 @@ export function Journal({ date }: { date: string }) {
                   되돌리기
                 </button>
               )}
+              {day.status !== 'saved' && (
+                <button type="button" aria-disabled={!!busy || !dirty} onClick={() => dirty && save('draft')}>
+                  {busy === 'draft' ? '저장 중' : '임시 저장'}
+                </button>
+              )}
+              <button className="primary" aria-disabled={!!busy || (!dirty && day.status === 'saved')}>
+                {busy === 'saved' ? '저장 중' : '저장'}
+              </button>
             </div>
             <p className="work-status" role="status" tabIndex={-1} ref={statusLine}>
               {message}

@@ -133,6 +133,7 @@ export const eventNames: Record<string, string> = {
 const stopNames = { daily_loss: '하루 손실 한도 도달', order_failures: '주문 거절 3회 연속' } as const
 const clock = (iso: string) => kst(iso).time.slice(0, 5)
 const pnlOf = (plan: Plan) => Number(plan.sold_krw) - Number(plan.bought_krw) + Number(plan.avg_entry_krw ?? 0) * plan.held_qty
+const signedWon = (value: number) => (Math.round(value) > 0 ? '+' : '') + won(Math.round(value))
 const tone = (value: number) => (value > 0 ? 'buy' : value < 0 ? 'sell' : undefined)
 // The watcher works from 08:55 to 15:40 on weekdays. Outside that a quiet watcher is normal.
 function watcherLate(seen: string | null) {
@@ -228,7 +229,14 @@ function HoldingsCheck() {
             href: h.plan_ids.length === 1 ? '#/monitor?plan=' + h.plan_ids[0] : undefined,
             cells: [
               <>
-                {h.name} <small>{h.symbol}</small>
+                {h.plan_ids.length === 1 ? (
+                  <a className="text-link" href={'#/monitor?plan=' + h.plan_ids[0]}>
+                    {h.name}
+                  </a>
+                ) : (
+                  h.name
+                )}{' '}
+                <small>{h.symbol}</small>
               </>,
               h.account,
               h.plan_qty + '주',
@@ -294,7 +302,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                 </div>
                 <div>
                   <dt>오늘 손익</dt>
-                  <dd className={tone(total)}>{won(Math.round(total))}</dd>
+                  <dd className={tone(total)}>{signedWon(total)}</dd>
                 </div>
               </dl>
               <DataTable
@@ -318,7 +326,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                       alias(p.account_id),
                       p.state === 'closed' ? <Badge tone="none">{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge> : <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>,
                       p.held_qty ? p.held_qty + '주' : none,
-                      Number(p.bought_krw) ? <span className={tone(profit)}>{won(Math.round(profit))}</span> : none,
+                      Number(p.bought_krw) ? <span className={tone(profit)}>{signedWon(profit)}</span> : none,
                       held ? holdNames[held.hold_reason ?? ''] ?? held.hold_reason : none,
                     ],
                   }
@@ -356,7 +364,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               </div>
               <div>
                 <dt>손익</dt>
-                <dd className={tone(pnlOf(plan))}>{Number(plan.bought_krw) ? won(Math.round(pnlOf(plan))) : '없음'}</dd>
+                <dd className={tone(pnlOf(plan))}>{Number(plan.bought_krw) ? signedWon(pnlOf(plan)) : '없음'}</dd>
               </div>
               <div>
                 <dt>손절 폭</dt>
@@ -385,9 +393,17 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                 columns={[{ label: '구분' }, { label: '수량', numeric: true }, { label: '지정가', numeric: true }, { label: '체결', numeric: true }, { label: '상태' }, { label: '사유', detail: true }]}
                 rows={plan.orders.map((o) => ({
                   key: o.intent_id,
-                  href: o.order_id ? '#/order?id=' + o.order_id : undefined,
+                  href: o.order_id ? '#/orders/' + o.order_id : undefined,
                   cells: [
-                    o.purpose === 'entry' ? '진입 매수' : '청산 매도' + (o.reason ? ' (' + (closeNames[o.reason] ?? o.reason) + ')' : ''),
+                    o.order_id ? (
+                      <a className="text-link" href={'#/orders/' + o.order_id}>
+                        {o.purpose === 'entry' ? '진입 매수' : '청산 매도' + (o.reason ? ' (' + (closeNames[o.reason] ?? o.reason) + ')' : '')}
+                      </a>
+                    ) : o.purpose === 'entry' ? (
+                      '진입 매수'
+                    ) : (
+                      '청산 매도' + (o.reason ? ' (' + (closeNames[o.reason] ?? o.reason) + ')' : '')
+                    ),
                     o.qty + '주',
                     won(Number(o.limit_price_krw)),
                     o.filled_qty + '주',
@@ -704,8 +720,8 @@ export function Assign({ params }: { params: URLSearchParams }) {
           <section className="card" aria-labelledby="assign-title">
             <div className="list-head">
               <h2 id="assign-title">배정</h2>
-              <button type="button" disabled={!passed.length || !tradable.length} onClick={() => openAssignment()}>
-                배정 추가
+              <button type="button" className="primary" disabled={!passed.length || !tradable.length} onClick={() => openAssignment()}>
+                <span className="plus" aria-hidden="true">+</span>배정 추가
               </button>
               {!passed.length && (
                 <span className="muted">

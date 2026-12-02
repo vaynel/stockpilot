@@ -144,7 +144,7 @@ export function Candidates({ params }: { params: URLSearchParams }) {
               후보 목록 <small>{list.length}개</small>
             </h2>
             <button type="button" className="primary" onClick={() => (setDraft(blank), setFormError(null), addDialog.current?.showModal())}>
-              후보 추가
+              <span className="plus" aria-hidden="true">+</span>후보 추가
             </button>
           </div>
           {list.length ? (

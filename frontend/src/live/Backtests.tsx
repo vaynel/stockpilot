@@ -187,6 +187,8 @@ export function Backtests({ params }: { params: URLSearchParams }) {
   const [runs, setRuns] = useState<Run[] | null>(null)
   const [detail, setDetail] = useState<Run | null>(null)
   const [loadError, setLoadError] = useState('')
+  // Apart from the list's error: the list that loads after it must not clear it.
+  const [runError, setRunError] = useState('')
   const [form, setForm] = useState({
     version: '',
     group: '',
@@ -249,7 +251,8 @@ export function Backtests({ params }: { params: URLSearchParams }) {
   }, [])
   useEffect(() => {
     setDetail(null)
-    if (runId) api<Run>('GET', '/backtests/' + runId).then(setDetail, (reason) => setLoadError(explain(reason)))
+    setRunError('')
+    if (runId) api<Run>('GET', '/backtests/' + runId).then(setDetail, (reason) => setRunError(explain(reason)))
   }, [runId])
   // A run takes about a minute. The list and the open run are read again every two seconds until it ends.
   const active = runs?.some((r) => r.status === 'queued' || r.status === 'running')
@@ -373,6 +376,16 @@ export function Backtests({ params }: { params: URLSearchParams }) {
           <p className="muted">백테스트를 불러오는 중입니다.</p>
         </section>
       )}
+      {runId && runError && (
+        <section className="card">
+          <div className="empty-state">
+            <p role="alert">{runError}</p>
+            <a className="text-link" href="#/backtests">
+              실행 기록
+            </a>
+          </div>
+        </section>
+      )}
       {catalog && detail && runId && <RunDetail run={detail} />}
       {catalog && !runId && compare && <RunCompare ids={compare.split(',')} />}
       {catalog && !runId && !compare && (
@@ -450,7 +463,7 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                 외국인과 기관이 모두 산 날의 종목만
                 {catalog.supply_filter_from && (
                   <small>
-                    기록이 있는 기간: {catalog.supply_filter_from}부터 {catalog.supply_filter_to}까지
+                    기록이 있는 기간: {catalog.supply_filter_from.replaceAll('-', '.')}부터 {catalog.supply_filter_to?.replaceAll('-', '.')}까지
                   </small>
                 )}
               </label>
@@ -511,8 +524,8 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                         <small>{purposeNames[run.purpose]}</small>
                       </>,
                       universeName(run),
-                      run.start_date + ' ~ ' + run.end_date,
-                      run.metrics ? run.metrics.trades + '건' : none,
+                      run.start_date.replaceAll('-', '.') + ' ~ ' + run.end_date.replaceAll('-', '.'),
+                      run.metrics ? run.metrics.trades.toLocaleString('ko-KR') + '건' : none,
                       run.metrics?.return_pct == null ? none : <span className={tone(run.metrics.return_pct)}>{percent(run.metrics.return_pct)}</span>,
                       verdictBadge(run),
                     ],
@@ -623,7 +636,7 @@ function RunDetail({ run }: { run: Run }) {
           )}
         </div>
         <p className="muted">
-          {universeName(run)}, {run.start_date}부터 {run.end_date}까지, 예산 {won(run.account.budget_krw)}, 주문 한 건 최대 {won(run.account.max_order_krw)}, 동시 보유 {run.account.max_positions}종목
+          {universeName(run)}, {run.start_date.replaceAll('-', '.')}부터 {run.end_date.replaceAll('-', '.')}까지, 예산 {won(run.account.budget_krw)}, 주문 한 건 최대 {won(run.account.max_order_krw)}, 동시 보유 {run.account.max_positions}종목
           {run.supply_filter ? ', 외국인과 기관이 모두 산 날의 종목만' : ''}
         </p>
         {run.status === 'failed' && <p role="alert">백테스트를 끝내지 못했습니다. {run.error}</p>}
@@ -636,11 +649,11 @@ function RunDetail({ run }: { run: Run }) {
             </div>
             <div>
               <dt>순손익</dt>
-              <dd className={tone(m.net_pnl_krw)}>{won(m.net_pnl_krw ?? 0)}</dd>
+              <dd className={tone(m.net_pnl_krw)}>{((m.net_pnl_krw ?? 0) > 0 ? '+' : '') + won(m.net_pnl_krw ?? 0)}</dd>
             </div>
             <div>
               <dt>거래</dt>
-              <dd>{m.trades}건</dd>
+              <dd>{m.trades.toLocaleString('ko-KR')}건</dd>
             </div>
             <div>
               <dt>승률</dt>
@@ -706,11 +719,11 @@ function RunDetail({ run }: { run: Run }) {
                 <>
                   <strong>{t.name}</strong> <small>{t.symbol}</small>
                 </>,
-                t.trade_date,
+                t.trade_date.replaceAll('-', '.'),
                 t.entry_at + ' ' + won(Math.round(t.entry_price_krw)),
                 (t.exit_date && t.exit_date !== t.trade_date ? t.exit_date.slice(5).replace('-', '.') + ' ' : '') + t.exit_at + ' ' + won(Math.round(t.exit_price_krw)),
                 t.qty + '주',
-                <span className={tone(t.net_pnl_krw)}>{won(Math.round(t.net_pnl_krw))}</span>,
+                <span className={tone(t.net_pnl_krw)}>{(t.net_pnl_krw > 0 ? '+' : '') + won(Math.round(t.net_pnl_krw))}</span>,
                 <span className={tone(t.return_pct)}>{percent(Number(t.return_pct))}</span>,
                 reasonNames[t.exit_reason],
               ],

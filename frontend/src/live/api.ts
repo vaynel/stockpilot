@@ -61,6 +61,7 @@ const messages: Record<string, string> = {
   invalid_account: '예산, 주문 한 건의 최대 금액, 동시 보유 종목 수를 다시 확인하세요.',
   version_not_found: '전략 버전을 찾을 수 없습니다.',
   backtest_not_found: '백테스트를 찾을 수 없습니다.',
+  plan_not_found: '회차를 찾을 수 없습니다.',
   version_not_passed: '정식 검증을 통과한 전략 버전만 배정할 수 있습니다.',
   group_empty: '고른 관심 그룹에 종목이 없습니다.',
   group_too_large: '배정할 관심 그룹은 30종목까지입니다.',
