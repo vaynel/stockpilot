@@ -59,7 +59,6 @@ bash scripts/deploy-web.sh
 
 - API가 root로 실행된다. API에 원격 실행 결함이 있으면 서버 전체가 넘어간다. 전용 사용자로 옮기려면 코드를 `/root` 밖으로 옮겨야 한다.
 - `CREDENTIAL_KEY`가 DB와 같은 서버에 있다. 서버에 root로 들어온 사람은 증권사 키를 읽을 수 있다.
-- Elasticsearch 9200 포트가 인증 없이 내부망에 열려 있다. 시세 데이터만 있지만 같은 망의 누구나 지울 수 있다.
 - 방화벽(ufw)이 꺼져 있다. 외부 접근 차단은 공유기와 VPN에 맡긴 상태다.
 - 로그인에 2단계 인증이 없다.
 
@@ -904,6 +903,7 @@ docker exec -i stockpilot_postgres pg_restore -U <user> -d stockpilot --clean < 
 vectorbt는 후보 한 건을 1주로 재생하고, 엔진이 그 결과에 수량을 곱한다. 수수료와 세금이 금액에 비례하므로 값이 같다.
 
 - 분봉은 Elasticsearch의 `myfin-ohlcv-min-YYYYMM` 인덱스에서 읽는다. 주소는 `ELASTICSEARCH_URL`이고 기본값은 `http://127.0.0.1:9200`이다.
+- 클러스터의 노드 간 접근을 제한하려면 `scripts/es-peer-firewall.sh`를 비공개 인프라 디렉터리에 설치하고 `deploy/stockpilot-es-peer-firewall.service`를 systemd에 등록한다. 같은 디렉터리의 `es-peer.env`에 `ES_HOST_IPV4`와 `ES_PEER_IPV4`를 지정한다. 서비스가 활성화되면 Docker가 시작될 때 규칙을 적용한다.
 - 읽은 분봉은 종목과 월 단위로 `BAR_CACHE_DIR`(기본값 `/var/cache/stockpilot/bars`)에 저장한다. 이번 달은 저장하지 않고 매번 다시 읽는다.
 - 실행은 API 프로세스의 스레드에서 돈다. 100종목을 5개월 돌리는 데 처음에는 1분쯤 걸린다. 한 번에 한 건만 실행한다. 서버가 실행 도중에 재시작하면 그 실행은 실패로 표시한다.
 - 진입 신호는 확정된 1분봉의 종가로 판단하고, 다음에 거래된 분봉의 시가로 산다.

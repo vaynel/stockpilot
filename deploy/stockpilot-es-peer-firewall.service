@@ -1,0 +1,15 @@
+[Unit]
+Description=Restrict new Elasticsearch peer connections
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/srv/stockpilot-infra/es-peer.env
+ExecStart=/usr/bin/bash /srv/stockpilot-infra/es-peer-firewall.sh start
+ExecStop=/usr/bin/bash /srv/stockpilot-infra/es-peer-firewall.sh stop
+
+[Install]
+WantedBy=docker.service
