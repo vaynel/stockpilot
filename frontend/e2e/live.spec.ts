@@ -1931,7 +1931,7 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(list.getByText('아직 리포트가 없습니다')).toBeVisible()
   // The kind is chosen beside the button. The weekly report is the first choice.
-  await expect(list.getByRole('combobox', { name: '만들 리포트의 유형' }).locator('option')).toHaveText(['주간 운용', '포트폴리오 종합'])
+  await expect(list.getByRole('combobox', { name: '만들 리포트의 유형' }).locator('option')).toHaveText(['주간 운용', '포트폴리오 종합', '종목 분석'])
   await expect(list).not.toContainText('숫자는 서버가 계산합니다')
   await list.getByRole('button', { name: '리포트 만들기' }).click()
   await expect(list.locator('.badge')).toHaveText('작성 중')
@@ -2093,6 +2093,150 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/portfolio-report-' + test.info().project.name + '.png', fullPage: true })
   await report.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/reports/)
+})
+
+// A stock report as the server sends it. The numbers are made up.
+function stockReport() {
+  const days = Array.from({ length: 60 }, (_, n) => new Date(Date.UTC(2026, 8, 8 + Math.floor((n * 7) / 5))).toISOString().slice(0, 10))
+  const price = days.map((date, n) => ({ date, close_krw: 66000 + n * 120 + Math.round(Math.sin(n / 4) * 1500), volume: 900 + (n % 7) * 120, ma20: n < 5 ? null : 65500 + n * 110 }))
+  const last = price.at(-1)!
+  last.close_krw = 74100
+  const facts = {
+    as_of: '2026-12-02', held: true, holding: null, checks: [],
+    stock: { symbol: '000001', name: '가나전자', market: 'KOSPI', trading_status: 'normal', is_managed: false, caution: '투자주의' },
+    price: { as_of: last.date, close_krw: 74100, returns_pct: { d1: 3.3, d5: -5.6, d20: 11.1, d60: null, d120: null }, series: price },
+    market: { name: '코스피', excess_pct: { d5: -5.4, d20: 10.8, d60: null } },
+    technical: {
+      order: 'rising', levels: { above: null, below: null },
+      cloud: { series: [...days, ...Array(26).fill(null)].map((date, n) => ({ date, lead1_krw: 64000 + n * 90, lead2_krw: 64500 + n * 75 })) },
+      rsi: { value: 85.5, high: 70, low: 30, series: days.map((date, n) => ({ date, value: n < 2 ? null : 40 + (n * 45) / 60 })) },
+      macd: { value_krw: 1036, signal_krw: 524, series: days.map((date, n) => ({ date, macd: n * 30 - 700, signal: n * 22 - 600, hist: n * 8 - 100 })) },
+    },
+    intraday: { date: last.date, before_krw: 71700, series: Array.from({ length: 78 }, (_, n) => ({ time: String(9 + Math.floor((n * 5) / 60)).padStart(2, '0') + ':' + String((n * 5) % 60).padStart(2, '0'), close_krw: 72000 + n * 27 })) },
+    finance: { basis: '연결', years: [{ year: 2023, revenue_krw: 3.42e12, operating_krw: -2600e8 }, { year: 2024, revenue_krw: 3.68e12, operating_krw: 3100e8 }, { year: 2025, revenue_krw: 3.99e12, operating_krw: 3630e8 }] },
+    peers: { days: 20, rows: [{ symbol: 'B', name: '마바반도체', return_pct: 14, mine: false }, { symbol: '000001', name: '가나전자', return_pct: 11.1, mine: true }, { symbol: 'C', name: '파하전자', return_pct: -1.3, mine: false }] },
+    supply: { rows: days.slice(-20).map((date, n) => ({ date, foreign_qty: n * 500 - 3000, institution_qty: 2000 - n * 300 })) },
+    themes: { rows: [{ theme_code: 'T', name: '반도체 장비', change_pct: 3.1 }] },
+    disclosures: { rows: [] }, strategy: [{ name: '예시 고가 돌파', version_no: 1, passed: true, line_krw: 75200, gap_pct: 1.5 }],
+    trades: { days: 90, rows: [{ date: '2026-10-02', return_pct: 2.9 }, { date: '2026-10-21', return_pct: -2.1 }] },
+    past: { report_id: '3', date: '2026-11-03', met: 2, missed: 1 },
+  }
+  const body = {
+    conclusion: '가나전자는 상승 추세지만 단기 과열이라 신호가 엇갈린다.',
+    signals: { for: ['이동평균 정배열', '외국인 6일 연속 순매수'], against: ['RSI 85.5 과열'] },
+    lines: {
+      trend: ['5일, 20일, 60일, 120일선이 차례로 놓인 정배열이다.', '종가는 구름대 위에 있다.', '가까운 자리는 위로 52주 고가다.'], rsi: ['RSI는 85.5이고 70을 넘어 과열로 보는 구간이다.'], macd: ['MACD는 1,036원으로 시그널 524원보다 높다.'],
+      intraday: ['시가 72,000원이다.'], finance: ['2025년 매출은 8.4% 늘었다.'], peers: ['반도체 장비 테마에서 일봉이 있는 3종목 가운데 20일 수익률이 2위다.'], supply: ['외국인은 20일 동안 47,800주를 순매수했다.'],
+      disclosures: ['최근 30일에 위험 공시는 없다.'], news: [], strategy: ['배정한 예시 고가 돌파의 조건을 모두 통과했다.'], holding: ['12주를 보유 중이다.'],
+    },
+    limits: ['Tavily 키가 없어 뉴스를 읽지 않았다.'],
+  }
+  const row = { report_id: '11', kind: 'stock', symbol: '000001', period_start: '2026-10-03', period_end: '2026-12-02', title: body.conclusion, status: 'done', created_at: '2026-12-02T06:41:00Z', finished_at: '2026-12-02T06:41:20Z' }
+  const checks = [{ check_id: '1', kind: 'above_ma', ma_days: 20, threshold_krw: null, label: '5거래일 뒤의 종가가 20일 이동평균선 위에 있다', note: null, due_on: '2026-12-09', status: 'pending' }, { check_id: '2', kind: 'close_above', ma_days: null, threshold_krw: 74100, label: '20거래일 뒤의 종가가 기준일 종가 74,100원보다 높다', note: '추세가 이어지는지 본다.', due_on: '2026-12-30', status: 'met' }]
+  const sources = [{ kind: 'disclosure', title: '가나전자 단일판매, 공급계약 체결 공시의 아주 긴 제목이 한 줄로 잘리는지 본다', url: 'https://dart.fss.or.kr/x', date: '2026-11-27', source: 'DART' }, { kind: 'news', title: '주소가 이상한 글', url: 'javascript:alert(1)', date: null, source: 'x' }]
+  return { row, body, detail: { ...row, facts, body, sources, checks, warnings: ['news'], writer: 'rule', ai_model: null, error: null } }
+}
+
+test('reports: a stock report is asked for by searching its stock, and reads as a document with one figure beside each part', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const { row, body, detail } = stockReport()
+  const asked: unknown[] = []
+  await page.route('**/api/stocks?**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stocks: [{ symbol: '000001', name: '가나전자', market: 'KOSPI' }] }) }))
+  await page.route('**/api/reports**', (route) => {
+    const request = route.request()
+    const json = (status: number, payload: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(payload) })
+    if (request.method() === 'POST') return asked.push(request.postDataJSON()), json(202, detail)
+    if (new URL(request.url()).pathname.endsWith('/reports')) return json(200, { reports: asked.length ? [row] : [] })
+    return json(200, detail)
+  })
+  await page.goto('/#/reports')
+  const list = page.locator('main[data-screen="reports"]')
+  await list.getByRole('combobox', { name: '만들 리포트의 유형' }).selectOption('stock')
+  await list.getByRole('button', { name: '리포트 만들기' }).click()
+  const dialog = page.getByRole('dialog', { name: '종목 리포트 만들기' })
+  await expect(dialog.getByRole('button', { name: '종목을 고르세요' })).toBeDisabled()
+  await dialog.getByRole('searchbox', { name: '종목 검색' }).fill('가나')
+  await dialog.getByRole('radio', { name: /가나전자/ }).check()
+  await dialog.getByRole('button', { name: '리포트 만들기' }).click()
+  expect(asked).toEqual([{ kind: 'stock', symbol: '000001' }])
+  await list.getByRole('link', { name: body.conclusion }).click()
+  await expect(page).toHaveURL(/#\/stockReport\?report=11/)
+  const report = page.locator('main[data-screen="stockReport"]')
+  await expect(report.getByRole('heading', { level: 1 })).toHaveText('가나전자 74,100원')
+  await expect(report.locator('.sr-head h2')).toHaveText(body.conclusion)
+  await expect(report.locator('.sr-head dd')).toHaveText(['이동평균 정배열, 외국인 6일 연속 순매수', 'RSI 85.5 과열'])
+  await expect(report.locator('.sr-states .badge')).toHaveText(['투자주의'])
+  await expect(report.getByRole('table', { name: '기간별 수익률' }).locator('tbody tr')).toHaveText(['수익률+3.3%−5.6%+11.1%없음', '코스피 대비−5.4%p+10.8%p'])
+  await expect(report.locator('.sr-words :is(h2, h3)')).toHaveText(['추세와 구름대', 'RSI 14일', 'MACD 12, 26, 9', /의 흐름$/, '실적과 가치', '같은 테마와 비교', '수급', '공시와 뉴스', '전략의 관점', '내 보유와 매매'])
+  // Each part has three sentences at most and each figure says in words what it draws.
+  for (const words of await report.locator('.sr-words').all()) expect(await words.locator('p').count()).toBeLessThanOrEqual(3)
+  for (const name of [/^가나전자 60거래일의 종가와 20일선, 구름대, 거래량/, /^RSI 60거래일, 마지막 값 85\.5/, /^MACD 60거래일/, /분봉의 종가/, /^매출 2023년 3\.42조 원.*영업이익 2023년 -2,600억 원/, /^마바반도체 \+14\.0%, 가나전자 \+11\.1%, 파하전자 −1\.3%$/, /^외국인과 기관의 20거래일 순매수/, /^10월 2일 \+2\.9%, 10월 21일 −2\.1%$/])
+    await expect(report.getByRole('img', { name })).toBeVisible()
+  // The values of a point come up for the keyboard too.
+  await report.getByRole('img', { name: /^RSI/ }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(report.getByRole('status')).toContainText('RSI 84')
+  await page.keyboard.press('Escape')
+  await expect(report.getByRole('status')).toHaveCount(0)
+  // Only an address a page can open is a link.
+  await expect(report.locator('.sr-part .sr-list a').filter({ hasText: '주소가 이상한 글' })).not.toHaveAttribute('href', /./)
+  const conditions = report.getByRole('table', { name: '확인할 조건' }).locator('tbody tr')
+  await expect(conditions.locator('.cell')).toHaveText(['종가가 20일선 위', '12/9', '판정 전', '종가가 74,100원 위', '12/30', '맞음'])
+  for (const line of await conditions.all()) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
+  await expect(report.locator('.sr-note')).toHaveText(['추세가 이어지는지 본다.'])
+  await expect(report.getByText('지난 리포트(11월 3일)의 조건 3개 가운데 2개가 맞았다.')).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/stock-report-' + test.info().project.name + '.png', fullPage: true })
+  // The chart's values are a table, one line a day.
+  await report.getByText('차트의 값').click()
+  for (const line of (await report.getByRole('table', { name: '날짜별 종가와 지표' }).locator('tbody tr').all()).slice(0, 3)) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
+  // Nothing runs past the page or its card, also on a narrow phone and a tablet.
+  for (const width of [320, 360, page.viewportSize()!.width, 768]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    for (const part of await report.locator('.sr-part, .sr-returns, .data-table-wrap').all()) expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/stock-report-tablet-' + test.info().project.name + '.png', fullPage: true })
+  await report.locator('.back-button').click()
+  await expect(page).toHaveURL(/#\/reports/)
+})
+
+test('reports: a stock report without bars, statement or theme leaves those parts out and says what it could not read', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const { detail } = stockReport()
+  const empty = Object.fromEntries(Object.keys(detail.body.lines).map((key) => [key, []]))
+  const bare = { ...detail, sources: [], checks: [], facts: { ...detail.facts, price: null, market: null, technical: null, intraday: null, finance: null, peers: null, supply: null, themes: null, disclosures: null, strategy: null, trades: null, past: null }, body: { ...detail.body, conclusion: '가나전자의 저장된 일봉이 모자라 가격을 확인하지 못했다.', signals: { for: [], against: [] }, lines: empty, limits: ['저장된 일봉이 모자라 가격과 추세를 계산하지 못했다.'] } }
+  await page.route('**/api/reports**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bare) }))
+  await page.goto('/#/stockReport?report=11')
+  const report = page.locator('main[data-screen="stockReport"]')
+  await expect(report.getByRole('heading', { level: 1 })).toHaveText('가나전자')
+  await expect(report.locator('.sr-head h2')).toContainText('가격을 확인하지 못했다')
+  await expect(report.locator('.sr-part')).toHaveCount(0)
+  await expect(report.locator('.sr-foot')).toContainText('저장된 일봉이 모자라')
+})
+
+test('watch: a stock opens its newest report, and one without a report makes it', async ({ page }) => {
+  const item = { memo: null, registered_price_krw: 70000, held: false, price_krw: 74100 }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}], groups: [{ group_id: '1', name: '반도체', items: [{ symbol: '000001', name: '가나전자', ...item }, { symbol: '000002', name: '다라테크', ...item }] }] })
+  const { row, detail } = stockReport()
+  const asked: unknown[] = []
+  await page.route('**/api/reports**', (route) => {
+    const request = route.request()
+    const json = (status: number, payload: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(payload) })
+    if (request.method() === 'POST') return asked.push(request.postDataJSON()), json(202, { ...detail, report_id: '12' })
+    if (new URL(request.url()).pathname.endsWith('/reports')) return json(200, { reports: [row] })
+    return json(200, detail)
+  })
+  await page.goto('/#/watch?group=1')
+  const main = page.locator('main[data-screen="watch"]')
+  // A phone keeps the columns that are compared, as in every grid.
+  if (test.info().project.name === 'live-mobile') return void (await expect(main.getByRole('link', { name: '가나전자 리포트 열기' })).toBeHidden())
+  await main.getByRole('link', { name: '가나전자 리포트 열기' }).click()
+  await expect(page).toHaveURL(/#\/stockReport\?.*report=11/)
+  await page.locator('.back-button').click()
+  await expect(page).toHaveURL(/#\/watch\?group=1/)
+  await main.getByRole('button', { name: '다라테크 리포트 만들기' }).click()
+  await expect(page).toHaveURL(/#\/stockReport\?.*report=12/)
+  expect(asked).toEqual([{ kind: 'stock', symbol: '000002' }])
 })
 
 test('strategies: the head of the list sits in a card, where the first thing of every other list starts', async ({ page }) => {

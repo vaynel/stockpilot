@@ -294,6 +294,11 @@ class Kis:
                   "FID_FAKE_TICK_INCU_YN": ""}
         return [b for b in self._bars(self._quote(token, "inquire-time-dailychartprice", "FHKST03010230", params).get("output2") or []) if b[0] == day.strftime("%Y%m%d")]
 
+    def listed_shares(self, token: str, symbol: str) -> int | None:
+        """How many common shares of a stock are listed. inquire-price."""
+        row = self._quote(token, "inquire-price", "FHKST01010100", {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol}).get("output") or {}
+        return int(row.get("lstn_stcn") or 0) or None
+
     # The broker takes this many stocks in one call of `prices`.
     PRICES_AT_ONCE = 30
 

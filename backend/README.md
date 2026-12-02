@@ -152,7 +152,7 @@ DART는 공시 목록을 물어 확인한다. 공시 목록을 한 건 묻고, D
 
 ## 리포트
 
-서버가 사용자에게 써 주는 글이다. 구성과 예시는 [리포트 명세서](<../리포트 명세서.md>)에 있다. 주간 운용 리포트, 포트폴리오 종합 리포트, 종목 분석 리포트를 만든다 (`app/reports`). 종목 분석 리포트는 서버만 있고 화면은 아직 없다.
+서버가 사용자에게 써 주는 글이다. 구성과 예시는 [리포트 명세서](<../리포트 명세서.md>)에 있다. 주간 운용 리포트, 포트폴리오 종합 리포트, 종목 분석 리포트를 만든다 (`app/reports`).
 
 | 파일 | 일 |
 | --- | --- |
@@ -164,6 +164,9 @@ DART는 공시 목록을 물어 확인한다. 공시 목록을 한 건 묻고, D
 | `reports/causes.py` | 주간 리포트의 움직인 까닭과, 뉴스에서 찾은 다음 주 일정 |
 | `reports/service.py` | 리포트 행을 만들고 뒤에서 채운다. 토요일 아침에 모든 사용자의 리포트를 만드는 명령도 여기에 있다. |
 | `reports/stock.py` | 종목 리포트의 숫자(`facts`), 그 숫자로 만든 문장(`text`), 확인할 조건(`conditions`), AI가 고쳐 쓴 문장의 검사(`write`) |
+| `reports/technical.py` | 종목 리포트의 이동평균 차례, 구름대, RSI, MACD, 가까운 가격 |
+| `reports/finance.py` | DART 사업보고서의 재무와, 한국투자의 상장 주식 수로 계산한 PER과 PBR |
+| `reports/filings.py` | 공급계약과 유상증자 공시의 숫자 |
 | `reports/checks.py` | 종목 리포트의 확인할 조건을 `report_checks`에 저장하고 일봉으로 판정한다. |
 | `routers/reports.py` | `GET`, `POST /api/reports`, `GET`, `DELETE /api/reports/{id}`, `GET /api/report-checks` |
 
@@ -192,10 +195,10 @@ DART는 공시 목록을 물어 확인한다. 공시 목록을 한 건 묻고, D
 
 - **사용자, 종목, 날마다 하나다.** 같은 날 다시 요청하면 같은 행과 그 조건을 다시 쓴다.
 - `symbol`이 없으면 `422 symbol_required`, `stocks`에 없는 종목이면 `422 unknown_symbol`이다.
-- **저장된 자료만 읽는다.** 가격과 추세는 `daily_bars`의 400일, 수급은 `investor_daily`의 20일, 테마는 `theme_stocks`, 공시는 `disclosures`에서 읽는다. 쓰기 전에 코스피 지수와 그 종목의 공시를 한 번 새로 읽는다. 공시는 요청한 사용자의 DART 키가 있을 때만 읽는다.
-- **읽지 못한 부분은 `null`이다.** 그 이름이 `warnings`에 `bars`, `kospi`, `supply`, `themes`, `disclosures`로 남고 `body.limits`에 문장으로 적힌다. 일봉이 없는 종목도 리포트는 만들어진다.
+- **대부분 저장된 자료를 읽는다.** 가격과 추세는 `daily_bars`의 400일, 하루의 흐름은 Elasticsearch의 1분봉, 수급은 `investor_daily`의 20일, 테마는 `theme_stocks`, 공시는 `disclosures`에서 읽는다. 쓰기 전에 코스피 지수와 그 종목의 공시를 한 번 새로 읽는다. 공시와 재무는 요청한 사용자의 DART 키가 있을 때만 읽는다. 재무는 저장하지 않고 리포트의 `facts`에 남는다.
+- **읽지 못한 부분은 `null`이다.** 그 이름이 `warnings`에 `bars`, `kospi`, `supply`, `themes`, `disclosures`, `minutes`, `finance`, `value`로 남고 `body.limits`에 문장으로 적힌다. 일봉이 없는 종목도 리포트는 만들어진다.
 - **뉴스는 Tavily 키가 있을 때만 읽는다.** 최근 14일에서 다섯 건까지 찾는다. 검색어에 종목 이름과 코드가 들어간다.
-- **문장은 서버의 규칙이 먼저 쓴다.** 사용자가 AI를 골랐으면 AI가 결론과 요약을 고쳐 쓰고, 조건마다 설명 한 문장을 붙이고, 뉴스가 말한 것을 두 문장까지 쓴다. AI에는 가격, 수익률, 이름, 건수만 준다. 보유 수량, 매입가, 손익, 계좌는 주지 않는다.
+- **문장은 서버의 규칙이 먼저 쓴다.** 사용자가 AI를 골랐으면 AI가 결론을 고쳐 쓰고, 조건마다 설명 한 문장을 붙이고, 뉴스가 말한 것을 두 문장까지 쓴다. AI에는 가격, 수익률, 이름, 건수만 준다. 보유 수량, 매입가, 손익, 계좌는 주지 않는다.
 - **AI의 문장은 검사해서 남긴다.** 받지 않은 숫자가 든 문장은 `ai_number`, 권유나 전망의 낱말이 든 문장은 `ai_advice`, 길이가 120자를 넘거나 주소가 든 문장은 `ai_unusable`로 버린다. 근거 뉴스의 번호를 대지 않은 뉴스 문장은 `ai_news_no_source`로 버린다. 버린 것은 `warnings`에 자리와 함께 남는다.
 - AI의 문장이 하나도 남지 않으면 `writer`가 `rule`이다.
 
@@ -404,6 +407,7 @@ cd ../frontend && STOCKPILOT_API=http://127.0.0.1:8001 npx vite --port 4176
 
 | 파일 | 확인하는 것 |
 | --- | --- |
+| `tests/test_stock_parts.py` | 종목 리포트의 지표, 재무, 공시의 숫자, 테마와 전략, 결론의 규칙 |
 | `tests/test_stock_report.py` | 종목 리포트의 숫자와 규칙의 문장, 일봉이 없는 종목, 조건의 판정, AI 문장의 검사 |
 | `tests/test_notes.py` | 계획과 하루의 설명, 복기 질문, AI에 금액을 주지 않는 것, 받지 않은 숫자가 든 문장을 버리는 것 |
 | `tests/test_kiwoom_orders.py` | 스위치가 꺼진 동안 키움으로 주문 호출이 나가지 않는 것, 켠 뒤의 접수, 거절, 응답 유실, 한도 보류 |

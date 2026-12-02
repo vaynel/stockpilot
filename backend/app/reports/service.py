@@ -15,8 +15,8 @@ from ..brokers.base import KST
 from ..db import session_factory
 from .. import external
 from ..market import disclosures, series
-from ..models import Report, User
-from . import causes, checks, portfolio, stock, weekly, writer
+from ..models import DartCorp, Report, User
+from . import causes, checks, filings, finance, portfolio, stock, weekly, writer
 
 # A report still being written after this long is taken as failed.
 STALE_MINUTES = 10
@@ -107,15 +107,20 @@ def write_stock(db: Session, report: Report, user: User) -> None:
         db.rollback()
     doubts = read_disclosures(db, user, today, [report.symbol])
     found = stock.facts(db, user, report.symbol, today)
+    key, corp = external.key_of(db, user.user_id, "dart"), db.get(DartCorp, report.symbol)
+    found["finance"], finance_doubts = finance.of(db, key, report.symbol, found["price"]["close_krw"] if found["price"] else None, today)
+    if found["disclosures"]:
+        filings.read(key, corp.corp_code if corp else None, found["disclosures"]["rows"])
     body = stock.text(found)
+    body["limits"] += [stock.LIMITS[doubt.split(":")[0]] for doubt in finance_doubts]
     read, news_doubts = stock.read_news(db, user, found, today)
     if read is None:
         body["limits"].append(stock.LIMITS["news"])
-    # The rule wrote the report. A chosen language model rewrites the conclusion and the summary and explains the conditions; the conditions themselves stay the rule's.
+    # The rule wrote the report. A chosen language model rewrites the conclusion and explains the conditions; the conditions themselves stay the rule's.
     answer, ai_doubts = stock.write(db, user, found, body, read)
-    report.facts, report.body, report.title = jsonable_encoder(found), jsonable_encoder(body), body["conclusion"]
+    report.facts, report.body, report.title = jsonable_encoder(found), jsonable_encoder(body), stock.title_of(found, body)
     report.sources = jsonable_encoder(stock.sources(found, read))
-    report.warnings = stock.missing(found) + doubts + news_doubts + ai_doubts
+    report.warnings = stock.missing(found) + doubts + finance_doubts + news_doubts + ai_doubts
     report.ai_provider, report.ai_model = (answer.provider, answer.model) if answer else ("rule", None)
     report.input_tokens, report.output_tokens = (answer.input_tokens, answer.output_tokens) if answer else (None, None)
     checks.store(db, report, found["checks"], {c["key"]: c["note"] for c in body["checks"]})

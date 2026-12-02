@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-02 |
-| 기준 커밋 | `1121300` |
+| 기준 커밋 | `b9f50e7` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 105개 |
 | 서버 | FastAPI |
@@ -562,8 +562,8 @@
 - **오류**: `422 symbol_required`, `422 unknown_symbol`, `422 week_not_started`
 - `weekly`, `portfolio`, `stock`이 된다.
 - 종목 리포트는 `symbol`이 필요하다 (`symbol_required`). 종목 목록에 없는 코드는 `unknown_symbol`이다. 사용자, 종목, 날마다 하나이고 같은 날 다시 요청하면 같은 리포트와 그 조건을 다시 쓴다.
-- 종목 리포트의 숫자는 저장된 일봉, 투자자별 수급, 테마의 구성 종목, 공시에서 계산한다. 서버의 규칙이 글과 확인할 조건을 쓴다. AI를 골랐으면 결론, 요약, 조건의 설명을 AI가 쓰고, 받지 않은 숫자나 권유가 든 문장은 버린다. AI에는 보유 수량, 금액, 계좌를 보내지 않는다.
-- Tavily 키가 있으면 종목 리포트가 그 종목의 최근 14일 뉴스를 한 번 검색한다. 종목의 이름과 코드가 검색어로 나간다. DART 키가 있으면 그 종목의 공시를 다시 읽는다.
+- 종목 리포트의 숫자는 저장된 일봉과 1분봉, 투자자별 수급, 테마의 구성 종목, 공시에서 계산한다. 서버의 규칙이 글과 확인할 조건을 쓴다. AI를 골랐으면 결론, 조건의 설명, 뉴스가 말한 것을 AI가 쓰고, 받지 않은 숫자나 권유가 든 문장은 버린다. AI에는 보유 수량, 금액, 계좌를 보내지 않는다.
+- Tavily 키가 있으면 종목 리포트가 그 종목의 최근 14일 뉴스를 한 번 검색한다. 종목의 이름과 코드가 검색어로 나간다. DART 키가 있으면 그 종목의 공시를 다시 읽고, 가장 최근 사업보고서의 재무와 공급계약, 유상증자 공시의 숫자를 읽는다. 시가총액은 연결된 한국투자 계좌로 읽은 상장 주식 수에서 계산한다.
 - 주간 리포트는 사용자와 주마다 하나다. 같은 주를 다시 요청하면 같은 리포트를 다시 쓴다.
 - 포트폴리오 리포트는 사용자와 날마다 하나다. `week`은 쓰지 않는다. 리밸런싱 제안은 글과 표이고 주문을 내지 않는다.
 - 숫자는 서버가 계산한다. AI를 고르지 않았으면 카드의 제목도 서버의 규칙이 쓰고 `writer`가 `rule`이다.
@@ -610,8 +610,8 @@
 - `sources[]`는 읽은 공시와 뉴스다. 공시는 `kind`가 `disclosure`이고 `title`, `url`, `date`, `source`, `symbol`이 있다. 뉴스는 `kind`가 `news`이고 `title`, `url`, `date`, `source`, `about`(무엇을 찾다가 읽었는지), `used`(글의 근거로 쓰였는지)가 있다. 날짜를 읽지 못한 뉴스는 `date`가 `null`이다.
 - `warnings`의 `news:`와 `disclosures:` 뒤에는 서비스가 답하지 못한 까닭(`key_refused`, `service_busy`, `service_unavailable`, `empty`)이 온다. `why:no_ai`는 뉴스는 읽었지만 고른 AI가 없어 까닭을 쓰지 못한 것이다. `ai_number:why:이름`은 AI가 받지 않은 숫자를 써서 버린 줄이다.
 - 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
-- 종목 리포트의 `facts`에는 `as_of`, `stock`, `price`, `market`, `supply`, `themes`, `disclosures`, `held`, `holding`, `trades`, `checks`가 있다. 읽지 못한 부분은 `null`이고 `warnings`에 `bars`, `kospi`, `supply`, `themes`, `disclosures`, `news`가 온다. 보유하지 않은 종목의 `holding`과 매매한 적이 없는 종목의 `trades`는 `null`이고 경고가 없다.
-- 종목 리포트의 `body`에는 `conclusion`, `summary[]`, `chapters`(`price`, `market`, `supply`, `themes`, `disclosures`, `holding`, `trades`, `news`), `checks[]`(`key`, `label`, `due_on`, `note`), `limits[]`가 있다. 자리마다의 모양은 저장소의 `리포트 명세서.md`에 있다.
+- 종목 리포트의 `facts`에는 `as_of`, `stock`, `price`, `technical`, `market`, `intraday`, `finance`, `peers`, `supply`, `themes`, `disclosures`, `strategy`, `held`, `holding`, `trades`, `past`, `checks`가 있다. 읽지 못한 부분은 `null`이고 `warnings`에 `bars`, `kospi`, `supply`, `themes`, `disclosures`, `minutes`, `finance`, `value`, `news`가 온다. 보유하지 않은 종목의 `holding`과 매매한 적이 없는 종목의 `trades`는 `null`이고 경고가 없다.
+- 종목 리포트의 `body`에는 `conclusion`, `signals`(`for[]`, `against[]`), `lines`(`trend`, `rsi`, `macd`, `intraday`, `finance`, `peers`, `supply`, `disclosures`, `news`, `strategy`, `holding`), `checks[]`(`key`, `label`, `due_on`, `note`), `limits[]`가 있다. 자리마다의 모양은 저장소의 `리포트 명세서.md`에 있다.
 - 종목 리포트의 `checks[]`는 확인할 조건과 판정이고 `GET /report-checks`의 항목과 같다. `warnings`의 `ai_number:자리`, `ai_advice:자리`, `ai_unusable:자리`, `ai_news_no_source`는 서버가 버린 AI의 문장이다.
 
 ### DELETE /api/reports/{report_id}
@@ -1600,3 +1600,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 2.0 | 2026-12-01 | 실패한 알림 다시 보내기(`POST /notifications/{notification_id}/deliveries`), 사후 복기(`POST /journal/days/{day}/reviews`, `DELETE /journal/days/{day}/reviews/{review_id}`), 체결 가격 차이(`GET /trading/execution-prices`)를 더했다. 알림의 종류에 `order_sent`와 `order_cancelled`가 생겼다. 일지의 응답에 `reviews`가 생겼고, 복기가 붙은 일지의 `PUT`은 `journal_reviewed`로 거절한다. |
 | 2.1 | 2026-12-02 | 공시 목록(`GET /disclosures`)과 위험 공시 종목 제외(`GET`, `PUT /settings/entry-filters`)를 더했다. 계획이 되지 않은 후보의 사유에 `risk_disclosure`, 알림의 종류에 `risk_disclosure`가 생겼다. 리포트의 `facts`에 테마별 비중, 공시, 움직인 까닭, 뉴스에서 찾은 다음 주 일정이 생겼고 `sources`에 읽은 공시와 뉴스가 온다. |
 | 2.2 | 2026-12-02 | 경로 21개를 더해 105개가 됐다. `POST /reports`가 종목 리포트(`stock`, `symbol`)를 받고 `GET /report-checks`가 확인할 조건과 판정을 준다. 설명과 복기 질문의 경로 6개(`/trading/plans/{plan_id}/explanations`, `/trading/days/{day}/explanations`, `/journal/days/{day}/questions`의 `GET`과 `POST`), 증권사 잔고 대조(`GET /trading/reconciliation`), 내 팩터(`POST /factors`, `DELETE /factors/{key}`), 규칙 조합 시험(`/combination-trials`의 경로 4개), 연구 후보와 검증표(`/research-candidates`의 경로 7개)를 더했다. 계좌 설정에 `max_order_pct`, 배정에 `budget_pct`, `budget_applied_krw`, `used_krw`, `available_krw`가 생겼다. 키움 주문 스위치가 꺼져 있으면 키움 계좌의 자동매매를 켤 때 `kiwoom_orders_disabled`로 거절한다. |
+| 2.3 | 2026-12-02 | 종목 리포트의 `facts`에 `technical`, `intraday`, `finance`, `peers`, `strategy`, `past`를 더했다. `body`의 `summary`와 `chapters`를 `signals`와 `lines`로 바꿨다. 경로는 그대로다. |

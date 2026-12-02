@@ -36,6 +36,7 @@ export const detailTitles: Record<string, string> = {
   reports: '리포트',
   weekly: '주간 운용 리포트',
   holdingsReport: '포트폴리오 종합 리포트',
+  stockReport: '종목 분석 리포트',
   market: '종목 및 시장 리포트',
   decision: '회차 판단 기록',
   auditDetails: '설정 변경 상세',
@@ -56,6 +57,7 @@ const parents: Record<string, string> = {
   holding: 'portfolio',
   weekly: 'reports',
   holdingsReport: 'reports',
+  stockReport: 'reports',
   market: 'reports',
   decision: 'log',
   auditDetails: 'audit',
@@ -89,7 +91,7 @@ export function tabLink(id: string, params?: URLSearchParams) {
   for (const key of context[id] ?? []) if (params?.get(key)) query.set(key, params.get(key)!)
   return '#/' + id + (query.size ? '?' + query : '')
 }
-const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day', 'type', 'factor', 'strategy']
+const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day', 'type', 'factor', 'strategy', 'group']
 // A screen that shows one record cannot be a return target without the id of that record.
 const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order', journal: 'day', factor: 'factor', strategy: 'strategy' }
 // Screens whose address carries the record in the path, not in the query.

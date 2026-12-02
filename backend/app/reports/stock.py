@@ -4,7 +4,11 @@
 never a guess. `text` writes the report by rule, so it reads without a language model. `conditions` are made by rule
 too, in a shape the server can judge from daily bars (app/reports/checks.py).
 
-A chosen language model may rewrite the conclusion and the summary and add one sentence to each condition (`write`).
+The sentences are short and few: `lines` holds three or fewer for each part, and leaves out what a chart or the table
+of returns already shows. The technical part is technical.py, the company's statement finance.py, and what a filing
+says filings.py.
+
+A chosen language model may rewrite the conclusion and add one sentence to each condition (`write`).
 It gets prices, returns and names. It does not get what the investor holds in money, and it gets no account. A sentence
 of its own with a number it was not given, or with advice or a forecast, is thrown away.
 """
@@ -13,14 +17,21 @@ import re
 import statistics
 from datetime import date, timedelta
 
+import httpx
+import numpy as np
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import ai, external
+from ..backtest import service as strategies
 from ..brokers.base import KST
+from ..config import settings
+from ..market import bars as minutes
 from ..market import disclosures, series, themes
-from ..models import Account, AccountSnapshot, DailyBar, DartCorp, InvestorDaily, RealizedMatch, Stock, ThemeDay, User
-from . import news, portfolio, weekly, writer
+from ..models import (Account, AccountSnapshot, DailyBar, DartCorp, InvestorDaily, RealizedMatch, Report, ReportCheck, Stock, Strategy, StrategyAssignment, StrategyVersion, ThemeDay, ThemeStock,
+                      User, WatchItem)
+from ..trading import screen
+from . import checks, news, portfolio, technical, weekly, writer
 
 # Calendar days of daily bars read: a year of trading days and a little more.
 BACK_DAYS = 400
@@ -34,19 +45,24 @@ FILING_ROWS = 30
 TRADE_DAYS = 90
 NEWS_DAYS, NEWS_ROWS = 14, 5
 INDEX = "kospi"
-MAX_SENTENCE, MAX_SUMMARY = 120, 4
+MAX_SENTENCE = 120
+# A theme says something about a stock when this many of its stocks have bars, and the report lists this many of them.
+PEERS_MIN, PEER_ROWS, PEER_DAYS = 3, 6, 20
+# A gap to the 20-day average this wide, and a row of net buying or selling this long, is a signal.
+WIDE_GAP_PCT, STREAK_DAYS = 7.0, 3
+MAX_SIGNALS = 4
 # Words of advice and forecast. The report says what happened and what to check, never what to do.
 ADVICE = re.compile(r"(?<!순)매수하|(?<!순)매도하|사라|팔아라|추천|유망|전망|목표가|예상된다|오를 것|내릴 것|것으로 보인다")
 SYSTEM = (
-    "너는 개인 투자자가 읽는 종목 분석 리포트의 편집자다. 서버가 계산한 사실과, 서버의 규칙이 쓴 결론과 요약을 받는다.\n"
+    "너는 개인 투자자가 읽는 종목 분석 리포트의 편집자다. 서버가 계산한 사실과, 서버의 규칙이 쓴 결론을 받는다.\n"
     "규칙:\n"
     "1. 숫자는 받은 사실에 있는 것만 그대로 쓴다. 새로 계산하거나 어림하지 않는다.\n"
     "2. 사라, 팔라, 유망하다 같은 권유와 앞으로의 전망을 쓰지 않는다. 일어난 일과 확인할 것만 쓴다.\n"
     "3. 값이 null인 사실은 모르는 것이다. 지어내지 않는다.\n"
-    "4. conclusion은 결론 한 문장, summary는 서너 문장의 배열이다. 한 문장은 100자 안쪽이고 '올랐다', '샀다'로 끝나는 보고서체다. 가운뎃점과 줄표, 인터넷 주소를 쓰지 않는다.\n"
+    "4. conclusion은 결론 한 문장이다. signals의 받치는 것(for)과 걸리는 것(against)을 묶어 말한다. 100자 안쪽이고 '올랐다', '엇갈린다'로 끝나는 보고서체다. 가운뎃점과 줄표, 인터넷 주소를 쓰지 않는다.\n"
     "5. checks에는 받은 확인할 조건마다 그 조건을 왜 보는지 한 문장으로 쓴다. 키는 받은 조건의 key다. 조건을 새로 만들거나 바꾸지 않는다. 조건이 맞을지 틀릴지 말하지 않는다.\n"
     "6. 뉴스를 받았으면 news.lines에 뉴스가 말한 것을 두 문장까지 쓰고 news.refs에 근거가 된 뉴스의 번호(no)를 적는다. 뉴스가 없으면 news를 쓰지 않는다.\n"
-    '7. JSON 객체 하나만 답한다. 모양은 {"conclusion": "...", "summary": ["..."], "checks": {"<key>": "..."}, "news": {"lines": ["..."], "refs": [1]}}이다. 다른 글을 붙이지 않는다.'
+    '7. JSON 객체 하나만 답한다. 모양은 {"conclusion": "...", "checks": {"<key>": "..."}, "news": {"lines": ["..."], "refs": [1]}}이다. 다른 글을 붙이지 않는다.'
 )
 _f = portfolio._f
 
@@ -188,6 +204,90 @@ def trades_of(db: Session, account_ids: list[int], symbol: str, today: date) -> 
             "rows": [{"date": r.exit_at.astimezone(KST).date(), "return_pct": weekly._num(r.return_pct), "pnl_krw": float(r.net_pnl_krw), "qty": r.qty, "method": r.method} for r in rows]}
 
 
+def intraday_of(symbol: str, bars: list[DailyBar]) -> dict | None:
+    """The report's day by its stored minute bars: the open, the range, where the close sits in it, and a close every five minutes. None without them."""
+    if len(bars) < 2:
+        return None
+    day = bars[-1].trade_date
+    try:
+        with httpx.Client(base_url=settings().elasticsearch_url, timeout=15, transport=minutes.transport) as client:
+            found = minutes.load(symbol, day, day, client)
+    except (httpx.HTTPError, KeyError, ValueError):
+        return None
+    if not found:
+        return None
+    traded = found[-1].traded()
+    if not traded.any():
+        return None
+    slots, close = np.flatnonzero(traded), found[-1].close
+    first, last = float(found[-1].open[slots[0]]), float(close[slots[-1]])
+    high, low = float(np.nanmax(found[-1].high)), float(np.nanmin(found[-1].low))
+    kept = [s for n, s in enumerate(slots) if n == len(slots) - 1 or s % 5 == 4]
+    return {"date": day, "open_krw": first, "high_krw": high, "low_krw": low, "close_krw": last, "before_krw": float(bars[-2].close_krw),
+            "position_pct": _f((last - low) / (high - low) * 100, 1) if high > low else None, "series": [{"time": minutes.clock_of(int(s)), "close_krw": float(close[s])} for s in kept]}
+
+
+def peers_of(db: Session, symbol: str, bars: list[DailyBar]) -> dict | None:
+    """The stock among the stocks of one of its themes, by the return of 20 trading days. The theme with the most stocks that have bars. None without such a theme."""
+    if len(bars) <= PEER_DAYS:
+        return None
+    start, end = bars[-1 - PEER_DAYS].trade_date, bars[-1].trade_date
+    mine = list(themes.themes_of(db, [symbol]))
+    members: dict[str, list[ThemeStock]] = {}
+    for row in db.scalars(select(ThemeStock).where(ThemeStock.theme_code.in_(mine or [""])).order_by(ThemeStock.theme_code, ThemeStock.symbol)):
+        members.setdefault(row.theme_code, []).append(row)
+    symbols = {r.symbol for rows in members.values() for r in rows}
+    closes: dict[str, dict[date, float]] = {}
+    for s, day, close in db.execute(select(DailyBar.symbol, DailyBar.trade_date, DailyBar.close_krw).where(DailyBar.symbol.in_(symbols or {""}), DailyBar.trade_date.in_([start, end]))):
+        closes.setdefault(s, {})[day] = float(close)
+    # Only a stock with a bar on both days can be held against the others.
+    moved = {s: (c[end] / c[start] - 1) * 100 for s, c in closes.items() if len(c) == 2 and c[start]}
+    ranked = sorted(((sum(1 for r in rows if r.symbol in moved), code) for code, rows in members.items()), key=lambda x: (-x[0], x[1]))
+    if not ranked or ranked[0][0] < PEERS_MIN or symbol not in moved:
+        return None
+    rows = sorted((r for r in members[ranked[0][1]] if r.symbol in moved), key=lambda r: (-moved[r.symbol], r.symbol))
+    place = next(n for n, r in enumerate(rows, 1) if r.symbol == symbol)
+    # The best ones, with the stock itself in the last row when it is not among them.
+    shown = rows[:PEER_ROWS] if place <= PEER_ROWS else rows[:PEER_ROWS - 1] + [rows[place - 1]]
+    return {"theme_code": ranked[0][1], "theme": weekly.plain(rows[0].theme_name), "days": PEER_DAYS, "count": len(rows), "listed": len(members[ranked[0][1]]), "place": place,
+            "median_pct": _f(statistics.median(moved[r.symbol] for r in rows), 1),
+            "rows": [{"symbol": r.symbol, "name": r.name or r.symbol, "return_pct": _f(moved[r.symbol], 1), "mine": r.symbol == symbol} for r in shown]}
+
+
+def strategy_of(db: Session, account_ids: list[int], symbol: str, bars: list[DailyBar]) -> list[dict] | None:
+    """Whether the stock meets the rules of the strategies put to work on it, and how far the line to break is. None when no strategy covers the stock.
+
+    The line is the one of the next session. What the rules are is never in a report: only whether they hold.
+    """
+    found = []
+    days = [screen.as_day(b.trade_date, float(b.open_krw), float(b.high_krw), float(b.low_krw), float(b.close_krw), float(b.volume)) for b in bars]
+    rows = db.execute(select(StrategyAssignment, StrategyVersion, Strategy).join(StrategyVersion, StrategyVersion.version_id == StrategyAssignment.version_id)
+                      .join(Strategy, Strategy.strategy_id == StrategyVersion.strategy_id).where(StrategyAssignment.account_id.in_(account_ids or [0]), StrategyAssignment.enabled)
+                      .order_by(StrategyAssignment.assignment_id)).all()
+    seen = set()
+    for assignment, version, strategy in rows:
+        covered = assignment.universe == "bars_all" or bool(db.scalar(select(WatchItem.symbol).where(WatchItem.group_id == assignment.watch_group_id, WatchItem.symbol == symbol).limit(1)))
+        if not covered or version.version_id in seen or not bars or not strategies.STRATEGIES.has(strategy.key):
+            continue
+        module = strategies.STRATEGIES[strategy.key]
+        if not screen.supports(module):
+            continue  # Its line is only known during the day.
+        seen.add(version.version_id)
+        line = module.waiting_line(days, module.Params(**version.params))
+        found.append({"name": strategy.name, "version_no": version.version_no, "passed": line is not None, "line_krw": _f(line, 0),
+                      "gap_pct": _f((line / float(bars[-1].close_krw) - 1) * 100) if line is not None else None})
+    return found or None
+
+
+def past_of(db: Session, user: User, symbol: str, today: date) -> dict | None:
+    """How the conditions of the last earlier report on the stock turned out. None until one of them was judged."""
+    for report in db.scalars(select(Report).where(Report.user_id == user.user_id, Report.kind == "stock", Report.symbol == symbol, Report.period_end < today).order_by(Report.period_end.desc())):
+        tally = checks.tally(list(db.scalars(select(ReportCheck.status).where(ReportCheck.report_id == report.report_id))))
+        if tally["met"] + tally["missed"]:
+            return {"report_id": str(report.report_id), "date": report.period_end, "met": tally["met"], "missed": tally["missed"]}
+    return None
+
+
 def weekdays_after(day: date, count: int) -> date:
     while count:
         day += timedelta(days=1)
@@ -223,7 +323,10 @@ def facts(db: Session, user: User, symbol: str, today: date) -> dict:
                   "caution": stock.caution if stock else None},
         "price": price_of(bars), "market": market_of(db, bars), "supply": supply_of(db, symbol, today), "themes": themes_of(db, symbol), "disclosures": disclosures_of(db, symbol, name, today),
         "held": False, "holding": holding_of(db, accounts, symbol), "trades": trades_of(db, accounts, symbol, today),
+        "intraday": intraday_of(symbol, bars), "peers": peers_of(db, symbol, bars), "strategy": strategy_of(db, accounts, symbol, bars), "past": past_of(db, user, symbol, today),
+        "finance": None,  # read from DART when the report is written
     }
+    found["technical"] = technical.of(bars, found["price"])
     found["held"] = found["holding"] is not None
     found["checks"] = conditions(found)
     return found
@@ -231,15 +334,11 @@ def facts(db: Session, user: User, symbol: str, today: date) -> dict:
 
 def missing(found: dict) -> list[str]:
     """The parts that could not be read, as warnings. Not holding the stock and not having traded it are not missing data."""
-    return [name for name, key in (("bars", "price"), ("kospi", "market"), ("supply", "supply"), ("themes", "themes"), ("disclosures", "disclosures")) if found[key] is None]
+    return [name for name, key in (("bars", "price"), ("kospi", "market"), ("supply", "supply"), ("themes", "themes"), ("disclosures", "disclosures"), ("minutes", "intraday")) if found[key] is None]
 
 
 def _signed(value: float | None) -> str:
     return "미확인" if value is None else f"{value:+.1f}%"
-
-
-def _moved(value: float) -> str:
-    return "변동이 없었다" if value == 0 else f"{abs(value):.1f}% {'올랐다' if value > 0 else '내렸다'}"
 
 
 def _day(day) -> str:
@@ -251,75 +350,183 @@ def _net(qty: int) -> str:
     return f"{abs(qty):,}주를 {'순매수' if qty >= 0 else '순매도'}"
 
 
-def _supply_line(who: str, side: dict) -> str:
-    line = f"{who}은 최근 5일에 {_net(side['d5_qty'])}했고 20일에는 {_net(side['d20_qty'])}했다."
-    if abs(side["streak_days"]) >= 2:
-        line += f" {abs(side['streak_days'])}일 연속 {'순매수' if side['streak_days'] > 0 else '순매도'}다."
-    return line
+def _amount(value: float) -> str:
+    """Won in 억 or 조: 4120000000 is 41억 원."""
+    return f"{value / 1e12:,.2f}조 원" if abs(value) >= 1e12 else f"{value / 1e8:,.0f}억 원"
 
 
 LIMITS = {"bars": "저장된 일봉이 모자라 가격과 추세를 계산하지 못했다.", "kospi": "코스피 지수를 읽지 못해 시장과 견주지 못했다.", "supply": "저장된 투자자별 수급이 없다.",
           "themes": "테마의 구성 종목을 읽은 적이 없어 속한 테마를 알 수 없다.", "disclosures": "이 종목의 공시를 읽지 못했다. DART 키가 없거나 DART에 회사 코드가 없는 종목이다.",
-          "news": "Tavily 키가 없어 뉴스를 읽지 않았다."}
+          "news": "Tavily 키가 없어 뉴스를 읽지 않았다.", "minutes": "저장된 1분봉이 없어 하루의 흐름을 그리지 못했다.",
+          "finance": "사업보고서의 재무를 읽지 못했다. DART 키가 없거나 DART에 없는 종목이다.", "value": "상장 주식 수를 읽지 못해 PER과 PBR을 계산하지 못했다.",
+          "indicators": "일봉이 모자라 계산하지 못한 지표가 있다"}
+
+
+def trend_lines(f: dict) -> list[str]:
+    price, tech = f["price"], f["technical"]
+    order = {"rising": "5일, 20일, 60일, 120일선이 차례로 놓인 정배열이다.", "falling": "120일, 60일, 20일, 5일선이 차례로 놓인 역배열이다.", "mixed": "이동평균선의 차례가 섞여 있다."}.get(tech["order"])
+    ma20 = price["averages"]["ma20"]
+    if not order and ma20:
+        order = f"종가는 20일선 {'위' if ma20['above'] else '아래'}에 있다."
+    ratio = price["turnover"]["ratio"]
+    lines = [" ".join(x for x in (order, f"기준일의 거래대금은 직전 20일 평균의 {ratio:.1f}배다." if ratio is not None else None) if x)]
+    cloud = tech["cloud"]
+    if cloud:
+        where = {"above": f"종가는 구름대 상단({portfolio.won(cloud['top_krw'])})보다 {abs(cloud['gap_pct'] or 0):.1f}% 위에 있고", "below": f"종가는 구름대 하단({portfolio.won(cloud['bottom_krw'])})보다 {abs(cloud['gap_pct'] or 0):.1f}% 아래에 있고",
+                 "inside": f"종가는 구름대({portfolio.won(cloud['bottom_krw'])}에서 {portfolio.won(cloud['top_krw'])}) 안에 있고"}[cloud["position"]]
+        lines.append(f"{where}, {cloud['ahead_days']}일 뒤 자리의 구름은 {'양운' if cloud['ahead'] == 'rising' else '음운'}이다.")
+    near = [f"{side} {x['name']} {portfolio.won(x['price_krw'])}" for side, x in (("위로", tech["levels"]["above"]), ("아래로", tech["levels"]["below"])) if x]
+    swing = price["volatility"]["atr_pct"]
+    last = ([f"가까운 자리는 {', '.join(near)}이다."] if near else []) + ([f"14일 ATR은 종가의 {swing:.1f}%다."] if swing is not None else [])
+    if last:
+        lines.append(" ".join(last))
+    return [line for line in lines if line]
+
+
+def rsi_lines(rsi: dict) -> list[str]:
+    zone = {"high": f"{rsi['high']}을 넘어 과열로 보는 구간이다", "low": f"{rsi['low']}보다 낮아 침체로 보는 구간이다", "middle": f"{rsi['low']}과 {rsi['high']} 사이의 중립 구간이다"}[rsi["zone"]]
+    lines = [f"RSI는 {rsi['value']:.1f}이고 {zone}."]
+    if rsi["before5"] is not None and rsi["before5"] != rsi["value"]:
+        lines.append(f"5거래일 전의 {rsi['before5']:.1f}에서 {'올랐다' if rsi['value'] > rsi['before5'] else '내렸다'}.")
+    return lines
+
+
+def macd_lines(macd: dict) -> list[str]:
+    lines = [f"MACD는 {portfolio.won(macd['value_krw'])}으로 시그널 {portfolio.won(macd['signal_krw'])}보다 {'높다' if macd['above'] else '낮다'}."]
+    if macd["cross"]:
+        ago = macd["cross"]["days_ago"]
+        lines.append(f"시그널을 {'넘어선 골든크로스' if macd['cross']['kind'] == 'golden' else '밑돈 데드크로스'}가 {'기준일에' if ago == 0 else f'{ago}거래일 전에'} 있었다.")
+    if macd["widening"] is not None:
+        lines.append(f"둘의 차이는 전날보다 {'벌어졌다' if macd['widening'] else '좁혀졌다'}.")
+    return lines
+
+
+def finance_lines(fin: dict) -> list[str]:
+    grew = lambda name, value: None if value is None else f"{name} {abs(value):.1f}% {'늘었' if value >= 0 else '줄었'}"  # noqa: E731
+    parts = [x for x in (grew("매출은", fin["revenue_growth_pct"]), grew("영업이익은", fin["operating_growth_pct"])) if x]
+    lines = []
+    if parts:
+        lines.append(f"{fin['year']}년 " + "고 ".join(parts) + "다.")
+    last = fin["years"][-1]
+    if last["operating_krw"] is not None and fin["operating_growth_pct"] is None:
+        lines.append(f"{fin['year']}년 {'영업이익은' if last['operating_krw'] >= 0 else '영업손실은'} {_amount(abs(last['operating_krw']))}이다.")
+    ratios = [f"{name} {value:.1f}%" for name, value in (("영업이익률", fin["margin_pct"]), ("ROE", fin["roe_pct"]), ("부채비율", fin["debt_ratio_pct"])) if value is not None]
+    if ratios:
+        lines.append(", ".join(ratios) + "다.")
+    value = fin.get("value")
+    if value:
+        priced = [x for x in (f"지난 순이익의 {value['per']:.1f}배(PER)" if value["per"] is not None else None, f"자본의 {value['pbr']:.1f}배(PBR)" if value["pbr"] is not None else None) if x]
+        if priced:
+            lines.append(f"시가총액은 {_amount(value['market_cap_krw'])}이고 " + ", ".join(priced) + "다.")
+    return lines[:3]
+
+
+def filing_lines(filed: dict) -> list[str]:
+    risk = filed["risk"]
+    lines = [f"최근 {filed['days']}일에 위험 공시는 없다." if not risk else f"최근 {filed['days']}일에 위험 공시가 {len(risk)}건 있다: " + ", ".join(f"{r['report_nm']}({_day(r['date'])})" for r in risk[:3]) + "."]
+    for row in filed["rows"]:
+        detail = row.get("detail")
+        if detail and len(lines) < 3:
+            if detail["kind"] == "contract":
+                share = f" 최근 매출액의 {detail['of_sales_pct']:.1f}%다." if detail["of_sales_pct"] is not None else ""
+                lines.append(f"{_day(row['date'])} 공급계약은 {_amount(detail['amount_krw'])}이다.{share}")
+            else:
+                lines.append(f"{_day(row['date'])} 유상증자는 새 주식 {detail['new_shares']:,}주로 늘리기 전의 {detail['of_shares_pct']:.1f}%다.")
+    return lines
+
+
+def signals_of(f: dict) -> dict:
+    """What speaks for the stock's rise going on and what speaks against it, each as a few words. A signal is a fact with a line drawn under it, not advice."""
+    tech, price, supply, fin = f["technical"], f["price"], f["supply"], f["finance"]
+    good, bad = [], []
+    if tech:
+        if tech["order"] in ("rising", "falling"):
+            (good if tech["order"] == "rising" else bad).append("이동평균 정배열" if tech["order"] == "rising" else "이동평균 역배열")
+        if tech["cloud"] and tech["cloud"]["position"] != "inside":
+            (good if tech["cloud"]["position"] == "above" else bad).append("구름대 위" if tech["cloud"]["position"] == "above" else "구름대 아래")
+        if tech["rsi"] and tech["rsi"]["zone"] != "middle":
+            bad.append(f"RSI {tech['rsi']['value']:.1f} {'과열' if tech['rsi']['zone'] == 'high' else '침체'}")
+        if tech["macd"]:
+            (good if tech["macd"]["above"] else bad).append("MACD가 시그널 위" if tech["macd"]["above"] else "MACD가 시그널 아래")
+        ma20 = price["averages"]["ma20"]
+        if ma20 and abs(ma20["gap_pct"]) >= WIDE_GAP_PCT:
+            bad.append(f"20일선과 {abs(ma20['gap_pct']):.1f}% 벌어짐")
+    if supply:
+        for who, side in (("외국인", supply["foreign"]), ("기관", supply["institution"])):
+            if abs(side["streak_days"]) >= STREAK_DAYS:
+                (good if side["streak_days"] > 0 else bad).append(f"{who} {abs(side['streak_days'])}일 연속 {'순매수' if side['streak_days'] > 0 else '순매도'}")
+    if fin and fin["operating_growth_pct"] is not None:
+        (good if fin["operating_growth_pct"] >= 0 else bad).append(f"영업이익 {abs(fin['operating_growth_pct']):.1f}% {'증가' if fin['operating_growth_pct'] >= 0 else '감소'}")
+    if f["disclosures"] and f["disclosures"]["risk"]:
+        bad.insert(0, f"위험 공시 {len(f['disclosures']['risk'])}건")
+    return {"for": good[:MAX_SIGNALS], "against": bad[:MAX_SIGNALS]}
+
+
+def marks_of(state: dict) -> list[str]:
+    """The trading state in words. Empty when the stock trades as usual."""
+    return [m for m in ("거래정지" if state["trading_status"] == "halted" else "상장폐지" if state["trading_status"] == "delisted" else None, "관리종목" if state["is_managed"] else None, state["caution"]) if m]
+
+
+def conclusion_of(f: dict, signals: dict) -> str:
+    """One sentence that puts the signals together: the trend, and whether the others agree with it."""
+    name, tech = f["stock"]["name"], f["technical"]
+    if not tech:
+        said = f"{name}의 저장된 일봉이 모자라 가격을 확인하지 못했다."
+    else:
+        place, zone = (tech["cloud"] or {}).get("position"), (tech["rsi"] or {}).get("zone")
+        up, down = tech["order"] == "rising" and place != "below", tech["order"] == "falling" and place != "above"
+        others = signals["against"] if up else signals["for"]
+        if not (up or down):
+            said = f"{portfolio.j(name, '은', '는')} 추세가 뚜렷하지 않고 신호가 엇갈린다." if signals["for"] and signals["against"] else f"{portfolio.j(name, '은', '는')} 추세가 뚜렷하지 않다."
+        else:
+            trend = "상승 추세" if up else "하락 추세"
+            extreme = "단기 과열이라" if up and zone == "high" else "단기 침체라" if down and zone == "low" else None
+            said = f"{portfolio.j(name, '은', '는')} {trend}지만 {extreme} 신호가 엇갈린다." if extreme else \
+                f"{portfolio.j(name, '은', '는')} {trend}지만 엇갈리는 신호가 있다." if others else f"{portfolio.j(name, '은', '는')} {trend}이고 신호가 같은 쪽이다."
+    if f["disclosures"] and f["disclosures"]["risk"]:
+        said += f" 최근 {f['disclosures']['days']}일에 위험 공시가 {len(f['disclosures']['risk'])}건 있다."
+    return said
+
+
+def title_of(f: dict, body: dict) -> str:
+    """The line the list shows: the conclusion, and the trading state when the stock does not trade as usual. The report itself shows the state as a badge."""
+    marks = marks_of(f["stock"])
+    return body["conclusion"] + (f" 거래 상태: {', '.join(marks)}." if marks else "")
 
 
 def text(f: dict) -> dict:
-    """The report by rule: a conclusion, a summary, a paragraph for each part that was read, the conditions, and what could not be read."""
-    name, price, market, supply, group, filed, holding, trades = f["stock"]["name"], f["price"], f["market"], f["supply"], f["themes"], f["disclosures"], f["holding"], f["trades"]
-    chapters: dict = {key: None for key in ("price", "market", "supply", "themes", "disclosures", "holding", "trades", "news")}
-    summary = []
-    if price:
-        returns, averages = price["returns_pct"], price["averages"]
-        known = [(n, averages[f"ma{n}"]) for n in AVERAGES if averages[f"ma{n}"]]
-        lines = [f"기준일 {_day(price['as_of'])}의 종가는 {portfolio.won(price['close_krw'])}이다.",
-                 "수익률은 " + ", ".join(f"{n}일 {_signed(returns[f'd{n}'])}" for n in RETURNS if returns[f"d{n}"] is not None) + "다."]
-        over, under = [f"{n}일선" for n, a in known if a["above"]], [f"{n}일선" for n, a in known if not a["above"]]
-        if known:
-            lines.append("종가는 " + ", ".join(part for part in ((", ".join(over) + " 위") if over else "", (", ".join(under) + " 아래") if under else "") if part) + "에 있다.")
-        swing = price["volatility"]
-        if swing["daily_pct"] is not None:
-            lines.append(f"최근 20일의 일간 변동성은 {swing['daily_pct']:.2f}%다." + (f" 14일 ATR은 종가의 {swing['atr_pct']:.2f}%다." if swing["atr_pct"] is not None else ""))
-        year = price["range_52w"]
-        if year["position_pct"] is not None:
-            span = "52주" if year["complete"] else f"저장된 {year['bars']}일"
-            lines.append(f"{span} 범위(저가 {portfolio.won(year['low_krw'])}, 고가 {portfolio.won(year['high_krw'])})의 {year['position_pct']:.1f}% 자리이고 고가보다 {abs(year['from_high_pct']):.1f}% 낮다.")
-        if price["turnover"]["ratio"] is not None:
-            lines.append(f"기준일의 거래대금은 직전 20일 평균의 {price['turnover']['ratio']:.2f}배다.")
-        chapters["price"] = " ".join(lines)
-        span = next((n for n in (20, 5, 1) if returns[f"d{n}"] is not None), None)
-        trend = averages["ma20"] and f"종가는 20일선 {'위' if averages['ma20']['above'] else '아래'}에 있다"
-        conclusion = f"{portfolio.j(name, '은', '는')} {span}거래일 동안 {_moved(returns[f'd{span}'])}." + (f" {trend}." if trend else "")
-        summary.append(f"{span}거래일 동안 {_moved(returns[f'd{span}'])}." + (f" {trend}." if trend else ""))
-    else:
-        conclusion = f"{name}의 저장된 일봉이 모자라 가격을 확인하지 못했다."
-    if market:
-        parts = [f"{n}거래일 수익률은 {market['name']}({_signed(market['index_returns_pct'][f'd{n}'])})보다 {abs(market['excess_pct'][f'd{n}']):.1f}%p {'높다' if market['excess_pct'][f'd{n}'] >= 0 else '낮다'}."
-                 for n in VERSUS if market["excess_pct"][f"d{n}"] is not None]
-        chapters["market"] = " ".join(parts) or None
-        summary += [p for p in parts if p.startswith("20거래일")] or parts[:1]
+    """The report by rule: a conclusion, the signals for and against, three or fewer sentences for each part that was read, the conditions, and what could not be read."""
+    tech, supply, filed, holding, day, peers = f["technical"], f["supply"], f["disclosures"], f["holding"], f["intraday"], f["peers"]
+    lines: dict = {key: [] for key in ("trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "disclosures", "news", "strategy", "holding")}
+    limits = [LIMITS[name] for name in missing(f)]
+    if tech:
+        lines["trend"] = trend_lines(f)
+        lines["rsi"] = rsi_lines(tech["rsi"]) if tech["rsi"] else []
+        lines["macd"] = macd_lines(tech["macd"]) if tech["macd"] else []
+        short = [name for name, key in (("이동평균 배열", "order"), ("구름대", "cloud"), ("RSI", "rsi"), ("MACD", "macd")) if tech[key] is None]
+        if short:
+            limits.append(f"{LIMITS['indicators']}: {', '.join(short)}.")
+    if day:
+        lines["intraday"] = [f"시가 {portfolio.won(day['open_krw'])}, 저가 {portfolio.won(day['low_krw'])}, 고가 {portfolio.won(day['high_krw'])}이다."]
+        if day["position_pct"] is not None:
+            lines["intraday"].append(f"마지막 가격은 하루 범위의 {day['position_pct']:.1f}% 자리다.")
+    if f["finance"]:
+        lines["finance"] = finance_lines(f["finance"])
+    if peers:
+        lines["peers"] = [f"{peers['theme']} 테마에서 일봉이 있는 {peers['count']}종목 가운데 {peers['days']}일 수익률이 {peers["place"]}위다.", f"중간값은 {_signed(peers['median_pct'])}다."]
     if supply:
-        chapters["supply"] = _supply_line("외국인", supply["foreign"]) + " " + _supply_line("기관", supply["institution"])
-        summary.append(f"최근 5일에 외국인은 {_net(supply['foreign']['d5_qty'])}했고 기관은 {_net(supply['institution']['d5_qty'])}했다.")
-    if group:
-        chapters["themes"] = f"속한 테마는 {group['count']}개다: " + ", ".join(r["name"] for r in group["rows"][:8]) + "." if group["rows"] else "증권사의 테마 가운데 이 종목이 든 것이 없다."
+        lines["supply"] = [f"{who}은 {supply['days']}일 동안 {_net(side['d20_qty'])}했다." for who, side in (("외국인", supply["foreign"]), ("기관", supply["institution"]))]
     if filed:
-        chapters["disclosures"] = f"최근 {filed['days']}일의 공시는 {filed['count']}건이고 위험 공시는 {len(filed['risk'])}건이다." + (
-            " 위험 공시: " + ", ".join(f"{r['report_nm']}({_day(r['date'])})" for r in filed["risk"][:5]) + "." if filed["risk"] else "")
-        if filed["risk"]:
-            conclusion += f" 최근 {filed['days']}일에 위험 공시가 {len(filed['risk'])}건 있다."
-            summary.append(f"최근 {filed['days']}일에 위험 공시가 {len(filed['risk'])}건 접수됐다.")
+        lines["disclosures"] = filing_lines(filed)
+    for one in (f["strategy"] or [])[:3]:
+        lines["strategy"].append(f"배정한 {one['name']}의 조건을 " + (f"모두 통과했다. 사는 선은 {portfolio.won(one['line_krw'])}이고 {_signed(one['gap_pct'])} 거리다." if one["passed"] else "통과하지 못했다."))
     if holding:
-        chapters["holding"] = f"{holding['qty']:,}주를 보유 중이다. 평균 매입가 {portfolio.won(holding['avg_price_krw'])} 대비 {_signed(holding['return_pct'])}이고 평가손익은 {portfolio.won(holding['pnl_krw'])}이다." + (
-            f" 평가자산의 {holding['weight_pct']:.1f}%다." if holding["weight_pct"] is not None else "")
-    if trades:
-        chapters["trades"] = f"최근 {trades['days']}일에 이 종목을 {trades['count']}번 청산했다. {trades['wins']}번이 이익이었다." + (
-            f" 평균 수익률은 {_signed(trades['avg_return_pct'])}다." if trades["avg_return_pct"] is not None else "")
-    state = f["stock"]
-    if state["trading_status"] not in (None, "normal") or state["is_managed"] or state["caution"]:
-        marks = [m for m in ("거래정지" if state["trading_status"] == "halted" else "상장폐지" if state["trading_status"] == "delisted" else None, "관리종목" if state["is_managed"] else None, state["caution"]) if m]
-        conclusion += f" 거래 상태: {', '.join(marks)}."
-    return {"conclusion": conclusion, "summary": summary[:MAX_SUMMARY], "chapters": chapters, "checks": [{"key": c["key"], "label": c["label"], "due_on": c["due_on"], "note": None} for c in f["checks"]],
-            "limits": [LIMITS[name] for name in missing(f)]}
+        lines["holding"] = [f"{holding['qty']:,}주를 보유 중이고 평균 매입가 {portfolio.won(holding['avg_price_krw'])} 대비 {_signed(holding['return_pct'])}다."]
+        if holding["weight_pct"] is not None:
+            lines["holding"].append(f"평가자산의 {holding['weight_pct']:.1f}%다.")
+    signals = signals_of(f)
+    return {"conclusion": conclusion_of(f, signals), "signals": signals, "lines": lines,
+            "checks": [{"key": c["key"], "label": c["label"], "due_on": c["due_on"], "note": None} for c in f["checks"]], "limits": limits}
 
 
 def read_news(db: Session, user: User, f: dict, today: date) -> tuple[list[dict] | None, list[str]]:
@@ -337,10 +544,14 @@ def read_news(db: Session, user: User, f: dict, today: date) -> tuple[list[dict]
 
 def brief(f: dict, body: dict, read: list[dict] | None) -> dict:
     """What the model is given: prices, returns, counts and names. Not the quantity, the cost or the profit of what is held, and no account."""
-    price, supply, filed, trades = f["price"], f["supply"], f["disclosures"], f["trades"]
+    price, supply, filed, trades, tech, fin, peers = f["price"], f["supply"], f["disclosures"], f["trades"], f["technical"], f["finance"], f["peers"]
     return {
         "stock": f["stock"], "as_of": str(f["as_of"]),
         "price": price and {k: price[k] for k in ("as_of", "close_krw", "returns_pct", "averages", "volatility", "range_52w")} | {"turnover_ratio": price["turnover"]["ratio"]},
+        "technical": tech and {"order": tech["order"], "levels": tech["levels"], **{key: tech[key] and {k: v for k, v in tech[key].items() if k != "series"} for key in ("cloud", "rsi", "macd")}},
+        "finance": fin and {k: fin[k] for k in ("year", "basis", "revenue_growth_pct", "operating_growth_pct", "margin_pct", "roe_pct", "debt_ratio_pct")} | {"per": (fin["value"] or {}).get("per"), "pbr": (fin["value"] or {}).get("pbr")},
+        "peers": peers and {k: peers[k] for k in ("theme", "count", "place", "median_pct")},
+        "signals": body["signals"],
         "market": f["market"] and {k: f["market"][k] for k in ("name", "index_returns_pct", "excess_pct")},
         "supply": supply and {who: {k: supply[who][k] for k in ("d5_qty", "d20_qty", "streak_days")} for who in ("foreign", "institution")},
         "themes": f["themes"] and [{"name": r["name"], "change_pct": r["change_pct"]} for r in f["themes"]["rows"][:8]],
@@ -350,9 +561,9 @@ def brief(f: dict, body: dict, read: list[dict] | None) -> dict:
         "my_trades": trades and {k: trades[k] for k in ("days", "count", "wins", "losses", "win_rate_pct", "avg_return_pct")},
         "checks": [{"key": c["key"], "label": c["label"], "due_on": c["due_on"]} for c in f["checks"]],
         "news": [{"no": n, "title": x["title"], "summary": x["snippet"], "date": str(x["date"]) if x["date"] else "날짜 미확인", "source": x["source"]} for n, x in enumerate(read or [], 1)],
-        "by_rule": {"conclusion": body["conclusion"], "summary": body["summary"]},
+        "by_rule": {"conclusion": body["conclusion"]},
         # Spans the report names. They are words, not measurements.
-        "terms": ["1일", "5일", "14일", "20일", "30일", "60일", "90일", "120일", "52주", "5거래일", "20거래일", "60거래일"],
+        "terms": ["1일", "5일", "9일", "12일", "14일", "26일", "20일", "30일", "60일", "90일", "120일", "52주", "5거래일", "20거래일", "60거래일"],
     }
 
 
@@ -377,7 +588,7 @@ def refused(sentence: object, allowed: set[str]) -> str | None:
 
 
 def write(db: Session, user: User, f: dict, body: dict, read: list[dict] | None) -> tuple[ai.Answer | None, list[str]]:
-    """Has the chosen model rewrite the conclusion and the summary, explain each condition, and say what the news said. Puts what holds into `body`.
+    """Has the chosen model rewrite the conclusion, explain each condition, and say what the news said. Puts what holds into `body`.
 
     Returns who wrote and what was thrown away. No model chosen: the rule's text stays and nothing is warned.
     """
@@ -398,11 +609,6 @@ def write(db: Session, user: User, f: dict, body: dict, read: list[dict] | None)
         warnings.append(f"{why}:conclusion")
     else:
         body["conclusion"], kept = writer.clean(written["conclusion"]) + ".", kept + 1
-    lines = written.get("summary") if isinstance(written.get("summary"), list) else []
-    good = [writer.clean(line) + "." for line in lines if not refused(line, allowed)][:MAX_SUMMARY]
-    warnings += [f"{refused(line, allowed)}:summary" for line in lines if refused(line, allowed)]
-    if good:
-        body["summary"], kept = good, kept + 1
     notes = written.get("checks") if isinstance(written.get("checks"), dict) else {}
     for check in body["checks"]:
         if check["key"] in notes:
@@ -421,7 +627,7 @@ def write(db: Session, user: User, f: dict, body: dict, read: list[dict] | None)
         elif not refs:
             warnings.append("ai_news_no_source")
         else:
-            body["chapters"]["news"], kept = " ".join(writer.clean(line) + "." for line in said), kept + 1
+            body["lines"]["news"], kept = [writer.clean(line) + "." for line in said], kept + 1
             for n in refs:
                 read[n - 1]["used"] = True
     return (answer if kept else None), warnings

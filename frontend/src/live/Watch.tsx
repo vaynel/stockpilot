@@ -3,8 +3,10 @@ import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
+import { onward } from '../workspace/nav'
 import { ApiError, api, explain, noComposingEnter, stamp } from './api'
 import { Icon } from './icons'
+import type { ReportRow } from './Reports'
 import { StockState } from './StockState'
 
 interface Item {
@@ -58,6 +60,24 @@ export function Watch({ params }: { params: URLSearchParams }) {
   useEffect(() => {
     load()
   }, [])
+  // The newest stock report of each stock. Without the list the column offers to make one, which is always possible.
+  const [reports, setReports] = useState<Record<string, string>>({})
+  useEffect(() => {
+    api<{ reports: ReportRow[] }>('GET', '/reports?kind=stock&limit=200').then(
+      (r) => setReports(Object.fromEntries([...r.reports].reverse().map((one) => [one.symbol ?? '', one.report_id]))),
+      () => undefined,
+    )
+  }, [])
+  const openReport = (id: string) => onward('watch', 'stockReport', new URLSearchParams(current ? { group: current.group_id } : {}), { report: id })
+  async function makeReport(item: Item) {
+    try {
+      const made = await api<ReportRow>('POST', '/reports', { kind: 'stock', symbol: item.symbol })
+      location.hash = openReport(made.report_id).slice(1)
+    } catch (reason) {
+      setUndo(null)
+      setMessage(explain(reason))
+    }
+  }
   const current = groups?.find((g) => g.group_id === params.get('group')) ?? groups?.[0]
   // A message about one group does not stay under another.
   const shownGroup = current?.group_id
@@ -263,7 +283,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 <DataTable
                   grid
                   label={current.name + ' 종목'}
-                  columns={[{ label: '종목' }, { label: '현재가', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true }, { label: '보유', detail: true }, { label: '관리', end: true }]}
+                  columns={[{ label: '종목' }, { label: '현재가', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true }, { label: '보유', detail: true }, { label: 'AI 리포트', detail: true }, { label: '관리', end: true }]}
                   rows={current.items.map((item) => {
                     const move = item.price_krw && item.registered_price_krw ? (item.price_krw / item.registered_price_krw - 1) * 100 : null
                     return {
@@ -283,6 +303,15 @@ export function Watch({ params }: { params: URLSearchParams }) {
                         item.registered_price_krw ? won(Math.round(item.registered_price_krw)) : none,
                         move === null ? none : <span className={move > 0 ? 'buy' : move < 0 ? 'sell' : undefined}>{(move > 0 ? '+' : '') + move.toFixed(2) + '%'}</span>,
                         item.held ? <Badge tone="none">보유 중</Badge> : none,
+                        reports[item.symbol] ? (
+                          <a className="text-link" href={openReport(reports[item.symbol])} aria-label={item.name + ' 리포트 열기'}>
+                            열기
+                          </a>
+                        ) : (
+                          <button type="button" className="icon-button" aria-label={item.name + ' 리포트 만들기'} title="종목 리포트 만들기" onClick={() => makeReport(item)}>
+                            <Icon name="plus" />
+                          </button>
+                        ),
                         <button type="button" className="icon-button danger" aria-label={'삭제 ' + item.name} title="관심종목에서 삭제" onClick={() => removeItem(current, item)}>
                           <Icon name="trash" />
                         </button>,

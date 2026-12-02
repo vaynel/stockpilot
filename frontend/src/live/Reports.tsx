@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
-import { api, explain, stamp } from './api'
+import { api, explain, noComposingEnter, stamp } from './api'
 
 type Kind = 'weekly' | 'stock' | 'portfolio'
-interface ReportRow {
+export interface ReportRow {
   report_id: string
   kind: Kind
   symbol: string | null
@@ -86,6 +86,8 @@ interface WeeklyFacts {
 export interface ReportDetail extends ReportRow {
   facts: WeeklyFacts | null
   body: ({ titles?: Record<string, string> } & Record<string, unknown>) | null
+  sources: unknown[] | null
+  checks: unknown[] | null
   warnings: string[] | null
   writer: string | null
   ai_model: string | null
@@ -93,7 +95,7 @@ export interface ReportDetail extends ReportRow {
 }
 
 const kindNames: Record<Kind, string> = { weekly: '주간 운용', stock: '종목 분석', portfolio: '포트폴리오 종합' }
-const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', gemini_cli: 'Gemini CLI', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
+export const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', gemini_cli: 'Gemini CLI', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
 const statusNames = { writing: '작성 중', done: '완료', failed: '실패' } as const
 const weekdays = '일월화수목금토'
 const weekday = (date: string) => weekdays[new Date(date + 'T00:00:00Z').getUTCDay()]
@@ -150,25 +152,53 @@ export function ReportList({ params }: { params: URLSearchParams }) {
     return () => window.clearTimeout(timer)
   }, [writing, reports])
   const [kind, setKind] = useState<Kind>('weekly')
-  const ask = () => {
+  const picker = useRef<HTMLDialogElement>(null)
+  const [find, setFind] = useState('')
+  const [found, setFound] = useState<{ symbol: string; name: string; market: string | null }[]>([])
+  const [picked, setPicked] = useState<string | null>(null)
+  // Search runs a moment after typing stops, so each key does not ask the server.
+  useEffect(() => {
+    const term = find.trim()
+    setPicked(null)
+    if (!term) return setFound([])
+    let current = true
+    const timer = window.setTimeout(() => api<{ stocks: typeof found }>('GET', '/stocks?' + new URLSearchParams({ q: term })).then((r) => current && setFound(r.stocks), () => current && setFound([])), 250)
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [find])
+  const send = (body: { kind: Kind; symbol?: string }) => {
     setAsking(true)
-    api<ReportRow>('POST', '/reports', { kind })
+    return api<ReportRow>('POST', '/reports', body)
       .then(read, (reason) => setError(explain(reason)))
       .finally(() => setAsking(false))
   }
-  const screens: Partial<Record<Kind, string>> = { weekly: 'weekly', portfolio: 'holdingsReport' }
-  const link = (r: ReportRow) => (screens[r.kind] ? onward('reports', screens[r.kind]!, params, { report: r.report_id }) : undefined)
+  const ask = () => {
+    if (kind !== 'stock') return send({ kind })
+    setFind('')
+    picker.current?.showModal()
+  }
+  const askStock = (event: FormEvent) => {
+    event.preventDefault()
+    if (!picked) return
+    picker.current?.close()
+    send({ kind: 'stock', symbol: picked })
+  }
+  const screens: Record<Kind, string> = { weekly: 'weekly', portfolio: 'holdingsReport', stock: 'stockReport' }
+  const link = (r: ReportRow) => onward('reports', screens[r.kind], params, { report: r.report_id })
   return (
     <Frame screen="reports" title="리포트" params={params} caption="">
       <section className="card" aria-labelledby="report-list-title">
         <div className="list-head">
           <h2 id="report-list-title">리포트</h2>
           <small role="status">{reports === null ? '불러오는 중' : reports.length + '편'}</small>
-          {/* The kind is chosen beside the button that makes it. A stock report is asked for from a stock, so it is not here. */}
+          {/* The kind is chosen beside the button that makes it. A stock report asks which stock before it is made. */}
           <div className="report-make">
             <select aria-label="만들 리포트의 유형" value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
               <option value="weekly">{kindNames.weekly}</option>
               <option value="portfolio">{kindNames.portfolio}</option>
+              <option value="stock">{kindNames.stock}</option>
             </select>
             <button type="button" className="primary" onClick={ask} disabled={asking || writing}>
               리포트 만들기
@@ -198,13 +228,9 @@ export function ReportList({ params }: { params: URLSearchParams }) {
                 // The day is enough to tell reports apart. The report itself says the time it was written.
                 short(new Date(new Date(r.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)),
                 kindNames[r.kind],
-                link(r) ? (
-                  <a href={link(r)}>
-                    <strong>{r.title}</strong>
-                  </a>
-                ) : (
-                  r.title
-                ),
+                <a href={link(r)}>
+                  <strong>{r.title}</strong>
+                </a>,
                 short(r.period_start) + ' ~ ' + short(r.period_end),
                 <Badge tone={r.status === 'done' ? 'ok' : r.status === 'failed' ? 'bad' : 'none'}>{statusNames[r.status]}</Badge>,
               ],
@@ -212,6 +238,35 @@ export function ReportList({ params }: { params: URLSearchParams }) {
           />
         )}
       </section>
+      <dialog ref={picker} aria-labelledby="stock-report-title" className="stock-add">
+        <h2 id="stock-report-title">종목 리포트 만들기</h2>
+        <form onSubmit={askStock}>
+          <label>
+            종목 검색
+            <input type="search" autoFocus value={find} placeholder="종목명 또는 코드" onKeyDown={noComposingEnter} onChange={(event) => setFind(event.target.value)} />
+          </label>
+          <fieldset className="stock-options">
+            <legend className="visually-hidden">리포트를 만들 종목</legend>
+            {found.map((stock) => (
+              <label key={stock.symbol}>
+                <input type="radio" name="report-stock" checked={picked === stock.symbol} onChange={() => setPicked(stock.symbol)} />
+                <span>{stock.name}</span>
+                <small>{stock.symbol}</small>
+                <small className="numeric">{stock.market}</small>
+              </label>
+            ))}
+            {!found.length && <p className="muted">{find.trim() ? '검색어에 맞는 종목이 없습니다.' : '종목명이나 코드를 입력하세요.'}</p>}
+          </fieldset>
+          <div className="work-actions">
+            <button type="button" onClick={() => picker.current?.close()}>
+              취소
+            </button>
+            <button className="primary" disabled={!picked || asking}>
+              {picked ? '리포트 만들기' : '종목을 고르세요'}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </Frame>
   )
 }

@@ -48,7 +48,7 @@ def test_a_stock_report_is_computed_from_stored_bars_and_written_by_rule(signed_
     report = signed_in.get(f"/api/reports/{asked.json()['report_id']}").json()
     assert report["status"] == "done" and report["writer"] == "rule" and report["error"] is None
     f, body = report["facts"], report["body"]
-    assert set(f) == {"as_of", "stock", "price", "market", "supply", "themes", "disclosures", "held", "holding", "trades", "checks"}
+    assert set(f) == {"as_of", "stock", "price", "market", "supply", "themes", "disclosures", "held", "holding", "trades", "checks", "technical", "intraday", "peers", "strategy", "past", "finance"}
     price = f["price"]
     assert price["as_of"] == days[-1].isoformat() and price["bars"] == 70 and price["close_krw"] == closes[-1]
     assert price["returns_pct"]["d20"] == round((closes[-1] / closes[-21] - 1) * 100, 2) and price["returns_pct"]["d120"] is None
@@ -64,14 +64,19 @@ def test_a_stock_report_is_computed_from_stored_bars_and_written_by_rule(signed_
     # Five shares bought at 80,000 in a million won of assets.
     assert f["held"] is True and f["holding"] == {"qty": 5, "avg_price_krw": 80_000.0, "price_krw": 80_000.0, "value_krw": 400_000.0, "pnl_krw": 30_000.0, "return_pct": 0.0, "weight_pct": 40.0}
     assert f["disclosures"] is None and f["trades"] is None
-    assert report["warnings"] == ["disclosures", "news"]
+    assert report["warnings"] == ["disclosures", "minutes", "finance", "news"]
     # The rule's text and its three conditions.
-    assert report["title"] == body["conclusion"] and body["conclusion"].startswith("가나전자는 20거래일 동안 ") and "20일선" in body["conclusion"]
-    assert set(body["chapters"]) == {"price", "market", "supply", "themes", "disclosures", "holding", "trades", "news"}
-    assert body["chapters"]["price"].startswith(f"기준일 {days[-1].month}월 {days[-1].day}일의 종가는 {closes[-1]:,.0f}원이다.") and "저장된 70일 범위" in body["chapters"]["price"]
-    assert body["chapters"]["supply"].startswith("외국인은 최근 5일에 600주를 순매수했고 20일에는 600주를 순매수했다. 3일 연속 순매수다.")
-    assert body["chapters"]["themes"] == "속한 테마는 1개다: 반도체 생산." and body["chapters"]["holding"].startswith("5주를 보유 중이다. 평균 매입가 80,000원 대비 +0.0%")
-    assert body["chapters"]["disclosures"] is None and len(body["limits"]) == 2 and 1 <= len(body["summary"]) <= 4
+    assert report["title"] == body["conclusion"] and body["conclusion"].startswith("가나전자는 ")
+    lines = body["lines"]
+    assert set(lines) == {"trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "disclosures", "news", "strategy", "holding"} and all(len(x) <= 3 for x in lines.values())
+    assert lines["supply"] == ["외국인은 3일 동안 600주를 순매수했다.", "기관은 3일 동안 150주를 순매도했다."]
+    assert lines["holding"] == ["5주를 보유 중이고 평균 매입가 80,000원 대비 +0.0%다.", "평가자산의 40.0%다."]
+    assert lines["disclosures"] == lines["finance"] == lines["intraday"] == lines["strategy"] == lines["peers"] == []
+    # Seventy bars are too few for the 120-day average and the cloud, and the report says so.
+    assert f["technical"]["order"] is None and f["technical"]["cloud"] is None and f["technical"]["rsi"] and f["technical"]["macd"]
+    assert "일봉이 모자라 계산하지 못한 지표가 있다: 이동평균 배열, 구름대." in body["limits"] and len(body["limits"]) == 5
+    assert "외국인 3일 연속 순매수" in body["signals"]["for"] and "기관 3일 연속 순매도" in body["signals"]["against"]
+    assert f["past"] is None and f["peers"] is None and f["strategy"] is None and f["intraday"] is None and f["finance"] is None
     made = report["checks"]
     assert [(c["key"], c["kind"], c["horizon_days"], c["status"]) for c in made] == [("ma20_5d", "above_ma", 5, "pending"), ("close_20d", "close_above", 20, "pending"), ("kospi_20d", "beats_index", 20, "pending")]
     assert made[1]["threshold_krw"] == closes[-1] and made[1]["label"] == f"20거래일 뒤의 종가가 기준일 종가 {closes[-1]:,.0f}원보다 높다" and made[0]["due_on"] == stock.weekdays_after(days[-1], 5).isoformat()
@@ -97,7 +102,7 @@ def test_a_stock_without_bars_still_makes_a_report(signed_in, fake, monkeypatch)
     monkeypatch.setattr(service, "start", service.execute)
     report = ask(signed_in, "CCC")
     assert report["status"] == "done" and report["facts"]["price"] is None and report["checks"] == [] and report["checks_summary"] is None
-    assert report["warnings"] == ["bars", "kospi", "supply", "themes", "disclosures", "news"]
+    assert report["warnings"] == ["bars", "kospi", "supply", "themes", "disclosures", "minutes", "finance", "news"]
     assert report["title"] == "마바제약의 저장된 일봉이 모자라 가격을 확인하지 못했다. 거래 상태: 관리종목."
 
 
@@ -147,7 +152,7 @@ def test_due_conditions_are_judged_from_the_daily_bars(signed_in, fake):
     assert detail["checks_summary"]["total"] in (1, 3)
 
 
-def test_a_chosen_ai_writes_the_summary_and_explains_the_conditions_but_not_with_its_own_numbers_or_advice(signed_in, fake, tavily, monkeypatch):  # noqa: F811
+def test_a_chosen_ai_writes_the_conclusion_and_explains_the_conditions_but_not_with_its_own_numbers_or_advice(signed_in, fake, tavily, monkeypatch):  # noqa: F811
     days = seed_portfolio(connect(signed_in))
     index_days(fake, days)
     tavily["results"] = {"가나전자": [("가나전자 3분기 영업이익 12조", "https://news.example.com/n1", stamp(days[-2]), 0.9, "영업이익이 12조 원을 넘었다"), ("가나전자 신제품 공개", "https://news.example.com/n2", stamp(days[-3]), 0.8, "신제품을 공개했다")]}
@@ -158,8 +163,7 @@ def test_a_chosen_ai_writes_the_summary_and_explains_the_conditions_but_not_with
         sent.append(prompt)
         text = "ok" if "ok 라고만" in prompt else json.dumps({
             "conclusion": "가나전자는 20거래일 동안의 흐름을 20일선과 함께 확인했다",
-            "summary": ["최근 20일의 흐름은 서버가 계산한 값이다", "목표 99999원까지 오를 여지가 있다", "지금 매수하기 좋은 자리다"],
-            "checks": {"ma20_5d": "20일선은 최근 한 달의 평균 가격이라 추세가 이어지는지 본다", "close_20d": "777원을 넘는지 본다", "made_up": "없는 조건"},
+            "checks": {"ma20_5d": "20일선은 최근 한 달의 평균 가격이라 추세가 이어지는지 본다", "close_20d": "777원을 넘는지 본다", "kospi_20d": "지금 매수하기 좋은 자리다", "made_up": "없는 조건"},
             "news": {"lines": ["3분기 영업이익이 12조 원을 넘었다고 보도됐다"], "refs": [1]}}, ensure_ascii=False)
         return subprocess.CompletedProcess(args, 0, json.dumps({"is_error": False, "result": text, "usage": {"input_tokens": 1200, "output_tokens": 150}, "modelUsage": {"claude-sonnet-5-5": {}}}), "")
 
@@ -173,10 +177,9 @@ def test_a_chosen_ai_writes_the_summary_and_explains_the_conditions_but_not_with
     assert (report["writer"], report["ai_model"]) == ("claude_code", "claude-sonnet-5-5")
     assert report["title"] == body["conclusion"] == "가나전자는 20거래일 동안의 흐름을 20일선과 함께 확인했다."
     # The sentence with a number of its own and the one that advises are gone.
-    assert body["summary"] == ["최근 20일의 흐름은 서버가 계산한 값이다."]
     assert [(c["key"], c["note"]) for c in report["checks"]] == [("ma20_5d", "20일선은 최근 한 달의 평균 가격이라 추세가 이어지는지 본다."), ("close_20d", None), ("kospi_20d", None)]
-    assert body["chapters"]["news"] == "3분기 영업이익이 12조 원을 넘었다고 보도됐다."
-    assert [w for w in report["warnings"] if w.startswith("ai")] == ["ai_number:summary", "ai_advice:summary", "ai_number:check:close_20d"]
+    assert body["lines"]["news"] == ["3분기 영업이익이 12조 원을 넘었다고 보도됐다."]
+    assert [w for w in report["warnings"] if w.startswith("ai")] == ["ai_number:check:close_20d", "ai_advice:check:kospi_20d"]
     assert [(s["kind"], s["url"], s["used"]) for s in report["sources"]] == [("news", "https://news.example.com/n1", True), ("news", "https://news.example.com/n2", False)]
     assert tavily["asked"][-1]["query"] == "가나전자 AAA 실적 공시 수주 이슈"
     # The model got prices and returns. It did not get how much is held, what it cost or what it is worth.
@@ -186,4 +189,4 @@ def test_a_chosen_ai_writes_the_summary_and_explains_the_conditions_but_not_with
     # An agent that fails leaves the rule's report and says so.
     monkeypatch.setattr(agents, "run", lambda args, prompt, cwd: subprocess.CompletedProcess(args, 1, "not json", "boom"))
     again = ask(signed_in)
-    assert again["writer"] == "rule" and again["body"]["conclusion"].startswith("가나전자는 20거래일 동안 ") and "ai:agent_failed" in again["warnings"]
+    assert again["writer"] == "rule" and again["body"]["conclusion"].startswith("가나전자는 ") and "추세" in again["body"]["conclusion"] and "ai:agent_failed" in again["warnings"]
