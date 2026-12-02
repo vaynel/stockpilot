@@ -9,21 +9,23 @@ accounts decide whether anything is really sent.
     ./run.sh python -m app.trading.watcher --once     # one round, then exits
 """
 import argparse
+import logging
 import time as clock
 from datetime import datetime, time, timedelta
 
 import httpx
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .. import notify
+from .. import notify, sync
 from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..config import settings
-from ..db import session_factory
+from ..db import engine, session_factory
 from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
@@ -44,7 +46,11 @@ BACKGROUND_EVERY = timedelta(minutes=10)
 # Calendar days of daily bars read before today. A rule reads at most 121 trading days (periods of 120 days and the day
 # before), and the backtest reads twice that in calendar days plus two weeks. Fewer would leave a 120-day high unknown.
 HISTORY_CALENDAR_DAYS = 260
-ACTIVE_INTENTS = ("created", "held", "sending", "unknown", "accepted")
+# Orders leave until the closing auction ends. Later ones would only be refused.
+CLOSE = time(15, 30)
+# The balance stands in for a missing bar only while it is this fresh.
+PRICE_LIFE = timedelta(minutes=3)
+log = logging.getLogger(__name__)
 
 
 class Feed:
@@ -75,6 +81,9 @@ class Feed:
                 # Each stock goes to the next account, so the calls are shared between the brokers.
                 rows = pool.call(lambda api, token: feed.day_of(api, token, symbol, self.day, clock_text) if whole else api.minute_bars(token, symbol, clock_text))
             except BrokerError:
+                continue
+            except Exception:  # noqa: BLE001  one stock's broken answer must not hide the others
+                log.exception("bars of %s were not read", symbol)
                 continue
             rows = [r for r in rows if r[0] == self.day.strftime("%Y%m%d")]
             self.today.setdefault(symbol, {}).update({r[1]: r for r in rows})
@@ -117,17 +126,19 @@ def confirmed(day: DayBars, last: int) -> DayBars:
 
 
 def has_active(db: Session, plan: TradePlan, purpose: str) -> OrderIntent | None:
-    return db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose, OrderIntent.status.in_(ACTIVE_INTENTS)).limit(1))
+    return db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose, OrderIntent.status.in_(executor.LIVE)).limit(1))
 
 
 def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None:
     """Moves one plan on by the last finished minute. Call it after the account's fills are applied."""
     local = moment.astimezone(KST)
-    last = slot_of(local.strftime("%H%M")) - 1
+    # After the close the last minute of the day stays the last one. A day has no slot for the minutes after it.
+    last = min(slot_of(local.strftime("%H%M")) - 1, SLOTS - 1)
+    tradable = local.time() < CLOSE
     day = feed_.bars_of(plan.symbol)
     closing = slot_of(plan.exit_time)
     if plan.state == "waiting":
-        _maybe_enter(db, plan, feed_, day, last, closing)
+        _maybe_enter(db, plan, feed_, day, last, closing if tradable else 0)
     elif plan.state == "entering":
         intent = has_active(db, plan, "entry")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > ENTRY_WAIT and not intent.cancel_requested_at:
@@ -135,7 +146,9 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
     elif plan.state == "holding" and plan.held_qty > 0:
         # A swing plan is kept until its last day. Before that only its stops can sell it.
         last_day = planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
-        _maybe_exit(db, plan, day, last, closing if last_day else SLOTS + 1)
+        _maybe_exit(db, plan, day, last, closing if last_day else SLOTS + 1, moment, tradable)
+        if last_day and not tradable:
+            _warn(db, plan, f"left_over:{local.date()}", "마감 뒤에도 팔지 못한 주식이 남았습니다. 증권사 앱에서 직접 확인하세요.")
     elif plan.state == "exiting":
         intent = has_active(db, plan, "exit")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > EXIT_WAIT and not intent.cancel_requested_at:
@@ -178,49 +191,135 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
         return
     # A buy limit a little above the last price fills at the ask, and never above the chase limit.
     intent = executor.new_intent(db, plan, "entry", qty, floor_price(min(limit, price * 1.005)), expected_price=price)
+    if not intent:
+        return  # The seat is taken: another order stands for it.
     executor.event(db, plan, "signal", minute=bars.clock_of(signal[0]), line=line, price=price, qty=qty)
     db.commit()
     executor.send(db, intent.intent_id)
 
 
-def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, closing: int) -> None:
-    if has_active(db, plan, "exit"):
+def _warn(db: Session, plan: TradePlan, key: str, text: str) -> None:
+    """Tells the owner, once for a key, that a held plan is not being protected."""
+    executor.tell(db, db.get(Account, plan.account_id), "watcher_stalled", plan, text, dedupe=f"plan:{plan.plan_id}:{key}")
+
+
+def _balance_price(db: Session, plan: TradePlan, moment: datetime) -> float | None:
+    """The price the broker's balance shows for the stock, while that reading is fresh."""
+    snapshot = sync.latest_snapshot(db, plan.account_id)
+    if not snapshot or snapshot.as_of < moment - PRICE_LIFE:
+        return None
+    found = next((p for p in snapshot.positions if p.symbol == plan.symbol), None)
+    return float(found.price_krw) if found and found.price_krw else None
+
+
+def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, closing: int, moment: datetime, tradable: bool = True) -> None:
+    if has_active(db, plan, "exit") or not tradable:
         return
-    # `known` is the price the decision saw. Without a bar the order is priced off the entry price, which nobody saw trade.
-    reason, price, known = None, float(plan.avg_entry_krw), None
-    if day is not None and last >= 0 and not np.isnan(day.close[last]):
-        price = known = float(day.close[last])
-        highest = float(plan.highest_krw or plan.avg_entry_krw)
-        if day.low[last] <= float(plan.avg_entry_krw) * (1 - float(plan.stop_pct) / 100):
-            reason = "stop"
-        elif day.low[last] <= highest * (1 - float(plan.trail_pct) / 100):
-            reason = "trail"
-        plan.highest_krw = max(highest, float(day.high[last]))
+    entry, start = float(plan.avg_entry_krw), None
+    # Every minute since the last check is looked at, oldest first. The first check of a plan reads the last minute only:
+    # the minutes before it may be from before the shares were bought.
+    if plan.watched_at:
+        seen = plan.watched_at.astimezone(KST)
+        start = slot_of(seen.strftime("%H%M")) + 1 if seen.date() == moment.astimezone(KST).date() else 0
+    fresh = [s for s in range(last if start is None else start, last + 1) if day is not None and s >= 0 and not np.isnan(day.close[s])]
+    # `known` is the price the decision saw. Without one the order is priced off the entry price, which nobody saw trade.
+    reason, price, known = None, entry, None
+    highest = float(plan.highest_krw or entry)
+    for slot in fresh:
+        if day.low[slot] <= entry * (1 - float(plan.stop_pct) / 100):
+            reason = reason or "stop"
+        elif day.low[slot] <= highest * (1 - float(plan.trail_pct) / 100):
+            reason = reason or "trail"
+        highest = max(highest, float(day.high[slot]))
+    if fresh:
+        price = known = float(day.close[fresh[-1]])
+        plan.highest_krw = highest
+        plan.watched_at = datetime.combine(moment.astimezone(KST).date(), time(9), KST) + timedelta(minutes=fresh[-1])
+    elif last >= 0:
+        # No bar came. A quiet stock has none, and a failed reading has none either: the balance says what it is worth.
+        seen_price = _balance_price(db, plan, moment)
+        if seen_price:
+            price = known = seen_price
+            if seen_price <= entry * (1 - float(plan.stop_pct) / 100):
+                reason = "stop"
+            elif seen_price <= highest * (1 - float(plan.trail_pct) / 100):
+                reason = "trail"
+            plan.highest_krw = max(highest, seen_price)
+        else:
+            _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")
     if last + 1 >= closing:
         reason = "time"
     if not reason:
         return
     intent = executor.new_intent(db, plan, "exit", plan.held_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known)
+    if not intent:
+        return
     executor.event(db, plan, "exit_signal", reason=reason, price=price)
     db.commit()
     executor.send(db, intent.intent_id)
 
 
+def _guard(db: Session, what: str, work) -> bool:
+    """Runs one piece of a round. A failure is logged and rolled back, and the other pieces go on."""
+    try:
+        work()
+        return True
+    except Exception:  # noqa: BLE001  one stock or one account must not end the watch over the others
+        db.rollback()
+        log.exception("round: %s failed", what)
+        return False
+
+
+def _watch(db: Session, feed_: Feed, moment: datetime, plans: list[TradePlan], failed: list[int]) -> None:
+    """Reads the bars of the plans and moves each on by itself. Plans that hold shares come first."""
+    plans = sorted(plans, key=lambda p: (p.held_qty <= 0, p.plan_id))
+    # Read before any rollback: a plan that failed is looked up again by its number.
+    ids = [(p.plan_id, p.symbol) for p in plans]
+    symbols = list(dict.fromkeys(symbol for _, symbol in ids))
+    _guard(db, "bars", lambda: feed_.refresh(symbols, moment, full=set(symbols)))
+    for plan_id, _ in ids:
+        def step(plan_id=plan_id):
+            plan = db.get(TradePlan, plan_id, populate_existing=True)
+            if plan and plan.state in executor.OPEN_STATES:
+                advance(db, plan, feed_, moment)
+
+        if not _guard(db, f"plan {plan_id}", step):
+            failed.append(plan_id)
+
+
 def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
-    """One round: bars, the broker, then every open plan."""
+    """One round: the broker and the open plans first, so that a stop waits for nothing. New plans come after."""
     local = moment.astimezone(KST)
     if feed_.day != local.date():
         feed_.day, feed_.today, feed_.past, feed_.chosen = local.date(), {}, {}, {}
-    planner.close_stale(db, moment)
-    made = planner.plan_day(db, moment, feed_.history)
-    plans = db.scalars(select(TradePlan).where(TradePlan.state.in_(executor.OPEN_STATES)).order_by(TradePlan.plan_id)).all()
-    symbols = sorted({p.symbol for p in plans})
-    feed_.refresh(symbols, moment, full=set(symbols))
-    for account in db.scalars(select(Account).where(Account.account_id.in_({p.account_id for p in plans} or {0}))):
-        executor.settle(db, account)
-    for plan in plans:
-        db.refresh(plan)
-        advance(db, plan, feed_, moment)
+    failed: list[int] = []
+    open_market = local.weekday() < 5  # A calendar that can not be read must not stop the watch.
+    try:
+        open_market = planner.market_open(db, local.date())
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        log.exception("round: the calendar was not read")
+    open_plans = select(TradePlan).where(TradePlan.state.in_(executor.OPEN_STATES)).order_by(TradePlan.plan_id)
+    plans = db.scalars(open_plans).all()
+    # An account with an order on its way is settled even when its plan was closed: shares may still come.
+    busy = set(db.scalars(select(OrderIntent.account_id).where(OrderIntent.status.in_(executor.LIVE))))
+    for account in db.scalars(select(Account).where(Account.account_id.in_({p.account_id for p in plans} | busy or {0}))).all():
+        _guard(db, f"account {account.account_id}", lambda account=account: executor.settle(db, account, sending=open_market and local.time() < CLOSE))
+    plans = db.scalars(open_plans).all()
+    done = {p.plan_id for p in plans}
+    if open_market:
+        _watch(db, feed_, moment, plans, failed)
+    _guard(db, "stale plans", lambda: planner.close_stale(db, moment))
+    made = {"made": 0}
+    _guard(db, "plans of the day", lambda: made.update(planner.plan_day(db, moment, feed_.history)))
+    new = [p for p in db.scalars(open_plans).all() if p.plan_id not in done]
+    if new and open_market:
+        _watch(db, feed_, moment, new, failed)
+    symbols = sorted({p.symbol for p in plans} | {p.symbol for p in new})
+    for plan_id in failed:
+        plan = db.get(TradePlan, plan_id)
+        if plan and plan.held_qty > 0:
+            _warn(db, plan, f"failed:{local:%Y-%m-%d %H}", "이 종목의 감시에서 오류가 났습니다. 손절과 청산이 돌지 않을 수 있습니다. 서버의 stockpilot-trader 로그를 확인하세요.")
     executor.control(db).watcher_seen_at = moment
     db.commit()
     try:
@@ -233,9 +332,10 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
         wide = planner.plan_wide(db, moment, feed_.history, feed_.prices, feed_.chosen)
     except Exception:  # noqa: BLE001  a failed reading of candidates must not end the round of the open plans
         db.rollback()
+        log.exception("round: wide candidates failed")
         wide = {"made": 0, "candidates": 0, "not_ready": 0}
     # Readings that feed later research come after the plans: they must not delay a stop.
-    if planner.market_open(db, local.date()):
+    if open_market:
         try:
             supply.collect_due(db, moment)
         except Exception:  # noqa: BLE001  a missed reading is a gap in research data, not a reason to stop watching
@@ -244,7 +344,7 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     if not feed_.background_at or moment - feed_.background_at >= BACKGROUND_EVERY:
         feed_.refresh([s for s in feed.watch_symbols(db) if s not in symbols], moment)
         feed_.background_at = moment
-    return {"plans": len(plans), "symbols": len(symbols), "made": made["made"] + wide["made"], "candidates": wide["candidates"]}
+    return {"plans": len(plans) + len(new), "failed": len(failed), "symbols": len(symbols), "made": made["made"] + wide["made"], "candidates": wide["candidates"]}
 
 
 def open_at(moment: datetime) -> bool:
@@ -252,15 +352,57 @@ def open_at(moment: datetime) -> bool:
     return local.weekday() < 5 and FIRST <= local.time() <= LAST
 
 
+class Alone:
+    """Only one watcher works at a time. A second one waits outside until the first is gone, and trades nothing."""
+
+    def __init__(self):
+        self.connection = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self._drop()
+
+    def _drop(self) -> None:
+        if self.connection is not None:
+            try:
+                # Cut, not given back to the pool: a pooled connection would keep the lock.
+                self.connection.invalidate()
+                self.connection.close()
+            except SQLAlchemyError:
+                pass
+            self.connection = None
+
+    def hold(self) -> bool:
+        """True while this process holds the lock. A lost connection loses the lock, so it is asked for again."""
+        try:
+            if self.connection is not None:
+                self.connection.execute(select(1))
+                self.connection.commit()
+                return True
+            self.connection = engine().connect()
+            taken = self.connection.scalar(select(func.pg_try_advisory_lock(executor.LOCK_SPACE, 0)))
+            self.connection.commit()
+            if taken:
+                return True
+            print("another watcher is running: this one does nothing", flush=True)
+        except SQLAlchemyError as error:
+            print("watcher lock failed", type(error).__name__, flush=True)
+        self._drop()
+        return False
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--once", action="store_true", help="one round, then exit")
     once = parser.parse_args().once
-    with session_factory()() as db:
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s %(message)s")
+    with session_factory()() as db, Alone() as alone:
         feed_ = Feed(db)
         while True:
             moment = now()
-            if once or open_at(moment):
+            if (once or open_at(moment)) and alone.hold():
                 try:
                     print("round", round_(db, feed_, moment), flush=True)
                 except Exception as error:  # noqa: BLE001  one bad round must not end the watch over open positions

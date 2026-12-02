@@ -131,9 +131,7 @@ def test_lost_answer_is_not_sent_again_but_found_at_the_broker(desk, fake, switc
     assert executor.send(db, intent.intent_id) == "unknown"
     fake.order_mode = "accept"
     assert executor.send(db, intent.intent_id) == "unknown" and len(fake.placed) == 1
-    other = executor.new_intent(db, plan, "entry", 1, 84_500)
-    db.commit()
-    assert executor.send(db, other.intent_id) == "held" and db.get(OrderIntent, other.intent_id).hold_reason == "awaiting_reconcile"
+    assert executor.new_intent(db, plan, "entry", 1, 84_500) is None     # the seat is taken
     executor.reconcile(db, account)
     found = db.get(OrderIntent, intent.intent_id)
     assert (found.status, found.broker_order_no, found.broker_ref) == ("accepted", "0000001", {"stk_cd": "005930"})
@@ -142,20 +140,23 @@ def test_lost_answer_is_not_sent_again_but_found_at_the_broker(desk, fake, switc
     assert executor.cancel(db, found) is True and fake.placed[0]["mdfy_cncl"] == "취소"
 
 
-def test_order_that_never_arrived_may_go_again_after_the_wait(desk, fake, switch):
+def test_a_buy_in_doubt_keeps_its_seat_and_is_never_sent_again(desk, fake, switch):
     db, account = desk
     plan = plan_of(db, account)
     intent = executor.new_intent(db, plan, "entry", 1, 84_500)
     db.commit()
     fake.order_mode = "timeout"
     assert executor.send(db, intent.intent_id) == "unknown"
-    executor.reconcile(db, account)
-    assert db.get(OrderIntent, intent.intent_id).status == "unknown"       # too early to say it never arrived
-    db.clock["now"] = MONDAY + timedelta(minutes=2)
-    executor.reconcile(db, account)
-    assert (db.get(OrderIntent, intent.intent_id).status, db.get(OrderIntent, intent.intent_id).hold_reason) == ("held", "not_found_at_broker")
     fake.order_mode = "accept"
-    assert executor.send(db, intent.intent_id) == "accepted" and len(fake.placed) == 1
+    for minutes in (0, 2, 4):
+        db.clock["now"] = MONDAY + timedelta(minutes=minutes)
+        executor.settle(db, account)
+    assert db.get(OrderIntent, intent.intent_id).status == "unknown" and fake.placed == []
+    # The day after, an order that never showed is gone. Its plan ends without a buy.
+    db.clock["now"] = MONDAY + timedelta(days=1)
+    executor.settle(db, account)
+    db.refresh(plan)
+    assert (db.get(OrderIntent, intent.intent_id).status, plan.state, plan.close_reason, fake.placed) == ("cancelled", "closed", "expired", [])
 
 
 def test_limits_hold_a_kiwoom_order_as_they_hold_any_other(desk, fake, switch):
@@ -166,7 +167,7 @@ def test_limits_hold_a_kiwoom_order_as_they_hold_any_other(desk, fake, switch):
     assert executor.send(db, big.intent_id) == "held" and db.get(OrderIntent, big.intent_id).hold_reason == "over_max_order"
     executor.control(db).halted = True
     db.commit()
-    small = executor.new_intent(db, plan, "entry", 1, 84_500)
+    small = executor.new_intent(db, plan_of(db, account, symbol="000660"), "entry", 1, 84_500)
     db.commit()
     assert executor.send(db, small.intent_id) == "held" and db.get(OrderIntent, small.intent_id).hold_reason == "halted"
     assert fake.placed == [] and brokers.client("kiwoom", "real").buying_power("token-1") == Decimal(2_350_000)

@@ -102,7 +102,7 @@ def plans_of(db: Session, account_ids: list[int], user_id: int, monday: date, fr
             exits[p.close_reason or "manual"] = exits.get(p.close_reason or "manual", 0) + 1
     stops = db.scalar(select(func.count()).select_from(AccountStop).where(AccountStop.account_id.in_(account_ids or [0]), AccountStop.occurred_at >= _start(monday),
                                                                           AccountStop.occurred_at < _start(friday + timedelta(days=1))))
-    stalls = db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user_id, Notification.kind == "watcher_stalled",
+    stalls = db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user_id, Notification.kind == "watcher_stalled", Notification.dedupe_key.like("watcher_stalled:%"),
                                                                             Notification.created_at >= _start(monday), Notification.created_at < _start(friday + timedelta(days=1))))
     return {"total": len(plans), "bought": len(bought), "open": len(plans) - len(bought) - len(idle), **missed, "exits": exits, "account_stops": stops, "watcher_stalls": stalls}
 

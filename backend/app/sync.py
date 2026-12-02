@@ -130,7 +130,7 @@ def sync_account(db: Session, account: Account) -> AccountSnapshot | None:
         sync_history(db, account, api, _token(db, account, secret, api))
         db.commit()
     except BrokerError:
-        # The balance is already stored. Orders are read again at the next sync.
+        # The balance and the orders read so far are already stored. The rest is read again at the next sync.
         db.rollback()
     try:
         sync_stocks(db, api, _token(db, account, secret, api))
@@ -184,6 +184,8 @@ def sync_history(db: Session, account: Account, api, token: str) -> dict[str, in
                 count["orders"] += 1
                 count["fills"] += o.filled_qty > 0
         day += timedelta(days=1)
+    # The fills are stored before anything else is asked: a later call that fails must not take them back.
+    db.commit()
     # Profit already imported from MyFin stays as it is. The broker's figures start on the day after the last imported sale.
     imported = db.scalar(select(func.max(RealizedMatch.exit_at)).where(RealizedMatch.account_id == account.account_id, RealizedMatch.import_key.like("myfin:%")))
     start = max(imported.astimezone(KST).date() + timedelta(days=1) if imported else date.min, today - timedelta(days=HISTORY_DAYS))

@@ -69,14 +69,14 @@ def main() -> None:
             executor.event(db, made, "created", by="command line")
             intent = executor.new_intent(db, made, "entry", args.qty, price)
             db.commit()
-            print("order", executor.send(db, intent.intent_id))
+            print("order", executor.send(db, intent.intent_id) if intent else "refused: another order for this stock is live")
             show(db, made)
         else:
             made = db.get(TradePlan, args.plan)
             if args.command == "exit":
                 intent = executor.new_intent(db, made, "exit", made.held_qty, floor_price(args.price), reason="manual")
                 db.commit()
-                print("order", executor.send(db, intent.intent_id))
+                print("order", executor.send(db, intent.intent_id) if intent else "refused: this plan already has a live sell order")
             else:
                 for intent in db.scalars(select(OrderIntent).where(OrderIntent.plan_id == made.plan_id, OrderIntent.status == "accepted")):
                     print("cancel", executor.cancel(db, intent))

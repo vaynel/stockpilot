@@ -21,7 +21,7 @@ from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..market import bars, disclosures, feed, investors
 from ..market.bars import slot_of
-from ..models import Account, AccountTradingSetting, MarketDay, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, UserSetting, WatchGroup
+from ..models import Account, AccountTradingSetting, MarketDay, OrderIntent, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, UserSetting, WatchGroup
 from ..strategy import common as sb
 from . import executor, screen, sizing
 
@@ -296,9 +296,13 @@ def sessions_since(db: Session, start: date, end: date) -> int:
 
 
 def close_stale(db: Session, moment: datetime) -> int:
-    """Waiting plans of earlier days never entered. They are closed so that only today's plans are open."""
+    """Waiting plans of earlier days never entered. They are closed so that only today's plans are open.
+
+    One whose buy is in doubt stays until the broker's list has said what became of it.
+    """
     today = moment.astimezone(KST).date()
-    stale = db.scalars(select(TradePlan).where(TradePlan.state == "waiting", TradePlan.trade_date < today)).all()
+    in_doubt = select(OrderIntent.plan_id).where(OrderIntent.status.in_(("sending", "unknown", "accepted")))
+    stale = db.scalars(select(TradePlan).where(TradePlan.state == "waiting", TradePlan.trade_date < today, TradePlan.plan_id.not_in(in_doubt))).all()
     for plan in stale:
         executor.close(db, plan, "expired")
     db.commit()
