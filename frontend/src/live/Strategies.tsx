@@ -4,6 +4,7 @@ import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { api, explain, stamp } from './api'
+import { SearchField } from '../SearchField'
 import { FilterBar } from './FilterBar'
 import { Icon } from './icons'
 import { targetOf } from './Trading'
@@ -242,13 +243,26 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
   const { data, error, load } = useStrategies()
   const rules = useRules()
   const show = shows.find((s) => s === params.get('show')) ?? 'all'
+  // The address is read when it is changed: what is on the screen can be one letter behind it.
+  const address = () => new URLSearchParams(location.hash.split('?')[1])
   const pick = (next: string) => {
-    const query = new URLSearchParams(params)
+    const query = address()
     if (next === 'all') query.delete('show')
     else query.set('show', next)
     location.replace('#/strategies' + (query.size ? '?' + query : ''))
   }
-  const all = candidatesOf(data, rules, params)
+  // The field shows a letter at once. Waiting for the address would put the old words back under the caret.
+  const asked = params.get('q') ?? ''
+  const [words, setWords] = useState(asked)
+  useEffect(() => setWords(asked), [asked])
+  const search = (next: string) => {
+    setWords(next)
+    const query = address()
+    if (next) query.set('q', next)
+    else query.delete('q')
+    location.replace('#/strategies' + (query.size ? '?' + query : ''))
+  }
+  const all = candidatesOf(data, rules, params).filter((c) => c.name.toLowerCase().includes(words.trim().toLowerCase()))
   const counts = { all: all.length, passed: all.filter((c) => c.status === 'passed').length, open: all.filter((c) => c.status !== 'passed').length }
   const listed = all.filter((c) => show === 'all' || (show === 'passed') === (c.status === 'passed'))
   return (
@@ -260,6 +274,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
           <section className="card strategy-list-head" aria-labelledby="strategy-list-title">
           <FilterBar
             title="전략 조회"
+            search={<SearchField value={words} onSearch={search} label="전략 검색" placeholder="전략명" />}
             label="검증 여부"
             value={show}
             options={[['all', '전체 ' + counts.all + '개'], ['passed', '검증됨 ' + counts.passed + '개'], ['open', '검증 안 됨 ' + counts.open + '개']]}
@@ -282,7 +297,12 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
           {listed.length === 0 && (
             <section className="card">
               <div className="empty-state">
-                <p>{show === 'passed' ? '정식 검증을 통과한 전략이 아직 없습니다. 전략 상세에서 백테스트를 정식 검증으로 돌리면 여기에 나옵니다.' : '검증하지 않은 전략이 없습니다.'}</p>
+                <p>{words.trim() ? '조회 조건에 맞는 전략이 없습니다.' : show === 'passed' ? '정식 검증을 통과한 전략이 아직 없습니다. 전략 상세에서 백테스트를 정식 검증으로 돌리면 여기에 나옵니다.' : '검증하지 않은 전략이 없습니다.'}</p>
+                {words.trim() && (
+                  <button type="button" onClick={() => (search(''), document.querySelector<HTMLInputElement>('.strategy-list-head input')?.focus())}>
+                    검색어 지우기
+                  </button>
+                )}
               </div>
             </section>
           )}

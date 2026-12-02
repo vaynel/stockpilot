@@ -122,13 +122,16 @@ const holdNames: Record<string, string> = {
   max_positions: '동시 보유 수 한도',
   nothing_sellable: '매도할 수량 없음',
   not_found_at_broker: '증권사에 접수되지 않음',
+  plan_closed: '계획이 진입 대기가 아님',
+  entry_expired: '신호나 거래일이 지남',
+  assignment_off: '배정이 꺼짐',
   broker_unavailable: '증권사 응답 없음',
   broker_auth_failed: '증권사가 키를 거부',
 }
 const orderStatusNames: Record<string, string> = { created: '대기', held: '보류', sending: '전송 중', unknown: '접수 확인 중', accepted: '접수', rejected: '거절', cancelled: '취소', done: '완료' }
 export const eventNames: Record<string, string> = {
   created: '계획 생성', signal: '진입 신호', signal_skipped: '신호를 건너뜀', order_held: '주문 보류', order_accepted: '주문 접수', order_rejected: '주문 거절', order_unknown: '접수 확인 필요',
-  order_found: '증권사에서 주문 확인', order_not_found: '증권사에 주문 없음', filled: '체결', cancel_requested: '잔량 취소 요청', cancel_failed: '취소 실패', exit_signal: '청산 신호', exit_reduced: '매도 수량 줄임', closed: '계획 종료',
+  order_found: '증권사에서 주문 확인', order_not_found: '증권사에 주문 없음', filled: '체결', cancel_requested: '잔량 취소 요청', cancel_failed: '취소 실패', exit_signal: '청산 신호', exit_reduced: '매도 수량 줄임', closed: '계획 종료', reopened: '늦은 체결로 다시 감시',
 }
 const stopNames = { daily_loss: '하루 손실 한도 도달', order_failures: '주문 거절 3회 연속' } as const
 const clock = (iso: string) => kst(iso).time.slice(0, 5)

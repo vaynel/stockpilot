@@ -1390,6 +1390,53 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await expect(main.getByRole('link', { name: '예시 시초 돌파', exact: true })).toHaveCount(0)
   await choose.selectOption('all')
   await filter.getByRole('button', { name: '조회' }).click()
+  // The search field comes before the filter and the button, on one line on a desktop. Words narrow the cards by name.
+  const searching = filter.getByRole('searchbox', { name: '전략 검색' })
+  const tops = await Promise.all([searching, choose, filter.getByRole('button', { name: '조회' })].map(async (it) => (await it.boundingBox())!))
+  if (!test.info().project.name.includes('mobile')) {
+    expect(Math.max(...tops.map((b) => b.y)) - Math.min(...tops.map((b) => b.y))).toBeLessThanOrEqual(1)
+    expect(tops[0].x < tops[1].x && tops[1].x < tops[2].x).toBe(true)
+  }
+  // The note of an unapplied filter stays one line, on a tablet too.
+  const size = page.viewportSize()!
+  for (const width of [size.width, ...(test.info().project.name.includes('mobile') ? [] : [768, 660, 910])]) {
+    await page.setViewportSize({ width, height: size.height })
+    await choose.selectOption('passed')
+    expect((await filter.getByRole('status').boundingBox())!.height, String(width)).toBeLessThanOrEqual(24)
+    await choose.selectOption('all')
+  }
+  await page.setViewportSize(size)
+  // Typing in the middle of the words keeps the caret there, and a quick Enter keeps the last letter.
+  await searching.fill('abef')
+  await expect(page).toHaveURL(/q=abef/)
+  await searching.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+  await page.keyboard.type('cd', { delay: 60 })
+  await expect(searching).toHaveValue('abcdef')
+  expect(await searching.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(4)
+  await page.keyboard.press('x')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/q=abcdxef/)
+  await searching.fill('고가')
+  await expect(cards).toHaveCount(1)
+  await expect(page).toHaveURL(/q=/)
+  await page.reload()
+  await expect(searching).toHaveValue('고가')
+  await choose.selectOption('passed')
+  await searching.press('Enter')
+  await expect(main.getByText('조회 조건에 맞는 전략이 없습니다.')).toBeVisible()
+  await main.locator('.empty-state').getByRole('button', { name: '검색어 지우기' }).click()
+  await expect(searching).toBeFocused()
+  // Clearing the words keeps the filter, and so does the way back from a detail.
+  await expect(cards).toHaveCount(1)
+  await expect(choose).toHaveValue('passed')
+  await searching.fill('시초')
+  await card.click()
+  await page.locator('main[data-screen="strategy"] .back-button').click()
+  await expect(searching).toHaveValue('시초')
+  await expect(choose).toHaveValue('passed')
+  await filter.getByRole('button', { name: '검색어 지우기' }).click()
+  await choose.selectOption('all')
+  await filter.getByRole('button', { name: '조회' }).click()
   await shot(page, 'strategies')
   // A rule that the server does not run yet opens a detail with its picture and the record of its earlier validation.
   await old.click()

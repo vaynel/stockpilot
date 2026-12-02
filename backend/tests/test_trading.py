@@ -59,7 +59,7 @@ def test_a_new_server_sends_nothing(signed_in, fake):
     account_id = int(signed_in.post("/api/accounts", json=KIS).json()["account_id"])
     with session_factory()() as db:
         account = db.get(Account, account_id)
-        plan = TradePlan(account_id=account_id, trade_date=MONDAY.date(), symbol="005930", budget_krw=1_000_000, stop_pct=4, trail_pct=3)
+        plan = TradePlan(account_id=account_id, trade_date=executor.today(), symbol="005930", budget_krw=1_000_000, stop_pct=4, trail_pct=3)
         db.add(plan)
         db.flush()
         intent = executor.new_intent(db, plan, "entry", 2, 84_500)
@@ -115,29 +115,30 @@ def test_lost_answer_is_not_sent_again_but_found_at_the_broker(desk, fake):
     fake.order_mode = "accept"
     assert executor.send(db, intent.intent_id) == "unknown" and len(fake.placed) == 1
     # Nothing else of this plan goes out while one order is in doubt.
-    other = executor.new_intent(db, plan, "entry", 1, 84_500)
-    db.commit()
-    assert executor.send(db, other.intent_id) == "held" and db.get(OrderIntent, other.intent_id).hold_reason == "awaiting_reconcile"
+    assert executor.new_intent(db, plan, "entry", 1, 84_500) is None     # the seat is taken
     executor.reconcile(db, account)
     found = db.get(OrderIntent, intent.intent_id)
     assert (found.status, found.broker_order_no, found.broker_ref) == ("accepted", "0000000001", {"KRX_FWDG_ORD_ORGNO": "91252"})
     assert "order_found" in events(db, plan)
 
 
-def test_order_that_never_arrived_may_go_again_after_the_wait(desk, fake):
+def test_a_buy_in_doubt_keeps_its_seat_and_is_never_sent_again(desk, fake):
     db, account = desk
     plan = plan_of(db, account)
     intent = executor.new_intent(db, plan, "entry", 1, 84_500)
     db.commit()
     fake.order_mode = "timeout"
     assert executor.send(db, intent.intent_id) == "unknown"
-    executor.reconcile(db, account)
-    assert db.get(OrderIntent, intent.intent_id).status == "unknown"       # too early to say it never arrived
-    db.clock["now"] = MONDAY + timedelta(minutes=2)
-    executor.reconcile(db, account)
-    assert (db.get(OrderIntent, intent.intent_id).status, db.get(OrderIntent, intent.intent_id).hold_reason) == ("held", "not_found_at_broker")
     fake.order_mode = "accept"
-    assert executor.send(db, intent.intent_id) == "accepted" and len(fake.placed) == 1
+    for minutes in (0, 2, 4):
+        db.clock["now"] = MONDAY + timedelta(minutes=minutes)
+        executor.settle(db, account)
+    assert db.get(OrderIntent, intent.intent_id).status == "unknown" and fake.placed == []
+    # The day after, an order that never showed is gone. Its plan ends without a buy.
+    db.clock["now"] = MONDAY + timedelta(days=1)
+    executor.settle(db, account)
+    db.refresh(plan)
+    assert (db.get(OrderIntent, intent.intent_id).status, plan.state, plan.close_reason, fake.placed) == ("cancelled", "closed", "expired", [])
 
 
 def test_refusals_close_the_plan_and_three_in_a_row_stop_the_account(desk, fake):
@@ -176,9 +177,9 @@ def test_limits_before_an_entry(desk, fake):
         plan = plan_of(db, account, symbol=symbol, assignment_id=None if by_hand else assignment.assignment_id, **values)
         intent = executor.new_intent(db, plan, "entry", quantity, price)
         db.commit()
-        status = executor.send(db, intent.intent_id)
+        status = executor.send(db, intent.intent_id) if intent else None
         db.refresh(plan)
-        return status, db.get(OrderIntent, intent.intent_id).hold_reason, plan.state
+        return status, db.get(OrderIntent, intent.intent_id).hold_reason if intent else None, plan.state
 
     assert held_reason("005930", 4, 84_500) == ("held", "over_max_order", "waiting")            # 338,000 for one order
     db.query(TradePlan).delete()
@@ -186,7 +187,7 @@ def test_limits_before_an_entry(desk, fake):
     assert held_reason("000660", 2, 100_000) == ("accepted", None, "entering")                    # 200,000 of the 300,000 budget
     assert held_reason("035420", 2, 100_000) == ("held", "over_budget", "waiting")                # 400,000 would be working
     # The same stock twice. One assignment can not even store a second plan for it: this one was made by hand.
-    assert held_reason("000660", 1, 50_000, by_hand=True) == ("cancelled", "duplicate_plan", "closed")
+    assert held_reason("000660", 1, 50_000, by_hand=True) == (None, None, "closed")
     db.add(Stock(symbol="023440", name="거래정지 종목", market="KOSDAQ", trading_status="halted"))
     db.commit()
     assert held_reason("023440", 1, 500) == ("cancelled", "stock_restricted", "closed")
@@ -215,7 +216,9 @@ def test_daily_loss_stops_new_entries_but_not_exits(desk, fake):
     assert executor.send(db, out.intent_id) == "accepted" and fake.placed[0]["ord_qty"] == "10"
     # The halt over everything holds exits too.
     executor.control(db).halted = True
-    again = executor.new_intent(db, holding, "exit", 1, 82_000, reason="stop")
+    assert executor.new_intent(db, holding, "exit", 1, 82_000, reason="stop") is None      # its sell is already on the way
+    other = plan_of(db, account, symbol="035420", state="holding", held_qty=1, avg_entry_krw=200_000, bought_krw=200_000)
+    again = executor.new_intent(db, other, "exit", 1, 190_000, reason="stop")
     db.commit()
     assert executor.send(db, again.intent_id) == "held" and db.get(OrderIntent, again.intent_id).hold_reason == "halted"
     del lost

@@ -6,12 +6,15 @@ Three rules hold everywhere in this module.
    point leaves a row that says how far it got.
 2. An intent whose call ended without an answer is never sent again. The broker's order list decides whether it exists.
 3. A plan changes only by fills the broker reported, never by what an order hoped for.
+4. A live intent holds a seat. The database refuses a second live order of a plan and a second live buy of a stock in an
+   account (uq_order_intents_*), and the checks of one account run one after another (`_lock`).
 """
 import logging
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import brokers, notify, sync
@@ -25,8 +28,18 @@ from . import sizing
 OPEN_STATES = ("waiting", "entering", "holding", "exiting")
 # An intent still `sending` after this long was cut off mid-call. It is treated as unknown.
 SENDING_TIMEOUT = timedelta(seconds=30)
-# An unknown intent the broker's list does not show after this long was never taken. It may be sent again.
+# A sell in doubt that the broker's list does not show after this long, in this many readings, was never taken. It may
+# be sent again: a stop must not wait for ever, and `gate` sells no more than the broker says is left. A buy in doubt is
+# never sent again. It keeps its seat until the day is over.
 UNKNOWN_TIMEOUT = timedelta(seconds=90)
+ABSENT_READINGS = 2
+# A buy of a strategy that could not be sent this long after its signal is dropped: its price belongs to that minute.
+ENTRY_LIFE = timedelta(seconds=120)
+# Not sent yet, so it can be withdrawn without asking the broker.
+UNSENT = ("created", "held")
+LIVE = (*UNSENT, "sending", "unknown", "accepted")
+# The first number of the advisory locks, so that they do not meet locks of other uses.
+LOCK_SPACE = 7001
 # This many refused orders in a row stop the account.
 FAILURE_LIMIT = 3
 log = logging.getLogger(__name__)
@@ -76,6 +89,9 @@ def open_stop(db: Session, account_id: int) -> AccountStop | None:
 
 
 def close(db: Session, plan: TradePlan, reason: str) -> None:
+    """Ends a plan. Orders of it that were not sent yet are withdrawn, so none can leave after the plan is gone."""
+    for intent in db.scalars(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.status.in_(UNSENT))):
+        intent.status, intent.hold_reason = "cancelled", intent.hold_reason or "plan_closed"
     plan.state, plan.close_reason, plan.closed_at = "closed", reason, now()
     event(db, plan, "closed", reason=reason)
 
@@ -101,9 +117,19 @@ def day_pnl(db: Session, account_id: int) -> Decimal:
 def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) -> tuple[str, str] | None:
     """The checks right before an order leaves. Returns None to send, or (action, reason).
 
-    action `hold` keeps the intent for a later try. action `close` ends the plan: the reason will not go away.
+    action `hold` keeps the intent for a later try. action `drop` withdraws the intent and leaves the plan. action `close`
+    ends the plan: the reason will not go away.
     """
     entry = intent.purpose == "entry"
+    if entry:
+        if plan.state != "waiting":
+            return "drop", "plan_closed"
+        if plan.trade_date != today():
+            return "close", "entry_expired"
+        if plan.version_id and intent.created_at < now() - ENTRY_LIFE:
+            return "drop", "entry_expired"
+        if plan.assignment_id and not db.get(StrategyAssignment, plan.assignment_id, populate_existing=True).enabled:
+            return "drop", "assignment_off"
     if control(db).halted:
         return "hold", "halted"
     setting = db.get(AccountTradingSetting, account.account_id)
@@ -133,11 +159,14 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
         if amount > sizing.max_order(db, setting):
             return "hold", "over_max_order"
         snapshot = sync.latest_snapshot(db, account.account_id)
-        if not snapshot or snapshot.buying_power_krw is None or snapshot.buying_power_krw < amount:
+        if not snapshot or snapshot.buying_power_krw is None or snapshot.buying_power_krw - _reserved(db, account, snapshot.as_of) < amount:
             return "hold", "no_buying_power"
         if plan.assignment_id:
             assignment = db.get(StrategyAssignment, plan.assignment_id)
-            others = db.scalars(select(TradePlan).where(TradePlan.assignment_id == plan.assignment_id, TradePlan.state.in_(("entering", "holding", "exiting")), TradePlan.plan_id != plan.plan_id)).all()
+            # A plan whose buy is on its way or in doubt is working too: its seat is taken.
+            taken = select(OrderIntent.plan_id).where(OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown")))
+            others = db.scalars(select(TradePlan).where(TradePlan.assignment_id == plan.assignment_id, TradePlan.plan_id != plan.plan_id,
+                                                        or_(TradePlan.state.in_(("entering", "holding", "exiting")), TradePlan.plan_id.in_(taken)))).all()
             if len(others) >= assignment.max_positions:
                 return "hold", "max_positions"
             # Money already working: what the open plans hold at cost, and what their entry orders may still buy.
@@ -169,20 +198,35 @@ def _api(db: Session, account: Account, fresh: bool = False):
     return api, sync._token(db, account, secret, api, fresh)
 
 
+def _lock(db: Session, account_id: int) -> None:
+    """One check of an account at a time, in any process. Released by the commit that stores the result."""
+    db.execute(select(func.pg_advisory_xact_lock(LOCK_SPACE, int(account_id))))
+
+
+def _reserved(db: Session, account: Account, as_of: datetime) -> Decimal:
+    """Money promised to buys the last balance does not know of yet: in doubt, on their way, or taken after it was read."""
+    return db.scalar(select(func.coalesce(func.sum(OrderIntent.limit_price_krw * (OrderIntent.qty - OrderIntent.applied_qty)), 0)).where(
+        OrderIntent.account_id == account.account_id, OrderIntent.purpose == "entry",
+        or_(OrderIntent.status.in_(("sending", "unknown")), (OrderIntent.status == "accepted") & (OrderIntent.sent_at >= as_of))))
+
+
 def send(db: Session, intent_id: int) -> str:
     """Tries to send one intent. Returns its status afterwards. Safe to call again: only `created` and `held` are tried."""
-    intent = db.scalar(select(OrderIntent).where(OrderIntent.intent_id == intent_id).with_for_update())
-    if not intent or intent.status not in ("created", "held"):
+    account_id = db.scalar(select(OrderIntent.account_id).where(OrderIntent.intent_id == intent_id))
+    if account_id is not None:
+        _lock(db, account_id)
+    intent = db.scalar(select(OrderIntent).where(OrderIntent.intent_id == intent_id).with_for_update().execution_options(populate_existing=True))
+    if not intent or intent.status not in UNSENT:
         db.commit()
         return intent.status if intent else "missing"
-    plan = db.get(TradePlan, intent.plan_id)
+    plan = db.get(TradePlan, intent.plan_id, populate_existing=True)
     account = db.get(Account, intent.account_id)
     verdict = gate(db, intent, plan, account)
     if verdict:
         action, reason = verdict
         if intent.hold_reason != reason:
             event(db, plan, "order_held", purpose=intent.purpose, reason=reason)
-        intent.status, intent.hold_reason = ("cancelled", reason) if action == "close" else ("held", reason)
+        intent.status, intent.hold_reason = ("held", reason) if action == "hold" else ("cancelled", reason)
         if action == "close":
             close(db, plan, "refused")
         db.commit()
@@ -222,13 +266,12 @@ def send(db: Session, intent_id: int) -> str:
                 account.connection_status = "check_failed"
         db.commit()
         return intent.status
-    _accept(db, intent, plan, account, receipt.order_no, receipt.ref)
+    _accept(db, intent, plan, account, receipt.order_no, receipt.ref, today())
     db.commit()
     return intent.status
 
 
-def _accept(db: Session, intent: OrderIntent, plan: TradePlan, account: Account, order_no: str, ref: dict | None) -> None:
-    day = today()
+def _accept(db: Session, intent: OrderIntent, plan: TradePlan, account: Account, order_no: str, ref: dict | None, day: date) -> None:
     intent.status, intent.broker_order_no, intent.broker_order_date, intent.broker_ref = "accepted", order_no, day, ref
     # The collector may have read this order from the broker a moment ago. Either way one row stands for it, marked automatic.
     order = db.scalar(select(Order).where(Order.account_id == account.account_id, Order.broker_order_date == day, Order.broker_order_no == order_no))
@@ -262,37 +305,51 @@ def _count_failures(db: Session, account: Account) -> None:
 
 
 def reconcile(db: Session, account: Account) -> None:
-    """Settles the intents nobody knows the fate of, from the broker's order list of today."""
+    """Settles the intents nobody knows the fate of, from the broker's order list of the day they were sent."""
     stale = now() - SENDING_TIMEOUT
     doubtful = db.scalars(select(OrderIntent).where(OrderIntent.account_id == account.account_id,
-                                                    (OrderIntent.status == "unknown") | ((OrderIntent.status == "sending") & (OrderIntent.sent_at < stale)))).all()
+                                                    (OrderIntent.status == "unknown") | ((OrderIntent.status == "sending") & (OrderIntent.sent_at < stale)))
+                          .with_for_update().execution_options(populate_existing=True)).all()
     if not doubtful:
+        db.commit()
         return
     api, token = _api(db, account)
-    listed = api.orders(token, today())
-    taken = set(db.scalars(select(OrderIntent.broker_order_no).where(OrderIntent.account_id == account.account_id, OrderIntent.broker_order_date == today(), OrderIntent.broker_order_no.is_not(None))))
+    lists: dict[date, list] = {}
     for intent in doubtful:
-        plan = db.get(TradePlan, intent.plan_id)
-        match = next((o for o in listed if o.order_no not in taken and o.symbol == intent.symbol and o.side == intent.side and o.order_qty == intent.qty
+        plan = db.get(TradePlan, intent.plan_id, populate_existing=True)
+        day = intent.sent_at.astimezone(KST).date()
+        if day not in lists:
+            lists[day] = api.orders(token, day)
+        taken = set(db.scalars(select(OrderIntent.broker_order_no).where(OrderIntent.account_id == account.account_id, OrderIntent.broker_order_date == day, OrderIntent.broker_order_no.is_not(None))))
+        match = next((o for o in lists[day] if o.order_no not in taken and o.symbol == intent.symbol and o.side == intent.side and o.order_qty == intent.qty
                       and int(o.order_price_krw) == int(intent.limit_price_krw) and o.ordered_at >= intent.sent_at - timedelta(seconds=10)), None)
         if match:
-            taken.add(match.order_no)
             event(db, plan, "order_found", purpose=intent.purpose, order_no=match.order_no)
-            _accept(db, intent, plan, account, match.order_no, api.order_ref(match))
-        elif intent.sent_at < now() - UNKNOWN_TIMEOUT:
-            # Long enough for the broker's list to show it. It was never taken, so the intent may go again.
-            intent.status, intent.hold_reason, intent.sent_at = "held", "not_found_at_broker", None
+            _accept(db, intent, plan, account, match.order_no, api.order_ref(match), day)
+            db.flush()
+            continue
+        intent.absent_count += 1
+        if day < today():
+            # An order is good for its own day. One that never showed is gone now, and its seat is free.
+            intent.status, intent.hold_reason = "cancelled", "not_found_at_broker"
+            event(db, plan, "order_not_found", purpose=intent.purpose)
+            if intent.purpose == "entry" and plan.state == "waiting":
+                close(db, plan, "expired")
+        elif intent.purpose == "exit" and intent.sent_at < now() - UNKNOWN_TIMEOUT and intent.absent_count >= ABSENT_READINGS:
+            intent.status, intent.hold_reason, intent.sent_at, intent.absent_count = "held", "not_found_at_broker", None, 0
             event(db, plan, "order_not_found", purpose=intent.purpose)
     db.commit()
 
 
 def apply_fills(db: Session, account: Account) -> None:
     """Brings the plans of an account in step with the orders table, which the balance sync keeps current."""
-    for intent in db.scalars(select(OrderIntent).where(OrderIntent.account_id == account.account_id, OrderIntent.status == "accepted")):
-        order = db.get(Order, intent.order_id) if intent.order_id else None
+    # Two processes read the same fills. The rows are locked and read afresh, so one fill is counted once.
+    for intent in db.scalars(select(OrderIntent).where(OrderIntent.account_id == account.account_id, OrderIntent.status == "accepted").order_by(OrderIntent.intent_id)
+                             .with_for_update().execution_options(populate_existing=True)).all():
+        order = db.get(Order, intent.order_id, populate_existing=True) if intent.order_id else None
         if not order:
             continue
-        plan = db.get(TradePlan, intent.plan_id)
+        plan = db.get(TradePlan, intent.plan_id, with_for_update=True, populate_existing=True)
         delta = order.filled_qty - intent.applied_qty
         if delta > 0:
             amount = (order.avg_fill_price_krw or 0) * order.filled_qty - intent.applied_krw
@@ -302,7 +359,11 @@ def apply_fills(db: Session, account: Account) -> None:
                 plan.held_qty += delta
                 plan.avg_entry_krw = plan.bought_krw / (plan.held_qty + _sold_qty(db, plan))
                 plan.highest_krw = max(plan.highest_krw or 0, amount / delta)
-                if plan.state in ("waiting", "entering"):
+                if plan.state == "closed":
+                    # Shares came after the plan was closed. They are watched again: nothing may be held without a stop.
+                    plan.close_reason, plan.closed_at, plan.state = None, None, "holding"
+                    event(db, plan, "reopened", held=plan.held_qty)
+                elif plan.state in ("waiting", "entering"):
                     plan.state = "holding"
             else:
                 plan.sold_krw += amount
@@ -361,32 +422,55 @@ def cancel(db: Session, intent: OrderIntent) -> bool:
     return True
 
 
-def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None, expected_price: float | None = None) -> OrderIntent:
-    """Stores the next order of a plan. The sequence makes a second writer of the same step fail instead of doubling it.
+def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None, expected_price: float | None = None) -> OrderIntent | None:
+    """Books the seat of a plan's next order. None when the seat is taken: another live order stands for it.
 
+    The database decides, so two processes that ask at the same moment get one seat between them.
     `expected_price` is the price the decision saw. The fills are later measured against it.
     """
     sequence = db.scalar(select(func.coalesce(func.max(OrderIntent.sequence), 0)).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose)) + 1
     intent = OrderIntent(plan_id=plan.plan_id, account_id=plan.account_id, purpose=purpose, sequence=sequence, side="buy" if purpose == "entry" else "sell",
                          symbol=plan.symbol, qty=qty, limit_price_krw=limit_price, reason=reason, expected_price_krw=expected_price)
-    db.add(intent)
-    db.flush()
+    try:
+        with db.begin_nested():
+            db.add(intent)
+            db.flush()
+    except IntegrityError:
+        own = db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose, OrderIntent.status.in_(LIVE)).limit(1))
+        if not own and purpose == "entry":
+            # Another plan of the account is buying this stock.
+            event(db, plan, "order_held", purpose=purpose, reason="duplicate_plan")
+            close(db, plan, "refused")
+        return None
     return intent
 
 
-def settle(db: Session, account: Account) -> None:
-    """One round for an account with open plans: read the broker, settle doubtful orders, apply fills, try held orders."""
-    try:
-        sync.sync_account(db, account)
-    except BrokerError:
-        db.rollback()
-    try:
-        reconcile(db, account)
-    except BrokerError:
-        db.rollback()
-    apply_fills(db, account)
-    for intent_id in db.scalars(select(OrderIntent.intent_id).where(OrderIntent.account_id == account.account_id, OrderIntent.status == "held")).all():
-        send(db, intent_id)
+def settle(db: Session, account: Account, sending: bool = True) -> None:
+    """One round for an account with open plans: read the broker, settle doubtful orders, apply fills, try orders not sent yet.
+
+    A step that fails is logged and the next one goes on: the fills already stored and the stops must not wait for it.
+    Without `sending` nothing leaves: the market is closed.
+    """
+    account_id = account.account_id
+    for step in (sync.sync_account, reconcile, apply_fills):
+        try:
+            step(db, account)
+        except BrokerError:
+            db.rollback()
+        except Exception:  # noqa: BLE001  one broken answer must not stop the account's other steps
+            db.rollback()
+            log.exception("%s failed for account %s", step.__name__, account_id)
+    if not sending:
+        return
+    # Sells first: a stop does not wait behind a buy.
+    waiting = db.scalars(select(OrderIntent.intent_id).where(OrderIntent.account_id == account_id, OrderIntent.status.in_(UNSENT))
+                         .order_by(OrderIntent.purpose.desc(), OrderIntent.intent_id)).all()
+    for intent_id in waiting:
+        try:
+            send(db, intent_id)
+        except Exception:  # noqa: BLE001  one order must not stop the others
+            db.rollback()
+            log.exception("intent %s was not sent", intent_id)
 
 
 def as_time(text: str, day: date) -> datetime:

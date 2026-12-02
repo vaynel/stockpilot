@@ -63,7 +63,8 @@ def test_live_swing_plan_holds_over_the_closing_time_until_its_last_day(desk, fa
     feed = Bars(flat_day(today, price=10_000))
     watcher.advance(db, held, feed, at("15:20"))
     assert held.state == "holding" and fake.placed == []
-    # The stop works on every day.
+    # The stop works on every day. The clock of this test goes back to the morning, so the plan forgets what it watched.
+    held.watched_at = None
     feed.day.low[130] = 9_590
     db.clock["now"] = at("11:11")
     watcher.advance(db, held, feed, at("11:11"))

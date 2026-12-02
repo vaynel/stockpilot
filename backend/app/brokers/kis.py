@@ -228,7 +228,10 @@ class Kis:
             raise BrokerError("order_unknown", f"HTTP {response.status_code} without JSON") from None
         if str(data.get("rt_cd")) == "0" and (data.get("output") or {}).get("ODNO"):
             return data["output"]
-        if "rt_cd" in data or "EGW" in message:
+        if any(code in message for code in ("EGW00201", "EGW00215")):
+            # Too many calls a second: the gateway turned it away before the order desk. It may be tried again.
+            raise BrokerError("broker_unavailable", message, retryable=True)
+        if "EGW" in message or ("rt_cd" in data and response.status_code < 500):
             # The order desk or the gateway answered and refused.
             raise BrokerError("order_rejected", message)
         raise BrokerError("order_unknown", f"HTTP {response.status_code} {message}")

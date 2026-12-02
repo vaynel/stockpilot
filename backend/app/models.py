@@ -628,6 +628,9 @@ class TradePlan(Base):
     held_qty: Mapped[int] = mapped_column(BigInteger, server_default="0")
     avg_entry_krw: Mapped[Decimal | None] = mapped_column(Numeric)
     highest_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    # The start of the last minute whose bar was checked against the stops. The next check begins after it, so a minute
+    # that was missed is still looked at.
+    watched_at: Mapped[datetime | None] = mapped_column(Time)
     bought_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
     sold_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
@@ -648,10 +651,19 @@ class TradePlanEvent(Base):
 
 
 class OrderIntent(Base):
-    """One order a plan wants to send. It is stored before anything is sent, and it is sent at most once."""
+    """One order a plan wants to send. It is stored before anything is sent, and it is sent at most once.
+
+    An intent that is not finished holds a seat, as a booked seat does. The database refuses a second one: one live
+    order for a plan and a purpose, and one live buy for a stock of an account, whichever plan or process asks.
+    """
 
     __tablename__ = "order_intents"
-    __table_args__ = (UniqueConstraint("plan_id", "purpose", "sequence"),)
+    __table_args__ = (
+        UniqueConstraint("plan_id", "purpose", "sequence"),
+        Index("uq_order_intents_plan_seat", "plan_id", "purpose", unique=True, postgresql_where="status IN ('created', 'held', 'sending', 'unknown', 'accepted')"),
+        Index("uq_order_intents_entry_seat", "account_id", "symbol", unique=True,
+              postgresql_where="purpose = 'entry' AND status IN ('created', 'held', 'sending', 'unknown', 'accepted')"),
+    )
     intent_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     plan_id: Mapped[int] = mapped_column(ForeignKey("trade_plans.plan_id", ondelete="CASCADE"), index=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), index=True)
@@ -669,6 +681,8 @@ class OrderIntent(Base):
     # accepted: the broker gave an order number. rejected: the broker refused. cancelled: withdrawn before any call.
     status: Mapped[str] = mapped_column(Text, server_default="created", index=True)
     hold_reason: Mapped[str | None] = mapped_column(Text)
+    # How many readings of the broker's order list in a row did not show an order in doubt.
+    absent_count: Mapped[int] = mapped_column(server_default="0")
     broker_order_no: Mapped[str | None] = mapped_column(Text)
     broker_order_date: Mapped[date | None] = mapped_column(Date)
     # What the broker needs to cancel this order, such as the branch number of KIS.

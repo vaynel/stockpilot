@@ -23,6 +23,8 @@ from . import bars
 
 # Read once the closing auction is over and its bars have been stored.
 READ_FROM = "16:00"
+# A day with this share of the stocks of the day before is taken as whole.
+WHOLE = 0.98
 
 
 def read(day: date, client: httpx.Client) -> list[dict]:
@@ -58,6 +60,11 @@ def build(db: Session, start: date, end: date) -> dict[str, int]:
     count = {"days": 0, "rows": 0}
     with httpx.Client(base_url=settings().elasticsearch_url, timeout=120, transport=bars.transport) as client:
         day = start
+        # Bars stored a moment ago are not found by a search until the index is refreshed.
+        for month in sorted({start.strftime("%Y%m"), end.strftime("%Y%m")}):
+            answer = client.post(f"/myfin-ohlcv-min-{month}/_refresh")
+            if answer.status_code != 404:
+                answer.raise_for_status()
         while day <= end:
             if day.weekday() < 5:
                 stored = store(db, read(day, client))
@@ -68,15 +75,22 @@ def build(db: Session, start: date, end: date) -> dict[str, int]:
 
 
 def collect_due(db: Session, moment: datetime) -> int:
-    """Stores today once, after the close. 0 when it is not due or already there."""
+    """Stores today after the close. 0 when it is not due or already whole.
+
+    A day with clearly fewer stocks than the trading day before it was read too early. It is read again.
+    """
     local = moment.astimezone(KST)
     known = db.get(MarketDay, local.date())
     if local.weekday() >= 5 or (known and not known.is_open) or local.strftime("%H:%M") < READ_FROM:
         return 0
-    if db.scalar(select(func.count()).select_from(DailyBar).where(DailyBar.trade_date == local.date())):
+    rows_of = lambda day: db.scalar(select(func.count()).select_from(DailyBar).where(DailyBar.trade_date == day))  # noqa: E731
+    have = rows_of(local.date())
+    before = db.scalar(select(func.max(DailyBar.trade_date)).where(DailyBar.trade_date < local.date()))
+    if have and have >= WHOLE * (rows_of(before) if before else 0):
         return 0
     try:
-        return build(db, local.date(), local.date())["rows"]
+        # What is new. A day that really has fewer stocks reports nothing.
+        return max(build(db, local.date(), local.date())["rows"] - have, 0)
     except httpx.HTTPError:
         db.rollback()
         return 0
