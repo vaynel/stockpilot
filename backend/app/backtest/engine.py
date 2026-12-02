@@ -119,7 +119,7 @@ class Result:
 
 
 def find_candidates(strategy, symbols: list[str], start: date, end: date, params, allowed, progress, earliest: int = 0, flows=None, skipped: dict | None = None) -> tuple[list[Candidate], set[date]]:
-    """Every entry signal of the period, one per stock and day at most. `strategy` is a module of app/strategy.
+    """Every entry signal of the period, one per stock and day at most. `strategy` is a strategy module.
 
     A strategy with `eligible` trades a stock only on days its earlier days allow, for instance after foreigners bought.
     `flows(symbol)` gives what `eligible` reads, by day. Only days before the traded day are handed over.

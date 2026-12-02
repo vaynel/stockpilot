@@ -877,7 +877,7 @@ docker exec -i stockpilot_postgres pg_restore -U <user> -d stockpilot --clean < 
 
 ## 백테스트
 
-전략의 판단 함수는 `app/strategy`에 있고 DB와 증권사를 읽지 않는다. 백테스트(`app/backtest`)와 나중에 만들 실제 감시가 같은 함수를 부른다. 계산은 정해 둔 라이브러리에 맡긴다.
+전략의 판단 함수는 [전략 모듈](#전략-모듈)에 있고 DB와 증권사를 읽지 않는다. 백테스트(`app/backtest`)와 나중에 만들 실제 감시가 같은 함수를 부른다. 계산은 정해 둔 라이브러리에 맡긴다.
 
 | 일 | 맡는 곳 |
 | --- | --- |

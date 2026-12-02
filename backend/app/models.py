@@ -335,7 +335,7 @@ class WatchItem(Base):
 
 
 class Strategy(Base):
-    """A way of trading with a name, such as the supply breakout day trade. Its rules live in the code under app/strategy."""
+    """A way of trading with a name. Its rules are a module of the private folder of the server (app/strategy/__init__.py)."""
 
     __tablename__ = "strategies"
     strategy_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
