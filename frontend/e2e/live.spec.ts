@@ -1397,6 +1397,25 @@ test('strategies: a version shows its status and the backtest behind it, the det
     expect(Math.max(...tops.map((b) => b.y)) - Math.min(...tops.map((b) => b.y))).toBeLessThanOrEqual(1)
     expect(tops[0].x < tops[1].x && tops[1].x < tops[2].x).toBe(true)
   }
+  // The note of an unapplied filter stays one line, on a tablet too.
+  const size = page.viewportSize()!
+  for (const width of [size.width, ...(test.info().project.name.includes('mobile') ? [] : [768, 660, 910])]) {
+    await page.setViewportSize({ width, height: size.height })
+    await choose.selectOption('passed')
+    expect((await filter.getByRole('status').boundingBox())!.height, String(width)).toBeLessThanOrEqual(24)
+    await choose.selectOption('all')
+  }
+  await page.setViewportSize(size)
+  // Typing in the middle of the words keeps the caret there, and a quick Enter keeps the last letter.
+  await searching.fill('abef')
+  await expect(page).toHaveURL(/q=abef/)
+  await searching.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+  await page.keyboard.type('cd', { delay: 60 })
+  await expect(searching).toHaveValue('abcdef')
+  expect(await searching.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(4)
+  await page.keyboard.press('x')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/q=abcdxef/)
   await searching.fill('고가')
   await expect(cards).toHaveCount(1)
   await expect(page).toHaveURL(/q=/)

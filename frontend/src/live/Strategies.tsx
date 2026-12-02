@@ -243,15 +243,21 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
   const { data, error, load } = useStrategies()
   const rules = useRules()
   const show = shows.find((s) => s === params.get('show')) ?? 'all'
+  // The address is read when it is changed: what is on the screen can be one letter behind it.
+  const address = () => new URLSearchParams(location.hash.split('?')[1])
   const pick = (next: string) => {
-    const query = new URLSearchParams(params)
+    const query = address()
     if (next === 'all') query.delete('show')
     else query.set('show', next)
     location.replace('#/strategies' + (query.size ? '?' + query : ''))
   }
-  const words = params.get('q') ?? ''
+  // The field shows a letter at once. Waiting for the address would put the old words back under the caret.
+  const asked = params.get('q') ?? ''
+  const [words, setWords] = useState(asked)
+  useEffect(() => setWords(asked), [asked])
   const search = (next: string) => {
-    const query = new URLSearchParams(params)
+    setWords(next)
+    const query = address()
     if (next) query.set('q', next)
     else query.delete('q')
     location.replace('#/strategies' + (query.size ? '?' + query : ''))
