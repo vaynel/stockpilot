@@ -63,7 +63,7 @@ class ReportRow(BaseModel):
     symbol: str | None = Field(description="종목 리포트의 종목 코드. 다른 리포트는 `null`이다.")
     period_start: date
     period_end: date
-    title: str = Field(description="리포트의 결론 한 줄")
+    title: str = Field(description="목록에 표시할 제목. 종목 리포트는 종목명, 작성일, 종목분석 순서다.")
     status: Literal["writing", "done", "failed"]
     created_at: datetime
     finished_at: datetime | None
@@ -143,9 +143,10 @@ def request_report(body: ReportRequest, user: User = Depends(current_user), db: 
     if body.kind == "stock":
         if not body.symbol:
             raise ApiError(422, "symbol_required", "symbol")
-        if not db.get(Stock, body.symbol):
+        stock = db.get(Stock, body.symbol)
+        if not stock:
             raise ApiError(422, "unknown_symbol", "symbol")
-        report = service.create_stock(db, user, body.symbol, today)
+        report = service.create_stock(db, user, stock.symbol, stock.name, today)
         audit.record(db, action="report.request", outcome="succeeded", user_id=user.user_id, target_type="report", target_id=str(report.report_id), changes={"kind": [None, "stock"], "symbol": [None, body.symbol]})
         db.commit()
         service.start(report.report_id)

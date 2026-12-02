@@ -462,11 +462,6 @@ def signals_of(f: dict) -> dict:
     return {"for": good[:MAX_SIGNALS], "against": bad[:MAX_SIGNALS]}
 
 
-def marks_of(state: dict) -> list[str]:
-    """The trading state in words. Empty when the stock trades as usual."""
-    return [m for m in ("거래정지" if state["trading_status"] == "halted" else "상장폐지" if state["trading_status"] == "delisted" else None, "관리종목" if state["is_managed"] else None, state["caution"]) if m]
-
-
 def conclusion_of(f: dict, signals: dict) -> str:
     """One sentence that puts the signals together: the trend, and whether the others agree with it."""
     name, tech = f["stock"]["name"], f["technical"]
@@ -488,10 +483,8 @@ def conclusion_of(f: dict, signals: dict) -> str:
     return said
 
 
-def title_of(f: dict, body: dict) -> str:
-    """The line the list shows: the conclusion, and the trading state when the stock does not trade as usual. The report itself shows the state as a badge."""
-    marks = marks_of(f["stock"])
-    return body["conclusion"] + (f" 거래 상태: {', '.join(marks)}." if marks else "")
+def title_of(name: str, report_date: date) -> str:
+    return f"{name} {report_date:%y.%m.%d} 종목분석"
 
 
 def text(f: dict) -> dict:

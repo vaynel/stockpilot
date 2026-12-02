@@ -1,7 +1,7 @@
 """The stock report: its numbers from what is stored, the rule's text, what a chosen AI may add, and the judging of its conditions."""
 import json
 import subprocess
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import select
 
@@ -66,7 +66,8 @@ def test_a_stock_report_is_computed_from_stored_bars_and_written_by_rule(signed_
     assert f["disclosures"] is None and f["trades"] is None
     assert report["warnings"] == ["disclosures", "minutes", "finance", "news"]
     # The rule's text and its three conditions.
-    assert report["title"] == body["conclusion"] and body["conclusion"].startswith("가나전자는 ")
+    assert asked.json()["title"] == report["title"] == f"가나전자 {date.fromisoformat(report['period_end']):%y.%m.%d} 종목분석"
+    assert body["conclusion"].startswith("가나전자는 ")
     lines = body["lines"]
     assert set(lines) == {"trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "disclosures", "news", "strategy", "holding"} and all(len(x) <= 3 for x in lines.values())
     assert lines["supply"] == ["외국인은 3일 동안 600주를 순매수했다.", "기관은 3일 동안 150주를 순매도했다."]
@@ -103,7 +104,7 @@ def test_a_stock_without_bars_still_makes_a_report(signed_in, fake, monkeypatch)
     report = ask(signed_in, "CCC")
     assert report["status"] == "done" and report["facts"]["price"] is None and report["checks"] == [] and report["checks_summary"] is None
     assert report["warnings"] == ["bars", "kospi", "supply", "themes", "disclosures", "minutes", "finance", "news"]
-    assert report["title"] == "마바제약의 저장된 일봉이 모자라 가격을 확인하지 못했다. 거래 상태: 관리종목."
+    assert report["title"] == f"마바제약 {date.fromisoformat(report['period_end']):%y.%m.%d} 종목분석"
 
 
 def test_due_conditions_are_judged_from_the_daily_bars(signed_in, fake):
@@ -175,7 +176,7 @@ def test_a_chosen_ai_writes_the_conclusion_and_explains_the_conditions_but_not_w
     report = ask(signed_in)
     body = report["body"]
     assert (report["writer"], report["ai_model"]) == ("claude_code", "claude-sonnet-5-5")
-    assert report["title"] == body["conclusion"] == "가나전자는 20거래일 동안의 흐름을 20일선과 함께 확인했다."
+    assert body["conclusion"] == "가나전자는 20거래일 동안의 흐름을 20일선과 함께 확인했다."
     # The sentence with a number of its own and the one that advises are gone.
     assert [(c["key"], c["note"]) for c in report["checks"]] == [("ma20_5d", "20일선은 최근 한 달의 평균 가격이라 추세가 이어지는지 본다."), ("close_20d", None), ("kospi_20d", None)]
     assert body["lines"]["news"] == ["3분기 영업이익이 12조 원을 넘었다고 보도됐다."]

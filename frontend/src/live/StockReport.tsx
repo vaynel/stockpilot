@@ -320,9 +320,9 @@ export function StockReport({ params }: { params: URLSearchParams }) {
   const { report, failed, none: nothing } = useOpened('stock', params)
   const ready = report?.status === 'done' && report.kind === 'stock' && report.facts
   const f = ready ? (report.facts as unknown as Facts) : null
-  const caption = f ? [f.stock.symbol, f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : null, f.price && '기준일 ' + day(f.price.as_of)].filter(Boolean).join(', ') : ''
+  const caption = f ? [f.stock.symbol, f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : null, f.price && '종가 ' + won(Math.round(f.price.close_krw)), f.price && '기준일 ' + day(f.price.as_of)].filter(Boolean).join(', ') : ''
   return (
-    <Frame screen="stockReport" title={f ? f.stock.name + (f.price ? ' ' + won(Math.round(f.price.close_krw)) : '') : '종목 분석 리포트'} params={params} caption={caption}>
+    <Frame screen="stockReport" title={report?.title ?? '종목 분석 리포트'} params={params} caption={caption}>
       <ReportState report={report} failed={failed} none={nothing} name="종목 리포트" />
       {ready && <Stock report={report} />}
     </Frame>

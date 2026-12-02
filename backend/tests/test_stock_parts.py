@@ -198,7 +198,7 @@ def test_the_conclusion_says_when_the_signals_disagree():
     signals = stock.signals_of(f)
     assert "이동평균 정배열" in signals["for"] and "구름대 위" in signals["for"] and any(x.startswith("RSI ") and x.endswith("과열") for x in signals["against"])
     assert stock.conclusion_of(f, signals) == "가나전자는 상승 추세지만 단기 과열이라 신호가 엇갈린다."
-    assert stock.title_of(f, {"conclusion": "결론이다."}) == "결론이다. 거래 상태: 투자경고."
+    assert stock.title_of("가나전자", date(2026, 12, 2)) == "가나전자 26.12.02 종목분석"
     calm = {**f, "technical": {**tech, "rsi": {**tech["rsi"], "zone": "middle"}}}
     assert stock.conclusion_of(calm, {"for": ["x"], "against": []}) == "가나전자는 상승 추세이고 신호가 같은 쪽이다."
     assert stock.conclusion_of({**calm, "technical": {**calm["technical"], "order": "mixed"}}, {"for": ["x"], "against": ["y"]}) == "가나전자는 추세가 뚜렷하지 않고 신호가 엇갈린다."

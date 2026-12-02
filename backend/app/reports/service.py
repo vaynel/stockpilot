@@ -50,12 +50,13 @@ def create_portfolio(db: Session, user: User, today: date) -> Report:
     return report
 
 
-def create_stock(db: Session, user: User, symbol: str, today: date) -> Report:
+def create_stock(db: Session, user: User, symbol: str, name: str, today: date) -> Report:
     """One stock report per investor, stock and day: asking again on the same day rewrites the same row."""
     report = db.scalar(select(Report).where(Report.user_id == user.user_id, Report.kind == "stock", Report.symbol == symbol, Report.period_end == today))
     if report is None:
-        report = Report(user_id=user.user_id, kind="stock", symbol=symbol, period_start=today - timedelta(days=stock.CHART_DAYS), period_end=today, title=f"{symbol} 종목 분석 리포트")
+        report = Report(user_id=user.user_id, kind="stock", symbol=symbol, period_start=today - timedelta(days=stock.CHART_DAYS), period_end=today)
         db.add(report)
+    report.title = stock.title_of(name, today)
     report.status, report.error, report.finished_at, report.created_at = "writing", None, None, now()
     db.flush()
     return report
@@ -118,7 +119,7 @@ def write_stock(db: Session, report: Report, user: User) -> None:
         body["limits"].append(stock.LIMITS["news"])
     # The rule wrote the report. A chosen language model rewrites the conclusion and explains the conditions; the conditions themselves stay the rule's.
     answer, ai_doubts = stock.write(db, user, found, body, read)
-    report.facts, report.body, report.title = jsonable_encoder(found), jsonable_encoder(body), stock.title_of(found, body)
+    report.facts, report.body = jsonable_encoder(found), jsonable_encoder(body)
     report.sources = jsonable_encoder(stock.sources(found, read))
     report.warnings = stock.missing(found) + doubts + finance_doubts + news_doubts + ai_doubts
     report.ai_provider, report.ai_model = (answer.provider, answer.model) if answer else ("rule", None)

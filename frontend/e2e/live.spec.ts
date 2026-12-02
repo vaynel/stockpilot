@@ -2178,7 +2178,7 @@ function stockReport() {
     },
     limits: ['Tavily 키가 없어 뉴스를 읽지 않았다.'],
   }
-  const row = { report_id: '11', kind: 'stock', symbol: '000001', period_start: '2026-10-03', period_end: '2026-12-02', title: body.conclusion, status: 'done', created_at: '2026-12-02T06:41:00Z', finished_at: '2026-12-02T06:41:20Z' }
+  const row = { report_id: '11', kind: 'stock', symbol: '000001', period_start: '2026-10-03', period_end: '2026-12-02', title: '가나전자 26.12.02 종목분석', status: 'done', created_at: '2026-12-02T06:41:00Z', finished_at: '2026-12-02T06:41:20Z' }
   const checks = [{ check_id: '1', kind: 'above_ma', ma_days: 20, threshold_krw: null, label: '5거래일 뒤의 종가가 20일 이동평균선 위에 있다', note: null, due_on: '2026-12-09', status: 'pending' }, { check_id: '2', kind: 'close_above', ma_days: null, threshold_krw: 74100, label: '20거래일 뒤의 종가가 기준일 종가 74,100원보다 높다', note: '추세가 이어지는지 본다.', due_on: '2026-12-30', status: 'met' }]
   const sources = [{ kind: 'disclosure', title: '가나전자 단일판매, 공급계약 체결 공시의 아주 긴 제목이 한 줄로 잘리는지 본다', url: 'https://dart.fss.or.kr/x', date: '2026-11-27', source: 'DART' }, { kind: 'news', title: '주소가 이상한 글', url: 'javascript:alert(1)', date: null, source: 'x' }]
   return { row, body, detail: { ...row, facts, body, sources, checks, warnings: ['news'], writer: 'rule', ai_model: null, error: null } }
@@ -2206,10 +2206,10 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   await dialog.getByRole('radio', { name: /가나전자/ }).check()
   await dialog.getByRole('button', { name: '리포트 만들기' }).click()
   expect(asked).toEqual([{ kind: 'stock', symbol: '000001' }])
-  await list.getByRole('link', { name: body.conclusion }).click()
+  await list.getByRole('link', { name: row.title }).click()
   await expect(page).toHaveURL(/#\/stockReport\?report=11/)
   const report = page.locator('main[data-screen="stockReport"]')
-  await expect(report.getByRole('heading', { level: 1 })).toHaveText('가나전자 74,100원')
+  await expect(report.getByRole('heading', { level: 1 })).toHaveText(row.title)
   await expect(report.locator('.sr-head h2')).toHaveText(body.conclusion)
   await expect(report.locator('.sr-head dd')).toHaveText(['이동평균 정배열, 외국인 6일 연속 순매수', 'RSI 85.5 과열'])
   await expect(report.locator('.sr-states .badge')).toHaveText(['투자주의'])
@@ -2277,7 +2277,7 @@ test('reports: a stock report without bars, statement or theme leaves those part
   await page.route('**/api/reports**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bare) }))
   await page.goto('/#/stockReport?report=11')
   const report = page.locator('main[data-screen="stockReport"]')
-  await expect(report.getByRole('heading', { level: 1 })).toHaveText('가나전자')
+  await expect(report.getByRole('heading', { level: 1 })).toHaveText(detail.title)
   await expect(report.locator('.sr-head h2')).toContainText('가격을 확인하지 못했다')
   await expect(report.locator('.sr-part')).toHaveCount(0)
   await expect(report.locator('.sr-foot')).toContainText('저장된 일봉이 모자라')
