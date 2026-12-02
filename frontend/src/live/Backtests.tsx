@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
+import { FilterBar } from './FilterBar'
 import { Icon } from './icons'
 import { ApiError, api, explain, stamp, todayKst } from './api'
 import { grouped, ungrouped } from './number'
@@ -879,17 +880,16 @@ function RunCompare({ ids }: { ids: string[] }) {
         <DataTable grid label="두 실행의 지표" columns={columns(false)} rows={metrics.map((row) => ({ key: row.label, tone: differs(row) ? ('diff' as const) : undefined, cells: cells(row, false) }))} />
       </section>
       <section className="card compare-table compare-settings" aria-labelledby="compare-settings">
+        <FilterBar
+          title="항목 조회"
+          label="보이는 항목"
+          value={onlyDiff ? 'diff' : 'all'}
+          options={[['all', '전체 ' + settings.length + '개'], ['diff', '다른 항목 ' + changed + '개']]}
+          onApply={(next) => setOnlyDiff(next === 'diff')}
+        />
         <div className="list-head">
           <h2 id="compare-settings">실행 조건과 버전의 값</h2>
-          {/* The choice narrows rows that are already here, so it sits on the list and applies at once. */}
-          <div className="filter-tabs" role="group" aria-label="보이는 항목">
-            <button type="button" aria-pressed={!onlyDiff} onClick={() => setOnlyDiff(false)}>
-              전체 <small>{settings.length}</small>
-            </button>
-            <button type="button" aria-pressed={onlyDiff} onClick={() => setOnlyDiff(true)}>
-              다른 항목 <small>{changed}</small>
-            </button>
-          </div>
+          <small role="status">{(onlyDiff ? changed : settings.length) + '개'}</small>
         </div>
         {onlyDiff && changed === 0 ? (
           <div className="empty-state">

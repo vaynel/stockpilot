@@ -1369,20 +1369,26 @@ test('strategies: a version shows its status and the backtest behind it, the det
       for (const [, same] of rows) expect([...same], part).toHaveLength(1)
     }
   }
-  // The filter narrows the cards at once, keeps its choice in the address, and nothing in its row moves when it is pressed.
-  const filter = main.getByRole('group', { name: '검증 여부' })
-  const place = async () => JSON.stringify(await filter.getByRole('button').evaluateAll((found) => found.map((b) => Math.round(b.getBoundingClientRect().left))))
-  const before = await place()
-  await expect(filter.getByRole('button', { name: /전체/ })).toHaveAttribute('aria-pressed', 'true')
-  await filter.getByRole('button', { name: /검증됨/ }).click()
+  // The filter is the search bar of the other lists: choosing changes nothing until the search button applies it, and the address keeps it.
+  const filter = main.getByRole('form', { name: '전략 조회' })
+  const choose = filter.getByLabel('검증 여부')
+  await expect(choose.locator('option')).toHaveText(['전체 4개', '검증됨 1개', '검증 안 됨 3개'])
+  await choose.selectOption('passed')
+  await expect(filter.getByRole('status')).toHaveText('조회를 누르면 반영됩니다.')
+  await expect(cards).toHaveCount(4)
+  await filter.getByRole('button', { name: '조회' }).click()
   await expect(page).toHaveURL(/show=passed/)
   await expect(cards).toHaveCount(1)
-  expect(await place()).toBe(before)
-  await filter.getByRole('button', { name: /검증 안 됨/ }).click()
+  await expect(filter).not.toContainText('조회를 누르면 반영됩니다.')
+  await page.reload()
+  await expect(choose).toHaveValue('passed')
+  await choose.selectOption('open')
+  await filter.getByRole('button', { name: '조회' }).click()
   await expect(cards).toHaveCount(3)
-  expect(await place()).toBe(before)
+  await expect(main.locator('.strategy-list-head .list-head > small')).toHaveText('3개')
   await expect(main.getByRole('link', { name: '예시 시초 돌파', exact: true })).toHaveCount(0)
-  await filter.getByRole('button', { name: /전체/ }).click()
+  await choose.selectOption('all')
+  await filter.getByRole('button', { name: '조회' }).click()
   await shot(page, 'strategies')
   // A rule that the server does not run yet opens a detail with its picture and the record of its earlier validation.
   await old.click()
@@ -2093,8 +2099,13 @@ test('strategies: the head of the list sits in a card, where the first thing of 
   await page.goto('/#/strategies')
   const main = page.locator('main[data-screen="strategies"]')
   const head = main.locator('section.card', { has: page.getByRole('heading', { level: 2, name: '전략 후보', exact: true }) })
-  await expect(head.getByRole('group', { name: '검증 여부' })).toBeVisible()
+  // The search bar is the first thing of the card, and its button and the adding button end at the same right edge on a desktop.
+  const bar = head.getByRole('form', { name: '전략 조회' })
+  await expect(bar.getByLabel('검증 여부')).toBeVisible()
   await expect(head.getByRole('link', { name: '전략 만들기' })).toBeVisible()
+  const edge = async (it: ReturnType<typeof head.locator>) => { const box = (await it.boundingBox())!; return box.x + box.width }
+  expect(Math.abs((await edge(bar.getByRole('button', { name: '조회' }))) - (await edge(head.getByRole('link', { name: '전략 만들기' }))))).toBeLessThanOrEqual(1)
+  expect((await bar.boundingBox())!.y).toBeLessThan((await head.getByRole('heading', { name: '전략 후보' }).boundingBox())!.y)
   await page.goto('/#/factors')
   await expect(page.locator('main[data-screen="factors"]')).not.toContainText('전략의 조건에 쓰는 값입니다')
 })
@@ -2313,9 +2324,13 @@ test('backtest comparison: two finished runs are ticked in the list, laid side b
   for (const cell of await cellsOf(metrics, '순손익').all()) expect(await cell.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/compare-' + test.info().project.name + '.png', fullPage: true })
   // The filter narrows the lines to what differs: the version, the budget and the two numbers of the version.
-  const filter = main.getByRole('group', { name: '보이는 항목' })
-  await expect(filter.getByRole('button', { name: /다른 항목/ })).toHaveText('다른 항목 4')
-  await filter.getByRole('button', { name: /다른 항목/ }).click()
+  const filter = main.getByRole('form', { name: '항목 조회' })
+  const narrow = async () => {
+    await filter.getByLabel('보이는 항목').selectOption('diff')
+    await filter.getByRole('button', { name: '조회' }).click()
+  }
+  await expect(filter.locator('option').last()).toHaveText('다른 항목 4개')
+  await narrow()
   await expect(settings.locator('tbody tr')).toHaveCount(4)
   await expect(settings.locator('tbody tr.row-diff')).toHaveCount(4)
   // A reload keeps the comparison, and the list is one link away.
@@ -2325,7 +2340,7 @@ test('backtest comparison: two finished runs are ticked in the list, laid side b
   await page.goto('/#/backtests?compare=4,1')
   await expect(head.getByRole('link', { name: /^A 실행 결과/ })).toHaveAttribute('href', '#/backtests?run=1')
   await expect(metrics.locator('tbody tr.row-diff')).toHaveCount(0)
-  await filter.getByRole('button', { name: /다른 항목/ }).click()
+  await narrow()
   await expect(main).toContainText('두 실행의 조건과 버전의 값이 모두 같습니다.')
   // A run that has not ended, one that does not exist and a single run are refused with the way back.
   await page.goto('/#/backtests?compare=1,3')
@@ -2424,19 +2439,24 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await card.getByRole('button', { name: '후보 더 보기 (14종목 남음)' }).click()
   await expect(table.locator('tbody tr')).toHaveCount(64)
   await expect(card.getByRole('button', { name: /후보 더 보기/ })).toHaveCount(0)
-  // A reason narrows the rows at once and says what it means.
-  const filter = card.getByRole('group', { name: '사유' })
-  await expect(filter.getByRole('button')).toHaveText(['전체 64', '거래 제한 종목 1', '일봉 부족 1', '이미 보유 중 1', '감시 한도 초과 1', '선 근처에 오지 않음 60'])
-  await filter.getByRole('button', { name: /이미 보유 중/ }).click()
+  // A reason narrows the rows when it is applied and says what it means.
+  const filter = card.getByRole('form', { name: '후보 조회' })
+  const narrow = async (reason: string) => {
+    await filter.getByLabel('사유').selectOption({ label: reason })
+    await filter.getByRole('button', { name: '조회' }).click()
+  }
+  await expect(filter.locator('option')).toHaveText(['전체 64종목', '거래 제한 종목 1종목', '일봉 부족 1종목', '이미 보유 중 1종목', '감시 한도 초과 1종목', '선 근처에 오지 않음 60종목'])
+  await narrow('이미 보유 중 1종목')
   await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(card.locator('.list-head > small')).toHaveText('1종목')
   await expect(card).toContainText('계좌의 열린 회차가 이미 그 종목을 갖고 있어 두 번째 회차를 만들지 않았습니다.')
-  await filter.getByRole('button', { name: /선 근처에 오지 않음/ }).click()
+  await narrow('선 근처에 오지 않음 60종목')
   await expect(table.locator('tbody tr')).toHaveCount(50)
-  await filter.getByRole('button', { name: /전체/ }).click()
+  await narrow('전체 64종목')
   await expect(table.locator('tbody tr')).toHaveCount(50)
   // The period of the search bar applies to both lists. A day without candidates says so.
   await main.getByLabel('기간').selectOption('1')
-  await main.getByRole('button', { name: '조회' }).click()
+  await main.getByRole('form', { name: '회차 조회' }).getByRole('button', { name: '조회' }).click()
   await expect(card).toContainText('이 기간에 계획이 되지 않은 후보가 없습니다.')
   await expect(card.locator('.list-head > small')).toHaveText('0종목')
   await expect(table).toHaveCount(0)
@@ -2582,4 +2602,34 @@ test('a report follows a window that changed before its listeners were set', asy
     body: { titles: { goal: 'a', weeks: 'b', market: 'c', movers: 'd', trades: 'e', next: 'f' } }, sources: null, checks: null, warnings: [], writer: 'rule', ai_model: null, error: null } }))
   await page.goto('/#/weekly?report=7')
   await expect(page.locator('main[data-screen="weekly"] .wk-desktop')).toBeVisible()
+})
+
+test('watch groups: on one column the groups are one picker, and the stocks of the open group are on the first screen', async ({ page }) => {
+  const item = (n: number) => ({ symbol: String(100000 + n), name: '종목' + n, memo: null, registered_price_krw: 10000, held: false, price_krw: 10100 + n })
+  const groups = Array.from({ length: 16 }, (_, n) => ({ group_id: String(n + 1), name: n === 1 ? '이름이 아주 길어서 휴대폰에서 잘리는 그룹' : '그룹' + (n + 1), items: Array.from({ length: n + 3 }, (_, i) => item(n * 100 + i)) }))
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups })
+  await page.goto('/#/watch')
+  const main = page.locator('main[data-screen="watch"]')
+  const list = main.getByRole('list').filter({ has: page.getByRole('link', { name: /그룹3/ }) })
+  const picker = main.getByRole('combobox', { name: '관심 그룹' })
+  const first = main.getByRole('table', { name: '그룹1 종목' }).locator('tbody tr').first()
+  await expect(first).toBeVisible()
+  if (test.info().project.name.includes('mobile')) {
+    await expect(list).toBeHidden()
+    // The first stock is on the screen before any scroll, and only the open group can be deleted.
+    expect((await first.boundingBox())!.y + 40).toBeLessThan(page.viewportSize()!.height * 0.6)
+    await expect(main.getByRole('button', { name: /그룹 삭제$/ })).toHaveCount(1)
+    await picker.selectOption({ label: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 4종목' })
+    await expect(page).toHaveURL(/#\/watch\?group=2$/)
+    await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    // Back returns to the group before, and a new group is opened in the picker.
+    await page.goBack()
+    await expect(picker).toHaveValue('1')
+    for (const button of await main.locator('.group-picker button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  } else {
+    await expect(list).toBeVisible()
+    await expect(picker).toBeHidden()
+  }
+  await shot(page, 'watch')
 })

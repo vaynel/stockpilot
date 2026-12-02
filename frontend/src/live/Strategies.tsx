@@ -4,6 +4,7 @@ import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { api, explain, stamp } from './api'
+import { FilterBar } from './FilterBar'
 import { Icon } from './icons'
 import { targetOf } from './Trading'
 import { groupsOf, learnFields, paramText, percent, purposeNames, statusNames, styleOf, tone, universeName, verdictBadge } from './Backtests'
@@ -257,16 +258,16 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
         <>
           {/* The head sits in a card like every other list's head, so the first thing on the screen starts where it does elsewhere. */}
           <section className="card strategy-list-head" aria-labelledby="strategy-list-title">
+          <FilterBar
+            title="전략 조회"
+            label="검증 여부"
+            value={show}
+            options={[['all', '전체 ' + counts.all + '개'], ['passed', '검증됨 ' + counts.passed + '개'], ['open', '검증 안 됨 ' + counts.open + '개']]}
+            onApply={pick}
+          />
           <div className="list-head">
             <h2 id="strategy-list-title">전략 후보</h2>
-            {/* The filter narrows cards that are already on the page, so it sits on the list and applies at once. */}
-            <div className="filter-tabs" role="group" aria-label="검증 여부">
-              {([['all', '전체'], ['passed', '검증됨'], ['open', '검증 안 됨']] as const).map(([key, label]) => (
-                <button type="button" key={key} aria-pressed={show === key} onClick={() => pick(key)}>
-                  {label} <small>{counts[key]}</small>
-                </button>
-              ))}
-            </div>
+            <small className="visually-hidden" role="status">{listed.length + '개'}</small>
             <a className="head-link" href={onward('strategies', 'combos', params)}>
               규칙 조합 시험
             </a>

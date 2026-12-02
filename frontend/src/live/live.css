@@ -180,20 +180,12 @@ main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(a
 .filterbar.one-filter { grid-template-columns: minmax(200px, 280px) minmax(0, 1fr) auto; }
 .filterbar.one-filter .query-hint { margin: 0 0 10px; }
 .card > .filterbar.one-filter + .list-head { margin-top: 24px; }
-/* The list's filter narrows loaded cards: one pressed button at a time, beside the title, with the number each would show. */
-.filter-tabs { display: flex; gap: 4px; margin-left: 12px; padding: 4px; border-radius: 10px; background: var(--divider); }
-.filter-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 12px; border: 0; border-radius: 7px; background: none; color: var(--secondary); font-weight: 500; white-space: nowrap; }
-.filter-tabs button small { font-size: 12px; font-variant-numeric: tabular-nums; }
-.filter-tabs button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 700; box-shadow: 0 1px 2px rgba(15, 23, 42, .12); }
 /* A card is one link to the detail of its rule. It reads as a card, not as link text. */
 a.strategy-card { color: inherit; text-decoration: none; cursor: pointer; transition: box-shadow 160ms cubic-bezier(.23, 1, .32, 1); }
 a.strategy-card:hover { box-shadow: 0 0 0 1px var(--secondary); text-decoration: none; }
 a.strategy-card:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .strategy-badges { display: flex; gap: 6px; flex: none; }
-/* The reasons a candidate got no plan. There can be eight, so the choices wrap instead of running off a phone. */
-.skip-reasons { flex-wrap: wrap; }
 .skip-meaning { margin: 0 0 12px; font-size: 13px; }
-@media (max-width: 620px) { .skip-reasons { width: 100%; } }
 /* The tick that puts a finished run into a comparison. The label is the target, so a finger does not have to hit the box. */
 .pick-run { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -4px 0; cursor: pointer; }
 .pick-run input { width: 18px; height: 18px; min-height: 0 !important; margin: 0; cursor: inherit; }
@@ -232,7 +224,6 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 .strategy-hero-actions select { height: 40px; min-height: 40px; min-width: 200px; }
 .strategy-hero-actions .button-link { height: 40px; min-height: 40px; }
 @media (max-width: 850px) { .strategy-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; } .strategy-hero-actions { flex-wrap: wrap; } }
-.filter-tabs button { font-variant-numeric: tabular-nums; }
 /* In a card the return is the figure to find. Its label and the line of its basis step back. */
 .strategy-card .strategy-check { padding: 16px; }
 .strategy-card .strategy-check .state-grid { padding-bottom: 12px; }
@@ -241,7 +232,6 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 /* A figure that is not there yet must not outweigh the ones that are. */
 .strategy-card .strategy-check .state-grid.plain dd.no-figure { font-size: 14px; font-weight: 400; letter-spacing: 0; color: var(--secondary); }
 .strategy-card .strategy-check > small { font-size: 12px; line-height: 18px; min-height: 36px; color: var(--secondary); }
-@media (max-width: 620px) { .filter-tabs { margin-left: 0; } .filter-tabs button { height: 40px; min-height: 40px; } }
 @media (max-width: 620px) {
   .filterbar.one-filter { grid-template-columns: minmax(0, 1fr) auto; }
   .filterbar.one-filter .query-hint { grid-row: 2; grid-column: 1 / -1; margin: 0; }
@@ -252,7 +242,18 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 .list-head > :is(button:not(.danger-fill), a.button-link) ~ :is(button:not(.danger-fill), a.button-link) { margin-left: 0; }
 .work-form .work-actions, form > .work-actions { justify-content: flex-end; }
 .backtest-submit { justify-items: end; }
-@media (max-width: 620px) { .filter-tabs button { height: 44px; min-height: 44px; } }
+/* Watch groups in one column: one picker in place of the list, so the stocks start on the first screen. The picker already says the group, so the title keeps the count. */
+.group-picker { display: none; }
+@media (max-width: 850px) {
+  .watch-groups:has(.group-picker) > :is(.list-head, .group-list) { display: none; }
+  .group-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 8px; }
+  .group-picker label { display: grid; gap: 4px; min-width: 0; margin: 0; line-height: 18px; }
+  .group-picker select { width: 100%; min-width: 0; height: 44px; min-height: 44px; margin: 0; font-weight: 600; text-overflow: ellipsis; }
+  main .group-picker .icon-button { width: 44px; height: 44px; }
+  .watch-layout #watch-list .group-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .watch-layout #watch-list small { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
+  main[data-screen="watch"] .data-table .icon-button { border-color: transparent; background: transparent; color: var(--secondary); }
+}
 /* The strategy list's head is a card of its own above the cards it filters. */
 .strategy-list-head { max-width: none; margin-bottom: 16px; }
 .strategy-list-head > .list-head { margin-bottom: 0; }

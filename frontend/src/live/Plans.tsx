@@ -400,22 +400,18 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
   const reasons = Object.entries(list?.counts ?? {})
   return (
     <section className="card" aria-labelledby="skip-title">
+      {reasons.length > 1 && (
+        <FilterBar
+          title="후보 조회"
+          label="사유"
+          value={reason}
+          options={[['', '전체 ' + list!.total.toLocaleString('ko-KR') + '종목'], ...reasons.map(([key, count]): [string, string] => [key, skipName(key) + ' ' + count.toLocaleString('ko-KR') + '종목'])]}
+          onApply={(next) => (setReason(next), setShown(skipPage))}
+        />
+      )}
       <div className="list-head">
         <h2 id="skip-title">계획이 되지 않은 후보</h2>
-        <small>{list === null ? '불러오는 중' : list.total.toLocaleString('ko-KR') + '종목'}</small>
-        {/* The reason narrows rows that are already here, so it sits on the list and applies at once. */}
-        {reasons.length > 1 && (
-          <div className="filter-tabs skip-reasons" role="group" aria-label="사유">
-            <button type="button" aria-pressed={!reason} onClick={() => (setReason(''), setShown(skipPage))}>
-              전체 <small>{list!.total.toLocaleString('ko-KR')}</small>
-            </button>
-            {reasons.map(([key, count]) => (
-              <button type="button" key={key} aria-pressed={reason === key} onClick={() => (setReason(key), setShown(skipPage))}>
-                {skipName(key)} <small>{count.toLocaleString('ko-KR')}</small>
-              </button>
-            ))}
-          </div>
-        )}
+        <small role="status">{list === null ? '불러오는 중' : (reason ? list.counts[reason] : list.total).toLocaleString('ko-KR') + '종목'}</small>
       </div>
       {error && (
         <p className="field-error" role="alert">
@@ -424,6 +420,7 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
       )}
       {list !== null && !list.total && !error && <p className="muted">이 기간에 계획이 되지 않은 후보가 없습니다. 배정이 돈 날에 넘긴 종목과 그 사유가 여기에 남습니다.</p>}
       {reason && <p className="muted skip-meaning">{skipNames[reason]?.[1]}</p>}
+      {reason && !rows.length && <p className="muted skip-meaning">불러온 종목에는 이 사유가 없습니다.</p>}
       {list !== null && list.total > list.skips.length && (
         <p className="muted skip-meaning">최근 {list.skips.length.toLocaleString('ko-KR')}종목만 불러왔습니다. 기간을 줄이면 나머지를 볼 수 있습니다.</p>
       )}

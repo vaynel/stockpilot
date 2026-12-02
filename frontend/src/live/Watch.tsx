@@ -148,6 +148,46 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 <Icon name="plus" />
               </button>
             </div>
+            {/* One column has no room for a list of groups above the stocks. There the list is a picker, and delete acts on the open group. */}
+            {current && (
+              <div className="group-picker">
+                <label>
+                  관심 그룹
+                  <select value={current.group_id} onChange={(e) => (location.hash = open(e.target.value).slice(1))}>
+                    {groups.map((g) => (
+                      <option key={g.group_id} value={g.group_id}>
+                        {g.name + ' ' + g.items.length + '종목'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="그룹 추가"
+                  title="그룹 추가"
+                  onClick={() => {
+                    setName('')
+                    setNameError('')
+                    namer.current?.showModal()
+                  }}
+                >
+                  <Icon name="plus" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button danger"
+                  aria-label={current.name + ' 그룹 삭제'}
+                  title="그룹 삭제"
+                  onClick={() => {
+                    setRemoving(current)
+                    remover.current?.showModal()
+                  }}
+                >
+                  <Icon name="trash" />
+                </button>
+              </div>
+            )}
             {groups.length ? (
               <ul className="group-list">
                 {groups.map((g) => (
@@ -178,7 +218,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
             <section className="card" aria-labelledby="watch-list">
               <div className="list-head">
                 <h2 id="watch-list">
-                  {current.name} <small>{current.items.length}종목</small>
+                  <span className="group-name">{current.name}</span> <small>{current.items.length}종목</small>
                 </h2>
                 <button
                   type="button"
