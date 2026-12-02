@@ -30,11 +30,10 @@ function useWidth() {
 }
 
 // A chart read left to right, one point after another. The pointer or the arrow keys pick a point, and its values show beside it.
-function Plot({ label, height, count, right = 0, tip, children }: { label: string; height: number; count: number; right?: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
+function Plot({ label, height, count, tip, children }: { label: string; height: number; count: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
   const [ref, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
-  const inner = width - right
-  const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, inner] })
+  const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, width] })
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
     const point = localPoint(event)
     if (point) setAt(Math.max(0, Math.min(count - 1, Math.round(scale.invert(point.x)))))
@@ -49,7 +48,7 @@ function Plot({ label, height, count, right = 0, tip, children }: { label: strin
   return (
     <div className="sr-plot" ref={ref}>
       <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
-        {children(scale, inner)}
+        {children(scale, width)}
         {at !== null && <line x1={scale(at)} x2={scale(at)} y1={0} y2={height} className="sr-cross" />}
       </svg>
       {at !== null && (
@@ -158,7 +157,6 @@ export function RsiChart({ data, high, low, summary }: { data: { date: string; v
       label={summary}
       height={68}
       count={data.length}
-      right={28}
       tip={(i) => (
         <>
           <b>{day(data[i].date)}</b>
@@ -171,12 +169,7 @@ export function RsiChart({ data, high, low, summary }: { data: { date: string; v
           <rect x={0} width={width} y={y(100)} height={y(high) - y(100)} className="sr-band-up" />
           <rect x={0} width={width} y={y(low)} height={y(0) - y(low)} className="sr-band-down" />
           {[high, low].map((v) => (
-            <g key={v}>
-              <line x1={0} x2={width} y1={y(v)} y2={y(v)} className="sr-axis" />
-              <text x={width + 6} y={y(v) + 4}>
-                {v}
-              </text>
-            </g>
+            <line key={v} x1={0} x2={width} y1={y(v)} y2={y(v)} className="sr-axis" />
           ))}
           <LinePath data={data.map((p, i) => ({ i, v: p.value })).filter((p): p is { i: number; v: number } => p.v !== null)} x={(p) => x(p.i)} y={(p) => y(p.v)} className="sr-line" />
         </>

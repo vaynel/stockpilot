@@ -590,7 +590,7 @@ main[data-screen="stockReport"] { max-width: 960px; }
 .sr-part figure { margin: 0; min-width: 0; }
 .sr-part figcaption { margin-top: 4px; font-size: 12px; color: var(--secondary); }
 .sr-plot { position: relative; }
-.sr-plot svg { display: block; overflow: visible; touch-action: pan-y; }
+.sr-plot svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; }
 .sr-plot text { font-size: 12px; fill: var(--secondary); }
 .sr-plot text.sr-mine { fill: var(--text); font-weight: 700; }
 .sr-tip { position: absolute; z-index: 2; display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: var(--text); color: #fff; font-size: 12px; line-height: 1.4; white-space: nowrap; pointer-events: none; }

@@ -2232,7 +2232,16 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   for (const line of await conditions.all()) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
   await expect(report.locator('.sr-note')).toHaveText(['추세가 이어지는지 본다.'])
   await expect(report.getByText('지난 리포트(11월 3일)의 조건 3개 가운데 2개가 맞았다.')).toBeVisible()
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/stock-report-' + test.info().project.name + '.png', fullPage: true })
+  async function captureReport(prefix: string) {
+    if (!process.env.SHOTS) return
+    await page.evaluate(async () => {
+      if (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement) document.activeElement.blur()
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      await document.fonts.ready
+    })
+    await page.screenshot({ path: process.env.SHOTS + '/' + prefix + test.info().project.name + '.png', fullPage: true })
+  }
+  await captureReport('stock-report-')
   // The chart's values are a table, one line a day.
   await report.getByText('차트의 값').click()
   for (const line of (await report.getByRole('table', { name: '날짜별 종가와 지표' }).locator('tbody tr').all()).slice(0, 3)) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
@@ -2240,9 +2249,22 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   for (const width of [320, 360, page.viewportSize()!.width, 768]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    const figures = report.locator('figure:has(.sr-plot)')
+    const first = await figures.first().boundingBox()
+    for (const figure of await figures.all()) {
+      const box = await figure.locator('svg').boundingBox()
+      expect(box!.x).toBeCloseTo(first!.x, 0)
+      expect(box!.width).toBeCloseTo(first!.width, 0)
+    }
+    const axes = report.locator('.sr-part').filter({ has: page.getByRole('heading', { name: /^(RSI 14일|MACD 12, 26, 9)$/ }) }).locator('line.sr-axis')
+    await expect(axes).toHaveCount(3)
+    await expect.poll(() => axes.evaluateAll(lines => lines.every(line =>
+      Math.abs(Number(line.getAttribute('x2')) - line.closest('svg')!.getBoundingClientRect().width) <= 1
+    ))).toBe(true)
     for (const part of await report.locator('.sr-part, .sr-returns, .data-table-wrap').all()) expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   }
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/stock-report-tablet-' + test.info().project.name + '.png', fullPage: true })
+  await report.getByText('차트의 값').click()
+  await captureReport('stock-report-tablet-')
   await report.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/reports/)
 })
