@@ -64,13 +64,14 @@ def read_news(db: Session, user: User, facts: dict, until: date) -> tuple[dict |
         return None, []
     found, warnings = picks(facts), []
     start = date.fromisoformat(str(facts["week"]["start"]))
+    last = min(until, date.fromisoformat(str(facts["week"]["until"])))
     for item in found:
         item["news"] = []
         if warnings:
             continue  # the key was refused or the searches are used up: the next search would end the same way
         try:
-            # Two more days: the weekend papers are the ones that sum the week up.
-            item["news"] = news.search(key, item["query"], start, min(until, date.fromisoformat(str(facts["week"]["end"])) + timedelta(days=2)))
+            articles = news.search(key, item["query"], start, last)
+            item["news"] = [article for article in articles if article["date"] is None or start <= article["date"] <= last]
         except news.NewsError as error:
             warnings.append("news:" + error.code)
     ahead, friday, next_monday = [], date.fromisoformat(str(facts["week"]["end"])), date.fromisoformat(str(facts["next"]["start"]))
@@ -154,7 +155,7 @@ def explain(db: Session, user: User, facts: dict, read: dict) -> tuple[ai.Answer
             warnings.append("ai_why_unusable:" + item["row"]["name"])
         elif any(n not in allowed for line in lines for n in writer.NUMBER.findall(line)):
             warnings.append("ai_number:why:" + item["row"]["name"])
-        elif not refs:
+        elif not refs or any(item["news"][n - 1]["date"] is None for n in refs):
             warnings.append("ai_why_no_source:" + item["row"]["name"])
         else:
             item["row"]["why"] = "\n".join(lines)

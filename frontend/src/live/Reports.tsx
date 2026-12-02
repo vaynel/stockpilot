@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Bar } from '@visx/shape'
 import type { FormEvent, ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
@@ -52,7 +53,27 @@ interface Trade {
   return_pct: number | null
 }
 // Every number of the weekly report, as the server computed it. A null is data the server could not read.
+interface ReviewStock {
+  symbol: string
+  name: string
+  start_date: string | null
+  end_date: string | null
+  change_pct: number | null
+  buy_days: string[]
+  plan_days: string[]
+  exit_count: number
+  realized_pnl_krw: number | null
+}
+
+interface AutoReview {
+  themes: { name: string; morning_days: string[]; close_rank: number | null; change_sum_pct: number | null; stocks: ReviewStock[] }[]
+  market_leaders?: { start_date: string | null; end_date: string | null; measured_count: number; stocks: (ReviewStock & { themes: string[] })[] }
+  sample: { named_count: number; matched_count: number; measured_count?: number; rising_count: number; bought_rising_count: number; planned_only_rising_count: number; closed_count: number; realized_pnl_krw: number | null }
+  auto: { bought_stocks?: { symbol: string; name: string; buy_days: string[] }[]; buy_symbols: number; plan_symbols: number; exit_count: number; realized_pnl_krw: number | null }
+}
+
 interface WeeklyFacts {
+  auto_review?: AutoReview
   week: { start: string; end: string; until: string; label: string; complete: boolean }
   goal: {
     base_date?: string | null
@@ -93,7 +114,7 @@ interface WeeklyFacts {
     personal_pnl_krw: number | null
     best: Trade | null
     worst: Trade | null
-    rows?: { name: string; date: string; return_pct: number | null; pnl_krw: number | null }[]
+    rows?: { symbol?: string; method?: string; name: string; date: string; return_pct: number | null; pnl_krw: number | null }[]
   }
   plans: { total: number; bought: number; open: number; missed_line: number; chased: number; other: number; exits: Record<string, number>; account_stops: number; watcher_stalls: number }
   journal: { date: string; next_action: string }[]
@@ -446,20 +467,191 @@ function ArticleLink({ article, compact = false }: { article: Article; compact?:
     : <span>{label}</span>
 }
 
-function WeeklyReason({ item, compact = false }: { item: Reason; compact?: boolean }) {
+function WeeklyReason({ item, until, compact = false }: { item: Reason; until: string; compact?: boolean }) {
   if (!item.why) return null
   return (
     <div className="wr-reason">
       <p>{compact ? item.why.split('\n').find(line => line.trim()) : item.why}</p>
-      {item.why_sources?.map(article => <div key={article.url}><ArticleLink article={article} compact={compact} /></div>)}
+      {item.why_sources?.map(article => <div key={article.url}>{article.date && article.date.slice(0, 10) > until && <span className="wb-source-date">마감 후 보도 </span>}<ArticleLink article={article} compact={compact} /></div>)}
     </div>
   )
 }
 
+function ReviewBars({ title, rows, note }: { title: string; rows: { name: string; value: number; label: string; tone?: string }[]; note: string }) {
+  const maximum = Math.max(...rows.map(row => Math.abs(row.value)), 1)
+  return <figure className="wb-bars"><figcaption>{title}</figcaption>
+    <ol>{rows.map(row => <li key={row.name}>
+      <div><span>{row.name}</span><b>{row.label}</b></div>
+      <svg className="wb-track" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><Bar x={0} y={0} width={Math.abs(row.value) / maximum * 100} height={6} className={row.tone ?? 'wb-teal'} /></svg>
+    </li>)}</ol><p>{note}</p>
+  </figure>
+}
+
+function participationLine(stock: ReviewStock) {
+  const plan = stock.plan_days.map(short).join(', ')
+  const buy = stock.buy_days.map(short).join(', ')
+  if (buy) return (plan ? plan + '에 계획을 세웠고 ' : '') + buy + '에 자동매수 체결이 있었습니다.'
+  if (plan) return plan + '에 자동매매 계획을 세웠지만 이번 주에는 매수가 체결되지 않았습니다.'
+  return '이번 주 자동매매 계획과 매수 체결 기록은 없습니다.'
+}
+
+function closedContributions(rows: WeeklyFacts['trades']['rows']) {
+  const amounts = new Map<string, { name: string; amount: number }>()
+  for (const row of rows ?? []) {
+    if (row.method !== 'auto' || row.pnl_krw == null) continue
+    const key = row.symbol || row.name
+    const total = amounts.get(key) ?? { name: row.name, amount: 0 }
+    total.amount += row.pnl_krw
+    amounts.set(key, total)
+  }
+  const sorted = [...amounts.values()].sort((a, b) => b.amount - a.amount)
+  const gain = sorted.find(r => r.amount > 0)
+  const loss = sorted.at(-1)
+  const examples = [
+    gain && '가장 큰 이익은 ' + gain.name + '(' + signedWon(gain.amount) + ')',
+    loss && loss.amount < 0 && '가장 큰 손실은 ' + loss.name + '(' + signedWon(loss.amount) + ')',
+  ].filter(Boolean)
+  return examples.length ? ' 종목별로 청산 손익을 합하면 ' + examples.join(', ') + '에서 나왔습니다.' : ''
+}
+
+function rankedTrade(stock: ReviewStock, rank: number, trades: WeeklyFacts['trades']) {
+  const buys = stock.buy_days.map(date => short(date) + '(' + weekday(date) + ')').join(', ')
+  const first = '상승 ' + rank + '위 종목인 ' + stock.name + '의 자동매수 체결일은 ' + buys + '입니다.'
+  if (!stock.exit_count) return first + ' 주간 주가는 ' + pct(stock.change_pct!, 2) + '였고 같은 주 자동 청산 기록은 없습니다.'
+  const rates = (trades.rows ?? []).filter(row => row.method === 'auto' && row.symbol === stock.symbol && row.return_pct != null).map(row => row.return_pct!)
+  let realized = stock.realized_pnl_krw == null ? '' : ' 실현손익은 ' + signedWon(stock.realized_pnl_krw)
+  if (rates.length === stock.exit_count) {
+    const low = Math.min(...rates), high = Math.max(...rates)
+    realized = ' 거래별 수익률은 ' + pct(low, 2) + (low === high ? '' : ' ~ ' + pct(high, 2))
+  }
+  return first + ' 주가는 한 주 동안 ' + pct(stock.change_pct!, 2) + '였고, 같은 주 자동 청산 ' + stock.exit_count + '건' + (realized ? '의' + realized + '입니다.' : '이 기록됐습니다.')
+}
+
+function weeklyStockStories(f: WeeklyFacts) {
+  const review = f.auto_review
+  const stockMap = new Map<string, { stock: ReviewStock; themes: string[] }>()
+  for (const themeRow of review?.themes ?? []) {
+    for (const stock of themeRow.stocks) {
+      const saved = stockMap.get(stock.symbol)
+      if (saved) saved.themes.push(themeRow.name)
+      else stockMap.set(stock.symbol, { stock, themes: [themeRow.name] })
+    }
+  }
+  const stocks = [...stockMap.values()].sort((a, b) => (b.stock.change_pct ?? -Infinity) - (a.stock.change_pct ?? -Infinity) || a.stock.name.localeCompare(b.stock.name, 'ko'))
+  const rising = stocks.filter(({stock}) => stock.change_pct !== null && stock.change_pct > 0)
+  const market = review?.market_leaders
+  const marketStocks = market?.stocks ?? []
+  const topStock = marketStocks[0] ?? rising[0]?.stock
+  const featuredTrade = marketStocks.find(stock => stock.buy_days.length > 0)
+  const selected = new Map<string, { stock: ReviewStock; themes: string[] }>()
+  const mostActive = marketStocks.filter(stock => stock.buy_days.length || stock.plan_days.length || stock.exit_count)
+  for (const stock of [...marketStocks.slice(0, 1), ...mostActive]) selected.set(stock.symbol, { stock, themes: stock.themes })
+  const participating = stocks.filter(({stock}) => stock.buy_days.length || stock.plan_days.length || stock.exit_count)
+  for (const record of [...participating, ...rising.slice(0, 3)]) selected.set(record.stock.symbol, record)
+  if (featuredTrade) selected.delete(featuredTrade.symbol)
+  const quoted = [...(f.holdings ?? []), ...f.movers.filter(row => row.kind === 'stock')]
+  const seen = new Set<string>()
+  const source = [...(f.market.theme_ranks?.up ?? []), ...(f.market.theme_ranks?.down ?? [])].find(row => row.why && row.why_sources?.length)
+  for (const article of source?.why_sources ?? []) seen.add(article.url)
+  const stories = Array.from(selected.values()).slice(0, 5).map(entry => {
+    const reason = quoted.find(row => row.name === entry.stock.name && row.why && row.why_sources?.length)
+    const sources = reason?.why_sources?.filter(article => !seen.has(article.url)) ?? []
+    for (const article of sources) seen.add(article.url)
+    return { ...entry, why: sources.length ? { why: reason?.why, why_sources: sources } : null }
+  })
+  const unfilled = rising.filter(({stock}) => stock.plan_days.length && !stock.buy_days.length)
+  const next = unfilled.length ? unfilled.slice(0, 2).map(({stock}) => stock.name).join(', ') + '의 자동매매 계획에는 이번 주 매수 체결이 없습니다. 다음 주에는 같은 종목에 새 계획이 생기는지, 이후 매수가 체결되는지 확인합니다.'
+    : featuredTrade ? featuredTrade.name + '이 다음 주에도 상승 상위에 드는지, 자동매수가 이어지는지 확인합니다.'
+    : rising[0] ? rising[0].stock.name + '이 다음 주에도 주도 테마의 대표 종목인지, 자동매매 계획에 들어오는지 확인합니다.' : ''
+  return { stocks, rising, market, marketStocks, topStock, featuredTrade, stories, firstWithNews: source, usedUrls: seen, next }
+}
+
+function WeeklyLeaders({ f, analysis }: { f: WeeklyFacts; analysis: ReturnType<typeof weeklyStockStories> }) {
+  const { stocks, rising, market, marketStocks, topStock, featuredTrade, stories, firstWithNews } = analysis
+  const review = f.auto_review
+  const counts = new Map<string, number>()
+  for (const day of f.market.themes) if (day.name && day.date <= f.week.until) counts.set(day.name, (counts.get(day.name) ?? 0) + 1)
+  const mornings = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko'))
+  const leaders = mornings.filter(row => row[1] === mornings[0]?.[1]).map(row => row[0])
+  const close = f.market.theme_ranks?.up ?? []
+  const theme = close[0]
+  const dates = short(f.week.start) + ' ~ ' + short(f.week.until)
+  const sample = review?.sample
+  const lead = mornings[0]?.[1] === 5 ? mornings[0][0] + ', 닷새 연속 오전 거래대금 1위'
+    : leaders.length ? '장 초반 거래대금 1위에 가장 자주 오른 테마는 ' + leaders.join(', ') + '입니다.'
+    : theme ? '장 마감 기준으로 가장 많이 오른 테마는 ' + theme.name + '입니다.' : '이번 주 주도 테마를 가릴 거래대금과 종가 기록이 부족합니다.'
+  const closeRows = close.slice(0, 5).map((row, index) => ({ name: (index + 1) + '위 ' + row.name, value: row.change_pct, label: pct(row.change_pct) }))
+  const morningRows = mornings.slice(0, 5).map(([name, count]) => ({ name, value: count, label: count + '일' }))
+  const stockRows = (market ? marketStocks : rising.map(entry => entry.stock)).slice(0, 5).map(stock => ({
+    name: stock.name + (stock.buy_days.length ? ' (자동매수)' : ''), value: stock.change_pct!, label: pct(stock.change_pct!, 2), tone: stock.buy_days.length ? 'wb-teal' : 'wb-slate',
+  }))
+  const marketBuys = marketStocks.filter(stock => stock.buy_days.length > 0)
+  const marketBuyCount = marketBuys.length
+  let marketLine = ''
+  if (marketStocks.length) {
+    const group = '수집 종목 상승 상위 ' + marketStocks.length + '개'
+    marketLine = marketBuyCount ? group + ' 중 ' + marketBuys.map(stock => stock.name).join(', ') + '에서 자동매수가 체결됐습니다.' : group + '에는 자동매수 기록이 없습니다.'
+  }
+  let themeLine = ''
+  if (sample?.rising_count) {
+    const group = '주도 테마의 대표 종목 중 오른 ' + sample.rising_count + '개'
+    themeLine = sample.bought_rising_count ? group + ' 가운데 ' + sample.bought_rising_count + '개를 자동매수했습니다.' : group + '에는 자동매수 기록이 없습니다.'
+  } else if (review) {
+    themeLine = sample?.measured_count ? '확인된 종가 기준으로 오른 대표 종목은 없습니다.' : '주간 등락을 확인할 대표 종목의 종가가 부족합니다.'
+  } else {
+    themeLine = '이전 리포트에는 대표 종목별 자동매수 대조 기록이 없습니다.'
+  }
+  const closed = closedContributions(f.trades.rows)
+  const unrankedBuys = review?.auto.bought_stocks?.filter(buy => !marketStocks.some(stock => stock.symbol === buy.symbol)) ?? []
+  const noChange = stocks.filter(row => row.stock.change_pct === null).length
+  return <>
+    <header className="wb-intro" id="weekly-leaders">
+      <p className="wb-dateline">{f.week.complete ? '주간 결산' : '주중 집계'} <span>{dates}</span></p>
+      <h2>{lead}</h2>
+      <p className="wb-lede">{topStock ? (marketStocks.length ? '양쪽 종가가 있는 ' + market!.measured_count + '개 종목 중 ' : '테마 대표 종목 중 ') + topStock.name + '의 주가 상승률이 ' + pct(topStock.change_pct!, 2) + '로 가장 높았습니다. ' : ''}
+        {[marketLine, themeLine].filter(Boolean).join(' ')}
+      </p>
+    </header>
+    <section className="wb-chapter" aria-labelledby="wb-leaders">
+      <h2 id="wb-leaders">시장을 이끈 테마와 종목</h2>
+      {(closeRows.length > 0 || morningRows.length > 0 || stockRows.length > 0) && <div className="wb-chart-pair">
+        {closeRows.length > 0 ? <ReviewBars title="종가 기준 상승 테마" rows={closeRows} note="그 주 매일 장 마감 때 기록한 테마 등락률의 합입니다." />
+          : morningRows.length > 0 && <ReviewBars title="오전 거래대금 1위 일수" rows={morningRows} note="오전 9시 30분에 거래대금 1위를 차지한 거래일 수입니다." />}
+        {stockRows.length > 0 ? <ReviewBars title={market ? '수집 종목 주간 상승 상위' : '대표 종목 주가 상승률'} rows={stockRows} note={market && market.start_date && market.end_date ? short(market.start_date) + '과 ' + short(market.end_date) + ' 종가를 모두 확인한 ' + market.measured_count + '종목 기준입니다.' : '양쪽 종가를 확인한 대표 종목 기준입니다.'} />
+          : closeRows.length > 0 && morningRows.length > 0 && <ReviewBars title="오전 거래대금 1위 일수" rows={morningRows} note="오전 9시 30분 기준으로 각 거래일에 1위였던 테마를 집계했습니다." />}
+      </div>}
+      {market && marketStocks.length === 0 && <p className="wb-note">{market.measured_count > 0 ? '두 종가가 있는 수집 종목 중 주간 상승한 종목이 없습니다.' : '수집 종목의 양끝 종가를 대조할 수 없어 주간 상승 순위를 집계하지 못했습니다.'}</p>}
+
+      {firstWithNews && <blockquote className="wb-source"><b>{firstWithNews.name}</b><WeeklyReason item={firstWithNews} until={f.week.until} compact /></blockquote>}
+    </section>
+    <section className="wb-chapter" aria-labelledby="wb-auto">
+      <h2 id="wb-auto">자동매매는 어디에 참여했나</h2>
+      {review && sample ? <>
+        {featuredTrade && <p className="wb-prose wb-featured">{rankedTrade(featuredTrade, marketStocks.indexOf(featuredTrade) + 1, f.trades)}</p>}
+        <p className="wb-prose">{sample.rising_count > 0 ? '오른 테마 대표 종목 중 계획만 있었던 종목은 ' + sample.planned_only_rising_count + '개, 계획과 매수 체결 기록이 모두 없는 종목은 ' + (sample.rising_count - sample.bought_rising_count - sample.planned_only_rising_count) + '개입니다.' : '상승한 테마 대표 종목에 대한 참여율은 계산할 수 없습니다.'}</p>
+        <p className="wb-prose wb-activity">이번 주 계좌 전체에서 자동매수한 종목은 {review.auto.buy_symbols}개입니다.
+          {!!marketStocks.length && unrankedBuys.length > 0 && ' 상승 상위 밖에서 매수한 종목은 ' + unrankedBuys.slice(0, 3).map(buy => buy.name).join(', ') + (unrankedBuys.length > 3 ? ' 등 ' + unrankedBuys.length + '개' : '') + '입니다.'}
+          {review.auto.exit_count ? ' 자동 청산은 ' + review.auto.exit_count + '건' + (review.auto.realized_pnl_krw != null ? '으로 실현손익은 ' + signedWon(review.auto.realized_pnl_krw) : '') + '입니다.' : ' 이번 주 자동으로 청산한 거래는 없습니다.'}{closed}
+        </p>
+        {review.auto.exit_count > 0 && <p className="wb-note">상승 순위는 주간 종가를, 실현손익은 각 거래의 매입일부터 청산일까지를 기준으로 계산합니다.</p>}
+        {stories.length > 0 && <ol className="wb-cases">{stories.map(({stock, themes, why}) => <li key={stock.symbol}>
+          <h3>{stock.name} <span>{themes.join(', ')}</span></h3>
+          <p>{stock.change_pct !== null && stock.start_date && stock.end_date ? short(stock.start_date) + '에서 ' + short(stock.end_date) + '까지의 종가 등락은 ' + pct(stock.change_pct, 2) + '입니다. ' : '양쪽 종가를 모두 확인하지 못했습니다. '}
+            {participationLine(stock)}</p>
+          {why && <WeeklyReason item={why} until={f.week.until} compact />}
+          {stock.exit_count > 0 && <p>이 종목의 주중 자동 청산은 {stock.exit_count}건{stock.realized_pnl_krw === null ? '입니다.' : '이며, 실현손익은 ' + signedWon(stock.realized_pnl_krw) + '입니다.'}</p>}
+        </li>)}</ol>}
+        <p className="wb-note">주도 테마의 표본은 주중 오전 거래대금 1위 테마와 마감 등락 상위 테마의 대표 종목입니다. 여러 테마에 속한 종목은 한 번만 셌습니다. 대표 종목 {sample.named_count}개 중 종목코드를 확인한 종목은 {sample.matched_count}개입니다.{noChange > 0 && ' 양쪽 종가가 없는 ' + noChange + '개는 상승 종목 집계에서 제외했습니다.'}</p>
+      </> : <p className="wb-prose">이 리포트에서 확인할 수 있는 전체 자동매매 계획은 {f.plans.total}건이고 그중 {f.plans.bought}건이 매수로 이어졌습니다. 개별 대표 종목의 참여 여부는 남아 있지 않습니다.</p>}
+    </section>
+  </>
+}
+
 function Weekly({ report, params }: { report: ReportDetail; params: URLSearchParams }) {
   const f = report.facts!
-  const t = report.body?.titles ?? {}
+  const analysis = weeklyStockStories(f)
   const { goal, weeks, trades, plans } = f
+  const onlyAuto = !!f.auto_review?.auto.exit_count && f.auto_review.auto.exit_count === trades.count
   const exits = Object.entries(plans.exits)
   const measured = weeks.rows.filter((w) => w.return_pct !== null)
   const compound = (measured.reduce((level, w) => level * (1 + w.return_pct! / 100), 1) - 1) * 100
@@ -563,39 +755,8 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
             은 읽지 못했습니다. 한국투자 계좌가 연결돼 있어야 읽습니다.
           </Unread>
   )
-  const themes =
-        ranks && (ranks.up.length > 0 || ranks.down.length > 0) ? (
-          <>
-            <div className="wk-pair">
-            {(
-              [
-                ['많이 오른 테마', ranks.up],
-                ['많이 내린 테마', ranks.down],
-              ] as const
-            ).map(
-              ([name, list]) =>
-                !!list.length && (
-                  <div key={name}>
-                    <h3 className="wr-sub">{name}</h3>
-                    <ol className="wr-grid wr-grid-2 wr-ranks">
-                      {list.map((theme) => (
-                        <li key={theme.name}>
-                          <span>
-                            {theme.name}
-                            {theme.stocks && <small>{theme.stocks}</small>}
-                          </span>
-                          <b className={tone(theme.change_pct)}>{pct(theme.change_pct)}</b>
-                          <WeeklyReason item={theme} />
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ),
-            )}
-            </div>
-            <p className="wr-note">테마의 등락은 그 주 날마다의 종가 등락을 더한 값입니다.</p>
-          </>
-        ) : f.movers.length ? (
+  const legacyMovers =
+        f.movers.length ? (
           <ul className="wr-movers">
             {f.movers.map((m) => (
               <li key={m.kind + m.name}>
@@ -603,7 +764,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                   <strong>{m.name + (m.kind === 'theme' ? ' 테마' : '')}</strong> <b className={tone(m.change_pct)}>{pct(m.change_pct)}</b>
                   {m.mine && <em>{m.mine === 'holding' ? '내 보유' : '내 매매'}</em>}
                 </p>
-                <WeeklyReason item={m} />
+                <WeeklyReason item={m} until={f.week.until} />
               </li>
             ))}
           </ul>
@@ -626,7 +787,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                   </span>
                   <b className={tone(h.change_pct)}>{h.change_pct === null ? '없음' : pct(h.change_pct)}</b>
                   <b className={tone(h.pnl_krw)}>{h.pnl_krw === null ? '없음' : signedWon(h.pnl_krw)}</b>
-                  <WeeklyReason item={h} />
+                  {h.why_sources?.some(article => !analysis.usedUrls.has(article.url)) && <WeeklyReason item={{...h, why_sources: h.why_sources.filter(article => !analysis.usedUrls.has(article.url))}} until={f.week.until} compact />}
                 </li>
               ))}
             </ol>
@@ -728,7 +889,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
         ) : <Unread>이 리포트에는 기사에서 날짜를 확인한 일정이 없습니다.</Unread>}
         {(f.next.carry || !!f.holdings?.length) && (
           <>
-            <details className="wb-evidence"><summary>다음 주로 넘기는 잔고와 계획</summary>
+            <div><h3 className="wr-sub">다음 주로 넘기는 잔고와 계획</h3>
             <Rows
               rows={[
                 ...(f.holdings ? [['보유 종목', f.holdings.length + '종목'] as [string, string]] : []),
@@ -737,7 +898,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                 ...(plans.open ? [['끝나지 않은 매매 계획', plans.open + '건'] as [string, string]] : []),
               ]}
             />
-            </details>
+            </div>
           </>
         )}
         {!!f.journal.length && (
@@ -774,8 +935,8 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
           </details>
         )}
         <p>
-          수치와 성과 비교는 저장된 기록으로 계산했습니다. 항목별 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '가'} 썼습니다.
-          {report.warnings?.some(w => w.startsWith('ai:') || w.startsWith('ai_title_missing:') || (w.startsWith('ai_number:') && !w.startsWith('ai_number:why:'))) ? ' AI가 쓰지 못했거나 확인되지 않은 숫자를 쓴 제목은 서버의 규칙이 쓴 것으로 두었습니다.' : ''} 작성 {stamp(report.finished_at)}.
+          주가와 계좌 성과는 저장된 기록으로 계산했습니다.
+ 작성 {stamp(report.finished_at)}.
         </p>
       </footer>
   )
@@ -791,24 +952,22 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
   const targetDate = short(lastDay || f.week.until)
   const marketRows = (f.market.indices ?? []).map(i => [i.name + ' (' + short(i.as_of) + ')', pct(i.change, 2), tone(i.change)] as [string, string, string | undefined])
   const marketsMissing = !f.market.indices?.length
-  const explained = [...(f.holdings ?? []), ...(ranks?.up ?? []), ...(ranks?.down ?? []), ...f.movers].find(row => row.why && row.why_sources?.length)
   const selectedTab = params.get('tab')
   useEffect(() => {
     if (selectedTab) document.getElementById('weekly-' + selectedTab)?.scrollIntoView({ block: 'start' })
   }, [selectedTab, report.report_id])
   return (
     <article className="weekly-report weekly-brief" aria-label="주간 운용 본문">
-      <header className="wb-intro" id="weekly-result">
-        <p className="wb-dateline">{f.week.complete ? '주간 결산' : '주중 집계'} <span>{targetDate} 기준</span></p>
-        <h2>{headline}</h2>
+      <WeeklyLeaders f={f} analysis={analysis} />
+      <section className="wb-chapter" id="weekly-result" aria-labelledby="wb-result">
+        <h2 id="wb-result">계좌에 남은 성과</h2>
+        <p className="wb-prose wb-verdict">{headline}</p>
         <p>{known ? '입출금을 제외한 계좌 성과입니다.' : '수익률은 이번 주와 그 전의 계좌 평가 기록이 모두 있어야 계산할 수 있습니다.'}
           {known && goal.goal_pct === null && ' 설정한 주간 목표는 없습니다.'}
           {known && !comparable && ' 같은 기간의 계좌와 코스피 기록을 확인할 수 없어 상대성과는 집계하지 않았습니다.'}
           {lastDay && lastDay !== f.week.until && ' 마지막 계좌 기록일은 ' + short(lastDay) + '입니다.'}
         </p>
-      </header>
-      <section className="wb-chapter" aria-labelledby="wb-result">
-        <h2 id="wb-result">이번 주 성과</h2>
+
         <div className="wb-spread">
           <div>
             <p className="wb-prose">{measured.length
@@ -820,38 +979,34 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
           {!!measured.length && <figure><figcaption>주간 수익률{goal.goal_pct !== null && '과 현재 목표'}</figcaption><WeeksChart rows={weeks.rows} goal={goal.goal_pct} /></figure>}
         </div>
         {known && <details className="wb-evidence"><summary>손익 계산과 주별 기록</summary><p className="wb-note">주간 손익은 평가자산 변화에서 순입출금을 뺀 금액입니다. 수익률은 이 손익을 주초 자산에 순입금액을 더한 값으로 나누며, 순출금이면 주초 자산으로 나눕니다.</p>{goalRows}{dayBars}{weeksPart}</details>}
-      </section>
-      <section className="wb-chapter" id="weekly-market" aria-labelledby="wb-market">
-        <h2 id="wb-market">같은 기간의 시장</h2>
+        <div id="weekly-market"><h3 className="wr-sub">같은 기간의 시장</h3>
         <div className="wb-spread">
           <div>
-            <p className="wb-prose">{t.market || (marketsMissing ? '이번 주 국내 지수 기록이 없습니다.' : '주간 지수 등락은 전주 마지막 종가와 비교했습니다.')}</p>
-            {!marketsMissing && <p className="wb-note">지수는 주초 직전 종가부터 각 지수의 마지막 기록일까지 비교합니다.</p>}
+            <p className="wb-prose">{f.market.investors ? '이번 주 외국인의 순매수는 ' + hundredMillion(f.market.investors.foreign_100m) + '원, 기관의 순매수는 ' + hundredMillion(f.market.investors.institution_100m) + '원입니다.' : marketsMissing ? '국내 지수와 투자자 수급을 확인할 기록이 없습니다.' : '주간 지수 등락은 주초 직전 종가와 비교했습니다.'}</p>
           </div>
           {comparable && <figure><figcaption>{short(goal.base_date!)} 종가부터 {targetDate}까지</figcaption><SignedBars rows={[
             { name: '내 계좌', value: goal.return_pct!, text: pct(goal.return_pct!, 2), strong: true },
             { name: '코스피', value: goal.kospi_pct!, text: pct(goal.kospi_pct!, 2), strong: false },
           ]} /></figure>}
         </div>
-        <details className="wb-evidence"><summary>지수, 투자자 수급과 시장 지표</summary>{!!marketRows.length && <Rows rows={marketRows} />}{leadingThemes}{investors}{quotes}{marketUnread}</details>
+        <details className="wb-evidence"><summary>날짜별 거래대금 1위, 수급과 시장 지표</summary>{!!marketRows.length && <Rows rows={marketRows} />}<div className="wb-market-grid"><div>{leadingThemes}{investors}</div><div>{quotes}</div></div>{marketUnread}</details></div>
       </section>
       <section className="wb-chapter" id="weekly-stocks" aria-labelledby="wb-stocks">
-        <h2 id="wb-stocks">테마와 보유 종목</h2>
-        <p className="wb-prose">{t.movers || '기록된 테마와 보유 종목의 등락을 살펴봅니다.'}</p>
-        {explained && <blockquote className="wb-source"><b>{explained.name}</b><WeeklyReason item={explained} compact /></blockquote>}
-        <details className="wb-evidence"><summary>테마별 등락과 보유 종목의 평가손익</summary>{themes}
+        <h2 id="wb-stocks">보유 종목과 하락 테마</h2>
+        {ranks?.down[0] && <p className="wb-prose">하락 폭이 가장 컸던 테마는 {ranks.down[0].name}입니다. 장 마감 등락률의 주간 합은 {pct(ranks.down[0].change_pct)}였습니다.</p>}
+        {!!ranks?.down[0]?.why && ranks.down[0] !== analysis.firstWithNews && <WeeklyReason item={ranks.down[0]} until={f.week.until} compact />}
+        {!ranks?.up.length && !ranks?.down.length && !!f.movers.length && legacyMovers}
+        {!holdings && <p className="wb-note">이 기간에 보유한 종목의 평가 기록이 없습니다.</p>}
           {holdings && <><h3 className="wr-sub">보유 종목</h3><p className="wb-note">등락은 주초 직전 종가를 기준으로 계산하며, 신규 종목은 매입가를 기준으로 합니다. 평가손익은 취득 이후의 금액입니다.</p>{holdings}</>}
           {reasonNote}
-        </details>
-      </section>
-      <section className="wb-chapter" id="weekly-trades" aria-labelledby="wb-trades">
-        <h2 id="wb-trades">청산한 매매</h2>
-        <p className="wb-prose">{trades.count ? '이번 주에 청산한 매매는 ' + trades.count + '건입니다.' + (trades.pnl_krw != null ? ' 실현손익은 ' + signedWon(trades.pnl_krw) + '입니다.' : '') : '이번 주에 청산한 매매가 없습니다.'}</p>
-        {!!trades.count && <p className="wb-note">청산 손익은 매도가 끝난 거래만 합산합니다. 보유 중인 종목의 평가손익은 위의 보유 종목에서 볼 수 있습니다.</p>}
-        {(trades.count > 0 || plans.total > 0 || plans.account_stops > 0 || plans.watcher_stalls > 0) && <details className="wb-evidence"><summary>청산 내역과 자동매매 계획</summary>{tradeStats}{tradeList}{tradeNotes}</details>}
+        <div id="weekly-trades"><h3 className="wr-sub">전체 계좌의 청산 매매</h3>
+        {!onlyAuto && <p className="wb-prose">{trades.count ? '이번 주에 청산한 매매는 ' + trades.count + '건입니다.' + (trades.pnl_krw != null ? ' 실현손익은 ' + signedWon(trades.pnl_krw) + '입니다.' : '') : '이번 주에 청산한 매매가 없습니다.'}</p>}
+        {!onlyAuto && !!trades.count && <p className="wb-note">청산 손익은 매도가 끝난 거래만 합산합니다. 보유 중인 종목의 평가손익은 위의 보유 종목에서 볼 수 있습니다.</p>}
+        {(trades.count > 0 || plans.total > 0 || plans.account_stops > 0 || plans.watcher_stalls > 0) && <>{tradeNotes}<details className="wb-evidence"><summary>매매 성적과 개별 청산 내역</summary><div className="wb-market-grid"><div>{tradeStats}</div><div>{tradeList}</div></div></details></>}</div>
       </section>
       <section className="wb-chapter" id="weekly-next" aria-labelledby="wb-next">
         <h2 id="wb-next">다음 주 확인할 일</h2>
+        {analysis.next && <p className="wb-prose">{analysis.next}</p>}
         {nextPart}
       </section>
       {foot}

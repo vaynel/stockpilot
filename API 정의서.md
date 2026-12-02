@@ -5,8 +5,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.2 |
-| 작성일 | 2026-12-02 |
-| 기준 커밋 | `e70143f` |
+| 작성일 | 2026-12-03 |
+| 기준 커밋 | `86b7534` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 105개 |
 | 서버 | FastAPI |
@@ -600,12 +600,13 @@
 - **응답** `200` (성공): 목록의 항목에 `facts`, `body`, `sources`, `checks`, `warnings`, `writer`, `ai_model`, `error`를 더한 것
 - **오류**: `404 report_not_found`
 - 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `holdings`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
+- 주간 운용의 `facts.auto_review`에는 당시의 주도 테마와 대표 종목, 수집한 종목의 상승 상위, 자동매매의 계획과 체결 및 청산 집계가 들어간다. 이전에 저장한 본문에는 없을 수 있다.
 - 새 주간 리포트의 `goal`에는 계좌 기준일과 마지막 기록일이 있다. 두 날짜의 지수 종가가 있으면 같은 기간의 코스피 수익률과 초과 수익률을 제공한다.
 - `market.theme_ranks`는 주간 등락이 큰 테마, `market.investor_days`는 요일별 순매수, `holdings`는 보유 종목의 주간 등락, `trades.rows`는 청산한 매매 한 건씩, `next.carry`는 주말의 현금 비중이다. 이 항목들이 생기기 전에 쓴 리포트에는 없다.
 - `body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다.
 - 포트폴리오 리포트의 `facts`에는 `totals`, `holdings`, `versus`, `risk`, `risks`, `correlation`, `liquidity`, `specific`, `equity_days`, `limits`, `rebalance`, `thresholds`, `themes`, `disclosures`가 있다.
 - `themes`는 보유 종목의 비중을 테마별로 더한 것이다 (`as_of`, `count`, `rows[]`, `top`, `unmapped`). `rows[]`는 큰 테마부터 12개이고 항목은 `theme_code`, `name`, `weight_pct`, `value_krw`, `stocks[]`다. 한 종목이 여러 테마에 든다. 테마의 구성 종목을 한 번도 읽지 않았으면 `null`이다.
-- `disclosures`는 보유 종목의 공시다 (`as_of`, `recent_days`, `risk_days`, `risk_words`, `checked[]`, `unchecked[]`, `recent_count`, `recent[]`, `risk[]`, `by_stock[]`). `recent[]`는 최근 7일의 공시 60건까지, `risk[]`는 최근 30일의 위험 공시다. 항목은 `rcept_no`, `date`, `symbol`, `name`, `report_nm`, `filer_name`, `is_risk`, `risk_words`, `url`이다. 공시를 읽은 보유 종목이 없으면 `null`이다.
+- `disclosures`는 보유 종목의 공시다. 새 리포트의 `digest`는 최근 전체 공시의 유형별 건수와 대표 원문을 최대 두 건 담는다. 공시 필드는 다음과 같다 (`as_of`, `recent_days`, `risk_days`, `risk_words`, `checked[]`, `unchecked[]`, `recent_count`, `recent[]`, `risk[]`, `by_stock[]`). `recent[]`는 최근 7일의 공시 60건까지, `risk[]`는 최근 30일의 위험 공시다. 항목은 `rcept_no`, `date`, `symbol`, `name`, `report_nm`, `filer_name`, `is_risk`, `risk_words`, `url`이다. 공시를 읽은 보유 종목이 없으면 `null`이다.
 - `risk.top_theme_pct`, `risk.top_theme`, `risk.top_theme_drop_krw`는 가장 큰 테마의 비중, 이름, 그 테마가 10% 내릴 때의 손실이다. `specific[]`에는 위험 공시가 난 종목도 들고, 항목에 `states`(거래 상태)와 `risk_disclosures`가 있다.
 - 주간 리포트는 Tavily 키가 있을 때 `why`(`note`, `searched[]`, `explained`)와 `next.news_schedule`(`label`, `note`, `news`, `items[]`)이 생기고, `market.theme_ranks`의 테마와 `holdings`의 종목마다 `why`와 `why_sources[]`가 붙는다. `why`는 두 줄까지의 글이고 줄바꿈으로 나뉜다. 까닭을 쓰지 못한 항목은 `null`이다.
 - `next.news_schedule.items[]`는 기사에 날짜가 적힌 다음 주 일정이다 (`date`, `label`, `source`). 서버가 계산한 만기일인 `next.schedule`과 따로 둔다. 공식 일정표가 아니다.

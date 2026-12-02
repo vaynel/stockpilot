@@ -133,6 +133,8 @@ def test_the_portfolio_report_lists_filings_and_keeps_a_risk_disclosure_stock_ou
     assert report["status"] == "done" and report["warnings"] == ["themes", "kospi"]
     filed = report["facts"]["disclosures"]
     assert (filed["recent_days"], filed["risk_days"], filed["recent_count"]) == (7, 30, 2)
+    assert filed["digest"]["groups"] == [{"label": "판매 및 공급계약", "count": 1}, {"label": "정기 보고", "count": 1}]
+    assert [item["symbol"] for item in filed["digest"]["highlights"]] == ["BBB", "AAA"]
     assert [(d["name"], d["report_nm"], d["is_risk"]) for d in filed["recent"]] == [("다라반도체", "단일판매ㆍ공급계약체결", False), ("가나전자", "분기보고서", False)]
     assert [(d["name"], d["risk_words"], d["date"]) for d in filed["risk"]] == [("가나전자", ["유상증자"], (now().astimezone(KST).date() - timedelta(days=20)).isoformat())]
     assert [s["symbol"] for s in filed["checked"]] == ["AAA", "BBB"] and [s["name"] for s in filed["unchecked"]] == ["마바제약"]

@@ -6,6 +6,7 @@ reads without a language model. What the server can not read (theme membership b
 The thresholds are lines drawn to make something stand out. They are not an industry standard.
 """
 import math
+from collections import Counter
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -218,6 +219,48 @@ def filing(row) -> dict:
             "risk_words": row.risk_words.split(", ") if row.risk_words else [], "url": disclosures.VIEWER + row.rcept_no}
 
 
+def filing_topic(title: str) -> str:
+    compact = "".join(title.split())
+    if "조회공시" in compact:
+        return "거래소 조회공시"
+    if any(word in compact for word in ("대량보유", "소유상황", "소유주식", "소유권변동")):
+        return "주식 보유 보고"
+    if any(word in compact for word in ("유상증자", "무상증자", "감자결정", "전환사채", "신주인수권부사채")):
+        return "자본과 자금 조달"
+    if any(word in compact for word in ("공급계약", "판매계약")):
+        return "판매 및 공급계약"
+    if any(word in compact for word in ("사업보고서", "반기보고서", "분기보고서", "기업집단현황공시")):
+        return "정기 보고"
+    return "기타 공시"
+
+
+def disclosure_digest(recent: list, names: dict[str, str]) -> dict:
+    """Group the entire period, before the limit on raw rows returned to the client."""
+    groups = Counter()
+    picked = {}
+    for index, row in enumerate(recent):  # newest first within each topic
+        topic = filing_topic(row.report_nm)
+        groups[topic] += 1
+        note = row.report_nm.strip()
+        if topic == "거래소 조회공시":
+            if "미확정" in note:
+                note = "거래소 조회에 대한 답변을 냈고, 해당 사안은 아직 미확정입니다."
+            elif "답변" in note:
+                note = "거래소가 조회를 요구한 사안에 대해 답변을 냈습니다."
+            else:
+                note = "거래소가 회사에 사실 관계를 확인해 달라고 요구했습니다."
+        if row.is_risk and row.risk_words:
+            note = f"공시 제목에서 '{row.risk_words}' 관련 내용을 확인할 수 있습니다."
+        priority = 0 if row.is_risk else 1 if topic in ("거래소 조회공시", "자본과 자금 조달", "판매 및 공급계약") else 2
+        key = (row.symbol, topic)
+        if key not in picked or picked[key][0] > priority:
+            picked[key] = (priority, index, row, note)
+    ordered = sorted(picked.values(), key=lambda item: (item[0], item[1]))
+    return {"groups": [{"label": label, "count": count} for label, count in groups.most_common()],
+            "highlights": [{"symbol": row.symbol, "name": names[row.symbol], "report_nm": row.report_nm, "date": row.rcept_dt,
+                            "url": disclosures.VIEWER + row.rcept_no, "note": note} for _, _, row, note in ordered[:2]]}
+
+
 def disclosures_of(db: Session, rows: list[dict], today: date) -> dict | None:
     """What the held stocks filed at DART: every filing of the last 7 days and the risk disclosures of the last 30.
 
@@ -232,7 +275,7 @@ def disclosures_of(db: Session, rows: list[dict], today: date) -> dict | None:
     risk = disclosures.between(db, list(checked), today - timedelta(days=disclosures.RISK_DAYS), today, risk_only=True)
     return {"as_of": min(checked.values()), "recent_days": disclosures.RECENT_DAYS, "risk_days": disclosures.RISK_DAYS, "risk_words": list(disclosures.RISK_WORDS),
             "checked": [{"symbol": s, "name": names[s]} for s in names if s in checked], "unchecked": [{"symbol": s, "name": names[s]} for s in names if s not in checked],
-            "recent_count": len(recent), "recent": [named(r) for r in recent[:RECENT_LIMIT]], "risk": [named(r) for r in risk],
+            "recent_count": len(recent), "digest": disclosure_digest(recent, names), "recent": [named(r) for r in recent[:RECENT_LIMIT]], "risk": [named(r) for r in risk],
             "by_stock": [{"symbol": s, "name": names[s], "recent_count": sum(1 for r in recent if r.symbol == s), "risk_count": sum(1 for r in risk if r.symbol == s)} for s in names if s in checked]}
 
 

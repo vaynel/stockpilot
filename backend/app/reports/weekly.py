@@ -3,16 +3,17 @@
 `facts` is every number the six cards show. `titles` is the conclusion each card opens with, made by rule from the
 same numbers, so the report reads without a language model. Data the server can not read yet is None, never a guess.
 """
+from collections import defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, aliased
 
 from .. import performance
 from ..brokers.base import KST
 from ..market import series, themes
-from ..models import (Account, AccountDaily, AccountStop, JournalDay, MarketInvestorDay, MarketQuote, Notification, PositionDaily, RealizedMatch, Stock, ThemeDay, TradePlan, User,
+from ..models import (Account, AccountDaily, AccountStop, DailyBar, Fill, JournalDay, MarketDay, MarketInvestorDay, MarketQuote, Notification, Order, PositionDaily, RealizedMatch, Stock, ThemeDay, TradePlan, User,
                       UserSetting)
 
 WEEKS = 8
@@ -127,16 +128,146 @@ def movers_of(db: Session, monday: date, friday: date, trades: dict) -> list[dic
     return found
 
 
+def _closing_themes(db: Session, monday: date, until: date) -> list[dict]:
+    total = {}
+    for row in db.scalars(select(ThemeDay).where(ThemeDay.trade_date.between(monday, until), ThemeDay.slot == "close").order_by(ThemeDay.trade_date, ThemeDay.theme_code)):
+        entry = total.setdefault(row.theme_code, {"code": row.theme_code, "name": plain(row.name), "change": Decimal(0), "stocks": "", "names": set()})
+        entry["change"] += row.change_pct
+        if row.main_stocks:
+            entry["stocks"] = row.main_stocks
+            entry["names"].update(_stock_names(row.main_stocks))
+    return sorted(total.values(), key=lambda entry: (-entry["change"], entry["code"]))
+
+
+def _stock_names(raw: str) -> list[str]:
+    return [name.strip() for name in raw.split(",") if name.strip()]
+
+
+def _rank_rows(ranked: list[dict], up: int, down: int) -> dict:
+    def one(entry):
+        return {"name": entry["name"], "change_pct": round(float(entry["change"]), 1), "stocks": entry["stocks"]}
+    return {"up": [one(e) for e in ranked[:up] if e["change"] > 0], "down": [one(e) for e in ranked[::-1][:down] if e["change"] < 0]}
+
+
 def theme_ranks(db: Session, monday: date, friday: date, up: int = 5, down: int = 3) -> dict:
-    """The themes that rose and fell most over the week: each day's change at the close, added up, with the stocks the broker names for the theme."""
-    total: dict[str, list] = {}
-    for row in db.scalars(select(ThemeDay).where(ThemeDay.trade_date >= monday, ThemeDay.trade_date <= friday, ThemeDay.slot == "close").order_by(ThemeDay.trade_date)):
-        entry = total.setdefault(row.theme_code, [row.name, Decimal(0), ""])
-        entry[1] += row.change_pct
-        entry[2] = row.main_stocks or entry[2]
-    ranked = sorted(total.values(), key=lambda e: -e[1])
-    one = lambda e: {"name": plain(e[0]), "change_pct": round(float(e[1]), 1), "stocks": e[2]}  # noqa: E731
-    return {"up": [one(e) for e in ranked[:up] if e[1] > 0], "down": [one(e) for e in ranked[::-1][:down] if e[1] < 0]}
+    return _rank_rows(_closing_themes(db, monday, friday), up, down)
+
+
+def _auto_activity(db: Session, ids: list[int], monday: date, until: date, trades: dict):
+    start, end = _start(monday), _start(until + timedelta(days=1))
+    buys = defaultdict(set)
+    # Stored single fills and order totals may describe the same purchase. Only its symbol and date count.
+    for symbol, at in db.execute(select(Fill.symbol, Fill.executed_at).where(
+            Fill.account_id.in_(ids), Fill.side == "buy", Fill.source == "auto", Fill.qty > 0, Fill.executed_at >= start, Fill.executed_at < end)):
+        buys[symbol].add(at.astimezone(KST).date())
+    for symbol, at in db.execute(select(Order.symbol, Order.filled_at).where(
+            Order.account_id.in_(ids), Order.side == "buy", Order.source == "auto", Order.filled_qty > 0, Order.filled_at >= start, Order.filled_at < end)):
+        buys[symbol].add(at.astimezone(KST).date())
+    # Some imported trades only retain the matched buy. A later week's sale cannot supply evidence for this report.
+    for symbol, at in db.execute(select(RealizedMatch.symbol, RealizedMatch.entry_at).where(
+            RealizedMatch.account_id.in_(ids), RealizedMatch.method == "auto", RealizedMatch.entry_source == "auto",
+            RealizedMatch.entry_at >= start, RealizedMatch.entry_at < end, RealizedMatch.exit_at < end)):
+        buys[symbol].add(at.astimezone(KST).date())
+    plans = defaultdict(set)
+    for symbol, day in db.execute(select(TradePlan.symbol, TradePlan.trade_date).where(
+            TradePlan.account_id.in_(ids), TradePlan.trade_date.between(monday, until),
+            or_(TradePlan.assignment_id.is_not(None), TradePlan.version_id.is_not(None)))):
+        plans[symbol].add(day)
+    exits = defaultdict(list)
+    for row in trades["rows"]:
+        if row["method"] == "auto":
+            exits[row["symbol"]].append(row["pnl_krw"])
+    return buys, plans, exits
+
+
+def _stock_comparisons(db: Session, symbols: set[str], monday: date, until: date):
+    # Use common market dates so a stock with a stale bar cannot appear to have a full week of returns.
+    first = monday - timedelta(days=14)
+    sessions = set(db.scalars(select(MarketDay.day).where(MarketDay.day.between(first, until), MarketDay.is_open.is_(True))))
+    sessions.update(day for day, _ in series.closes(db, "kospi", first, until))
+    base = max((d for d in sessions if d < monday), default=None)
+    # A calendar row exists before the day's close. End at the latest actually collected session in the week.
+    last = db.scalar(select(func.max(DailyBar.trade_date)).where(DailyBar.trade_date.between(monday, until)))
+    if base is None:
+        base = db.scalar(select(func.max(DailyBar.trade_date)).where(DailyBar.trade_date >= first, DailyBar.trade_date < monday))
+    closes = {}
+    if base and last and symbols:
+        closes = {(symbol, day): close for symbol, day, close in db.execute(select(DailyBar.symbol, DailyBar.trade_date, DailyBar.close_krw)
+                  .where(DailyBar.symbol.in_(symbols), DailyBar.trade_date.in_([base, last])))}
+    return base, last, closes
+
+
+def _review_stock(symbol: str, name: str, base, last, before, after, buys, plans, exits) -> dict:
+    change = round(float((after / before - 1) * 100), 2) if before and after and before > 0 and after > 0 else None
+    pnl = exits.get(symbol, [])
+    return {"symbol": symbol, "name": name, "start_date": base, "end_date": last, "change_pct": change,
+            "buy_days": sorted(buys.get(symbol, [])), "plan_days": sorted(plans.get(symbol, [])), "exit_count": len(pnl),
+            "realized_pnl_krw": sum(pnl) if pnl else None}
+
+
+def _market_leaders(db: Session, base, last, buys, plans, exits, selected_themes) -> dict:
+    found = {"start_date": base, "end_date": last, "measured_count": 0, "stocks": []}
+    if not base or not last:
+        return found
+    end_bar = aliased(DailyBar)
+    rows = db.execute(select(DailyBar.symbol, Stock.name, DailyBar.close_krw, end_bar.close_krw, func.count().over())
+                      .join(end_bar, end_bar.symbol == DailyBar.symbol).outerjoin(Stock, Stock.symbol == DailyBar.symbol)
+                      .where(DailyBar.trade_date == base, end_bar.trade_date == last, DailyBar.close_krw > 0, end_bar.close_krw > 0)
+                      .order_by((end_bar.close_krw / DailyBar.close_krw).desc(), DailyBar.symbol).limit(5))
+    for symbol, name, before, after, count in rows:
+        found["measured_count"] = count
+        if after > before:
+            row = _review_stock(symbol, name or symbol, base, last, before, after, buys, plans, exits)
+            row["themes"] = [theme["name"] for theme in selected_themes if any(s["symbol"] == symbol for s in theme["stocks"])]
+            found["stocks"].append(row)
+    return found
+
+
+def auto_review(db: Session, ids: list[int], monday: date, until: date, leaders: dict, closing: list[dict], trades: dict) -> dict:
+    """Cross this week's observed leading names with recorded automation. Neither a buy nor a missed gain is inferred from a plan."""
+    themes_seen = {}
+    for day, entries in sorted(leaders.items()):
+        for item in entries:
+            theme = themes_seen.setdefault(item["theme_code"], {"name": plain(item["name"]), "morning_days": [], "close_rank": None, "change_sum_pct": None, "names": set()})
+            theme["morning_days"].append(day)
+            theme["names"].update(_stock_names(item["main_stocks"]))
+    for rank, item in enumerate(closing[:5], 1):
+        if item["change"] <= 0:
+            break
+        theme = themes_seen.setdefault(item["code"], {"name": item["name"], "morning_days": [], "names": set()})
+        theme.update(close_rank=rank, change_sum_pct=round(float(item["change"]), 1))
+        theme["names"].update(item["names"])
+    names = {name for item in themes_seen.values() for name in item["names"]}
+    matches = defaultdict(set)
+    display_names = {}
+    for symbol, name in db.execute(select(Stock.symbol, Stock.name).where(or_(Stock.name.in_(names), Stock.symbol.in_(names)))):
+        matches[name].add(symbol)
+        matches[symbol].add(symbol)
+        display_names[symbol] = name
+    resolved = {name: next(iter(matches[name])) for name in names if len(matches[name]) == 1}
+    symbols = set(resolved.values())
+    base, last, closes = _stock_comparisons(db, symbols, monday, until)
+    buys, plans, exits = _auto_activity(db, ids, monday, until, trades)
+    stocks = {symbol: _review_stock(symbol, display_names[symbol], base, last, closes.get((symbol, base)), closes.get((symbol, last)), buys, plans, exits)
+              for symbol in symbols}
+    for item in themes_seen.values():
+        recorded = item.pop("names")
+        found = [stocks[s] for s in {resolved[n] for n in recorded if n in resolved}]
+        item["stocks"] = sorted(found, key=lambda row: (row["change_pct"] is None, -(row["change_pct"] or 0), row["symbol"]))
+        item["unmatched_names"] = sorted(recorded - resolved.keys())
+    rising = [row for row in stocks.values() if row["change_pct"] is not None and row["change_pct"] > 0]
+    bought = sum(bool(row["buy_days"]) for row in rising)
+    sample_pnl = [pnl for symbol in symbols for pnl in exits.get(symbol, [])]
+    all_pnl = [pnl for amounts in exits.values() for pnl in amounts]
+    bought_names = dict(db.execute(select(Stock.symbol, Stock.name).where(Stock.symbol.in_(buys.keys()))).all()) if buys else {}
+    bought_stocks = [{"symbol": symbol, "name": bought_names.get(symbol, symbol), "buy_days": sorted(days)}
+                     for symbol, days in sorted(buys.items(), key=lambda item: (-max(item[1]).toordinal(), item[0]))]
+    return {"themes": list(themes_seen.values()), "market_leaders": _market_leaders(db, base, last, buys, plans, exits, themes_seen.values()),
+            "sample": {"named_count": len(symbols) + len(names - resolved.keys()), "matched_count": len(symbols), "rising_count": len(rising),
+                       "measured_count": sum(row["change_pct"] is not None for row in stocks.values()),
+                       "bought_rising_count": bought, "planned_only_rising_count": sum(bool(row["plan_days"]) and not row["buy_days"] for row in rising),
+                       "unbought_rising_count": len(rising) - bought, "closed_count": len(sample_pnl), "realized_pnl_krw": sum(sample_pnl) if sample_pnl else None},
+            "auto": {"buy_symbols": len(buys), "bought_stocks": bought_stocks, "plan_symbols": len(plans), "exit_count": len(all_pnl), "realized_pnl_krw": sum(all_pnl) if all_pnl else None}}
 
 
 def holdings_of(db: Session, account_ids: list[int], monday: date, until: date) -> list[dict]:
@@ -229,6 +360,7 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
 
     trades = trades_of(db, every, monday, until)
     led = themes.leading_by_day(db, monday, until, top=1)
+    closing = _closing_themes(db, monday, until)
     journals = db.scalars(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date >= monday, JournalDay.trade_date <= until).order_by(JournalDay.trade_date)).all()
     next_monday = monday + timedelta(days=7)
     market = market_of(db, monday, until)
@@ -255,8 +387,9 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
         "market": {
             "themes": [{"date": monday + timedelta(days=n), "name": plain((led.get(monday + timedelta(days=n)) or [{}])[0].get("name"))} for n in range(5)],
             "indices": market["indices"], "investors": market["investors"], "investor_days": market["investor_days"], "tiles": market["tiles"],
-            "theme_ranks": theme_ranks(db, monday, until),
+            "theme_ranks": _rank_rows(closing, 5, 3),
         },
+        "auto_review": auto_review(db, every, monday, until, led, closing, trades),
         "holdings": holdings_of(db, connected, monday, until),
         "movers": movers_of(db, monday, until, trades),
         "trades": trades,

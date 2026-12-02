@@ -63,3 +63,28 @@
   .weekly-brief .wr-grid-quotes li { grid-template-columns: minmax(0, 1fr) 22px 62px 56px; gap: 5px; }
   .weekly-brief .wr-grid .wr-named { flex-wrap: wrap; }
 }
+.weekly-brief .wb-intro .wb-lede { color: var(--text); font-size: clamp(16px, 1.6vw, 19px); line-height: 1.7; max-width: 43em; }
+.weekly-brief .wb-verdict { font-weight: 650; }
+.weekly-brief .wb-chart-pair, .weekly-brief .wb-market-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 28px; align-items: start; }
+.weekly-brief .wb-chart-pair figure { max-width: none; }
+.weekly-brief .wb-bars { padding: 16px; }
+.weekly-brief .wb-bars ol, .weekly-brief .wb-cases { list-style: none; margin: 0; padding: 0; }
+.weekly-brief .wb-bars li { margin-top: 12px; }
+.weekly-brief .wb-bars li > div:first-child { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: 14px; }
+.weekly-brief .wb-bars li b { white-space: nowrap; }
+.weekly-brief .wb-bars p { margin: 12px 0 0; font-size: 13px; line-height: 1.55; color: var(--secondary); }
+.weekly-brief .wb-track { display: block; width: 100%; height: 6px; border-radius: 6px; background: #e1e9eb; margin-top: 4px; }
+.weekly-brief .wb-teal { fill: #0d9488; }
+.weekly-brief .wb-slate { fill: #788b9c; }
+.weekly-brief .wb-cases { margin-top: 10px; }
+.weekly-brief .wb-cases li { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--divider); }
+.weekly-brief .wb-cases h3 { margin: 0 0 4px; font-size: 17px; }
+.weekly-brief .wb-cases h3 span { display: inline-block; margin-left: 4px; color: var(--secondary); font-weight: 450; font-size: 14px; }
+.weekly-brief .wb-cases p { margin: 3px 0; line-height: 1.65; font-size: 15px; }
+.weekly-brief .wb-market-grid > div { min-width: 0; }
+@media (min-width: 760px) {
+  .weekly-brief .wb-chart-pair, .weekly-brief .wb-market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.weekly-brief .wb-source-date { font-size: 13px; color: var(--secondary); }
+.weekly-brief .wb-featured { font-size: 17px; font-weight: 600; }
+.weekly-brief .wr-grid .wr-named, .weekly-brief .wr-named > span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }

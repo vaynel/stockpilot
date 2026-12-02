@@ -69,6 +69,7 @@ def ask(signed_in, monday) -> dict:
 def test_news_is_searched_for_what_moved_and_the_ai_writes_causes_from_the_headlines_only(signed_in, fake, tavily, monkeypatch):
     monday = seed(signed_in, tavily)
     monkeypatch.setattr(service, "start", service.execute)
+    tavily["results"]["반도체 생산"].append(("주말 보도", "https://news.example.com/weekend", stamp(monday + timedelta(days=5)), 0.9, "주가 집계 이후에 나온 소식"))
     # A Tavily key and no AI: the headlines are kept as sources, nothing is explained, and the report says why.
     plain = ask(signed_in, monday)
     assert plain["status"] == "done" and plain["writer"] == "rule"
