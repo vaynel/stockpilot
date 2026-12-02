@@ -30,4 +30,4 @@ def week(db: Session, account_ids: list[int], monday: date, until: date) -> dict
         put_in = base + max(net, Decimal(0)) if base else None
         days.append({"date": d, "equity_krw": equity, "net_transfer_krw": net, "profit_krw": equity - base - net if base else None,
                      "return_pct": round(float((equity - base - net) / put_in * 100), 2) if put_in else None})
-    return {"start": monday, "base_equity_krw": base, "days": days}
+    return {"start": monday, "base_date": base_day, "base_equity_krw": base, "days": days}

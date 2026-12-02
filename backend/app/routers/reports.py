@@ -63,7 +63,7 @@ class ReportRow(BaseModel):
     symbol: str | None = Field(description="종목 리포트의 종목 코드. 다른 리포트는 `null`이다.")
     period_start: date
     period_end: date
-    title: str = Field(description="목록에 표시할 제목. 종목 리포트는 종목명, 작성일, 종목분석 순서다.")
+    title: str = Field(description="목록과 본문에 표시할 제목. 주간 운용은 기간, 포트폴리오 종합은 기준일, 종목분석은 종목명과 작성일을 담는다.")
     status: Literal["writing", "done", "failed"]
     created_at: datetime
     finished_at: datetime | None
@@ -76,7 +76,7 @@ class ReportList(BaseModel):
 
 class ReportDetail(ReportRow):
     facts: dict | None = Field(description="서버가 계산한 숫자. 리포트의 종류마다 모양이 다르다. 작성 중에는 `null`일 수 있다.")
-    body: dict | None = Field(description="제목과 문장. 주간 리포트는 `titles`에 카드 여섯 장의 제목이 있다. 포트폴리오 리포트는 `conclusion`, `summary`, `verdict`, `risks`, `chapters`, `checks`가 있다.")
+    body: dict | None = Field(description="제목과 문장. 주간 리포트는 `titles`에 절별 제목이 있다. 새 포트폴리오 리포트는 먼저 확인할 사항인 `priority`를 제공한다. 포트폴리오 본문에는 `conclusion`, `summary`, `verdict`, `risks`, `chapters`, `checks`가 있다.")
     sources: list | None = Field(description="읽은 공시와 뉴스")
     checks: list[Check] | None = Field(description="종목 리포트의 확인할 조건과 그 결과. 다른 리포트는 `null`이다.")
     warnings: list | None = Field(description="읽지 못한 자료의 이름")
@@ -93,7 +93,7 @@ class ReportRequest(BaseModel):
 
 def row(report: Report, tally: dict | None = None) -> dict:
     return {"report_id": str(report.report_id), "kind": report.kind, "symbol": report.symbol, "period_start": report.period_start, "period_end": report.period_end,
-            "title": report.title, "status": report.status, "created_at": report.created_at, "finished_at": report.finished_at, "checks_summary": tally}
+            "title": service.display_title(report), "status": report.status, "created_at": report.created_at, "finished_at": report.finished_at, "checks_summary": tally}
 
 
 def detail(db: Session, report: Report) -> dict:

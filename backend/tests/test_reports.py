@@ -60,7 +60,8 @@ def test_weekly_facts_follow_the_stored_week(signed_in, fake):
         facts = weekly.facts(db, db.scalar(select(User)), monday, now().astimezone(KST).date())
     assert facts["week"]["label"] == weekly.label(monday) and facts["week"]["complete"] is True
     assert facts["goal"] | {"days": None} == {"return_pct": 2.4, "goal_pct": 3.0, "reached": False, "gap_pct": -0.6, "profit_krw": 48_000.0, "base_equity_krw": 2_000_000.0,
-                                             "net_transfer_krw": 0.0, "days": None}
+                                             "net_transfer_krw": 0.0, "days": None, "base_date": monday - timedelta(days=3),
+                                             "as_of": monday + timedelta(days=4), "kospi_pct": None, "excess_pct": None}
     assert [d["profit_krw"] for d in facts["goal"]["days"]] == [10_000.0, 30_000.0, -20_000.0, 15_000.0, 13_000.0]
     assert facts["weeks"]["rows"][-1] == {"start": monday, "label": weekly.label(monday), "return_pct": 2.4}
     assert facts["weeks"]["measured"] == 1 and facts["weeks"]["positive"] == 1 and facts["weeks"]["reached"] == 0
@@ -114,8 +115,9 @@ def test_requesting_a_weekly_report_writes_one_row_per_week(signed_in, fake, mon
     assert asked.status_code == 202 and asked.json()["status"] == "writing" and asked.json()["period_start"] == monday.isoformat()
     report_id = asked.json()["report_id"]
     done = signed_in.get(f"/api/reports/{report_id}").json()
-    assert done["status"] == "done" and done["title"] == "목표에 0.6%p 모자란 한 주" and done["writer"] == "rule"
+    assert done["status"] == "done" and done["body"]["titles"]["goal"] == "목표에 0.6%p 모자란 한 주" and done["writer"] == "rule"
     assert done["facts"]["goal"]["return_pct"] == 2.4 and done["facts"]["week"]["start"] == monday.isoformat()
+    assert asked.json()["title"] == done["title"] == service.display_title(Report(kind="weekly", period_start=monday, period_end=monday + timedelta(days=4)))
     assert set(done["body"]["titles"]) == {"goal", "weeks", "market", "movers", "trades", "next"}
     assert done["warnings"] == ["indices", "investors", "tiles", "news", "night_futures"]
     # The same week again rewrites the same report.
@@ -150,7 +152,7 @@ def test_an_empty_week_still_makes_a_report(signed_in, fake, monkeypatch):
     monkeypatch.setattr(service, "start", service.execute)
     report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly"}).json()["report_id"]).json()
     assert report["status"] == "done" and report["facts"]["goal"]["return_pct"] is None and report["facts"]["trades"]["count"] == 0
-    assert report["title"] == "이번 주의 자산 기록이 아직 없습니다" and report["body"]["titles"]["trades"] == "이번 주에 청산한 매매가 없습니다"
+    assert report["body"]["titles"]["goal"] == "이번 주의 자산 기록이 아직 없습니다" and report["body"]["titles"]["trades"] == "이번 주에 청산한 매매가 없습니다"
 
 
 def test_the_market_card_reads_indices_rates_and_the_night_futures_through_the_broker(signed_in, fake, monkeypatch):
@@ -167,6 +169,7 @@ def test_the_market_card_reads_indices_rates_and_the_night_futures_through_the_b
     monkeypatch.setattr(service, "start", service.execute)
     report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
     market = report["facts"]["market"]
+    assert report["facts"]["goal"]["kospi_pct"] == 1.1 and report["facts"]["goal"]["excess_pct"] == 1.3
     assert [(i["name"], i["change"]) for i in market["indices"]] == [("코스피", 1.1), ("코스닥", -0.8)]
     assert market["indices"][0]["spark"] == [5000.0, 5010.0, 5055.0]
     tiles = {t["key"]: t for t in market["tiles"]}
@@ -243,7 +246,9 @@ def test_the_portfolio_report_measures_risk_and_trims_only_what_is_over_the_line
     reb = f["rebalance"]
     assert reb["needed"] is True and [(t["name"], t["sell_qty"], t["amount_krw"], t["after_weight_pct"]) for t in reb["trades"]] == [("가나전자", 3, 240_000.0, 16.0)]
     assert reb["cash_pct_after"] == 54.0 and reb["after"]["top_stock_pct"] == 20.0 and reb["after"]["correlated_pct"] == 36.0
-    assert report["title"] == "여섯 위험 가운데 5가지가 기준을 넘었다: 집중, 동조, 변동, 시장, 종목 고유"
+    assert report["title"] == f"{date.fromisoformat(report['period_end']):%y.%m.%d} 포트폴리오 종합 리포트"
+    assert report["body"]["conclusion"] == "여섯 위험 가운데 5가지가 기준을 넘었다: 집중, 동조, 변동, 시장, 종목 고유"
+    assert body["priority"] == "마바제약은 관리종목 상태입니다."
     assert body["verdict"] == "리밸런싱이 필요합니다. 매도 1주문, 240,000원."
     assert "가나전자 3주(240,000원)을 줄이면 가장 큰 종목의 비중은 20.0%" in body["chapters"]["rebalance"]
     assert body["chapters"]["concentration"].startswith("가나전자 한 종목이 평가자산의 40.0%다. 기준 30%를 넘었다.")
@@ -264,7 +269,7 @@ def test_a_portfolio_without_holdings_still_makes_a_report(signed_in, fake, monk
     monkeypatch.setattr(service, "start", service.execute)
     report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "portfolio"}).json()["report_id"]).json()
     assert report["status"] == "done" and report["facts"]["holdings"] == [] and report["facts"]["rebalance"]["needed"] is False
-    assert report["title"] == "잔고 기록이 없습니다" and report["body"]["chapters"] == {}
+    assert report["body"]["conclusion"] == "잔고 기록이 없습니다" and report["body"]["chapters"] == {}
 
 
 def test_the_weekly_report_lists_what_is_held_and_how_each_stock_moved(signed_in, fake):
@@ -310,7 +315,7 @@ def test_a_chosen_ai_writes_the_titles_and_a_title_with_a_number_of_its_own_is_t
     signed_in.put("/api/settings/ai", json={"provider": "claude_code", "model": "sonnet"})
     report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
     titles = report["body"]["titles"]
-    assert (report["writer"], report["ai_model"], report["title"]) == ("claude_code", "claude-sonnet-5-5", "목표 3%에 0.6%p 못 미친 한 주")
+    assert (report["writer"], report["ai_model"], report["body"]["titles"]["goal"]) == ("claude_code", "claude-sonnet-5-5", "목표 3%에 0.6%p 못 미친 한 주")
     assert titles["market"] == "반도체가 사흘을 이끌었다" and titles["trades"] == "3승 2패, 삼성전자가 최고"
     # The middle dot the model wrote is not kept.
     assert titles["movers"] == "반도체 생산 강세, 2차전지 약세"
@@ -325,3 +330,36 @@ def test_a_chosen_ai_writes_the_titles_and_a_title_with_a_number_of_its_own_is_t
     monkeypatch.setattr(agents, "run", lambda args, prompt, cwd: subprocess.CompletedProcess(args, 1, "not json", "boom"))
     again = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
     assert again["writer"] == "rule" and again["body"]["titles"]["goal"] == "목표에 0.6%p 모자란 한 주" and "ai:agent_failed" in again["warnings"]
+
+
+def test_incomplete_price_history_is_not_a_zero_portfolio_loss():
+    import pandas as pd
+    from app.reports import portfolio
+
+    close = pd.DataFrame({"A": [100 + i % 5 for i in range(61)], "B": [None] * 50 + list(range(100, 111))})
+    frames = {"close": close, "high": close + 1, "low": close - 1}
+    found = portfolio.risk({"A": 1, "B": 1}, {"A": 100, "B": 100}, 250, frames, close["A"])
+    assert all(found[key] is None for key in ("swing_krw", "var_krw", "beta", "correlated_pct"))
+    assert found["top_stock_drop_krw"] == 30
+    assert portfolio.correlation_of(frames, ["A", "B"]) is None
+    statuses = portfolio.judge({**found, "count": 2}, [], [], None, {"daily_loss_limit_krw": None})
+    assert next(entry["status"] for entry in statuses if entry["key"] == "correlation") == "unknown"
+
+
+def test_portfolio_index_starts_and_finishes_on_the_account_observation_dates(monkeypatch):
+    from app.reports import portfolio
+
+    monday = date(2026, 1, 26)
+    prior_friday = monday - timedelta(days=3)
+    thursday = monday + timedelta(days=3)
+    friday = monday + timedelta(days=4)
+    # Five older market weeks and Friday's close are outside the account's measured interval.
+    quotes = [(monday - timedelta(weeks=5), 50), (prior_friday, 100), (thursday, 103), (friday, 106)]
+    monkeypatch.setattr(portfolio.series, "closes", lambda *args: quotes)
+    monkeypatch.setattr(portfolio.performance, "week", lambda db, ids, start, end:
+                        {"base_date": prior_friday, "days": [{"date": thursday, "return_pct": 4.0}] if start == monday else []})
+    result = portfolio.versus_of(None, [1], monday, friday)
+    assert (result["base_date"], result["as_of"]) == (prior_friday, thursday)
+    assert (result["mine_pct"], result["kospi_pct"], result["excess_pct"]) == (4.0, 3.0, 1.0)
+    quotes.remove((thursday, 103))
+    assert portfolio.versus_of(None, [1], monday, friday)["kospi_pct"] is None

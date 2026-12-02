@@ -70,8 +70,7 @@ def frames_of(db: Session, symbols: list[str], today: date) -> dict:
     if not rows:
         return {"close": pd.DataFrame(), "high": pd.DataFrame(), "low": pd.DataFrame(), "volume": pd.DataFrame()}
     table = pd.DataFrame(rows, columns=["symbol", "day", "high", "low", "close", "volume"]).astype({"high": float, "low": float, "close": float, "volume": float})
-    last = table["day"].max()
-    fresh = [s for s, g in table.groupby("symbol") if g["day"].max() >= last - timedelta(days=7) and len(g) > 20]
+    fresh = [s for s, g in table.groupby("symbol") if g["day"].max() >= today - timedelta(days=7) and len(g) > 20]
     table = table[table["symbol"].isin(fresh)]
     return {name: table.pivot(index="day", columns="symbol", values=name).sort_index().tail(DAYS + 15) for name in ("close", "high", "low", "volume")}
 
@@ -101,25 +100,32 @@ def risk(qty: dict[str, int], value: dict[str, float], equity: float, frames: di
     priced = [s for s in weights if s in close.columns]
     if not priced or not equity:
         return found
-    returns = close[priced].pct_change().tail(DAYS)
-    corr = returns.corr(min_periods=40)
-    tied = {a for a in priced if any(b != a and corr.at[a, b] > THRESHOLDS["correlation"] for b in priced)}
-    found["correlated_pct"] = _f(sum(weights[s] for s in tied))
+    correlation = correlation_of(frames, list(weights))
+    if len(weights) == 1:
+        found["correlated_pct"] = 0.0
+    elif correlation and len(correlation["pairs"]) == len(weights) * (len(weights) - 1) // 2:
+        tied = {s for pair in correlation["high"] for s in (pair["a"], pair["b"])}
+        found["correlated_pct"] = _f(sum(weights[s] for s in tied))
+    if len(priced) != len(weights):
+        return found
     previous = close[priced].shift(1)
-    true_range = pd.concat([frames["high"][priced] - frames["low"][priced], (frames["high"][priced] - previous).abs(), (frames["low"][priced] - previous).abs()]).groupby(level=0).max()
-    atr = true_range.tail(14).mean()
-    swing = sum(float(atr[s]) * qty[s] for s in priced if not math.isnan(atr[s]))
-    found["swing_krw"], found["swing_pct"] = _f(swing, 0), _f(swing / equity * 100)
-    # What the day's profit would have been on each of the days, holding what is held now.
-    moved = (close[priced].diff().tail(DAYS) * pd.Series({s: qty[s] for s in priced})).sum(axis=1, min_count=1).dropna()
+    high, low = frames["high"][priced], frames["low"][priced]
+    true_range = pd.concat([high - low, (high - previous).abs(), (low - previous).abs()]).groupby(level=0).max()
+    observed = true_range.where(high.notna() & low.notna() & previous.notna()).tail(14)
+    if len(observed) == 14 and observed.notna().all().all():
+        swing = sum(float(observed[s].mean()) * qty[s] for s in priced)
+        found["swing_krw"], found["swing_pct"] = _f(swing, 0), _f(swing / equity * 100)
+    # An incomplete basket cannot represent a day of profit for the current holdings.
+    quantities = pd.Series({s: qty[s] for s in priced})
+    moved = (close[priced].diff().tail(DAYS) * quantities).sum(axis=1, min_count=len(priced)).dropna()
     if len(moved) >= 30:
         found["var_krw"] = _f(max(0.0, -float(np.percentile(moved, 5))), 0)
     if kospi is not None:
-        held = (previous[priced] * pd.Series({s: qty[s] for s in priced})).sum(axis=1, min_count=1)
-        both = pd.concat([(moved / held).rename("mine"), kospi.pct_change().rename("market")], axis=1).dropna()
+        held = (previous * quantities).sum(axis=1, min_count=len(priced))
+        market = kospi.reindex(close.index).pct_change(fill_method=None)
+        both = pd.concat([(moved / held).rename("mine"), market.rename("market")], axis=1).dropna()
         if len(both) >= 30 and both["market"].var() > 0:
-            # The slope of the stocks, scaled by how much of the assets they are: cash does not move with the market.
-            beta = float(both["mine"].cov(both["market"]) / both["market"].var()) * sum(value[s] for s in priced) / equity
+            beta = float(both["mine"].cov(both["market"]) / both["market"].var()) * stock_total / equity
             found["beta"], found["market_drop_krw"] = _f(beta), _f(max(0.0, beta) * 0.05 * equity, 0)
     return found
 
@@ -129,9 +135,11 @@ def correlation_of(frames: dict, symbols: list[str]) -> dict | None:
     priced = [s for s in symbols if s in close.columns]
     if len(priced) < 2:
         return None
-    corr = close[priced].pct_change().tail(DAYS).corr(min_periods=40)
+    corr = close[priced].pct_change(fill_method=None).tail(DAYS).corr(min_periods=40)
     pairs = [{"a": a, "b": b, "value": _f(corr.at[a, b])} for i, a in enumerate(priced) for b in priced[i + 1:] if not math.isnan(corr.at[a, b])]
-    return {"symbols": priced, "pairs": pairs, "high": [p for p in pairs if p["value"] > THRESHOLDS["correlation"]]}
+    if not pairs:
+        return None
+    return {"symbols": priced, "pairs": pairs, "high": [p for p in pairs if corr.at[p["a"], p["b"]] > THRESHOLDS["correlation"]]}
 
 
 def liquidity_of(frames: dict, rows: list[dict]) -> list[dict]:
@@ -164,24 +172,29 @@ def equity_days(db: Session, account_ids: list[int], today: date) -> list[dict]:
 def versus_of(db: Session, account_ids: list[int], monday: date, today: date) -> dict | None:
     """Eight weeks of the investor against KOSPI, both starting at 100."""
     first = monday - timedelta(days=7 * (WEEKS - 1))
-    kospi = series.closes(db, "kospi", first - timedelta(days=10), today)
-    base = next((c for d, c in reversed(kospi) if d < first), None)
+    kospi = dict(series.closes(db, "kospi", first - timedelta(days=10), today))
+    first_date = previous_end = None
     points, mine = [], 100.0
     for n in range(WEEKS):
         start = first + timedelta(days=7 * n)
         end = min(start + timedelta(days=4), today)
-        days = performance.week(db, account_ids, start, end)["days"]
+        week = performance.week(db, account_ids, start, end)
+        days = week["days"]
         if not days or days[-1]["return_pct"] is None:
             if points:
                 return None  # a week without a record in the middle: the line would lie
             continue
+        if previous_end is not None and week["base_date"] != previous_end:
+            return None
+        first_date = first_date or week["base_date"]
+        previous_end = days[-1]["date"]
         mine *= 1 + days[-1]["return_pct"] / 100
-        last = next((c for d, c in reversed(kospi) if d <= end), None)
+        base, last = kospi.get(first_date), kospi.get(previous_end)
         points.append({"label": weekly.label(start), "mine": _f(mine), "kospi": _f(last / base * 100) if base and last else None})
     if not points:
         return None
     market = points[-1]["kospi"]
-    return {"points": points, "mine_pct": _f(points[-1]["mine"] - 100), "kospi_pct": _f(market - 100) if market is not None else None,
+    return {"points": points, "base_date": first_date, "as_of": previous_end, "mine_pct": _f(points[-1]["mine"] - 100), "kospi_pct": _f(market - 100) if market is not None else None,
             "excess_pct": _f(points[-1]["mine"] - market) if market is not None else None}
 
 
@@ -317,10 +330,13 @@ def judge(now: dict, specific: list[dict], liquidity: list[dict], drawdown: floa
     over = lambda value, line: None if value is None or line is None else value > line  # noqa: E731
     slowest = max((x["days"] for x in liquidity if x["days"] is not None), default=None)
     worst_case = max((x for x in (now["market_drop_krw"], now["top_stock_drop_krw"], now.get("top_theme_drop_krw")) if x is not None), default=None)
+    correlation_status = status(over(now["correlated_pct"], t["correlated_pct"]),
+                                None if now["effective_count"] is None else now["effective_count"] < now["count"] / 2)
+    if now["correlated_pct"] is None and correlation_status == "ok":
+        correlation_status = "unknown"
     return [
         {"key": "concentration", "status": status(over(now["top_stock_pct"], t["top_stock_pct"]), over(now.get("top_theme_pct"), t["top_theme_pct"]))},
-        {"key": "correlation", "status": status(over(now["correlated_pct"], t["correlated_pct"]),
-                                                None if now["effective_count"] is None else now["effective_count"] < now["count"] / 2)},
+        {"key": "correlation", "status": correlation_status},
         {"key": "volatility", "status": status(over(now["swing_pct"], t["swing_pct"]), over(now["var_krw"], limit), None if drawdown is None else -drawdown > t["drawdown_pct"])},
         {"key": "market", "status": status(over(now["beta"], t["beta"]), over(worst_case, limit * t["scenario_limit_multiple"] if limit else None))},
         {"key": "liquidity", "status": status(over(slowest, t["liquidation_days"]))},
@@ -432,12 +448,37 @@ def theme_text(f: dict) -> str:
             + (f" {j(', '.join(found['unmapped']), '은', '는')} 어느 테마에도 들어 있지 않다." if found["unmapped"] else ""))
 
 
+def priority(f: dict) -> str:
+    """The first issue to examine, with its observed stock, exposure or loss."""
+    top = f["holdings"][0]
+    r, t = f["risk"], f["thresholds"]
+    for row in f["specific"]:
+        if row["states"]:
+            return f"{j(row['name'], '은', '는')} {', '.join(row['states'])} 상태입니다."
+        if row["risk_disclosures"]:
+            filing = row["risk_disclosures"][0]
+            return f"{row['name']}의 최근 공시에서 ‘{filing['report_nm']}’의 내용을 먼저 확인하세요."
+    if r["top_stock_pct"] is not None and r["top_stock_pct"] > t["top_stock_pct"]:
+        return f"{top['name']} 비중이 평가자산의 {pct(r['top_stock_pct'])}로 단일 종목 기준을 넘었습니다."
+    if r["top_theme_pct"] is not None and r["top_theme_pct"] > t["top_theme_pct"]:
+        return f"{r['top_theme']} 테마에 평가자산의 {pct(r['top_theme_pct'])}가 모여 있습니다."
+    limit = f["limits"]["daily_loss_limit_krw"]
+    if limit and r["var_krw"] is not None and r["var_krw"] > limit:
+        return f"현재 보유량으로 추정한 하루 손실 {won(r['var_krw'])}이 설정한 한도 {won(limit)}을 넘습니다."
+    cautions = [RISK_NAMES[row["key"]] for row in f["risks"] if row["status"] == "caution"]
+    if cautions:
+        return f"{cautions[0]} 위험이 점검 기준을 넘었습니다."
+    if any(row["status"] == "unknown" for row in f["risks"]) or f["unpriced"] or not f["disclosures"]:
+        return "측정한 항목은 기준 안이지만 일부 위험은 확인할 자료가 부족합니다."
+    return "확인한 위험은 모두 점검 기준 안에 있습니다."
+
+
 def text(f: dict) -> dict:
     """The report's sentences, made by rule from the facts. Each chapter is one short paragraph."""
     rows, r, t, totals, reb, limits = f["holdings"], f["risk"], f["thresholds"], f["totals"], f["rebalance"], f["limits"]
     if not rows:
         empty = "보유한 주식이 없습니다. 평가자산은 모두 현금입니다." if totals["equity_krw"] else "연결된 계좌의 잔고 기록이 없습니다."
-        return {"conclusion": "보유한 주식이 없습니다" if totals["equity_krw"] else "잔고 기록이 없습니다", "summary": empty, "verdict": "리밸런싱이 필요하지 않습니다.", "risks": [], "chapters": {}, "checks": []}
+        return {"priority": empty, "conclusion": "보유한 주식이 없습니다" if totals["equity_krw"] else "잔고 기록이 없습니다", "summary": empty, "verdict": "리밸런싱이 필요하지 않습니다.", "risks": [], "chapters": {}, "checks": []}
     names = {x["symbol"]: x["name"] for x in rows}
     top = rows[0]
     cautions = [RISK_NAMES[x["key"]] for x in f["risks"] if x["status"] == "caution"]
@@ -465,11 +506,11 @@ def text(f: dict) -> dict:
                                  + f"실질 종목 수는 {r['effective_count']}개로, {len(rows)} 종목을 들고 있지만 고르게 든 {r['effective_count']} 종목과 같은 분산이다. "
                                  + theme_text(f))
     if f["correlation"] is None:
-        chapters["correlation"] = "일봉이 60거래일 쌓인 보유 종목이 두 개에 못 미쳐 상관을 계산하지 못했다."
+        chapters["correlation"] = "최근 60거래일에 수익률의 공통 기록이 40개 이상이고 상관을 측정할 수 있는 보유 종목 쌍이 없다."
     elif high:
         pairs = ", ".join(f"{j(names[p['a']], '과', '와')} {names[p['b']]} {p['value']}" for p in high[:3])
         chapters["correlation"] = (f"60거래일 수익률의 상관이 {t['correlation']}을 넘는 쌍이 {len(high)}개다: {pairs}. 이 종목들의 비중 합은 {pct(r['correlated_pct'])}이고 기준은 {t['correlated_pct']}%다. "
-                                   "한쪽이 내리는 날 다른 쪽도 내렸다.")
+                                   "함께 움직이는 경향이 있었다.")
     else:
         highest = max(f["correlation"]["pairs"], key=lambda p: p["value"], default=None)
         chapters["correlation"] = f"상관이 {t['correlation']}을 넘는 쌍이 없다." + (f" 가장 높은 쌍은 {j(names[highest['a']], '과', '와')} {names[highest['b']]}이고 상관은 {j(str(highest['value']), '이다', '다')}." if highest else "")
@@ -502,9 +543,11 @@ def text(f: dict) -> dict:
     else:
         chapters["specific"] += " 공시는 읽지 못했다. 설정에서 DART 키를 등록하면 보유 종목의 공시를 읽는다."
     worst_used = limits["worst_used_pct"]
-    chapters["limits"] = ((f"한도를 정한 계좌 {limits['limited_accounts']}개에서, 최근 {len(limits['days'])}거래일 가운데 하루 손실이 가장 컸던 날은 한도의 {pct(worst_used)}였다. "
-                           "한도는 자동매매의 손실에만 걸리고, 여기의 손실은 직접 산 주식까지 더한 계좌 전체의 것이다. " if limit and worst_used is not None else "하루 손실 한도를 정한 계좌가 없다. ")
-                          + f"켜진 배정의 예산은 {won(limits['assigned_budget_krw'])}이고 매수 가능액은 {won(limits['buying_power_krw'])}이다.")
+    limit_note = (f"한도를 정한 계좌 {limits['limited_accounts']}개에서, 최근 {len(limits['days'])}거래일 가운데 하루 손실이 가장 컸던 날은 한도의 {pct(worst_used)}였다. "
+                           "한도는 자동매매의 손실에만 걸리고, 여기의 손실은 직접 산 주식까지 더한 계좌 전체의 것이다. " if worst_used is not None else
+                  "하루 손실 한도는 설정되어 있지만 비교할 손실 기록이 부족하다. " if limits["limited_accounts"] else
+                  "하루 손실 한도를 정한 계좌가 없다. ")
+    chapters["limits"] = limit_note + f"켜진 배정의 예산은 {won(limits['assigned_budget_krw'])}이고 매수 가능액은 {won(limits['buying_power_krw'])}이다."
 
     if not reb["needed"]:
         chapters["rebalance"] = "기준을 넘은 위험이 없어 줄일 것을 제안하지 않는다."
@@ -522,7 +565,7 @@ def text(f: dict) -> dict:
     checks += [f"{RISK_NAMES[k]} 위험은 제안대로 해도 기준 안으로 들어오지 않는다." for k in reb["unresolved"] if k != "specific" and reb["trades"]]
     checks += [f"{name}: 자동매매 계획이 든 {q}주는 제안에서 뺐다." for name, q in ((names.get(s, s), q) for s, q in reb["planned"].items())]
     if f["unpriced"]:
-        checks.append(f"{', '.join(f['unpriced'])}: 최근 일봉이 없어 상관, 변동, 베타의 계산에서 빠졌다.")
+        checks.append(f"{', '.join(f['unpriced'])}: 최근 일봉이 부족해 전체 보유 종목의 변동폭과 손실을 추정하지 못했다.")
     if unknown:
         checks.append(f"{', '.join(unknown)} 위험은 자료가 모자라 판정하지 못했다.")
 
@@ -531,4 +574,4 @@ def text(f: dict) -> dict:
     else:
         conclusion = "여섯 위험이 모두 기준 안이다" if not unknown else f"기준을 넘은 위험은 없고 {len(unknown)}가지는 판정하지 못했다"
     summary = f"{j(top['name'], '이', '가')} 평가자산의 {pct(top['weight_pct'])}이고 현금은 {pct(totals['cash_pct'])}다. 평가손익은 {totals['pnl_krw']:+,.0f}원이다. " + verdict
-    return {"conclusion": conclusion, "summary": summary, "verdict": verdict, "risks": risk_rows(f), "chapters": chapters, "checks": checks}
+    return {"priority": priority(f), "conclusion": conclusion, "summary": summary, "verdict": verdict, "risks": risk_rows(f), "chapters": chapters, "checks": checks}

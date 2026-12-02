@@ -232,9 +232,18 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
     journals = db.scalars(select(JournalDay).where(JournalDay.user_id == user.user_id, JournalDay.trade_date >= monday, JournalDay.trade_date <= until).order_by(JournalDay.trade_date)).all()
     next_monday = monday + timedelta(days=7)
     market = market_of(db, monday, until)
+    base_date = this["base_date"]
+    as_of = last["date"] if last else None
+    kospi_pct = None
+    if return_pct is not None and base_date and as_of:
+        closes = dict(series.closes(db, "kospi", base_date, as_of))
+        if closes.get(base_date) and closes.get(as_of):
+            kospi_pct = round((closes[as_of] / closes[base_date] - 1) * 100, 2)
     return {
         "week": {"start": monday, "end": friday, "until": until, "label": label(monday), "complete": today > friday or (today == friday and bool(last) and last["date"] == friday)},
         "goal": {
+            "base_date": base_date, "as_of": as_of, "kospi_pct": kospi_pct,
+            "excess_pct": round(return_pct - kospi_pct, 2) if kospi_pct is not None else None,
             "return_pct": return_pct, "goal_pct": goal_pct,
             "reached": None if return_pct is None or goal_pct is None else return_pct >= goal_pct,
             "gap_pct": None if return_pct is None or goal_pct is None else round(return_pct - goal_pct, 2),

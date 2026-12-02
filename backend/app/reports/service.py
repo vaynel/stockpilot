@@ -28,12 +28,23 @@ def week_to_report(today: date) -> date:
     return monday if today.weekday() >= 4 else monday - timedelta(days=7)
 
 
+def display_title(report: Report) -> str:
+    """Identify a report even when an older row used its conclusion as its title."""
+    if report.kind == "weekly":
+        end_format = "%m.%d" if report.period_start.year == report.period_end.year else "%y.%m.%d"
+        return f"{report.period_start:%y.%m.%d}~{report.period_end:{end_format}} 주간 운용 리포트"
+    if report.kind == "portfolio":
+        return f"{report.period_end:%y.%m.%d} 포트폴리오 종합 리포트"
+    return report.title
+
+
 def create_weekly(db: Session, user: User, monday: date) -> Report:
     """One weekly report per investor and week: asking again rewrites the same row."""
     report = db.scalar(select(Report).where(Report.user_id == user.user_id, Report.kind == "weekly", Report.period_start == monday))
     if report is None:
-        report = Report(user_id=user.user_id, kind="weekly", period_start=monday, period_end=monday + timedelta(days=4), title=f"{weekly.label(monday)} 주간 운용 리포트")
+        report = Report(user_id=user.user_id, kind="weekly", period_start=monday, period_end=monday + timedelta(days=4))
         db.add(report)
+    report.title = display_title(report)
     report.status, report.error, report.finished_at, report.created_at = "writing", None, None, now()
     db.flush()
     return report
@@ -43,8 +54,9 @@ def create_portfolio(db: Session, user: User, today: date) -> Report:
     """One portfolio report per investor and day: asking again on the same day rewrites the same row."""
     report = db.scalar(select(Report).where(Report.user_id == user.user_id, Report.kind == "portfolio", Report.period_end == today))
     if report is None:
-        report = Report(user_id=user.user_id, kind="portfolio", period_start=today - timedelta(days=7 * portfolio.WEEKS), period_end=today, title="포트폴리오 종합 리포트")
+        report = Report(user_id=user.user_id, kind="portfolio", period_start=today - timedelta(days=7 * portfolio.WEEKS), period_end=today)
         db.add(report)
+    report.title = display_title(report)
     report.status, report.error, report.finished_at, report.created_at = "writing", None, None, now()
     db.flush()
     return report
@@ -90,7 +102,7 @@ def write_portfolio(db: Session, report: Report, user: User) -> None:
     doubts = read_disclosures(db, user, today)
     found = portfolio.facts(db, user, today)
     body = portfolio.text(found)
-    report.facts, report.body, report.title = jsonable_encoder(found), body, body["conclusion"]
+    report.facts, report.body = jsonable_encoder(found), body
     filed = found["disclosures"] or {}
     seen = {d["rcept_no"]: d for d in filed.get("risk", []) + filed.get("recent", [])}
     report.sources = jsonable_encoder([{"kind": "disclosure", "title": f"{d['name']} {d['report_nm']}", "url": d["url"], "date": d["date"], "source": "DART", "symbol": d["symbol"]} for d in seen.values()])
@@ -157,7 +169,6 @@ def write(db: Session, report: Report) -> None:
         explained, why_doubts = causes.explain(db, user, found, picked) if picked is not None else (None, [])
         report.facts, report.body = jsonable_encoder(found), {"titles": titles}
         report.sources = jsonable_encoder(causes.sources(picked, found)) if picked is not None else None
-        report.title = titles["goal"]
         report.warnings = [name for name, value in (("indices", found["market"]["indices"]), ("investors", found["market"]["investors"]),
                                                     ("tiles", found["market"]["tiles"]), ("news", picked), ("night_futures", found["next"]["night_futures_pct"])) if value is None] + news_doubts + doubts + why_doubts
         wrote = [a for a in (answer, explained) if a]

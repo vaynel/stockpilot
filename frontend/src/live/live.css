@@ -152,6 +152,14 @@ main[data-screen="alerts"] .card > .help { margin-top: 12px !important; }
 main[data-screen="strategies"] > .help { margin-top: 16px !important; }
 /* A viewer's session: the header says that nothing can be changed. */
 .viewer-mark { padding: 2px 8px; border-radius: 999px; background: #fff7ed; color: #9a3412; font-size: 12px; font-weight: 600; white-space: nowrap; }
+@media (min-width: 621px) and (max-width: 850px) {
+  .app-header:has(.viewer-mark) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }
+  .app-header:has(.viewer-mark) nav { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; }
+  .app-header:has(.viewer-mark) nav a { padding-inline: 2px; }
+}
+@media (max-width: 360px) {
+  .app-header .header-tools:has(.viewer-mark) { gap: 4px; }
+}
 .backtest-form .with-action .icon-button { width: 40px; height: 40px; flex: none; }
 .backtest-form .with-action select { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .watch-note { margin-top: 12px !important; }

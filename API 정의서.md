@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-02 |
-| 기준 커밋 | `3a9c5b6` |
+| 기준 커밋 | `e70143f` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 105개 |
 | 서버 | FastAPI |
@@ -545,6 +545,7 @@
 
 - **응답** `200` (성공): `reports[]`
 - `kind`로 종류를 좁힌다.
+- 주간 운용 제목에는 기간, 포트폴리오 종합 제목에는 기준일이 있다. 목록과 상세는 같은 제목을 쓴다.
 - 10분이 지나도 작성 중인 리포트는 실패로 바꾼다.
 - 종목 리포트의 `checks_summary`에 확인할 조건의 맞은 수와 틀린 수가 있다.
 
@@ -599,6 +600,7 @@
 - **응답** `200` (성공): 목록의 항목에 `facts`, `body`, `sources`, `checks`, `warnings`, `writer`, `ai_model`, `error`를 더한 것
 - **오류**: `404 report_not_found`
 - 주간 리포트의 `facts`에는 `week`, `goal`, `weeks`, `market`, `holdings`, `movers`, `trades`, `plans`, `journal`, `next`가 있다.
+- 새 주간 리포트의 `goal`에는 계좌 기준일과 마지막 기록일이 있다. 두 날짜의 지수 종가가 있으면 같은 기간의 코스피 수익률과 초과 수익률을 제공한다.
 - `market.theme_ranks`는 주간 등락이 큰 테마, `market.investor_days`는 요일별 순매수, `holdings`는 보유 종목의 주간 등락, `trades.rows`는 청산한 매매 한 건씩, `next.carry`는 주말의 현금 비중이다. 이 항목들이 생기기 전에 쓴 리포트에는 없다.
 - `body.titles`에 카드 여섯 장의 제목(`goal`, `weeks`, `market`, `movers`, `trades`, `next`)이 있다.
 - 포트폴리오 리포트의 `facts`에는 `totals`, `holdings`, `versus`, `risk`, `risks`, `correlation`, `liquidity`, `specific`, `equity_days`, `limits`, `rebalance`, `thresholds`, `themes`, `disclosures`가 있다.
@@ -609,7 +611,7 @@
 - `next.news_schedule.items[]`는 기사에 날짜가 적힌 다음 주 일정이다 (`date`, `label`, `source`). 서버가 계산한 만기일인 `next.schedule`과 따로 둔다. 공식 일정표가 아니다.
 - `sources[]`는 읽은 공시와 뉴스다. 공시는 `kind`가 `disclosure`이고 `title`, `url`, `date`, `source`, `symbol`이 있다. 뉴스는 `kind`가 `news`이고 `title`, `url`, `date`, `source`, `about`(무엇을 찾다가 읽었는지), `used`(글의 근거로 쓰였는지)가 있다. 날짜를 읽지 못한 뉴스는 `date`가 `null`이다.
 - `warnings`의 `news:`와 `disclosures:` 뒤에는 서비스가 답하지 못한 까닭(`key_refused`, `service_busy`, `service_unavailable`, `empty`)이 온다. `why:no_ai`는 뉴스는 읽었지만 고른 AI가 없어 까닭을 쓰지 못한 것이다. `ai_number:why:이름`은 AI가 받지 않은 숫자를 써서 버린 줄이다.
-- 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
+- 새 포트폴리오 리포트의 `body.priority`는 먼저 확인할 종목이나 조건이다. 포트폴리오 리포트의 `body`에는 결론(`conclusion`), 요약(`summary`), 리밸런싱의 판정(`verdict`), 위험 여섯 줄(`risks`), 장마다의 글(`chapters`), 점검할 것(`checks`)이 있다.
 - 종목 리포트의 `facts`에는 `as_of`, `stock`, `price`, `technical`, `market`, `intraday`, `finance`, `peers`, `supply`, `themes`, `disclosures`, `strategy`, `held`, `holding`, `trades`, `past`, `checks`가 있다. 읽지 못한 부분은 `null`이고 `warnings`에 `bars`, `kospi`, `supply`, `themes`, `disclosures`, `minutes`, `finance`, `value`, `news`가 온다. 보유하지 않은 종목의 `holding`과 매매한 적이 없는 종목의 `trades`는 `null`이고 경고가 없다.
 - 종목 리포트의 `body`에는 `conclusion`, `signals`(`for[]`, `against[]`), `lines`(`trend`, `rsi`, `macd`, `intraday`, `finance`, `peers`, `supply`, `disclosures`, `news`, `strategy`, `holding`), `checks[]`(`key`, `label`, `due_on`, `note`), `limits[]`가 있다. 자리마다의 모양은 저장소의 `리포트 명세서.md`에 있다.
 - 종목 리포트의 `checks[]`는 확인할 조건과 판정이고 `GET /report-checks`의 항목과 같다. `warnings`의 `ai_number:자리`, `ai_advice:자리`, `ai_unusable:자리`, `ai_news_no_source`는 서버가 버린 AI의 문장이다.
