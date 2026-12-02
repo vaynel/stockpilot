@@ -769,6 +769,7 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   await page.getByRole('dialog', { name: '2차전지 그룹 삭제' }).getByRole('button', { name: '그룹 삭제' }).click()
   await expect(main.getByRole('link', { name: /2차전지/ })).toHaveCount(0)
   await expect(table).toBeVisible()
+  await expect(main.getByRole('status')).toHaveText('2차전지 그룹을 삭제했습니다.')
 })
 
 test('a holding opens its detail with the profit trend and returns to the same account', async ({ page }) => {
@@ -2619,7 +2620,7 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
     // The first stock is on the screen before any scroll, and only the open group can be deleted.
     expect((await first.boundingBox())!.y + 40).toBeLessThan(page.viewportSize()!.height * 0.6)
     await expect(main.getByRole('button', { name: /그룹 삭제$/ })).toHaveCount(1)
-    await picker.selectOption({ label: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 4종목' })
+    await picker.selectOption({ label: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 (4)' })
     await expect(page).toHaveURL(/#\/watch\?group=2$/)
     await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

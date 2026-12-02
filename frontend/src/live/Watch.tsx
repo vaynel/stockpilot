@@ -61,8 +61,11 @@ export function Watch({ params }: { params: URLSearchParams }) {
   const current = groups?.find((g) => g.group_id === params.get('group')) ?? groups?.[0]
   // A message about one group does not stay under another.
   const shownGroup = current?.group_id
+  // Deleting the open group opens another one, and the word about the deletion stays there.
+  const keepMessage = useRef(false)
   useEffect(() => {
-    setMessage('')
+    if (!keepMessage.current) setMessage('')
+    keepMessage.current = false
     setUndo(null)
   }, [shownGroup])
   const open = (id: string) => '#/watch?' + new URLSearchParams({ group: id })
@@ -156,7 +159,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   <select value={current.group_id} onChange={(e) => (location.hash = open(e.target.value).slice(1))}>
                     {groups.map((g) => (
                       <option key={g.group_id} value={g.group_id}>
-                        {g.name + ' ' + g.items.length + '종목'}
+                        {g.name + ' (' + g.items.length + ')'}
                       </option>
                     ))}
                   </select>
@@ -374,6 +377,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 await api('DELETE', '/watch-groups/' + removing.group_id)
                 setMessage(removing.name + ' 그룹을 삭제했습니다.')
                 setUndo(null)
+                keepMessage.current = removing.group_id === current?.group_id
                 await load()
                 if (removing.group_id === current?.group_id) location.hash = '/watch'
               } catch (reason) {
