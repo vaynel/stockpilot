@@ -8,7 +8,10 @@
   .price-period input { width: 100%; }
   .price-period .field-error { grid-column: 1 / -1; }
 }
-@media (max-width: 360px) {
+@media (max-width: 440px) {
   .price-period { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .price-period button { grid-column: 1 / -1; }
+}
+@media (max-width: 360px) {
+  .price-period input { padding-inline: 4px; }
 }
