@@ -18,13 +18,22 @@ export interface ReportRow {
   created_at: string
   finished_at: string | null
 }
-interface Mover {
+interface Article {
+  title: string
+  url: string
+  date: string | null
+  source: string
+}
+interface Reason {
+  why?: string | null
+  why_sources?: Article[]
+}
+interface Mover extends Reason {
   kind: 'theme' | 'stock'
   name: string
   change_pct: number
   date: string | null
   mine: 'holding' | 'traded' | null
-  why: string | null
 }
 // One market series over the week: its last close, and the change from the close before the week.
 interface Tile {
@@ -55,16 +64,17 @@ interface WeeklyFacts {
     days: { date: string; profit_krw: number | null }[]
   }
   weeks: { rows: { start: string; label: string; return_pct: number | null }[]; measured: number; positive: number; reached: number | null }
+  why?: { note: string; explained: number }
   market: {
     themes: { date: string; name: string | null }[]
     indices: Tile[] | null
     investors: { foreign_100m: number; institution_100m: number } | null
     investor_days?: { date: string; foreign_100m: number; institution_100m: number }[] | null
     tiles: Tile[] | null
-    theme_ranks?: Record<'up' | 'down', { name: string; change_pct: number; stocks: string }[]>
+    theme_ranks?: Record<'up' | 'down', (Reason & { name: string; change_pct: number; stocks: string })[]>
   }
   // A report written before these were added does not have them.
-  holdings?: { symbol: string; name: string; value_krw: number | null; pnl_krw: number | null; change_pct: number | null; new: boolean }[]
+  holdings?: (Reason & { symbol: string; name: string; value_krw: number | null; pnl_krw: number | null; change_pct: number | null; new: boolean })[]
   movers: Mover[]
   trades: {
     count: number
@@ -81,7 +91,7 @@ interface WeeklyFacts {
   }
   plans: { total: number; bought: number; open: number; missed_line: number; chased: number; other: number; exits: Record<string, number>; account_stops: number; watcher_stalls: number }
   journal: { date: string; next_action: string }[]
-  next: { start: string; schedule: { date: string; label: string }[]; night_futures_pct: number | null; carry?: { date: string; equity_krw: number | null; cash_pct: number | null } | null }
+  next: { news_schedule?: { label: string; note: string; items: { date: string; label: string; source: Article }[] }; start: string; schedule: { date: string; label: string }[]; night_futures_pct: number | null; carry?: { date: string; equity_krw: number | null; cash_pct: number | null } | null }
 }
 export interface ReportDetail extends ReportRow {
   facts: WeeklyFacts | null
@@ -443,6 +453,22 @@ function PlanBar({ plans }: { plans: WeeklyFacts['plans'] }) {
   )
 }
 
+function ArticleLink({ article }: { article: Article }) {
+  return /^https?:\/\//i.test(article.url)
+    ? <a href={article.url} target="_blank" rel="noreferrer">{article.title}</a>
+    : <span>{article.title}</span>
+}
+
+function WeeklyReason({ item }: { item: Reason }) {
+  if (!item.why) return null
+  return (
+    <div className="wr-reason">
+      <p>{item.why}</p>
+      {item.why_sources?.map(article => <div key={article.url}><ArticleLink article={article} /></div>)}
+    </div>
+  )
+}
+
 function Weekly({ report, params }: { report: ReportDetail; params: URLSearchParams }) {
   const mode = useMode()
   const f = report.facts!
@@ -456,6 +482,8 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
   const led = f.market.themes.map((d) => d.name).filter((name): name is string => !!name)
   // One theme led every day: say it once instead of five times.
   const sameTheme = led.length > 1 && led.every((name) => name === led[0]) ? led[0] : null
+  const newsSchedule = f.next.news_schedule
+  const articles = (report.sources ?? []) as (Article & { about: string; used: boolean })[]
   const ranks = f.market.theme_ranks
   // The pieces of the report. Each is the same on every device: what differs is where the frame puts them.
   const known = goal.return_pct !== null
@@ -591,6 +619,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                             {theme.stocks && <small>{theme.stocks}</small>}
                           </span>
                           <b className={tone(theme.change_pct)}>{pct(theme.change_pct)}</b>
+                          <WeeklyReason item={theme} />
                         </li>
                       ))}
                     </ol>
@@ -608,6 +637,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                   <strong>{m.name + (m.kind === 'theme' ? ' 테마' : '')}</strong> <b className={tone(m.change_pct)}>{pct(m.change_pct)}</b>
                   {m.mine && <em>{m.mine === 'holding' ? '내 보유' : '내 매매'}</em>}
                 </p>
+                <WeeklyReason item={m} />
               </li>
             ))}
           </ul>
@@ -630,12 +660,15 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                   </span>
                   <b className={tone(h.change_pct)}>{h.change_pct === null ? '없음' : pct(h.change_pct)}</b>
                   <b className={tone(h.pnl_krw)}>{h.pnl_krw === null ? '없음' : signedWon(h.pnl_krw)}</b>
+                  <WeeklyReason item={h} />
                 </li>
               ))}
             </ol>
           </>
   )
-  const moversUnread = <Unread>움직인 까닭은 뉴스를 읽어야 붙습니다. 뉴스는 아직 읽지 못합니다.</Unread>
+  const reasonNote = f.why?.explained
+    ? <p className="wr-note">{f.why.note}</p>
+    : <Unread>이 리포트에는 뉴스에서 확인한 등락 이유가 없습니다.</Unread>
   const tradeStats = !!trades.count && (
           <>
             <p className="wr-dots" role="img" aria-label={trades.wins + '승 ' + trades.losses + '패'}>
@@ -712,6 +745,20 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
         ) : (
           <p className="wr-line">다음 주에는 선물이나 옵션의 만기일이 없습니다.</p>
         )}
+        <h3 className="wr-sub">{newsSchedule?.label ?? '뉴스에서 찾은 다음 주 일정'}</h3>
+        {newsSchedule?.items.length ? (
+          <>
+            <ul className="wr-schedule">
+              {newsSchedule.items.map((item, i) => (
+                <li key={item.date + item.label + i}>
+                  <b>{short(item.date)} {weekday(item.date)}</b>
+                  <div>{item.label}<div className="wr-article"><ArticleLink article={item.source} /></div></div>
+                </li>
+              ))}
+            </ul>
+            <p className="wr-note">{newsSchedule.note}</p>
+          </>
+        ) : <Unread>이 리포트에는 기사에서 날짜를 확인한 일정이 없습니다.</Unread>}
         {(f.next.carry || !!f.holdings?.length) && (
           <>
             <h3 className="wr-sub">다음 주로 넘어가는 것</h3>
@@ -741,14 +788,28 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
             <small>코스피200 선물의 야간 종가를 그날 주간 종가와 견준 값입니다.</small>
           </p>
         )}
-        <Unread>{f.next.night_futures_pct === null ? '야간선물과 ' : ''}경제 지표 발표 일정은 아직 읽지 못합니다.</Unread>
+        {f.next.night_futures_pct === null && <Unread>야간선물 종가를 읽지 못했습니다.</Unread>}
+
     </>
   )
   const foot = (
-      <p className="wr-foot muted">
-        {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '가'} 썼습니다.
-        {report.warnings?.some((w) => w.startsWith('ai')) ? ' AI가 쓰지 못했거나 확인되지 않은 숫자를 쓴 제목은 서버의 규칙이 쓴 것으로 두었습니다.' : ''} 작성 {stamp(report.finished_at)}.
-      </p>
+      <footer className="wr-foot muted">
+        {!!articles.length && (
+          <details className="wr-articles">
+            <summary>근거 보기 ({articles.length}건)</summary>
+            <ul>{articles.map((article, i) => (
+              <li key={article.url + i}>
+                <ArticleLink article={article} />
+                <small>{[article.about, article.source, article.date, article.used ? '본문 근거' : '참고 기사'].filter(Boolean).join(', ')}</small>
+              </li>
+            ))}</ul>
+          </details>
+        )}
+        <p>
+          {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '가'} 썼습니다.
+          {report.warnings?.some(w => w.startsWith('ai:') || w.startsWith('ai_title_missing:') || (w.startsWith('ai_number:') && !w.startsWith('ai_number:why:'))) ? ' AI가 쓰지 못했거나 확인되지 않은 숫자를 쓴 제목은 서버의 규칙이 쓴 것으로 두었습니다.' : ''} 작성 {stamp(report.finished_at)}.
+        </p>
+      </footer>
   )
 
   // The five figures the week is judged by. A desktop shows all five across its top, a phone and a tablet three under the headline.
@@ -777,7 +838,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
   const sections = [
     { key: 'result', name: '성과', title: t.weeks, body: <>{goalRows}{dayBars}<h3 className="wr-sub">최근 {weeks.rows.length}주의 주간 수익률</h3>{weeksPart}{goalHint}</> },
     { key: 'market', name: '증시', title: t.market, body: <>{versus}<div className="wk-pair"><div>{investors}</div><div>{quotes}</div></div>{marketUnread}</> },
-    { key: 'stocks', name: '종목', title: t.movers, body: <>{themes}{holdings && <h3 className="wr-sub">내 보유 종목의 한 주</h3>}{holdings}{moversUnread}</> },
+    { key: 'stocks', name: '종목', title: t.movers, body: <>{themes}{holdings && <h3 className="wr-sub">내 보유 종목의 한 주</h3>}{holdings}{reasonNote}</> },
     { key: 'trades', name: '매매', title: t.trades, body: <><div className="wk-pair"><div>{tradeStats}</div><div>{tradeList}</div></div>{tradeNotes}</> },
     { key: 'next', name: '다음 주', title: t.next, body: nextPart },
   ]
@@ -825,7 +886,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
           </Panel>
           <Panel span={7} name="이번 주에 움직인 테마" title={t.movers}>
             {themes}
-            {moversUnread}
+            {reasonNote}
           </Panel>
           <Panel span={5} name="내 보유 종목의 한 주" title={f.holdings?.length ? '보유 ' + f.holdings.length + '종목의 주간 등락' : '보유 기록이 없습니다'}>
             {holdings}

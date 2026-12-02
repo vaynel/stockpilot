@@ -1938,7 +1938,12 @@ test('addresses of example screens that a real screen replaced lead to the real 
 
 test('reports: a weekly report is asked for from the list, and opens in the frame of the device with every part and its conclusion', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const chipArticle = { title: '메모리 수주 증가', url: 'https://example.com/chips', date: '2026-11-24', source: '예시 경제' }
+  const eventArticle = { ...chipArticle, title: '다음 주 지표 발표 일정', url: 'https://example.com/calendar' }
+  const sources = [{ ...chipArticle, about: '반도체 생산', used: true }, { ...eventArticle, about: '다음 주 일정', used: true },
+    { ...chipArticle, title: '시장 동향', url: 'javascript:void(0)', about: '반도체 생산', used: false }]
   const facts = {
+    why: { explained: 2, note: '이번 주 기사에서 설명한 움직임입니다.' },
     week: { start: '2026-11-23', end: '2026-11-27', until: '2026-11-27', label: '11월 4주', complete: true },
     goal: { return_pct: 2.4, goal_pct: 3, reached: false, gap_pct: -0.6, profit_krw: 48200, base_equity_krw: 2008000, net_transfer_krw: 0,
       days: [['2026-11-23', 9000], ['2026-11-24', 31000], ['2026-11-25', -17000], ['2026-11-26', 12000], ['2026-11-27', 13200]].map(([date, profit_krw]) => ({ date, profit_krw })) },
@@ -1947,7 +1952,7 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
       indices: [{ key: 'kospi', name: '코스피', close: 5055, change: 1.1, unit: '%', as_of: '2026-11-27', spark: [5000, 5055] }, { key: 'kosdaq', name: '코스닥', close: 793.6, change: -0.8, unit: '%', as_of: '2026-11-27', spark: [800, 793.6] }],
       investors: { foreign_100m: 4200, institution_100m: -1900 },
       investor_days: [{ date: '2026-11-23', foreign_100m: 3000, institution_100m: -1000 }, { date: '2026-11-27', foreign_100m: 1200, institution_100m: -900 }],
-      theme_ranks: { up: [{ name: '반도체 생산', change_pct: 4.2, stocks: '삼성전자, SK하이닉스' }, { name: '조선', change_pct: 1.9, stocks: '' }], down: [{ name: '2차전지', change_pct: -3, stocks: '' }] },
+      theme_ranks: { up: [{ name: '반도체 생산', change_pct: 4.2, stocks: '삼성전자, SK하이닉스', why: '기사에서는 메모리 수주 증가를 이유로 들었다.', why_sources: [chipArticle] }, { name: '조선', change_pct: 1.9, stocks: '' }], down: [{ name: '2차전지', change_pct: -3, stocks: '' }] },
       tiles: [{ key: 'usdkrw', name: '원/달러', show: 'close', close: 1387.4, change: -0.9, unit: '%', as_of: '2026-11-27', spark: [1400, 1395, 1387.4] },
         { key: 'us10y', name: '미 10년 금리', show: 'close', close: 4.12, change: -0.08, unit: '%p', as_of: '2026-11-27', spark: [4.2, 4.12] },
         { key: 'sox', name: '필라델피아 반도체', show: 'change', close: 9306, change: 3.4, unit: '%', as_of: '2026-11-27', spark: [9000, 9306] },
@@ -1956,10 +1961,10 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
     trades: { count: 9, wins: 5, losses: 4, results: [true, true, true, true, true, false, false, false, false], win_rate_pct: 55.6, payoff: 1.8, pnl_krw: 48200, auto_pnl_krw: 39500, personal_pnl_krw: 8700,
       best: { name: '삼성전자', return_pct: 4.1 }, worst: { name: 'SK하이닉스', return_pct: -2.8 }, days: [],
       rows: [{ name: '삼성전자', date: '2026-11-23', return_pct: 4.1, pnl_krw: 20000 }, { name: 'SK하이닉스', date: '2026-11-25', return_pct: -2.8, pnl_krw: -6000 }] },
-    holdings: [{ symbol: '005930', name: '삼성전자', value_krw: 900000, pnl_krw: -53000, change_pct: -1.2, new: false }, { symbol: '035420', name: 'NAVER', value_krw: 300000, pnl_krw: 3600, change_pct: 2.3, new: true }],
+    holdings: [{ symbol: '005930', name: '삼성전자', value_krw: 900000, pnl_krw: -53000, change_pct: -1.2, new: false, why: '기사는 이익 실현 매도를 언급했다.', why_sources: [chipArticle] }, { symbol: '035420', name: 'NAVER', value_krw: 300000, pnl_krw: 3600, change_pct: 2.3, new: true }],
     plans: { total: 14, bought: 6, open: 0, missed_line: 5, chased: 3, other: 0, exits: { trail: 3, stop: 2, time: 1 }, account_stops: 0, watcher_stalls: 0 },
     journal: [{ date: '2026-11-23', next_action: '10시 전에는 직접 사지 않는다' }],
-    next: { start: '2026-11-30', schedule: [{ date: '2026-12-10', label: '선물옵션 동시 만기일' }], night_futures_pct: 0.6, carry: { date: '2026-11-27', equity_krw: 2056200, cash_pct: 41.6 } },
+    next: { news_schedule: { label: '뉴스에서 찾은 다음 주 일정', note: '기사에 적힌 날짜입니다.', items: [{ date: '2026-12-02', label: '산업 지표 발표', source: eventArticle }] }, start: '2026-11-30', schedule: [{ date: '2026-12-10', label: '선물옵션 동시 만기일' }], night_futures_pct: 0.6, carry: { date: '2026-11-27', equity_krw: 2056200, cash_pct: 41.6 } },
   }
   const titles = { goal: '목표에 0.6%p 모자란 한 주', weeks: '8주 가운데 6주가 플러스', market: '주도 테마는 3일 동안 반도체', movers: '반도체 오르고 삼성전자 내렸다', trades: '5승 4패, 번 돈의 82%는 자동매매', next: '목요일 선물옵션 동시 만기일' }
   const row = { report_id: '7', kind: 'weekly', symbol: null, period_start: '2026-11-23', period_end: '2026-11-27', title: '11월 4주 주간 운용 리포트', status: 'writing', created_at: '2026-11-30T02:59:00Z', finished_at: null }
@@ -1971,7 +1976,7 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
     const now = () => (state.reads++ < 1 ? row : { ...row, status: 'done', title: titles.goal, finished_at: '2026-11-30T03:00:00Z' })
     if (request.method() === 'POST') return (state.made = true), json(202, { ...row, facts: null, body: null, sources: null, checks: null, warnings: null, writer: null, ai_model: null, error: null })
     if (new URL(request.url()).pathname.endsWith('/reports')) return json(200, { reports: state.made ? [now()] : [] })
-    return json(200, { ...row, status: 'done', title: titles.goal, finished_at: '2026-11-30T03:00:00Z', facts, body: { titles }, sources: null, checks: null, warnings: ['indices'], writer: 'rule', ai_model: null, error: null })
+    return json(200, { ...row, status: 'done', title: titles.goal, finished_at: '2026-11-30T03:00:00Z', facts, body: { titles }, sources, checks: null, warnings: ['indices'], writer: 'rule', ai_model: null, error: null })
   })
   await page.goto('/#/reports')
   const list = page.locator('main[data-screen="reports"]')
@@ -2001,9 +2006,9 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
       await expect(report.locator('.wr-grid-quotes li')).toHaveText(['금요일주간 변화', '원/달러1,387.4−0.9%', '미 10년 금리4.12%−0.08%p', '미 반도체 지수9,306+3.4%', '야간선물11/27 밤+0.6%'])
     },
     stocks: async () => {
-      await expect(report.locator('.wr-ranks li')).toHaveText(['반도체 생산삼성전자, SK하이닉스+4.2%', '조선+1.9%', '2차전지−3.0%'])
-      await expect(report.locator('.wr-grid-3').filter({ hasText: '주간 등락' }).locator('li')).toHaveText(['주간 등락평가손익', '삼성전자−1.2%−53,000원', 'NAVER신규+2.3%+3,600원'])
-      await expect(report.locator('.wr-unread').filter({ hasText: '뉴스' })).toHaveText('움직인 까닭은 뉴스를 읽어야 붙습니다. 뉴스는 아직 읽지 못합니다.')
+      await expect(report.locator('.wr-ranks li')).toHaveText(['반도체 생산삼성전자, SK하이닉스+4.2%기사에서는 메모리 수주 증가를 이유로 들었다.메모리 수주 증가', '조선+1.9%', '2차전지−3.0%'])
+      await expect(report.locator('.wr-grid-3').filter({ hasText: '주간 등락' }).locator('li')).toHaveText(['주간 등락평가손익', '삼성전자−1.2%−53,000원기사는 이익 실현 매도를 언급했다.메모리 수주 증가', 'NAVER신규+2.3%+3,600원'])
+      await expect(report.locator('.wr-ranks').getByRole('link', { name: chipArticle.title })).toHaveAttribute('href', chipArticle.url)
     },
     trades: async () => {
       await expect(report.locator('.wr-dots i')).toHaveCount(9)
@@ -2012,10 +2017,10 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
       await expect(report.getByRole('img', { name: '매수 6건, 선을 못 넘음 5건, 너무 오름 3건' })).toBeVisible()
     },
     next: async () => {
-      await expect(report.locator('.wr-schedule li')).toHaveText('12/10 목선물옵션 동시 만기일')
+      await expect(report.locator('.wr-schedule li')).toHaveText(['12/10 목선물옵션 동시 만기일', '12/2 수산업 지표 발표다음 주 지표 발표 일정'])
       await expect(report.locator('.wr-rows').filter({ hasText: '보유 종목' }).locator('div')).toHaveText(['보유 종목2종목', '현금의 비중41.6%', '주말 평가자산2,056,200원'])
       await expect(report.locator('.wr-night')).toContainText('금요일 밤 야간선물 +0.60%')
-      await expect(report.locator('.wr-unread').filter({ hasText: '경제 지표' })).toHaveText('경제 지표 발표 일정은 아직 읽지 못합니다.')
+      await expect(report.locator('.wr-schedule').getByRole('link', { name: eventArticle.title })).toHaveAttribute('href', eventArticle.url)
     },
   }
   const figures = ['주간 수익률+2.40%목표 3%에 0.6%p 부족', '이번 주 손익+48,200원주초 201만원', '코스피 대비+1.3%p코스피 +1.1%', '청산한 매매5승 4패승률 55.6%', '현금의 비중41.6%보유 2종목']
@@ -2055,10 +2060,20 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
     for (const key of Object.keys(parts)) await parts[key]()
     for (const panel of await report.locator('.wk-panel').all()) expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   }
+  await report.getByText('근거 보기 (3건)').click()
+  await expect(report.locator('.wr-articles').getByRole('link')).toHaveCount(2)
+  await expect(report.locator('.wr-articles')).toContainText('참고 기사')
+  await expect(report.locator('.wr-articles').getByText('시장 동향')).not.toHaveAttribute('href', /./)
   // What is read is not small: nothing in the report is under 13px.
   const smallest = await report.locator('.wk').evaluate((root) => Math.min(...[...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((el) => parseFloat(getComputedStyle(el).fontSize))))
   expect(smallest).toBeGreaterThanOrEqual(13)
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/weekly-' + test.info().project.name + '.png', fullPage: true })
+  if (process.env.SHOTS) {
+    await page.evaluate(async () => {
+      window.scrollTo({ top: 0, behavior: 'instant' })
+      await document.fonts.ready
+    })
+    await page.screenshot({ path: process.env.SHOTS + '/weekly-' + test.info().project.name + '.png', fullPage: true })
+  }
   await report.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/reports/)
 })
