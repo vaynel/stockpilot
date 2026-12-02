@@ -7,6 +7,7 @@ import { onward } from '../workspace/nav'
 import { ApiError, api, explain, noComposingEnter, stamp } from './api'
 import { Icon } from './icons'
 import type { ReportRow } from './Reports'
+import { WatchStock } from './WatchStock'
 import { StockState } from './StockState'
 
 interface Item {
@@ -135,6 +136,8 @@ export function Watch({ params }: { params: URLSearchParams }) {
   }
   const have = new Set(current?.items.map((i) => i.symbol))
   const room = limit - (current?.items.length ?? 0)
+  const symbol = params.get('stock')
+  if (symbol) return <WatchStock key={symbol} symbol={symbol} params={params} reportHref={reports[symbol] ? openReport(reports[symbol]) : undefined} item={current?.items.find(item => item.symbol === symbol)} />
   return (
     <Frame screen="watch" title="관심종목" params={params} caption="">
       {loadError && (
@@ -285,18 +288,14 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   label={current.name + ' 종목'}
                   columns={[{ label: '종목' }, { label: '현재가', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true }, { label: '보유', detail: true }, { label: 'AI 리포트', detail: true }, { label: '관리', end: true }]}
                   rows={current.items.map((item) => {
+                    const href = '#/watch?' + new URLSearchParams({ ...(current ? { group: current.group_id } : {}), stock: item.symbol })
                     const move = item.price_krw && item.registered_price_krw ? (item.price_krw / item.registered_price_krw - 1) * 100 : null
                     return {
                       key: item.symbol,
+                      href,
                       cells: [
                         <>
-                          {item.held ? (
-                            <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ stock: item.symbol })} aria-label={item.name + ' 보유 종목 상세'}>
-                              {item.name}
-                            </a>
-                          ) : (
-                            <strong>{item.name}</strong>
-                          )}
+                          <a className="text-link" href={href} aria-label={item.name + ' 관심종목 상세'}>{item.name}</a>
                           <small>{item.symbol}</small> <StockState stock={item} />
                         </>,
                         item.price_krw ? item.price_at ? <span title={stamp(item.price_at) + ' 분봉의 종가'}>{won(Math.round(item.price_krw))}</span> : won(Math.round(item.price_krw)) : none,

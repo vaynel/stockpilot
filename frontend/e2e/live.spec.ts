@@ -2854,3 +2854,34 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
   }
   await shot(page, 'watch')
 })
+
+test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
+    { group_id: '7', name: '지켜볼 종목', items: [{ symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: 10000, memo: null }] },
+  ] })
+  const days = Array.from({ length: 25 }, (_, i) => ({
+    date: '2026-11-' + String(i + 1).padStart(2, '0'), open_krw: 10000 + i * 10, high_krw: 10200 + i * 10,
+    low_krw: 9850 + i * 10, close_krw: 10100 + i * 10, volume: 25000 + i, ma20: null,
+  }))
+  await page.route('**/api/stocks/000660/daily-prices', route => route.fulfill({ json: {
+    symbol: '000660', name: 'SK하이닉스', market: 'KOSPI', trading_status: 'normal', days,
+  } }))
+  await page.goto('/#/watch?group=7')
+  await page.getByRole('link', { name: 'SK하이닉스 관심종목 상세' }).press('Enter')
+  await expect(page).toHaveURL(/group=7&stock=000660/)
+  await expect(page.getByText('미보유', { exact: true })).toBeVisible()
+  const chart = page.getByRole('img', { name: /최근 20거래일 종가와 거래량/ })
+  await expect(chart).toBeVisible()
+  await chart.press('ArrowLeft')
+  await expect(page.getByRole('status').filter({ hasText: '종가' })).toBeVisible()
+  await page.getByRole('button', { name: '5거래일', exact: true }).click()
+  await expect(page.getByRole('img', { name: /최근 5거래일/ })).toBeVisible()
+  const widths = await page.locator('.ws-detail figure').evaluate(el => [el.clientWidth, el.querySelector('svg')!.getBoundingClientRect().width, document.documentElement.scrollWidth, innerWidth])
+  expect(Math.abs(widths[0] - widths[1])).toBeLessThan(2)
+  expect(widths[2]).toBeLessThanOrEqual(widths[3])
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-' + widths[3] + '.png' })
+  await page.reload()
+  await expect(page.getByText('2026-11-25 종가 기준')).toBeVisible()
+  await page.getByRole('link', { name: /관심종목으로/ }).click()
+  await expect(page).toHaveURL(/#\/watch\?group=7$/)
+})

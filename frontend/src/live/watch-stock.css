@@ -1,0 +1,16 @@
+.ws-detail { display: grid; gap: 14px; min-width: 0; }
+.ws-detail .card { min-width: 0; }
+.ws-detail h2 { margin: 0; font-size: 18px; }
+.ws-meta, .ws-price > .muted, .ws-values dt, .ws-detail figcaption { color: var(--secondary); font-size: 13px; }
+.ws-close, .ws-chart-head { display: flex; align-items: baseline; gap: 8px 16px; flex-wrap: wrap; }
+.ws-close strong { font-size: clamp(26px, 4vw, 36px); font-variant-numeric: tabular-nums; }
+.ws-price > .muted { margin: 2px 0 0; }
+.ws-chart-head { align-items: center; justify-content: space-between; margin: 24px 0 16px; }
+.ws-period { display: flex; gap: 4px; }
+.ws-period button { padding: 5px 9px; font-size: 13px; }
+.ws-detail .ws-period button[aria-pressed=true] { background: #d9f1ed; border-color: #6caaa1; color: #15594f; font-weight: 700; }
+.ws-back { justify-self: start; }
+.ws-detail figure { margin: 0; min-width: 0; }
+.ws-detail figcaption { margin: 8px 0 16px; }
+.ws-values { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(128px,100%),1fr)); gap: 12px; margin: 16px 0 0; }
+.ws-values dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }

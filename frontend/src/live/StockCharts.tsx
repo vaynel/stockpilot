@@ -30,10 +30,10 @@ function useWidth() {
 }
 
 // A chart read left to right, one point after another. The pointer or the arrow keys pick a point, and its values show beside it.
-function Plot({ label, height, count, tip, children }: { label: string; height: number; count: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
+function Plot({ label, height, count, right = 0, tip, children }: { label: string; right?: number; height: number; count: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
   const [ref, width] = useWidth()
   const [at, setAt] = useState<number | null>(null)
-  const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, width] })
+  const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, Math.max(1, width - right)] })
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
     const point = localPoint(event)
     if (point) setAt(Math.max(0, Math.min(count - 1, Math.round(scale.invert(point.x)))))
@@ -101,7 +101,7 @@ export interface CloudPoint {
   lead2_krw: number | null
 }
 // The close and its 20-day average over the cloud, which reaches 26 days past the last bar. The volume stands under them.
-export function PriceChart({ name, price, cloud, summary }: { name: string; price: PricePoint[]; cloud: CloudPoint[] | null; summary: string }) {
+export function PriceChart({ name, price, cloud, summary, priceAxis = false }: { priceAxis?: boolean; name: string; price: PricePoint[]; cloud: CloudPoint[] | null; summary: string }) {
   const points = cloud ?? price.map((p) => ({ date: p.date, lead1_krw: null, lead2_krw: null }))
   const top = 128
   const floor = 166
@@ -112,6 +112,7 @@ export function PriceChart({ name, price, cloud, summary }: { name: string; pric
     <Plot
       label={name + ' ' + summary}
       height={184}
+      right={priceAxis ? 63 : 0}
       count={points.length}
       tip={(i) => (
         <>
@@ -125,9 +126,14 @@ export function PriceChart({ name, price, cloud, summary }: { name: string; pric
     >
       {(x, width) => {
         const now = x(price.length - 1)
-        const thick = Math.max(1, width / points.length - 1.5)
+        const thick = priceAxis ? Math.max(1, Math.min(16, now / points.length * 0.65)) : Math.max(1, width / points.length - 1.5)
         return (
           <>
+            {priceAxis && y.ticks(3).map(tick => (
+              <g key={tick}><line x1={0} x2={now} y1={y(tick)} y2={y(tick)} className="sr-axis" />
+                <text x={width} y={y(tick) + 4} textAnchor="end">{Math.round(tick).toLocaleString('ko-KR')}</text>
+              </g>
+            ))}
             {!!spans.length && (
               <>
                 <Threshold id="sr-cloud" data={spans} x={(p) => x(p.i)} y0={(p) => y(p.one)} y1={(p) => y(p.two)} clipAboveTo={0} clipBelowTo={top} aboveAreaProps={{ className: 'sr-cloud-up' }} belowAreaProps={{ className: 'sr-cloud-down' }} />
@@ -142,7 +148,7 @@ export function PriceChart({ name, price, cloud, summary }: { name: string; pric
             {price.map((p, i) => (
               <Bar key={p.date} x={Math.min(Math.max(x(i) - thick / 2, 0), width - thick)} width={thick} y={floor - (p.volume / most) * 30} height={(p.volume / most) * 30} className="sr-volume" />
             ))}
-            <Dates from={day(price[0].date)} to={day(price.at(-1)!.date)} at={Math.min(now + 24, width)} y={181} />
+            <Dates from={day(price[0].date)} to={day(price.at(-1)!.date)} at={priceAxis ? now : Math.min(now + 24, width)} y={181} />
           </>
         )
       }}
