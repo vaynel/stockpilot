@@ -34,6 +34,10 @@ CLOSE_FROM = "15:45"
 LEADING_SLOT = "0930"
 
 
+def _latest(rows: list[dict], key: str) -> list[dict]:
+    return list({row[key]: row for row in rows}.values())
+
+
 def read(db: Session) -> list[dict]:
     """Every theme from Kiwoom, ranked by the change of the day. Empty without a connected Kiwoom account."""
     account = db.scalar(select(Account).where(Account.broker == "kiwoom", Account.connection_status == "connected").order_by(Account.account_id))
@@ -42,11 +46,11 @@ def read(db: Session) -> list[dict]:
     secret = decrypt_json(account.credential.secret_ciphertext)
     api = brokers.client("kiwoom", account.environment)
     token = sync._token(db, account, secret, api)
-    rows = api.themes(token)
+    rows = _latest(api.themes(token), "theme_code")
     for row in rows:
         # One call a theme. A theme whose call fails keeps no turnover and can not lead that day, and its stored stocks stay as they were.
         try:
-            row["members"] = api.theme_stocks(token, row["theme_code"])
+            row["members"] = _latest(api.theme_stocks(token, row["theme_code"]), "symbol")
             # What has been traded today in the theme's stocks: the price now times the volume so far, summed.
             row["turnover_krw"] = sum(m["price_krw"] * m["volume"] for m in row["members"])
         except BrokerError:
@@ -81,17 +85,18 @@ def members_as_of(db: Session) -> date | None:
     return db.scalar(select(func.max(ThemeStock.seen_on)))
 
 
-def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "kiwoom") -> int:
+def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "kiwoom", *, read_at: datetime | None = None) -> int:
     if rows:
+        rows = _latest(rows, "theme_code")
         try:  # which stocks the themes hold is an extra: the readings of the day are stored whether or not it can be
             with db.begin_nested():
                 store_members(db, day, rows)
-        except Exception:  # noqa: BLE001
-            log.exception("the stocks of the themes were not stored")
+        except Exception as error:  # noqa: BLE001
+            log.warning("theme members failed %s sqlstate=%s", type(error).__name__, getattr(getattr(error, "orig", None), "sqlstate", None))
         rows = [{name: value for name, value in row.items() if name != "members"} for row in rows]
-        statement = insert(ThemeDay).values([{"trade_date": day, "slot": slot, "source": source, **row} for row in rows])
+        statement = insert(ThemeDay).values([{"trade_date": day, "slot": slot, "source": source, "read_at": read_at, **row} for row in rows])
         db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "slot", "theme_code"], set_={
-            c: statement.excluded[c] for c in ("name", "stock_count", "rising_count", "falling_count", "change_pct", "period_return_pct", "main_stocks", "turnover_krw", "source")}))
+            c: statement.excluded[c] for c in ("name", "stock_count", "rising_count", "falling_count", "change_pct", "period_return_pct", "main_stocks", "turnover_krw", "source", "read_at")}))
         db.commit()
     return len(rows)
 
@@ -113,7 +118,7 @@ def collect_due(db: Session, moment: datetime) -> int:
     if not slot:
         return 0
     try:
-        return store(db, moment.astimezone(KST).date(), slot, read(db))
+        return store(db, moment.astimezone(KST).date(), slot, read(db), read_at=now())
     except BrokerError:
         db.rollback()
         return 0
@@ -144,7 +149,7 @@ def main() -> None:
     forced = parser.parse_args().close
     with session_factory()() as db:
         moment = now()
-        print("themes", store(db, moment.astimezone(KST).date(), "close", read(db)) if forced else collect_due(db, moment))
+        print("themes", store(db, moment.astimezone(KST).date(), "close", read(db), read_at=now()) if forced else collect_due(db, moment))
 
 
 if __name__ == "__main__":

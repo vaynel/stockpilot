@@ -76,6 +76,11 @@ def check_watcher(db: Session, moment: datetime) -> bool:
     return True
 
 
+def report_failure(job: str, error: Exception) -> None:
+    sqlstate = getattr(getattr(error, "orig", None), "sqlstate", None)
+    print(job, type(error).__name__, *(["sqlstate", sqlstate] if sqlstate else []))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--force", action="store_true", help="read outside trading hours too")
@@ -93,7 +98,7 @@ def main() -> None:
                 print("themes", themes_read)
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
-            print("themes failed", type(error).__name__)
+            report_failure("themes failed", error)
         for name, job in (("daily bars", daily.collect_due), ("cash flows", cashflow.collect_due), ("market series", series.collect_due)):
             try:
                 done = job(db, now())
@@ -101,35 +106,35 @@ def main() -> None:
                     print(name, done)
             except Exception as error:  # noqa: BLE001  one job must not fail the collection of accounts
                 db.rollback()
-                print(name, "failed", type(error).__name__)
+                report_failure(f"{name} failed", error)
         try:  # filings of the held and watched stocks: a stock is asked again six hours after its last reading
             filed = disclosures.collect_due(db, now())
             if filed and (filed["read"] or filed["failed"]):
                 print("disclosures", {name: len(value) if name == "new_risk" else value for name, value in filed.items()})
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
-            print("disclosures failed", type(error).__name__)
+            report_failure("disclosures failed", error)
         try:  # conditions of stock reports whose day has come. On a database without the table yet this fails and the run goes on.
             judged = checks.judge_due(db)
             if judged:
                 print("report checks", judged)
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
-            print("report checks failed", type(error).__name__)
+            report_failure("report checks failed", error)
         try:  # the record of passed-over candidates is kept for a while and then goes
             pruned = planner.prune_skips(db, now().astimezone(KST).date())
             if pruned:
                 print("old skipped candidates removed", pruned)
         except Exception as error:  # noqa: BLE001  housekeeping must not fail the collection of accounts
             db.rollback()
-            print("skipped candidates not pruned", type(error).__name__)
+            report_failure("skipped candidates not pruned", error)
         try:
             read = investors.collect_due(db, now())
             if read:
                 print("investor daily", read)
         except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
             db.rollback()
-            print("investor daily failed", type(error).__name__)
+            report_failure("investor daily failed", error)
 
 
 if __name__ == "__main__":

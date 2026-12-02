@@ -191,6 +191,7 @@ T = {  # texts of one table's column
     "factor_stats.day_count": "잰 거래일 수", "factor_stats.horizon_days": "값이 나온 뒤 보유한 거래일 수", "factor_stats.ic": "정보계수의 평균", "factor_stats.ic_ir": "정보계수의 평균을 흔들림으로 나눈 값",
     "factor_stats.fifths": "다섯 묶음의 이후 수익률 (%)", "factor_stats.monthly": "월별 값. `[{month, ic}]`", "factor_stats.turnover_pct": "가장 큰 묶음이 하루 사이에 바뀌는 비율 (%)", "factor_stats.condition": "조건 팩터의 결과. 맞은 횟수와 비율, 맞은 날과 아닌 날의 수익률",
     "supply_snapshots.slot": "읽은 시각. `0935`, `1005`, `1125`, `1325`, `1435`, `1535`", "supply_snapshots.taken_at": "읽은 시각", "supply_leaders.source": "기록한 곳. 지금은 `myfin:scalp_radar`뿐이다",
+    "theme_days.read_at": "증권사에서 수집을 마친 시각. 기존 기록은 비워 둔다",
     "theme_days.slot": "`0930` 또는 `close`", "theme_days.theme_code": "증권사의 테마 코드", "theme_days.stock_count": "구성 종목 수", "theme_days.rising_count": "오른 종목 수", "theme_days.falling_count": "내린 종목 수",
     "account_ratio_limits.account_id": "계좌", "account_ratio_limits.max_order_pct": "주문 한 건의 최대 금액이 평가자산에서 차지하는 비율 (%). 0보다 크고 100 이하다",
     "assignment_ratio_limits.assignment_id": "배정", "assignment_ratio_limits.budget_pct": "배정의 예산이 평가자산에서 차지하는 비율 (%). 0보다 크고 100 이하다",

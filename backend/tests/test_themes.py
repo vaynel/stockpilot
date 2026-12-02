@@ -1,4 +1,6 @@
 """Which stocks a theme holds: read with the theme's turnover, and used by the portfolio report to weigh the holdings by theme."""
+from datetime import datetime
+
 from sqlalchemy import select
 
 from app.auth import now
@@ -93,3 +95,25 @@ def test_the_readings_of_the_day_are_stored_even_when_the_stocks_of_the_themes_c
     with session_factory()() as db:
         assert themes.store(db, now().astimezone(KST).date(), "close", themes.read(db)) == 1
         assert [t.theme_code for t in db.scalars(select(ThemeDay))] == ["100"] and members(db) == {}
+
+
+def test_store_repeated_theme_code(client):
+    day = now().astimezone(KST).date()
+    row = {"theme_code": "T", "name": "첫 응답", "stock_count": 1, "rising_count": 1,
+           "falling_count": 0, "change_pct": 1}
+    with session_factory()() as db:
+        assert themes.store(db, day, "0930", [row, {**row, "name": "마지막 응답"}]) == 1
+        assert db.scalars(select(ThemeDay)).one().name == "마지막 응답"
+
+
+def test_collect_records_completion_time_and_counts_each_member_once(signed_in, fake, monkeypatch):
+    assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
+    start = datetime(2026, 12, 2, 9, 35, tzinfo=KST)
+    end = start.replace(minute=36)
+    monkeypatch.setattr(themes, "now", lambda: end)
+    fake.themes = {"T": ("테마", 1, [("005930", "종목", 2, 3), ("005930", "종목", 3, 4)])}
+    with session_factory()() as db:
+        assert themes.collect_due(db, start) == 1
+        row = db.scalars(select(ThemeDay)).one()
+        assert (row.slot, row.read_at, row.turnover_krw) == ("0930", end, 12)
+        assert members(db) == {"T": ["005930"]}
