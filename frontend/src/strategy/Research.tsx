@@ -1,3 +1,4 @@
+import { Bar, LinePath } from '@visx/shape'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Frame, Sheet } from '../workspace/Frame'
@@ -112,7 +113,7 @@ function StrategyArt({ strategy }: { strategy: Strategy }) {
           {a.lineLabel}
         </text>
       )}
-      <polyline points={a.price} className="art-price" />
+      <LinePath data={a.price.trim().split(/\s+/).map(pair => pair.split(',').map(Number))} x={p => p[0]} y={p => p[1]} className="art-price" />
       {a.buy && mark('매수', a.buy)}
       {mark('매도', a.sell)}
     </svg>
@@ -816,10 +817,9 @@ function Analysis({ latest, history, strategy }: { latest: Execution; history: E
   const all = [...curve.strategy, ...curve.baseline]
   const high = Math.max(...all, 0.5)
   const low = Math.min(...all, -0.5)
-  const x = (i: number) => 8 + (i * 584) / (curve.strategy.length - 1)
+  const x = (i: number) => 56 + (i * 526) / (curve.strategy.length - 1)
   const y = (v: number) => 22 + ((high - v) / (high - low)) * 106
   const deep = Math.min(...curve.drawdown)
-  const line = (values: number[]) => values.map((v, i) => x(i) + ',' + y(v)).join(' ')
   return (
     <>
       <section className="card" aria-labelledby="metrics-title">
@@ -846,10 +846,11 @@ function Analysis({ latest, history, strategy }: { latest: Execution; history: E
       <section className="card" aria-labelledby="curve-title">
         <h2 id="curve-title">자산 곡선과 낙폭</h2>
         <svg className="curve" viewBox="0 0 600 190" role="img" aria-label={'검증 기간의 자산 곡선. 전략 ' + pct(latest.net) + ', 기준 전략 ' + pct(latest.base) + ', 최대 낙폭 ' + pct(deep)}>
-          <line x1="8" x2="592" y1={y(0)} y2={y(0)} className="curve-zero" />
-          <polyline points={line(curve.baseline)} className="curve-base" />
-          <polyline points={line(curve.strategy)} className="curve-main" />
-          {curve.drawdown.map((d, i) => (d < 0 ? <rect key={i} x={x(i) - 10} y="140" width="20" height={Math.min(40, (-d / Math.max(-deep, 0.01)) * 40)} className="curve-dd" /> : null))}
+          {[high, 0, low].filter(v => v === 0 || Math.abs(y(v) - y(0)) >= 14).map(v => <text key={v} x="48" y={y(v) + 4} textAnchor="end" className="curve-label">{pct(v)}</text>)}
+          <line x1="56" x2="592" y1={y(0)} y2={y(0)} className="curve-zero" />
+          <LinePath data={curve.baseline} x={(_, i) => x(i)} y={y} className="curve-base" />
+          <LinePath data={curve.strategy} x={(_, i) => x(i)} y={y} className="curve-main" />
+          {curve.drawdown.map((d, i) => (d < 0 ? <Bar key={i} x={x(i) - 10} y="140" width="20" height={Math.min(40, (-d / Math.max(-deep, 0.01)) * 40)} className="curve-dd" /> : null))}
           <text x="8" y="10" className="curve-label main">
             전략 {pct(latest.net)}
           </text>
@@ -1519,10 +1520,9 @@ function Spark({ code, change }: { code: string; change: number }) {
   closes[4] = closes[3] + change * 2
   const low = Math.min(...closes)
   const span = Math.max(...closes) - low || 1
-  const points = closes.map((c, i) => i * 16 + 2 + ',' + (18 - ((c - low) / span) * 16)).join(' ')
   return (
     <svg className={'spark ' + (change > 0 ? 'buy' : change < 0 ? 'sell' : '')} viewBox="0 0 68 20" role="img" aria-label={'최근 5일 ' + (change > 0 ? '상승' : change < 0 ? '하락' : '보합') + ' 마감'}>
-      <polyline points={points} />
+      <LinePath data={closes} x={(_, i) => i * 16 + 2} y={c => 18 - (c - low) / span * 16} />
     </svg>
   )
 }

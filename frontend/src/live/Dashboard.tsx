@@ -1,3 +1,4 @@
+import { WeeklyReturnChart } from '../WeeklyReturnChart'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Crumb } from '../workspace/Frame'
@@ -52,32 +53,6 @@ const short = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
 const money = (value: string | null) => (value === null ? '미확인' : won(Math.round(Number(value))))
 
 // The change of the total since the last day before this week, one point per day.
-function WeekLine({ days, goal }: { days: Board['week']['days']; goal: number | null }) {
-  const values = [0, ...days.map((d) => d.return_pct ?? 0)]
-  const high = Math.max(...values, 0.5, goal ?? 0)
-  const low = Math.min(...values, -0.5)
-  const x = (i: number) => 12 + (i * 376) / Math.max(1, values.length - 1)
-  const y = (v: number) => 12 + ((high - v) / (high - low)) * 56
-  const last = values.at(-1)!
-  return (
-    <svg className="weekly-return" viewBox="0 0 400 80" role="img" aria-label={'이번 주 수익률: ' + days.map((d) => short(d.date) + ' ' + (d.return_pct ?? 0).toFixed(2) + '%').join(', ') + (goal !== null ? ', 목표 ' + goal.toFixed(2) + '%' : '')}>
-      <line x1="12" x2="388" y1={y(0)} y2={y(0)} stroke="var(--border)" strokeDasharray="4 4" />
-      {goal !== null && (
-        <>
-          <line x1="12" x2="388" y1={y(goal)} y2={y(goal)} stroke="var(--secondary)" strokeDasharray="2 4" />
-          <text x="388" y={y(goal) + 12} textAnchor="end" fontSize="9" fill="var(--secondary)">
-            목표
-          </text>
-        </>
-      )}
-      <polyline points={values.map((v, i) => x(i) + ',' + y(v)).join(' ')} fill="none" stroke={last >= 0 ? 'var(--up)' : 'var(--down)'} strokeWidth="2" />
-      {values.map((v, i) => (
-        <circle key={i} cx={x(i)} cy={y(v)} r={i === values.length - 1 ? 4 : 2.5} fill={last >= 0 ? 'var(--up)' : 'var(--down)'} />
-      ))}
-    </svg>
-  )
-}
-
 // A month of realized profit. A day opens the fills of that day.
 function Calendar({ board, month, onMonth }: { board: Board; month: string; onMonth: (month: string) => void }) {
   const today = board.today
@@ -323,7 +298,7 @@ export function Dashboard() {
                 <h2>이번 주 수익률</h2>
                 {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
               </div>
-              {week.length && board.week.base_equity_krw ? <WeekLine days={week} goal={goal} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
+              {week.some(d => d.return_pct !== null) && board.week.base_equity_krw ? <WeeklyReturnChart days={week} goal={goal} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
               <div className="kpi-foot">
                 <small>{board.week.start === board.today ? short(board.today) : short(board.week.start) + ' ~ ' + short(board.today)}</small>
                 <small>

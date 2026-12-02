@@ -791,6 +791,8 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(detail.locator('.metrics')).toContainText('+72,000원')
   await expect(detail.locator('.metrics')).toContainText('24주')
   await expect(detail.getByRole('region', { name: '평가손익 추이' })).toContainText('2026-11-02 ~ 2026-11-04')
+  const pnl = detail.getByRole('region', { name: '평가손익 추이' })
+  await expect.poll(() => pnl.evaluate(el => el.querySelector('.chart-scale')!.getBoundingClientRect().right <= el.querySelector('svg')!.getBoundingClientRect().left)).toBe(true)
   await expect(detail.getByRole('region', { name: '주가 차트' })).toContainText('현재 손절선 79,000원')
   await detail.getByLabel('시작일').fill('2026-11-02')
   await detail.getByLabel('종료일').fill('2026-11-04')
@@ -2291,7 +2293,7 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
     const axes = report.locator('.sr-part').filter({ has: page.getByRole('heading', { name: /^(RSI 14일|MACD 12, 26, 9)$/ }) }).locator('line.sr-axis')
     await expect(axes).toHaveCount(3)
     await expect.poll(() => axes.evaluateAll(lines => lines.every(line =>
-      Math.abs(Number(line.getAttribute('x2')) - line.closest('svg')!.getBoundingClientRect().width) <= 1
+      Math.abs(line.getBoundingClientRect().right - line.closest('svg')!.getBoundingClientRect().right) <= 1
     ))).toBe(true)
     for (const part of await report.locator('.sr-part, .sr-returns, .data-table-wrap').all()) expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   }
@@ -2886,6 +2888,7 @@ test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', as
   await expect(page).toHaveURL(/group=7&stock=000660/)
   await expect(page.getByText('미보유', { exact: true })).toBeVisible()
   const chart = page.getByRole('img', { name: /20거래일 종가와 거래량/ })
+  await expect.poll(() => chart.evaluate(el => el.querySelector('.value-ticks')!.getBoundingClientRect().right < el.querySelector('.sr-line')!.getBoundingClientRect().left)).toBe(true)
   await expect(chart).toBeVisible()
   await chart.press('ArrowLeft')
   await expect(page.getByRole('status').filter({ hasText: '종가' })).toBeVisible()

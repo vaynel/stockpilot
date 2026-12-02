@@ -1,3 +1,4 @@
+import { LinePath } from '@visx/shape'
 import { profitClass, signedWon } from './portfolioData'
 import type { Holding } from './portfolioData'
 
@@ -23,27 +24,26 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
       {last ? (
         <>
           <div className="chart">
-            <svg
-              viewBox="0 0 610 152"
-              preserveAspectRatio="none"
-              role="img"
-              aria-label={
-                holding.name +
-                ' 평가손익 추이, ' +
-                points.length +
-                '거래일, 마지막 평가손익 ' +
-                signedWon(last.profit)
-              }
-            >
-              {ticks.map((tick) => (
-                <line key={tick} x1="0" x2="610" y1={y(tick)} y2={y(tick)} className="gridline" />
-              ))}
-              <polyline
-                points={points.map((p, i) => x(i) + ',' + y(p.profit)).join(' ')}
-                className="trend-line"
-              />
-            </svg>
-            <span className={'chart-end ' + profitClass(last.profit)} style={{ left: 'calc((100% - 88px) * ' + x(points.length - 1) / 610 + ')', top: (y(last.profit) / 152) * 100 + '%' }} aria-hidden="true" />
+            <div className="profit-plot">
+              <svg
+                viewBox="0 0 610 152"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={
+                  holding.name +
+                  ' 평가손익 추이, ' +
+                  points.length +
+                  '거래일, 마지막 평가손익 ' +
+                  signedWon(last.profit)
+                }
+              >
+                {ticks.map((tick) => (
+                  <line key={tick} x1="0" x2="610" y1={y(tick)} y2={y(tick)} className="gridline" />
+                ))}
+                <LinePath data={points} x={(_, i) => x(i)} y={p => y(p.profit)} className="trend-line" />
+              </svg>
+              <span className={'chart-end ' + profitClass(last.profit)} style={{ left: x(points.length - 1) / 610 * 100 + '%', top: (y(last.profit) / 152) * 100 + '%' }} aria-hidden="true" />
+            </div>
             <div className="chart-scale" aria-hidden="true">
               {labels.map((tick) => (
                 <span key={tick} style={{ top: (y(tick) / 152) * 100 + '%' }}>
@@ -51,10 +51,10 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
                 </span>
               ))}
             </div>
-          </div>
-          <div className="chart-dates">
-            <span>{points[0].date}</span>
-            {points.length > 1 && <span>{last.date}</span>}
+            <div className="chart-dates">
+              <span>{points[0].date}</span>
+              {points.length > 1 && <span>{last.date}</span>}
+            </div>
           </div>
           <details>
             <summary>일별 손익 내역 ({points.length}일)</summary>

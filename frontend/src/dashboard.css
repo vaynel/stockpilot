@@ -23,7 +23,9 @@
 .kpi .section-head { margin: 0; }
 .kpi .section-head strong.buy { font-size: 16px; }
 .kpi .amount { line-height: 40px; white-space: nowrap; }
-.weekly-return { display: block; max-width: 100%; height: auto; }
+.weekly-return { width: 100%; min-width: 0; height: 108px; }
+.weekly-return svg { display: block; }
+.weekly-return text { fill: var(--secondary); font-size: 11px; }
 .kpi-foot, .calendar-legend, .equity-total, .journal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dashboard-middle { margin-block: 24px; }
 .dashboard .section-head > a, .month-nav, .calendar-legend, .equity-total span { color: var(--secondary); font-size: 12px; }

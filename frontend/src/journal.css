@@ -21,17 +21,18 @@
 .daily-journal .replay, .daily-journal .day-summary { margin-top: 24px; }
 .replay .section-head { flex-wrap: wrap; }
 .execution { gap: 8px 16px; }
-.replay-chart { margin: 24px 0 16px; display: grid; grid-template-columns: minmax(0,1fr) 104px; column-gap: 8px; }
-.replay-chart .plot, .replay-chart .scale { height: 104px; position: relative; display: flex; flex-direction: column; justify-content: space-between; }
+.replay-chart { margin: 24px 0 16px; display: grid; grid-template-columns: max-content minmax(0,1fr); column-gap: 8px; }
+.replay-chart .plot, .replay-chart .plot { grid-area: 1 / 2; }
+.replay-chart .scale { grid-area: 1 / 1; height: 104px; position: relative; display: flex; flex-direction: column; justify-content: space-between; }
 .plot i { border-top: 1px solid var(--divider); }
 .plot .price-path { position: absolute; inset: -1px 4px; width: calc(100% - 8px); height: 106px; }
 .fill-point { position: absolute; right: 0; transform: translateY(-50%); }
-.replay-chart .scale { height: 120px; margin-top: -8px; font-size: 12px; text-align: right; color: var(--secondary); }
-.replay-chart figcaption { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary); }
+.replay-chart .plot { grid-area: 1 / 2; }
+.replay-chart .scale { grid-area: 1 / 1; height: 120px; margin-top: -8px; font-size: 12px; text-align: right; color: var(--secondary); }
+.replay-chart figcaption { grid-column: 2; display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary); }
 .stock-note { margin-top: 16px; }
 .daily-journal .stock-note textarea { margin-bottom: 0; }
 .day-summary h2 label { color: inherit; font: inherit; }
 @media(max-width:850px) {
   .journal-overview { grid-template-columns: minmax(0,1fr); }
-  .replay-chart { grid-template-columns: minmax(0,1fr) 72px; }
 }

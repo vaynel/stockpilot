@@ -15,13 +15,13 @@ export const signedPct = (value: number, unit = '%') => (value > 0 ? '+' : value
 const qty = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '주'
 
 // A chart read left to right, one point after another. The pointer or the arrow keys pick a point, and its values show beside it.
-function Plot({ label, height, count, right = 0, tip, children }: { label: string; right?: number; height: number; count: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
+function Plot({ label, height, count, left, tip, children }: { label: string; left: number; height: number; count: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
   const [ref, width] = useChartWidth()
   const [at, setAt] = useState<number | null>(null)
-  const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, Math.max(1, width - right)] })
+  const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, Math.max(1, width - left)] })
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
     const point = localPoint(event)
-    if (point) setAt(Math.max(0, Math.min(count - 1, Math.round(scale.invert(point.x)))))
+    if (point) setAt(Math.max(0, Math.min(count - 1, Math.round(scale.invert(point.x - left)))))
   }
   function step(event: KeyboardEvent) {
     const move = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
@@ -33,17 +33,27 @@ function Plot({ label, height, count, right = 0, tip, children }: { label: strin
   return (
     <div className="sr-plot" ref={ref}>
       <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
-        {children(scale, width)}
-        {at !== null && <line x1={scale(at)} x2={scale(at)} y1={0} y2={height} className="sr-cross" />}
+        <g transform={`translate(${left},0)`}>{children(scale, Math.max(1, width - left))}</g>
+        {at !== null && <line x1={left + scale(at)} x2={left + scale(at)} y1={0} y2={height} className="sr-cross" />}
       </svg>
       {at !== null && (
-        <TooltipWithBounds key={at} left={scale(at)} top={0} unstyled applyPositionStyle className="sr-tip" role="status">
+        <TooltipWithBounds key={at} left={left + scale(at)} top={0} unstyled applyPositionStyle className="sr-tip" role="status">
           {tip(at)}
         </TooltipWithBounds>
       )}
     </div>
   )
 }
+const compactQty = new Intl.NumberFormat('ko-KR', { notation: 'compact' })
+const tickNumber = (value: number) => value.toLocaleString('ko-KR', { maximumFractionDigits: 2 })
+const axisWidth = (ticks: number[]) => Math.max(22, ...ticks.map(t => tickNumber(t).length * 8 + 8))
+
+function TickLabels({ ticks, y }: { ticks: number[]; y: (value: number) => number }) {
+  return <g className="value-ticks" textAnchor="end">
+    {ticks.map(t => <text key={t} x={-6} y={y(t)} dy="0.35em">{tickNumber(t)}</text>)}
+  </g>
+}
+
 const Dates = ({ from, to, at, y }: { from: string; to: string; at: number; y: number }) => (
   <>
     <text x={0} y={y}>
@@ -91,13 +101,14 @@ export function PriceChart({ name, price, cloud, summary, priceAxis = false }: {
   const top = 128
   const floor = 166
   const y = scaleLinear<number>({ domain: spread([...price.flatMap((p) => [p.close_krw, p.ma20]), ...points.flatMap((p) => [p.lead1_krw, p.lead2_krw])]), range: [top, 6] })
-  const most = Math.max(...price.map((p) => p.volume), 1)
+  const ticks = y.ticks(3).filter(Number.isInteger)
+  const most = Math.max(...price.map((p) => p.volume), 0)
   const spans = points.map((p, i) => ({ i, one: p.lead1_krw, two: p.lead2_krw })).filter((p): p is { i: number; one: number; two: number } => p.one !== null && p.two !== null)
   return (
     <Plot
       label={name + ' ' + summary}
       height={184}
-      right={priceAxis ? 63 : 0}
+      left={Math.max(axisWidth(ticks), (compactQty.format(most).length + 1) * 10 + 8)}
       count={points.length}
       tip={(i) => (
         <>
@@ -114,11 +125,10 @@ export function PriceChart({ name, price, cloud, summary, priceAxis = false }: {
         const thick = priceAxis ? Math.max(1, Math.min(16, now / points.length * 0.65)) : Math.max(1, width / points.length - 1.5)
         return (
           <>
-            {priceAxis && y.ticks(3).map(tick => (
-              <g key={tick}><line x1={0} x2={now} y1={y(tick)} y2={y(tick)} className="sr-axis" />
-                <text x={width} y={y(tick) + 4} textAnchor="end">{Math.round(tick).toLocaleString('ko-KR')}</text>
-              </g>
+            {ticks.map(tick => (
+              <line key={tick} x1={0} x2={width} y1={y(tick)} y2={y(tick)} className="sr-axis" />
             ))}
+            <TickLabels ticks={ticks} y={y} />
             {!!spans.length && (
               <>
                 <Threshold id="sr-cloud" data={spans} x={(p) => x(p.i)} y0={(p) => y(p.one)} y1={(p) => y(p.two)} clipAboveTo={0} clipBelowTo={top} aboveAreaProps={{ className: 'sr-cloud-up' }} belowAreaProps={{ className: 'sr-cloud-down' }} />
@@ -130,8 +140,9 @@ export function PriceChart({ name, price, cloud, summary, priceAxis = false }: {
             <LinePath data={price} x={(_, i) => x(i)} y={(p) => y(p.close_krw)} className="sr-line" />
             {points.length > price.length && <line x1={now} x2={now} y1={6} y2={top} className="sr-axis" />}
             <line x1={0} x2={width} y1={top + 2} y2={top + 2} className="sr-axis" />
+            <text x={-6} y={floor - 20} textAnchor="end">{compactQty.format(most)}주</text>
             {price.map((p, i) => (
-              <Bar key={p.date} x={Math.min(Math.max(x(i) - thick / 2, 0), width - thick)} width={thick} y={floor - (p.volume / most) * 30} height={(p.volume / most) * 30} className="sr-volume" />
+              <Bar key={p.date} x={Math.min(Math.max(x(i) - thick / 2, 0), width - thick)} width={thick} y={floor - (p.volume / (most || 1)) * 30} height={(p.volume / (most || 1)) * 30} className="sr-volume" />
             ))}
             <Dates from={day(price[0].date)} to={day(price.at(-1)!.date)} at={priceAxis ? now : Math.min(now + 24, width)} y={181} />
           </>
@@ -146,6 +157,7 @@ export function RsiChart({ data, high, low, summary }: { data: { date: string; v
   return (
     <Plot
       label={summary}
+      left={axisWidth([high, low])}
       height={68}
       count={data.length}
       tip={(i) => (
@@ -159,6 +171,7 @@ export function RsiChart({ data, high, low, summary }: { data: { date: string; v
         <>
           <rect x={0} width={width} y={y(100)} height={y(high) - y(100)} className="sr-band-up" />
           <rect x={0} width={width} y={y(low)} height={y(0) - y(low)} className="sr-band-down" />
+          <TickLabels ticks={[high, low]} y={y} />
           {[high, low].map((v) => (
             <line key={v} x1={0} x2={width} y1={y(v)} y2={y(v)} className="sr-axis" />
           ))}
@@ -176,6 +189,7 @@ export function MacdChart({ data, summary }: { data: { date: string; macd: numbe
   return (
     <Plot
       label={summary}
+      left={axisWidth(y.ticks(3))}
       height={84}
       count={data.length}
       tip={(i) => (
@@ -191,6 +205,7 @@ export function MacdChart({ data, summary }: { data: { date: string; macd: numbe
         const thick = Math.max(1, width / data.length - 1.5)
         return (
           <>
+            <TickLabels ticks={y.ticks(3)} y={y} />
             {data.map((p, i) => p.hist !== null && <Bar key={p.date} x={Math.min(Math.max(x(i) - thick / 2, 0), width - thick)} width={thick} y={Math.min(y(p.hist), y(0))} height={Math.max(1, Math.abs(y(p.hist) - y(0)))} className={p.hist >= 0 ? 'sr-hist-up' : 'sr-hist-down'} />)}
             <line x1={0} x2={width} y1={y(0)} y2={y(0)} className="sr-axis" />
             <LinePath data={line((p) => p.signal)} x={(p) => x(p.i)} y={(p) => y(p.v)} className="sr-average" />
@@ -207,6 +222,7 @@ export function DayChart({ data, before, summary }: { data: { time: string; clos
   return (
     <Plot
       label={summary}
+      left={axisWidth(y.ticks(3))}
       height={84}
       count={data.length}
       tip={(i) => (
@@ -218,6 +234,7 @@ export function DayChart({ data, before, summary }: { data: { time: string; clos
     >
       {(x, width) => (
         <>
+          <TickLabels ticks={y.ticks(3).filter(Number.isInteger)} y={y} />
           <line x1={0} x2={width} y1={y(before)} y2={y(before)} className="sr-axis" />
           <LinePath data={data} x={(_, i) => x(i)} y={(p) => y(p.close_krw)} className="sr-line" />
           <Dates from={data[0].time} to={data.at(-1)!.time} at={width} y={81} />
@@ -231,7 +248,7 @@ export function DayChart({ data, before, summary }: { data: { time: string; clos
 export function SupplyChart({ data, summary }: { data: { date: string; foreign_qty: number; institution_qty: number }[]; summary: string }) {
   const [ref, width] = useChartWidth()
   const [at, setAt] = useState<number | null>(null)
-  const left = 48
+  const left = 61
   const band = scaleBand<number>({ domain: data.map((_, i) => i), range: [left, width], padding: 0.2 })
   const rows = [
     ['외국인', (p: (typeof data)[number]) => p.foreign_qty, 26],
@@ -252,14 +269,16 @@ export function SupplyChart({ data, summary }: { data: { date: string; foreign_q
     <div className="sr-plot" ref={ref}>
       <svg width={width} height={104} role="img" aria-label={summary} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
         {rows.map(([name, value, zero]) => {
-          const most = Math.max(...data.map((p) => Math.abs(value(p))), 1)
+          const most = Math.max(...data.map((p) => Math.abs(value(p))), 0)
           return (
             <g key={name}>
-              <text x={0} y={zero + 4}>
+              <text x={left - 6} y={zero + 4} textAnchor="end">
                 {name}
               </text>
+              <text x={left - 6} y={zero - 14} textAnchor="end">{compactQty.format(most)}</text>
+              <text x={left - 6} y={zero + 20} textAnchor="end">{most > 0 ? '−' + compactQty.format(most) : ''}</text>
               {data.map((p, i) => {
-                const height = Math.max(1, (Math.abs(value(p)) / most) * 22)
+                const height = Math.max(1, (Math.abs(value(p)) / (most || 1)) * 22)
                 return <Bar key={p.date} x={band(i)} width={band.bandwidth()} y={value(p) > 0 ? zero - height : zero} height={height} rx={1.5} className={value(p) > 0 ? 'sr-up' : value(p) < 0 ? 'sr-down' : 'sr-volume'} />
               })}
             </g>
@@ -311,23 +330,27 @@ const amount = (won: number) => (Math.abs(won) >= 1e12 ? (won / 1e12).toFixed(2)
 // Three years of sales and of operating profit. Each has its own scale and its own heading: one axis for both would hide the smaller.
 export function FinanceChart({ years }: { years: { year: number; revenue_krw: number | null; operating_krw: number | null }[] }) {
   const [ref, width] = useChartWidth()
+  const stacked = width < 460
+  const panelWidth = stacked ? width : width / 2 - 8
   const parts = [
     ['매출', years.map((y) => y.revenue_krw)],
     ['영업이익', years.map((y) => y.operating_krw)],
   ] as const
   return (
     <div className="sr-plot" ref={ref}>
-      <svg width={width} height={112} role="img" aria-label={parts.map(([name, values]) => name + ' ' + years.map((y, i) => y.year + '년 ' + (values[i] === null ? '없음' : amount(values[i]!) + (Math.abs(values[i]!) >= 1e12 ? '조 원' : '억 원'))).join(', ')).join('. ')}>
+      <svg width={width} height={stacked ? 224 : 112} role="img" aria-label={parts.map(([name, values]) => name + ' ' + years.map((y, i) => y.year + '년 ' + (values[i] === null ? '없음' : amount(values[i]!) + (Math.abs(values[i]!) >= 1e12 ? '조 원' : '억 원'))).join(', ')).join('. ')}>
         {parts.map(([name, values], n) => {
           const known = values.filter((v): v is number => v !== null)
           if (!known.length) return null
           const unit = Math.max(...known.map(Math.abs)) >= 1e12 ? 1e12 : 1e8
-          const left = n * (width / 2 + 8)
-          const band = scaleBand<number>({ domain: years.map((y) => y.year), range: [left, left + width / 2 - 8], padding: 0.35 })
-          const y = scaleLinear<number>({ domain: [Math.min(0, ...known), Math.max(0, ...known)], range: [80, 32] })
+          const y = scaleLinear<number>({ domain: [Math.min(0, ...known) / unit, Math.max(0, ...known) / unit], range: [80, 32] })
+          const ticks = y.ticks(2)
+          const axis = axisWidth(ticks)
+          const band = scaleBand<number>({ domain: years.map(v => v.year), range: [axis, panelWidth], padding: 0.35 })
           return (
-            <g key={name}>
-              <text x={left} y={12}>
+            <g key={name} transform={`translate(${stacked ? 0 : n * (panelWidth + 16)},${stacked ? n * 112 : 0})`}>
+              <g transform={`translate(${axis},0)`}><TickLabels ticks={ticks} y={y} /></g>
+              <text x={0} y={12}>
                 {name} ({unit === 1e12 ? '조 원' : '억 원'})
               </text>
               {years.map((one, i) => {
@@ -338,8 +361,8 @@ export function FinanceChart({ years }: { years: { year: number; revenue_krw: nu
                   <g key={one.year}>
                     {value !== null && (
                       <>
-                        <Bar x={mid - thick / 2} width={thick} y={Math.min(y(value), y(0))} height={Math.max(1, Math.abs(y(value) - y(0)))} rx={3} className={i === years.length - 1 ? 'sr-own' : 'sr-own-past'} />
-                        <text x={mid} y={Math.min(y(value), y(0)) - 5} textAnchor="middle">
+                        <Bar x={mid - thick / 2} width={thick} y={Math.min(y(value / unit), y(0))} height={Math.max(1, Math.abs(y(value / unit) - y(0)))} rx={3} className={i === years.length - 1 ? 'sr-own' : 'sr-own-past'} />
+                        <text x={mid} y={Math.min(y(value / unit), y(0)) - 5} textAnchor="middle">
                           {unit === 1e12 ? (value / 1e12).toFixed(2) : Math.round(value / 1e8).toLocaleString('ko-KR')}
                         </text>
                       </>

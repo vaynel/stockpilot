@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useChartWidth } from './useChartWidth'
 import { Bar, LinePath } from '@visx/shape'
 import { won } from '../orders'
 import { Frame } from '../workspace/Frame'
@@ -72,24 +73,28 @@ function Chart({ title, rows, max, format, note }: { title: string; rows: ChartR
 }
 
 function PerformanceChart({ series }: { series: NonNullable<Facts['versus']> }) {
+  const [ref, width] = useChartWidth()
   const points = series.points
   const hasMarket = points.some(p => p.kospi != null)
   const values = points.flatMap(p => p.kospi == null ? [p.mine] : [p.mine, p.kospi])
   const low = Math.min(100, ...values)
   const high = Math.max(100, ...values)
   const y = (value: number) => high === low ? 44 : 80 - 72 * (value - low) / (high - low)
-  const x = (i: number) => 4 + i * 292 / (points.length - 1)
+  const ticks = [...new Set([low, 100, high])].filter(v => v === 100 || Math.abs(y(v) - y(100)) >= 15)
+  const left = Math.max(...ticks.map(v => v.toFixed(1).length * 8)) + 8
+  const x = (i: number) => left + i * (width - left - 4) / Math.max(1, points.length - 1)
   const last = points[points.length - 1]
   const description = points.map(p => p.label + ' 계좌 ' + p.mine.toFixed(1) + (p.kospi != null ? ', 코스피 ' + p.kospi.toFixed(1) : '')).join('. ')
   return <figure className="pf-chart pf-trend" aria-label="주별 계좌와 코스피 추이">
     <figcaption>주별 누적 성과</figcaption>
     <div className="pf-legend"><span>계좌 {last.mine.toFixed(1)}</span>{hasMarket && <span>코스피 {last.kospi == null ? '미측정' : last.kospi.toFixed(1)}</span>}</div>
-    <svg viewBox="0 0 300 88" role="img" aria-label={description} preserveAspectRatio="none">
-      <line x1={0} x2={300} y1={y(100)} y2={y(100)} stroke="#ccd6db" />
+    <div ref={ref}><svg width={width} height={88} role="img" aria-label={description}>
+      {ticks.map(v => <text key={v} x={left - 6} y={y(v) + 3} textAnchor="end" fill="var(--secondary)" fontSize={11}>{v.toFixed(1)}</text>)}
+      <line x1={left} x2={width} y1={y(100)} y2={y(100)} stroke="#ccd6db" />
       {hasMarket && <LinePath data={points} defined={p => p.kospi != null} x={(_, i) => x(i)} y={p => y(p.kospi!)} stroke="#738696" strokeWidth={1.8} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
       <LinePath data={points} x={(_, i) => x(i)} y={p => y(p.mine)} stroke="var(--pf-teal)" strokeWidth={2.3} vectorEffect="non-scaling-stroke" />
-    </svg>
-    <div className="pf-dates"><span>{points[0].label}</span><span>{last.label}</span></div>
+    </svg></div>
+    <div className="pf-dates" style={{ paddingLeft: left }}><span>{points[0].label}</span><span>{last.label}</span></div>
     <small>{series.base_date ? dateOnly(series.base_date) + ' 기준값 100' : '기간 시작 기준값 100'}</small>
   </figure>
 }

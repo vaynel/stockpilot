@@ -1,3 +1,4 @@
+import { LinePath } from '@visx/shape'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { won } from '../orders'
 
@@ -18,7 +19,6 @@ export interface ChartFill {
 }
 
 const H = 240
-const pad = { left: 8, right: 64, top: 20, bottom: 24 }
 const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))
 const sideName = { buy: '매수', sell: '매도' } as const
 const priced = (value: number) => won(Math.round(value))
@@ -50,10 +50,10 @@ export function TradeChart({ name, bars, fills }: { name: string; bars: ChartBar
   const span = top - bottom || top * 0.01 || 1
   const high = top + span * 0.08
   const low = bottom - span * 0.08
+  const pad = { left: Math.max(48, Math.round(high).toLocaleString('ko-KR').length * 8 + 8), right: 8, top: 20, bottom: 24 }
   const x = (clock: string) => pad.left + ((minutes(clock) - first) / (last - first)) * (W - pad.left - pad.right)
   const y = (price: number) => pad.top + ((high - price) / (high - low)) * (H - pad.top - pad.bottom)
-  const line = bars.map((b, i) => (i ? 'L' : 'M') + x(b.time).toFixed(1) + ' ' + y(b.close).toFixed(1)).join(' ')
-  const levels = [top, (top + bottom) / 2, bottom]
+  const levels = [...new Set([top, (top + bottom) / 2, bottom])]
   // A few fills carry their label on the chart. More than that would cover the line, so they are read from the table and the pointer.
   const labelled = fills.length <= 4
   const shown = at === null ? null : bars[at]
@@ -76,7 +76,7 @@ export function TradeChart({ name, bars, fills }: { name: string; bars: ChartBar
           {levels.map((price) => (
             <g key={price}>
               <line x1={pad.left} x2={W - pad.right} y1={y(price)} y2={y(price)} className="grid" />
-              <text x={W - pad.right + 6} y={y(price) + 4} className="tick">
+              <text x={pad.left - 7} textAnchor="end" y={y(price) + 4} className="tick">
                 {Math.round(price).toLocaleString('ko-KR')}
               </text>
             </g>
@@ -86,7 +86,8 @@ export function TradeChart({ name, bars, fills }: { name: string; bars: ChartBar
               {clock}
             </text>
           ))}
-          <path d={line} className="price" />
+          <LinePath data={bars} x={b => x(b.time)} y={b => y(b.close)} className="price" />
+          {bars.length === 1 && <circle cx={x(bars[0].time)} cy={y(bars[0].close)} r={3} fill="var(--secondary)" />}
           {shown && <line x1={x(shown.time)} x2={x(shown.time)} y1={pad.top} y2={H - pad.bottom} className="cross" />}
           {fills.map((f, i) => {
             const cx = x(f.time)
@@ -94,7 +95,8 @@ export function TradeChart({ name, bars, fills }: { name: string; bars: ChartBar
             const up = f.side === 'buy'
             // A triangle that points the way the trade went, ringed in the surface color so it stays whole over the line.
             const points = up ? `${cx},${cy - 7} ${cx - 7},${cy + 6} ${cx + 7},${cy + 6}` : `${cx},${cy + 7} ${cx - 7},${cy - 6} ${cx + 7},${cy - 6}`
-            const right = cx > W - pad.right - 130
+            const label = sideName[f.side] + ' ' + f.qty + '주 ' + priced(Number(f.price_krw))
+            const right = cx - pad.left >= label.length * 7 + 12 && cx > (pad.left + W - pad.right) / 2
             return (
               <g key={i}>
                 <polygon points={points} className={'mark ' + f.side} />

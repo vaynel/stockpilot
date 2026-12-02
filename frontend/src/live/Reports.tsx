@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bar } from '@visx/shape'
+import { scaleLinear } from '@visx/scale'
+import { Bar, LinePath } from '@visx/shape'
 import type { FormEvent, ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
@@ -362,15 +363,21 @@ function SignedBars({ rows }: { rows: { name: string; value: number; text: strin
 function WeeksChart({ rows, goal }: { rows: WeeklyFacts['weeks']['rows']; goal: number | null }) {
   const top = Math.max(Math.abs(goal ?? 0), ...rows.map((r) => Math.abs(r.return_pct ?? 0)), 1) * 1.15
   const zero = 52
-  const y = (v: number) => zero - (v / top) * 44
-  const step = 330 / rows.length
+  const y = scaleLinear<number>({ domain: [-top, top], range: [zero + 44, zero - 44] })
+  const left = 54
+  const step = (330 - left) / rows.length
   return (
     <svg className="wr-chart" viewBox="0 0 330 112" role="img" aria-label={'최근 주간 수익률. ' + rows.map(row => short(row.start) + ' 시작 주 ' + (row.return_pct === null ? '기록 없음' : pct(row.return_pct, 2))).join(', ')}>
-      <line x1="0" x2="330" y1={zero} y2={zero} className="wr-axis" />
+      {y.ticks(4).filter(t => t !== 0 && (goal === null || Math.abs(y(t) - y(goal)) > 13)).map(t => (
+        <g key={t}><text x={left - 5} textAnchor="end" y={y(t) + 4}>{t}%</text>
+          <line x1={left} x2="330" y1={y(t)} y2={y(t)} className="wr-axis" opacity={0.4} /></g>
+      ))}
+      <line x1={left} x2="330" y1={zero} y2={zero} className="wr-axis" />
+      <text x={left - 5} textAnchor="end" y={zero + (goal !== null && Math.abs(y(goal) - zero) < 12 ? 12 : 4)}>0%</text>
       {goal !== null && (
         <>
-          <line x1="0" x2="330" y1={y(goal)} y2={y(goal)} className="wr-goal wr-dash" />
-          <text x="0" y={y(goal) - 3}>
+          <line x1={left} x2="330" y1={y(goal)} y2={y(goal)} className="wr-goal wr-dash" />
+          <text x={left - 5} textAnchor="end" y={y(goal) - 3}>
             목표 {goal}%
           </text>
         </>
@@ -380,13 +387,13 @@ function WeeksChart({ rows, goal }: { rows: WeeklyFacts['weeks']['rows']; goal: 
         const last = i === rows.length - 1
         return (
           <g key={r.start}>
-            {v !== null && <rect x={i * step + step * 0.18} width={step * 0.64} y={Math.min(y(v), zero)} height={Math.max(Math.abs(y(v) - zero), 1)} rx="3" className={(v >= 0 ? 'wr-up' : 'wr-down') + (last ? '' : ' wr-past')} />}
+            {v !== null && <Bar x={left + i * step + step * 0.18} width={step * 0.64} y={Math.min(y(v), zero)} height={Math.max(Math.abs(y(v) - zero), 1)} rx="3" className={(v >= 0 ? 'wr-up' : 'wr-down') + (last ? '' : ' wr-past')} />}
             {v !== null && last && (
-              <text x={i * step + step / 2} y={(goal !== null && Math.abs(y(v) - y(goal)) < 12 ? Math.min(y(v), y(goal)) : Math.min(y(v), zero)) - 4} textAnchor="middle" className="wr-strong">
+              <text x={328} y={(goal !== null && Math.abs(y(v) - y(goal)) < 12 ? Math.min(y(v), y(goal)) : Math.min(y(v), zero)) - 4} textAnchor="end" className="wr-strong">
                 {pct(v, 2)}
               </text>
             )}
-            <text x={i * step + step / 2} y="108" textAnchor="middle" className={last ? 'wr-strong' : undefined}>
+            <text x={last ? 328 : left + i * step + step / 2} y="108" textAnchor={last ? 'end' : 'middle'} className={last ? 'wr-strong' : undefined}>
               {last ? '이번 주' : rows.length > 5 && (i % 2 === 1 || i === rows.length - 2) ? '' : short(r.start)}
             </text>
           </g>
@@ -409,10 +416,9 @@ function Spark({ values, up }: { values: number[]; up: boolean }) {
   if (values.length < 2) return <svg className="wr-spark" viewBox="0 0 80 16" aria-hidden="true" />
   const low = Math.min(...values)
   const span = Math.max(...values) - low || 1
-  const points = values.map((v, i) => ((i / (values.length - 1)) * 80).toFixed(1) + ',' + (14 - ((v - low) / span) * 12).toFixed(1)).join(' ')
   return (
     <svg className="wr-spark" viewBox="0 0 80 16" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points} className={up ? 'wr-upline' : 'wr-downline'} />
+      <LinePath data={values} x={(_, i) => 80 * i / (values.length - 1)} y={v => 14 - (v - low) / span * 12} className={up ? 'wr-upline' : 'wr-downline'} />
     </svg>
   )
 }

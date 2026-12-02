@@ -1,3 +1,4 @@
+import { LinePath } from '@visx/shape'
 import { useEffect, useRef, useState } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
@@ -96,7 +97,7 @@ function RuleArt({ name, entry, art: a }: { name: string; entry: string; art: Ar
           {a.lineLabel}
         </text>
       )}
-      <polyline points={a.price} className="art-price" />
+      <LinePath data={a.price.trim().split(/\s+/).map(pair => pair.split(',').map(Number))} x={p => p[0]} y={p => p[1]} className="art-price" />
       {mark('매수', a.buy)}
       {mark('매도', a.sell)}
     </svg>

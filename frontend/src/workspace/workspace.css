@@ -800,9 +800,9 @@ button.switch:hover { background: none !important; }
 .watch-add label { margin: 0; line-height: 0; }
 .watch-add select { min-width: 200px; margin: 0; }
 .spark { display: block; width: 68px; height: 20px; }
-.spark polyline { fill: none; stroke: var(--secondary); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.spark.buy polyline { stroke: var(--up); }
-.spark.sell polyline { stroke: var(--down); }
+.spark path { fill: none; stroke: var(--secondary); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.spark.buy path { stroke: var(--up); }
+.spark.sell path { stroke: var(--down); }
 .data-table td strong + small { color: var(--secondary); font-size: 12px; font-weight: 400; }
 @media (max-width: 620px) {
   .watch-add { width: 100%; margin-left: 0; }

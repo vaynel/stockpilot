@@ -6,7 +6,9 @@ import { FillTable } from './FillTable'
 import { orderLink } from './workspace/nav'
 import { ProfitCalendar } from './ProfitCalendar'
 import { useWorkspaceValues } from './workspace/state'
-import weeklyReturn from './assets/weekly-return.svg'
+import { WeeklyReturnChart } from './WeeklyReturnChart'
+
+const sampleWeek = [1, 0.75, 1.42, 1.08, 2].map((return_pct, i) => ({ date: '2026-11-' + (23 + i), return_pct }))
 
 export function Dashboard({
   selected,
@@ -55,11 +57,7 @@ export function Dashboard({
             <h2>주간 수익률 추이</h2>
             <strong className="buy">실제 +2.00%</strong>
           </div>
-          <img
-            className="weekly-return"
-            src={weeklyReturn}
-            alt="11월 23일부터 27일까지 주간 누적 수익률은 1.00%, 0.75%, 1.42%, 1.08%, 2.00%"
-          />
+          <WeeklyReturnChart days={sampleWeek} goal={Number(goal)} />
           <div className="kpi-foot">
             <small>11.23 — 11.27</small>
             <small>주초 자산 기준 목표 {goal}%</small>

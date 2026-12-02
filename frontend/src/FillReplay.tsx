@@ -1,19 +1,16 @@
+import { LinePath } from '@visx/shape'
 import { orderLink } from './workspace/nav'
 import type { Fill } from './orders'
 import { won } from './orders'
 import { TradeSide } from './FillTable'
-import ktg from './assets/replay-ktg.svg'
-import samsung from './assets/replay-samsung.svg'
-import hyundai from './assets/replay-hyundai.svg'
-import sk from './assets/replay-sk.svg'
 import buy from './assets/replay-buy-dot.svg'
 import sell from './assets/replay-sell-dot.svg'
 
-const charts: Record<string, { line: string; start: string; high: number; low: number }> = {
-  'sp-1127-04': { line: ktg, start: '14:46', high: 110000, low: 109700 },
-  'sp-1127-03': { line: samsung, start: '13:42', high: 84500, low: 84300 },
-  'sp-1127-02': { line: hyundai, start: '10:06', high: 218700, low: 218000 },
-  'sp-1127-01': { line: sk, start: '09:26', high: 245000, low: 244100 },
+const charts: Record<string, { prices: number[]; start: string; high: number; low: number }> = {
+  'sp-1127-04': { prices: [109700, 109800, 109750, 109850, 109900, 109850, 110000], start: '14:46', high: 110000, low: 109700 },
+  'sp-1127-03': { prices: [84300, 84350, 84400, 84350, 84450, 84400, 84500], start: '13:42', high: 84500, low: 84300 },
+  'sp-1127-02': { prices: [218700, 218500, 218550, 218300, 218400, 218100, 218000], start: '10:06', high: 218700, low: 218000 },
+  'sp-1127-01': { prices: [244100, 244300, 244200, 244500, 244750, 244600, 245000], start: '09:26', high: 245000, low: 244100 },
 }
 
 export function FillReplay({
@@ -69,7 +66,10 @@ export function FillReplay({
             <i />
             <i />
             <i />
-            <img className="price-path" src={chart.line} alt="" />
+            <svg className="price-path" viewBox="0 0 600 104" preserveAspectRatio="none" aria-hidden="true">
+              <LinePath data={chart.prices} x={(_, i) => i * 600 / (chart.prices.length - 1)}
+                y={value => 104 * (chart.high - value) / (chart.high - chart.low)} fill="none" stroke="var(--secondary)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+            </svg>
             <img
               className="fill-point"
               style={{ top: ((chart.high - price) / (chart.high - chart.low)) * 100 + '%' }}
