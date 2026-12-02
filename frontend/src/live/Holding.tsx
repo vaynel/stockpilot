@@ -7,8 +7,9 @@ import { DataTable } from '../strategy/Table'
 import { api, explain, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { StockState } from './StockState'
+import { HoldingPrices, type PriceHistory } from './HoldingPrices'
 
-interface History {
+interface History extends PriceHistory {
   symbol: string
   name: string
   market: string | null
@@ -32,12 +33,18 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
   const [error, setError] = useState('')
   const [period, setPeriod] = useState<number>(91)
   useEffect(() => {
+    let current = true
     setHistory(null)
+    setError('')
     const params = new URLSearchParams()
     if (scope) params.append('account_ids', scope)
-    api<History>('GET', '/positions/' + encodeURIComponent(symbol) + '/history?' + params).then(setHistory, (reason) => setError(explain(reason)))
+    api<History>('GET', '/positions/' + encodeURIComponent(symbol) + '/history?' + params).then(
+      result => { if (current) setHistory(result) },
+      reason => { if (current) setError(explain(reason)) },
+    )
+    return () => { current = false }
   }, [symbol, scope])
-  if (history && !position && !history.days.length)
+  if (history && !position && !history.days.length && !history.buys?.length)
     return (
       <section className="card">
         <div className="empty-state">
@@ -54,8 +61,9 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
   const paid = position ? Number(position.value_krw) - profit : 0
   // The period never starts before the first recorded day, so the heading shows the days that are really drawn.
   const first = history?.first_date ?? ''
-  const start = period && daysAgo(period) > first ? daysAgo(period) : first
-  const trend = { trend: (history?.days ?? []).map((d) => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) })) } as TrendHolding
+  const cutoff = period ? daysAgo(period) : ''
+  const start = cutoff > first ? cutoff : first
+  const trend = { name, trend: (history?.days ?? []).map((d) => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) })) } as TrendHolding
   return (
     <section className="card portfolio-card holding-detail" aria-label={name + ' 보유 상세'}>
       <div className="stock-title">
@@ -87,6 +95,10 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
             <dd>{won(Math.round(Number(position.avg_price_krw)))}</dd>
           </div>
           <div>
+            <dt>보유분 매입금액</dt>
+            <dd>{won(Math.round(Number(position.avg_price_krw) * position.position_qty))}</dd>
+          </div>
+          <div>
             <dt>보유 수량</dt>
             <dd>{position.position_qty.toLocaleString('ko-KR')}주</dd>
           </div>
@@ -95,7 +107,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
         <p className="muted">지금은 보유하지 않은 종목입니다. 아래는 보유했던 기간의 기록입니다.</p>
       )}
       {error && <p role="alert">{error}</p>}
-      {history && history.days.length > 0 && (
+      {history && (history.days.length > 0 || !!history.prices?.length || !!history.buys?.length || !!position) && (
         <>
           <div className="choice-row period-choice" role="group" aria-label="추이 기간">
             {periods.map(([label, days]) => (
@@ -104,10 +116,11 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
               </button>
             ))}
           </div>
-          <ProfitTrend holding={trend} start={start} end={history.last_date ?? todayKst()} />
+          <HoldingPrices history={history} start={cutoff} average={Number(position?.avg_price_krw ?? 0)} />
+          {history.days.length > 0 && <ProfitTrend holding={trend} start={start} end={history.last_date ?? todayKst()} />}
         </>
       )}
-      {history && !history.days.length && <p className="muted">이 종목의 일별 기록이 아직 없습니다.</p>}
+      {history && !history.days.length && <p className="muted">이 종목의 일별 평가손익 기록이 아직 없습니다.</p>}
       {lots.length > 0 && (
         <>
           <h3>계좌별 보유 내역</h3>

@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from .. import sync
+from .. import holding_prices, sync
 from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
@@ -341,5 +341,5 @@ def position_history(symbol: str, account_ids: list[str] = Query(default=[]), st
                              func.max(PositionDaily.close_price_krw), func.max(PositionDaily.name)).where(*where).group_by(PositionDaily.trade_date).order_by(PositionDaily.trade_date)).all()
     first, last = db.execute(select(func.min(PositionDaily.trade_date), func.max(PositionDaily.trade_date)).where(PositionDaily.account_id.in_(ids), PositionDaily.symbol == symbol)).one()
     stock = db.get(Stock, symbol)
-    return {"symbol": symbol, "name": (stock.name if stock else None) or (rows[-1][5] if rows else symbol), "market": stock.market if stock else None, **sync.stock_states(db, [symbol])[symbol], "first_date": first, "last_date": last,
+    return {**holding_prices.annotations(db, symbol, accounts, start, end, first, rows), "symbol": symbol, "name": (stock.name if stock else None) or (rows[-1][5] if rows else symbol), "market": stock.market if stock else None, **sync.stock_states(db, [symbol])[symbol], "first_date": first, "last_date": last,
             "days": [{"date": d, "position_qty": qty, "value_krw": value, "valuation_pnl_krw": pnl, "close_price_krw": price} for d, qty, value, pnl, price, _ in rows]}

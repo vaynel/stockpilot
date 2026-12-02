@@ -133,3 +133,33 @@ def test_history_of_one_holding(signed_in):
     assert [d["date"] for d in part["days"]] == ["2026-11-03"] and part["first_date"] == "2026-11-02"
     assert signed_in.get("/api/positions/000000/history").json()["days"] == []
     assert signed_in.get("/api/positions/005930/history", params={"account_ids": ["999"]}).status_code == 404
+
+
+def test_holding_chart_prices_fills_and_current_exit(signed_in):
+    from app.models import Account, DailyBar, Fill, Order
+    from tests.test_accounts import KIS
+    from tests.test_watcher import waiting_plan
+
+    first = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    other = int(signed_in.post("/api/accounts", json=KIS).json()["account_id"])
+    buy, _ = seed(first)
+    with session_factory()() as db:
+        order = db.get(Order, buy)
+        when = order.ordered_at
+        for account in (first, other):
+            db.add(Fill(account_id=account, order_id=buy if account == first else None, fill_key="chart-test",
+                        executed_at=when, symbol="005930", side="buy", qty=2, price_krw=80000, amount_krw=160000,
+                        source="personal", granularity="single"))
+        db.add(DailyBar(symbol="005930", trade_date=when.date(), open_krw=81000, high_krw=82000, low_krw=80000,
+                        close_krw=81500, volume=100, turnover_krw=8150000))
+        plan = waiting_plan(db, db.get(Account, first))
+        plan.state, plan.avg_entry_krw, plan.highest_krw, plan.held_qty = "holding", 80000, 84000, 2
+        db.commit()
+    path = "/api/positions/005930/history"
+    result = signed_in.get(path, params={"account_ids": [str(first)]}).json()
+    buys = [f for f in result["buys"] if f["date"] == when.date().isoformat()]
+    assert len(buys) == 1 and Decimal(buys[0]["amount"]) == 160000
+    assert any(p["source"] == "daily" and Decimal(p["close"]) == 81500 for p in result["prices"])
+    assert len(result["sell_lines"]) == 1 and result["sell_lines"][0]["price"] == 81480
+    assert not signed_in.get(path, params={"account_ids": [str(other)]}).json()["sell_lines"]
+    assert not signed_in.get(path, params={"end": "2020-01-01"}).json()["sell_lines"]

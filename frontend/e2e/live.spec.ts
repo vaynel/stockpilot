@@ -127,6 +127,9 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
     if (path.startsWith('/journal/days/')) return json(200, { date: path.slice(14), status: 'none', memo: '', next_action: '', stock_notes: {}, updated_at: null, legacy_notes: [], fills: [], realized_pnl_krw: null, sell_count: 0, reviews: [] })
     if (path === '/positions/005930/history')
       return json(200, { symbol: '005930', name: '삼성전자', market: 'KOSPI', first_date: '2026-11-02', last_date: '2026-11-04',
+        prices: [{ date: '2026-11-02', close: 80000, source: 'daily' }, { date: '2026-11-03', close: 82000, source: 'daily' }],
+        buys: [{ id: '1', at: '2026-11-03T01:00:00Z', date: '2026-11-03', account: '예시 계좌', qty: 2, price: 81000, amount: 162000, granularity: 'single' }],
+        sell_lines: [{ id: '1', account: '예시 계좌', strategy: '테스트 전략', qty: 2, price: 79000, reason: 'stop' }],
         days: [['2026-11-02', 0], ['2026-11-03', 48000], ['2026-11-04', 72000]].map(([date, pnl]) => ({ date, position_qty: 24, value_krw: 2028000, valuation_pnl_krw: pnl, close_price_krw: 84500 })) })
     const stocks = [{ symbol: '000660', name: 'SK하이닉스', market: 'KOSPI' }, { symbol: '005930', name: '삼성전자', market: 'KOSPI' }]
     if (path === '/stocks') return json(200, { stocks: stocks.filter((s) => s.name.includes(new URL(request.url()).searchParams.get('q')!)) })
@@ -788,6 +791,13 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(detail.locator('.metrics')).toContainText('+72,000원')
   await expect(detail.locator('.metrics')).toContainText('24주')
   await expect(detail.getByRole('region', { name: '평가손익 추이' })).toContainText('2026-11-02 ~ 2026-11-04')
+  await detail.getByRole('button', { name: '전체', exact: true }).click()
+  const prices = detail.getByRole('region', { name: '주가 차트' })
+  await prices.getByRole('img').press('ArrowLeft')
+  await expect(prices).toContainText('2026.11.02 종가 80,000원')
+  await expect(prices.getByLabel('매수 체결 선택')).toBeVisible()
+  await expect(prices).toContainText('매수금액 162,000원')
+  await expect(prices).toContainText('현재 손절선 79,000원')
   await expect(detail.getByRole('table', { name: '계좌별 보유 내역' }).getByRole('row')).toHaveCount(2)
   await expect(detail.getByRole('link', { name: '이 종목의 체결' })).toHaveAttribute('href', /#\/orders\?q=005930&start=2026-11-02/)
   await portfolio.getByRole('link', { name: '포트폴리오로' }).click()

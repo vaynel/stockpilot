@@ -1,0 +1,25 @@
+.hp-chart { min-width: 0; margin-block: 18px 28px; }
+.hp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
+.hp-chart .hp-head h3 { margin: 0; }
+.hp-head span { color: var(--secondary); font-variant-numeric: tabular-nums; }
+.hp-cross { stroke: #94a3b8; stroke-dasharray: 2 4; }
+.hp-plot { min-width: 0; }
+.hp-plot svg { display: block; overflow: visible; touch-action: pan-y; }
+.hp-plot text { fill: var(--secondary); font-size: 11px; }
+.hp-marker { cursor: pointer; }
+.hp-avg { stroke: #64748b; stroke-dasharray: 3 4; }
+.hp-exit { stroke: #a2376b; stroke-width: 1.6; stroke-dasharray: 8 4; }
+.hp-key, .hp-key span { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.hp-key { gap: 6px 16px; color: var(--secondary); font-size: 13px; }
+.hp-chart i { display: inline-block; width: 17px; vertical-align: middle; }
+.hp-close-key { border-top: 2px solid #0d9488; }
+.hp-chart .hp-buy-key { width: 8px; height: 8px; border-radius: 50%; background: #b45309; }
+.hp-avg-key { border-top: 2px dotted #64748b; }
+.hp-exit-key { border-top: 2px dashed #a2376b; margin-right: 6px; }
+.hp-strategy, .hp-fill { font-size: 14px; line-height: 1.6; }
+.hp-strategy { margin: 9px 0; }
+.hp-fill { margin-top: 14px; padding: 10px 12px; background: var(--canvas); border-radius: 6px; }
+.hp-fill label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.hp-fill select { min-width: 0; max-width: 100%; font: inherit; }
+.hp-fill p { margin: 6px 0 0; }
+.hp-fill strong { display: inline-block; margin-left: 6px; }

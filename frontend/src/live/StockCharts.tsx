@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { useChartWidth } from './useChartWidth'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { localPoint } from '@visx/event'
 import { scaleBand, scaleLinear } from '@visx/scale'
@@ -13,25 +14,9 @@ const priced = (value: number) => won(Math.round(value))
 export const signedPct = (value: number, unit = '%') => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toFixed(1) + unit
 const qty = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '주'
 
-// The drawing is as wide as its place on the page, so a label of 12px is 12px on a phone too.
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(320)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const fit = () => el.clientWidth && setWidth(el.clientWidth)
-    fit()
-    const watch = new ResizeObserver(fit)
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [])
-  return [ref, width] as const
-}
-
 // A chart read left to right, one point after another. The pointer or the arrow keys pick a point, and its values show beside it.
 function Plot({ label, height, count, right = 0, tip, children }: { label: string; right?: number; height: number; count: number; tip: (index: number) => ReactNode; children: (x: (index: number) => number, width: number) => ReactNode }) {
-  const [ref, width] = useWidth()
+  const [ref, width] = useChartWidth()
   const [at, setAt] = useState<number | null>(null)
   const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, Math.max(1, width - right)] })
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -244,7 +229,7 @@ export function DayChart({ data, before, summary }: { data: { time: string; clos
 
 // Net buying day by day, one row for each of the two. The bars of a row are measured against its own largest day.
 export function SupplyChart({ data, summary }: { data: { date: string; foreign_qty: number; institution_qty: number }[]; summary: string }) {
-  const [ref, width] = useWidth()
+  const [ref, width] = useChartWidth()
   const [at, setAt] = useState<number | null>(null)
   const left = 48
   const band = scaleBand<number>({ domain: data.map((_, i) => i), range: [left, width], padding: 0.2 })
@@ -295,7 +280,7 @@ export function SupplyChart({ data, summary }: { data: { date: string; foreign_q
 
 // Returns as bars from a shared zero. With one row marked, that row is drawn in full and the others are faint.
 export function ReturnBars({ rows }: { rows: { key: string; name: string; value: number; mine?: boolean }[] }) {
-  const [ref, width] = useWidth()
+  const [ref, width] = useChartWidth()
   const names = 84
   const room = 54
   const rise = Math.max(...rows.map((r) => r.value), 0)
@@ -325,7 +310,7 @@ export function ReturnBars({ rows }: { rows: { key: string; name: string; value:
 const amount = (won: number) => (Math.abs(won) >= 1e12 ? (won / 1e12).toFixed(2) : Math.round(won / 1e8).toLocaleString('ko-KR'))
 // Three years of sales and of operating profit. Each has its own scale and its own heading: one axis for both would hide the smaller.
 export function FinanceChart({ years }: { years: { year: number; revenue_krw: number | null; operating_krw: number | null }[] }) {
-  const [ref, width] = useWidth()
+  const [ref, width] = useChartWidth()
   const parts = [
     ['매출', years.map((y) => y.revenue_krw)],
     ['영업이익', years.map((y) => y.operating_krw)],
