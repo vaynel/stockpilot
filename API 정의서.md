@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-02 |
-| 기준 커밋 | `b9f50e7` |
+| 기준 커밋 | `3a9c5b6` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 105개 |
 | 서버 | FastAPI |
@@ -155,7 +155,7 @@
 | DELETE | [`/api/assignments/{assignment_id}`](#delete-apiassignmentsassignment_id) | 배정을 지운다 |
 | GET | [`/api/audit`](#get-apiaudit) | 사용자의 기록이다 |
 | GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 기록 한 건이다 |
-| GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근에 보낸 알림이다 |
+| GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근 알림을 조회한다 |
 | POST | [`/api/notifications/channels`](#post-apinotificationschannels) | 알림 채널을 더한다 |
 | PUT | [`/api/notifications/channels/{channel_id}`](#put-apinotificationschannelschannel_id) | 채널의 알림 종류와 스위치, 주소를 바꾼다 |
 | DELETE | [`/api/notifications/channels/{channel_id}`](#delete-apinotificationschannelschannel_id) | 채널을 지운다 |
@@ -174,7 +174,7 @@
 | POST | [`/api/settings/service-keys/{provider}/checks`](#post-apisettingsservice-keysproviderchecks) | 저장한 키로 서비스에 다시 물어 확인한다 |
 | GET | [`/api/settings/service-keys/{provider}/models`](#get-apisettingsservice-keysprovidermodels) | 저장한 키로 쓸 수 있는 모델을 그 서비스에 물어 온다 |
 | PUT | [`/api/settings/ai`](#put-apisettingsai) | 리포트와 판단에 쓸 AI 서비스와 모델을 고른다 |
-| GET | [`/api/health`](#get-apihealth) | 서버가 살아 있는지 묻는다 |
+| GET | [`/api/health`](#get-apihealth) | 서버와 데이터베이스의 응답을 확인한다 |
 
 ## 접속
 
@@ -1349,7 +1349,7 @@
 
 ### GET /api/notifications
 
-알림 채널과 최근에 보낸 알림이다.
+알림 채널과 최근 알림을 조회한다. 서버 작업 실패는 `job_failed`를 구독한 채널에 보낸다.
 
 - **응답** `200` (성공): `channels[]`(`channel_id`, `kind`, `url_hint`, `events`, `enabled`, `created_at`, `last_sent_at`, `last_error`), `kinds[]`, `channel_limit`, `recent[]`
 - 웹훅 주소는 다시 나오지 않는다. 끝부분(`url_hint`)만 나온다.
@@ -1568,9 +1568,10 @@
 
 ### GET /api/health
 
-서버가 살아 있는지 묻는다. 로그인 없이 부른다.
+서버와 데이터베이스의 응답을 확인한다. 로그인 없이 부른다.
 
 - **응답** `200` (성공): `status`
+- **오류**: `503 service_unavailable`
 
 ## 다시 만드는 방법
 

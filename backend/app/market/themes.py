@@ -117,11 +117,7 @@ def collect_due(db: Session, moment: datetime) -> int:
     slot = due_slot(db, moment)
     if not slot:
         return 0
-    try:
-        return store(db, moment.astimezone(KST).date(), slot, read(db), read_at=now())
-    except BrokerError:
-        db.rollback()
-        return 0
+    return store(db, moment.astimezone(KST).date(), slot, read(db), read_at=now())
 
 
 def leading(rows: list[ThemeDay], top: int = 3) -> list[dict]:

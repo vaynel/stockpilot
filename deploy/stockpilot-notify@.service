@@ -1,0 +1,8 @@
+[Unit]
+Description=Record StockPilot service failure for %i
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.jobwatch %i

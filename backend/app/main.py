@@ -1,4 +1,13 @@
 from pathlib import Path
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import BaseModel
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import NullPool
+
+from .config import settings as app_settings
 
 from fastapi import Depends, FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -86,6 +95,21 @@ def docs(_=Depends(signed_in_user)):
     return DOCS_PAGE
 
 
-@app.get("/api/health")
+class Health(BaseModel):
+    status: Literal["ok"]
+
+
+@lru_cache
+def health_engine():
+    return create_engine(app_settings().database_url, poolclass=NullPool,
+                         connect_args={"connect_timeout": 2, "options": "-c statement_timeout=1500"})
+
+
+@app.get("/api/health", response_model=Health)
 def health():
-    return {"status": "ok"}
+    try:
+        with health_engine().connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        raise ApiError(503, "service_unavailable", retryable=True) from None
+    return Health(status="ok")

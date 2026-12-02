@@ -1,0 +1,9 @@
+[Unit]
+Description=Check StockPilot daily data and backups
+After=network-online.target docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.jobwatch daily

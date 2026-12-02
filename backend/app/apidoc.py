@@ -121,7 +121,7 @@ R = {
     "PUT /assignments/{assignment_id}": ("배정의 예산, 동시 보유 수, 대상, 스위치를 바꾼다.", "바뀐 배정", ["계좌와 버전은 바꿀 수 없다. 다른 버전은 다른 배정이다 (`assignment_fixed`).",
                                          "`budget_pct`를 보내면 예산이 계좌 평가액의 그 비율이 되고, 보내지 않으면 비율을 지우고 `budget_krw`를 쓴다. 바꾼 예산은 그 뒤에 만드는 계획부터 적용한다. 이미 만든 계획의 예산은 그대로다."]),
     "DELETE /assignments/{assignment_id}": ("배정을 지운다.", "본문 없음", ["열려 있는 계획이 있으면 지울 수 없다 (`assignment_busy`)."]),
-    "GET /notifications": ("알림 채널과 최근에 보낸 알림이다.", "`channels[]`(`channel_id`, `kind`, `url_hint`, `events`, `enabled`, `created_at`, `last_sent_at`, `last_error`), `kinds[]`, `channel_limit`, `recent[]`", ["웹훅 주소는 다시 나오지 않는다. 끝부분(`url_hint`)만 나온다."]),
+    "GET /notifications": ("알림 채널과 최근 알림을 조회한다. 서버 작업 실패는 `job_failed`를 구독한 채널에 보낸다.", "`channels[]`(`channel_id`, `kind`, `url_hint`, `events`, `enabled`, `created_at`, `last_sent_at`, `last_error`), `kinds[]`, `channel_limit`, `recent[]`", ["웹훅 주소는 다시 나오지 않는다. 끝부분(`url_hint`)만 나온다."]),
     "POST /notifications/channels": ("알림 채널을 더한다. Discord와 Slack의 웹훅 주소만 받는다.", "만든 채널", []),
     "PUT /notifications/channels/{channel_id}": ("채널의 알림 종류와 스위치, 주소를 바꾼다.", "바뀐 채널", []),
     "DELETE /notifications/channels/{channel_id}": ("채널을 지운다. 보낸 알림의 기록은 남는다.", "본문 없음", []),
@@ -204,7 +204,7 @@ R = {
     "GET /settings/service-keys/{provider}/models": ("저장한 키로 쓸 수 있는 모델을 그 서비스에 물어 온다.", "`models[]`: `id`, `name`", ["AI 서비스에만 쓴다. 자료 서비스에 물으면 `not_a_language_model`이다."]),
     "PUT /settings/ai": ("리포트와 판단에 쓸 AI 서비스와 모델을 고른다.", "`provider`, `model`", ["키를 저장한 서비스와 연결 확인에 답한 에이전트만 고를 수 있다 (`service_key_not_found`).", "고르면 주간 리포트의 제목과 움직인 까닭을 그 AI가 쓴다. AI에는 수익률, 건수, 이름, 뉴스의 제목과 요약만 보내고 금액은 보내지 않는다.OpenAI와 Gemini는 고를 수 있지만 아직 부르지 않아 서버의 규칙이 쓴다.", "둘 다 비워 보내면 고른 것을 없앤다.", "고른 서비스의 키를 지우면 고른 것도 없어진다."]),
     "GET /journal/days/{day}/chart": ("그날 한 종목의 분봉과 그 위에 놓을 내 체결이다. 매매일지의 차트가 쓴다.", "`date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)", ["저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.", "분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다."]),
-    "GET /health": ("서버가 살아 있는지 묻는다. 로그인 없이 부른다.", "`status`", []),
+    "GET /health": ("서버와 데이터베이스의 응답을 확인한다. 로그인 없이 부른다.", "`status`", []),
 }
 HELPERS = {"owned(": "account_not_found", "own_group(": "group_not_found", "resolve_universe(": "group_not_found"}
 # Routes that still answer with a plain dict: their answer is described in words, not as a schema. A new route
@@ -213,7 +213,7 @@ UNTYPED = {
     "DELETE /accounts/{account_id}/credentials/current", "DELETE /watch-groups/{group_id}/items/{symbol}", "GET /accounts", "GET /accounts/{account_id}",
     "GET /accounts/{account_id}/cash-flows", "GET /assignments", "GET /audit", "GET /audit/{audit_id}",
     "GET /backtests", "GET /backtests/{run_id}", "GET /dashboard", "GET /factors",
-    "GET /factors/{key}", "GET /fills", "GET /health", "GET /journal/days/{day}",
+    "GET /factors/{key}", "GET /fills", "GET /journal/days/{day}",
     "GET /myfin-rules", "GET /notifications", "GET /orders/{order_id}", "GET /portfolio",
     "GET /positions/{symbol}/history", "GET /sessions/current", "GET /setup", "GET /stocks",
     "GET /strategies", "GET /trading", "GET /watch-groups", "POST /accounts",

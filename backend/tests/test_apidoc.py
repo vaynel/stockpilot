@@ -47,3 +47,19 @@ def test_the_document_and_its_page_need_the_login(client, signed_in):
     assert "/api/docs" not in spec["paths"] and "/api/openapi.json" not in spec["paths"]
     signed_in.delete("/api/sessions/current")
     assert client.get("/api/docs").status_code == 401 and client.get("/api/openapi.json").status_code == 401
+
+
+def test_health_checks_the_database_and_returns_a_public_error(client, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+    from app import main
+
+    assert client.get("/api/health").json() == {"status": "ok"}
+
+    def unavailable():
+        raise OperationalError("private query", {}, RuntimeError("private cause"))
+
+    monkeypatch.setattr(main, "health_engine", unavailable)
+    response = client.get("/api/health")
+    assert response.status_code == 503
+    assert response.json() == {"code": "service_unavailable", "field": None, "retryable": True}
+    assert "503" in dict(operations())["GET /health"]["responses"]

@@ -386,7 +386,7 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
     state.channels ??= []
     state.sent ??= []
     const shown = (c: Record<string, unknown>) => ({ ...c, url: undefined })
-    if (path === '/notifications') return json(200, { channels: state.channels.map(shown), kinds: ['order_sent', 'order_accepted', 'order_rejected', 'filled', 'order_cancelled', 'account_stopped', 'watcher_stalled', 'risk_disclosure'], channel_limit: 5, recent: state.sent })
+    if (path === '/notifications') return json(200, { channels: state.channels.map(shown), kinds: ['order_sent', 'order_accepted', 'order_rejected', 'filled', 'order_cancelled', 'account_stopped', 'watcher_stalled', 'risk_disclosure', 'job_failed'], channel_limit: 5, recent: state.sent })
     // Sending a failed notification again: it reaches the channel unless `hookDown` is set.
     const resent = state.sent.find((n: { notification_id: string }) => path === '/notifications/' + n.notification_id + '/deliveries')
     if (resent && method === 'POST') {
@@ -1166,16 +1166,16 @@ test('alerts: sending and confirmed cancels can be chosen, and a failed notifica
   // A new channel starts with every kind, the two new ones among them, each with its own switch.
   await main.getByRole('button', { name: '채널 추가' }).click()
   const dialog = page.getByRole('dialog', { name: '채널 추가' })
-  for (const kind of ['주문 전송', '주문 취소']) await expect(dialog.getByRole('checkbox', { name: kind, exact: true })).toBeChecked()
+  for (const kind of ['주문 전송', '주문 취소', '서버 작업 실패']) await expect(dialog.getByRole('checkbox', { name: kind, exact: true })).toBeChecked()
   await expect(dialog).toContainText('증권사에서 잔량 취소가 확정됐을 때')
   await dialog.getByLabel('웹훅 주소').fill('https://discord.com/api/webhooks/123/abcWXYZ')
   await dialog.getByRole('checkbox', { name: '주문 전송', exact: true }).uncheck()
   const made = page.waitForRequest((r) => r.url().endsWith('/api/notifications/channels') && r.method() === 'POST')
   await dialog.getByRole('button', { name: '채널 추가' }).click()
-  expect((await made).postDataJSON().events).toEqual(['order_accepted', 'order_rejected', 'filled', 'order_cancelled', 'account_stopped', 'watcher_stalled', 'risk_disclosure'])
-  // Seven kinds are shown as a count, so the tools of the row stay inside the card.
+  expect((await made).postDataJSON().events).toEqual(['order_accepted', 'order_rejected', 'filled', 'order_cancelled', 'account_stopped', 'watcher_stalled', 'risk_disclosure', 'job_failed'])
+  // Selected kinds are shown as a count, so the tools of the row stay inside the card.
   const channels = main.getByRole('table', { name: '알림 채널' })
-  if (test.info().project.name.endsWith('desktop')) await expect(channels.getByRole('row').filter({ hasText: 'Discord' })).toContainText('8종 가운데 7종')
+  if (test.info().project.name.endsWith('desktop')) await expect(channels.getByRole('row').filter({ hasText: 'Discord' })).toContainText('9종 가운데 8종')
   await expect(channels.getByRole('button', { name: /채널 삭제/ })).toBeInViewport({ ratio: 1 })
   // Only the failed row can be sent again. A failure says why, and the row stays failed.
   const table = main.getByRole('table', { name: '최근 알림' })
@@ -1215,7 +1215,7 @@ test('alerts: a wrong address is refused in the form, a channel is added, tested
   await expect(dialog.getByRole('alert')).toContainText('Discord나 Slack의 웹훅 주소를 입력하세요.')
   // Every kind starts checked. With none left the form says so and nothing is sent.
   await dialog.getByLabel('웹훅 주소').fill('https://discord.com/api/webhooks/123/abcWXYZ')
-  for (const kind of ['주문 전송', '주문 접수', '주문 거절', '체결', '주문 취소', '계좌 자동 중지', '감시 프로세스 멈춤', '보유 종목 위험 공시']) await dialog.getByRole('checkbox', { name: kind, exact: true }).uncheck()
+  for (const kind of ['주문 전송', '주문 접수', '주문 거절', '체결', '주문 취소', '계좌 자동 중지', '감시 프로세스 멈춤', '보유 종목 위험 공시', '서버 작업 실패']) await dialog.getByRole('checkbox', { name: kind, exact: true }).uncheck()
   await dialog.getByRole('button', { name: '채널 추가' }).click()
   await expect(dialog.getByRole('alert')).toHaveText('받을 알림을 하나 이상 고르세요.')
   await dialog.getByRole('checkbox', { name: '계좌 자동 중지', exact: true }).check()

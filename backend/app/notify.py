@@ -18,7 +18,7 @@ from .models import Notification, NotificationChannel
 from .security import decrypt_json, encrypt_json, mask_tail
 
 # What a channel can ask for, in the order the screen lists them.
-KINDS = ("order_sent", "order_accepted", "order_rejected", "filled", "order_cancelled", "account_stopped", "watcher_stalled", "risk_disclosure")
+KINDS = ("order_sent", "order_accepted", "order_rejected", "filled", "order_cancelled", "account_stopped", "watcher_stalled", "risk_disclosure", "job_failed")
 # A message that failed this often is given up.
 ATTEMPTS = 5
 # A message older than this is not sent any more: by then it would mislead more than it tells.
@@ -71,10 +71,13 @@ def emit(db: Session, user_id: int, kind: str, text: str, account_id: int | None
     db.add(Notification(user_id=user_id, account_id=account_id, kind=kind, text=text, dedupe_key=dedupe))
 
 
-def deliver(db: Session, limit: int = 50) -> dict[str, int]:
+def deliver(db: Session, limit: int = 50, *, kind: str | None = None) -> dict[str, int]:
     """Sends the stored notifications, oldest first. A channel that fails keeps the message for the next call."""
     count = {"sent": 0, "failed": 0, "skipped": 0}
-    for note in db.scalars(select(Notification).where(Notification.status == "pending").order_by(Notification.notification_id).limit(limit).with_for_update(skip_locked=True)).all():
+    pending = select(Notification).where(Notification.status == "pending")
+    if kind is not None:
+        pending = pending.where(Notification.kind == kind)
+    for note in db.scalars(pending.order_by(Notification.notification_id).limit(limit).with_for_update(skip_locked=True)).all():
         channels = [c for c in db.scalars(select(NotificationChannel).where(NotificationChannel.user_id == note.user_id, NotificationChannel.enabled)) if note.kind in c.events]
         if not channels or note.created_at < now() - TOO_OLD:
             note.status = "skipped"
