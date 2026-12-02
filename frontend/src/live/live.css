@@ -178,6 +178,7 @@ main[data-screen="login"] .notice { margin: 0 0 16px; }
 main[data-screen="strategies"] .strategy-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
 /* A search bar with one condition: the field at the left, the note of an unapplied change after it, the search button at the right end. */
 .filterbar.one-filter { grid-template-columns: minmax(200px, 280px) minmax(0, 1fr) auto; }
+.filterbar.one-filter.with-search { grid-template-columns: minmax(200px, 320px) minmax(160px, 240px) minmax(0, 1fr) auto; }
 .filterbar.one-filter .query-hint { margin: 0 0 10px; }
 .card > .filterbar.one-filter + .list-head { margin-top: 24px; }
 /* A card is one link to the detail of its rule. It reads as a card, not as link text. */
@@ -234,7 +235,10 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 .strategy-card .strategy-check > small { font-size: 12px; line-height: 18px; min-height: 36px; color: var(--secondary); }
 @media (max-width: 620px) {
   .filterbar.one-filter { grid-template-columns: minmax(0, 1fr) auto; }
+  .filterbar.one-filter.with-search { grid-template-columns: minmax(0, 1fr) auto; }
+  .filterbar.with-search > :first-child { grid-column: 1 / -1; }
   .filterbar.one-filter .query-hint { grid-row: 2; grid-column: 1 / -1; margin: 0; }
+  .filterbar.one-filter.with-search .query-hint { grid-row: 3; }
   .filterbar.one-filter .query-hint:empty { display: none; }
 }
 /* Positive actions sit at the right: the button that adds to a list at the right end of its title row, and the button that sends a form at the right end of the form. */

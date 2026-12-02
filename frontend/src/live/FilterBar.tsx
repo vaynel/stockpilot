@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 
 // The search bar of a list with one condition: the label above the field, and the search button at the right end.
 // The condition applies when the button is pressed, like the search bar of the order history.
-export function FilterBar({ title, label, value, options, onApply }: { title: string; label: string; value: string; options: [string, string][]; onApply: (value: string) => void }) {
+// A list that is searched by words puts its SearchField first. The words narrow the list as they are typed, as in the order history.
+export function FilterBar({ title, label, value, options, search, onApply }: { title: string; label: string; value: string; options: [string, string][]; search?: ReactNode; onApply: (value: string) => void }) {
   const [draft, setDraft] = useState(value)
   useEffect(() => setDraft(value), [value])
   return (
     <form
-      className="filterbar one-filter"
+      className={'filterbar one-filter' + (search ? ' with-search' : '')}
       aria-label={title}
       onSubmit={(event) => {
         event.preventDefault()
         onApply(draft)
       }}
     >
+      {search}
       <label>
         {label}
         <select value={draft} onChange={(event) => setDraft(event.target.value)}>

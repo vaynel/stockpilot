@@ -89,7 +89,7 @@ export function tabLink(id: string, params?: URLSearchParams) {
   for (const key of context[id] ?? []) if (params?.get(key)) query.set(key, params.get(key)!)
   return '#/' + id + (query.size ? '?' + query : '')
 }
-const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'fill', 'day', 'type', 'factor', 'strategy']
+const passed = ['run', 'version', 'account', 'date', 'order', 'kind', 'q', 'show', 'fill', 'day', 'type', 'factor', 'strategy']
 // A screen that shows one record cannot be a return target without the id of that record.
 const needs: Record<string, string> = { decision: 'run', replay: 'run', compare: 'run', order: 'order', journal: 'day', factor: 'factor', strategy: 'strategy' }
 // Screens whose address carries the record in the path, not in the query.
