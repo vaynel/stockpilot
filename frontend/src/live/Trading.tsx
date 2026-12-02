@@ -733,7 +733,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="전략 배정"
-                columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
+                columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true, detail: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
                 rows={assignments.map((a) => ({
                   key: a.assignment_id,
                   cells: [

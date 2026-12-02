@@ -13,7 +13,7 @@
 .account-dialog .choice-row { flex-wrap: wrap; }
 .optional { font-weight: 400; color: var(--secondary); }
 [data-screen="settings"] > .card:has(.account-list) { max-width: 880px; }
-.demo-note { margin: 16px 0 0; }
+.demo-note { margin: 16px auto 0; }
 .header-user { color: var(--secondary); font-size: 14px; white-space: nowrap; }
 @media (max-width: 620px) { .header-user { display: none; } }
 /* An action shown as an icon. Its name is in aria-label and in the tooltip. */
@@ -31,6 +31,8 @@
 /* An account row: name and state on the left, its actions as icons at the right end of the same line. */
 .account-name .text-link { font-weight: 700; }
 .account-tools { display: inline-flex; gap: 8px; margin-left: 8px; }
+/* On a phone the tools wrap under the name and start at its left edge. */
+@media (max-width: 620px) { .account-tools { margin-left: 0; } }
 .account-line { margin: 0; color: var(--secondary); font-size: 14px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .account-list > li { gap: 8px; }
 .icon-button.danger { color: #b91c1c; }
@@ -330,6 +332,11 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .cond-row.live-cond { grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) 40px; }
 .cond-row.live-cond .cond-holds { grid-column: span 2; }
 .cond-row.live-cond .cond-formula { grid-column: 1 / -1; color: var(--secondary); line-height: 18px; }
+/* Phone: the delete button ends the first line at the right edge, and the bound takes the second line. */
+@media (max-width: 620px) {
+  .cond-row.live-cond { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px; }
+  .cond-row.live-cond > label:nth-child(3) { grid-column: 2 / -1; }
+}
 
 /* The journal's chart: a neutral price line, and the investor's buys and sells as the only color. */
 .trade-chart { margin: 16px 0 0; }

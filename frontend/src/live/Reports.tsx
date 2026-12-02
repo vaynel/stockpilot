@@ -875,6 +875,8 @@ function useMode() {
     const queries = [matchMedia('(min-width: 1200px)'), matchMedia('(min-width: 768px)')]
     const update = () => setMode(modeNow())
     queries.forEach((q) => q.addEventListener('change', update))
+    // The window may have changed between the first render and the listeners above.
+    update()
     return () => queries.forEach((q) => q.removeEventListener('change', update))
   }, [])
   return mode

@@ -2529,3 +2529,57 @@ test('one look across the screens: a record that is not there says so, the save 
   await expect(cell).toBeVisible()
   expect(await cell.evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.bottom))).size })).toBe(1)
 })
+
+test('nothing is cut on a phone: the state of a halted stock, the delete of an assignment, the delete of a rule, and the example note', async ({ page }) => {
+  const assignment = { assignment_id: '3', strategy_version_id: '1', strategy_key: 'example_range', strategy_name: '예시 시초 돌파', version_no: 10, version_status: 'passed', account_id: '7', account_alias: '한투 계좌', group_id: null, group_name: null, universe: 'bars_all',
+    symbol_count: 1020, budget_krw: 2000000, budget_pct: null, budget_applied_krw: 2000000, max_positions: 3, plans_today: 0, enabled: true, candidates_today: 0 }
+  const now = new Date().toISOString()
+  const holder = { account_id: '1', account_alias: '키움 주계좌', broker: 'kiwoom', environment: 'real', account_number_masked: '••••5678', masked_key: '••••-key', connection_status: 'connected', verified_at: now, sync_status: 'succeeded', sync_error: null,
+    last_successful_sync_at: now, as_of: now, cash_krw: '2400000', equity_krw: '17952100', buying_power_krw: '2350000',
+    positions: [{ symbol: '005930', name: '삼성전자', position_qty: 81, sellable_qty: 81, avg_price_krw: '244327', price_krw: '192000', value_krw: '15552000', valuation_pnl_krw: '-4274894' },
+      { symbol: '023440', name: '제이스코홀딩스', position_qty: 100, sellable_qty: 100, avg_price_krw: '1200', price_krw: '521', value_krw: '52100', valuation_pnl_krw: '-67900', trading_status: 'halted', is_managed: true, caution: null }] }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [holder], versions: [{ version_id: '1', version_no: 10, status: 'passed', note: '', params: {} }],
+    trading: { halted: true, watcher_seen_at: null, plans: [], assignments: [assignment], account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: false,
+      max_order_krw: '300000', max_order_pct: null, equity_krw: '10000000', max_order_applied_krw: '300000', daily_loss_limit_krw: null, stop: null } } })
+  const inside = async (inner: import('@playwright/test').Locator, outer: import('@playwright/test').Locator) => {
+    await expect(inner).toBeVisible()
+    const [a, b] = [(await inner.boundingBox())!, (await outer.boundingBox())!]
+    expect(a.x).toBeGreaterThanOrEqual(b.x - 1)
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x + b.width + 1)
+  }
+  await page.goto('/#/portfolio')
+  const halted = page.getByRole('table', { name: '보유 종목' }).getByRole('row').filter({ hasText: '제이스코홀딩스' })
+  await inside(halted.locator('.badge'), halted.locator('td').first())
+  await page.goto('/#/assign')
+  const main = page.locator('main[data-screen="assign"]')
+  await inside(main.getByRole('button', { name: '배정 삭제 예시 시초 돌파' }), main.locator('.data-table-wrap', { has: page.getByRole('table', { name: '전략 배정' }) }))
+  await page.goto('/#/combos')
+  const rule = page.locator('.cond-row').first()
+  const remove = rule.getByRole('button', { name: '진입 규칙 1 삭제' })
+  await inside(remove, rule)
+  const [end, row] = [(await remove.boundingBox())!, (await rule.boundingBox())!]
+  if (test.info().project.name === 'live-mobile') expect(Math.abs(end.x + end.width - (row.x + row.width))).toBeLessThanOrEqual(1)
+  // The example note lines up with the content below it.
+  await page.goto('/#/market')
+  const [note, body] = [(await page.locator('.demo-note').boundingBox())!, (await page.locator('main[data-screen="market"]').boundingBox())!]
+  expect(Math.abs(note.x - body.x)).toBeLessThanOrEqual(1)
+})
+
+test('a report follows a window that changed before its listeners were set', async ({ page }) => {
+  // The first answers are those of a phone. Every later answer is that of the real window.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window)
+    let left = 2
+    window.matchMedia = (q: string) => (/min-width: (1200|768)px/.test(q) && left-- > 0 ? ({ ...real(q), matches: false, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList) : real(q))
+  })
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  await page.route('**/api/reports**', (route) => route.fulfill({ json: { report_id: '7', kind: 'weekly', symbol: null, period_start: '2026-11-23', period_end: '2026-11-27', title: '한 주', status: 'done', created_at: '2026-11-30T02:59:00Z', finished_at: '2026-11-30T03:00:00Z',
+    facts: { week: { start: '2026-11-23', end: '2026-11-27', until: '2026-11-27', label: '11월 4주', complete: true }, goal: { return_pct: 2.4, goal_pct: 3, reached: false, gap_pct: -0.6, profit_krw: 48200, base_equity_krw: 2008000, net_transfer_krw: 0, days: [] },
+      weeks: { rows: [{ return_pct: 2.4, start: '2026-11-23', label: '1주' }], measured: 1, positive: 1, reached: 0 }, market: { themes: [], indices: null, investors: null, tiles: null, theme_ranks: { up: [], down: [] } }, holdings: [], movers: [],
+      trades: { count: 0, wins: 0, losses: 0, results: [], win_rate_pct: null, payoff: null, pnl_krw: 0, auto_pnl_krw: 0, personal_pnl_krw: 0, best: null, worst: null, days: [], rows: [] },
+      plans: { total: 0, bought: 0, open: 0, missed_line: 0, chased: 0, other: 0, exits: {}, account_stops: 0, watcher_stalls: 0 }, journal: [], next: { start: '2026-11-30', schedule: [], night_futures_pct: null, carry: null } },
+    body: { titles: { goal: 'a', weeks: 'b', market: 'c', movers: 'd', trades: 'e', next: 'f' } }, sources: null, checks: null, warnings: [], writer: 'rule', ai_model: null, error: null } }))
+  await page.goto('/#/weekly?report=7')
+  await expect(page.locator('main[data-screen="weekly"] .wk-desktop')).toBeVisible()
+})

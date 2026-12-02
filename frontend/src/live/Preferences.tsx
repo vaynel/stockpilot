@@ -388,7 +388,7 @@ export function Services({ params }: { params: URLSearchParams }) {
           <h2 id="ai-title">
             사용할 AI <Badge tone={ai.provider ? 'ok' : 'none'}>{ai.provider ? (services ?? []).find((s) => s.provider === ai.provider)?.name + ', ' + ai.model : '고르지 않음'}</Badge>
           </h2>
-          <small>리포트와 판단에 씁니다. 지금은 이 값을 쓰는 기능이 없고 리포트를 만들 때부터 씁니다.</small>
+          <small>주간과 종목 리포트, 복기 질문, 회차와 하루 설명의 글에 씁니다.</small>
         </div>
         {services === null ? (
           error && (

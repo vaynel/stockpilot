@@ -26,6 +26,7 @@
 .work-table .numeric {text-align:right;}
 .work-table a {text-decoration:underline;text-decoration-color:var(--border);}
 .work-search,.work-filter { width:min(100%,320px); }
+@media (max-width: 620px) { .work-search { width: 100%; } }
 .work-form {display:grid;gap:12px;max-width:560px;}
 .work-form textarea {width:100%;border:1px solid var(--border);border-radius:8px;padding:12px;font:inherit;resize:vertical;}
 .work-inline {align-items:end;}
@@ -756,7 +757,18 @@ button.switch:hover { background: none !important; }
 [data-screen="assign"] .form-card .work-form > fieldset, [data-screen="assign"] .form-card .work-form > .work-actions { grid-column: 1 / -1; }
 [data-screen="assign"] .form-card .work-form input[type=text] { width: 100%; }
 @media (max-width: 850px) { [data-screen="assign"] .form-card .work-form { grid-template-columns: minmax(0, 1fr); } }
-@container (max-width: 520px) { .data-table-wrap.grid .wide-only { display: none; } .data-table-wrap.grid .data-table td { max-width: 104px; } }
+@container (max-width: 520px) {
+  .data-table-wrap.grid .wide-only { display: none; }
+  .data-table-wrap.grid .data-table td { max-width: 104px; }
+  /* Holdings, assignments and backtest runs: the name takes the width the other columns leave. A long name is cut with an ellipsis, and a badge after it is never cut. */
+  .data-table-wrap.grid .data-table:is([aria-label="보유 종목"], [aria-label="전략 배정"], [aria-label="백테스트 실행 기록"]) td.title { width: 100%; max-width: 0; }
+  .data-table:is([aria-label="보유 종목"], [aria-label="전략 배정"], [aria-label="백테스트 실행 기록"]) td.title > .cell:has(> :is(.text-link, strong)) { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .data-table:is([aria-label="보유 종목"], [aria-label="전략 배정"], [aria-label="백테스트 실행 기록"]) td.title > .cell > :is(.text-link, strong) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .data-table:is([aria-label="보유 종목"], [aria-label="전략 배정"], [aria-label="백테스트 실행 기록"]) td.title > .cell > .badge { flex: none; }
+  /* The stock picked in the real journal. The ring is inline here: a flex button can not draw an ellipsis. */
+  .live-journal .fill-table.grid td.title .stock-choice { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .live-journal .fill-table.grid td.title .stock-choice::before { display: inline-block; margin-right: 4px; vertical-align: -2px; }
+}
 /* Portfolio has a sub-menu, so its note stays on the location line on every width. */
 .portfolio .crumb-note { display: block !important; }
 .page-head:has(.section-tabs) .head-scope + small { display: none; }
