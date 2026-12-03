@@ -257,3 +257,20 @@ def test_a_day_read_too_early_is_read_again(desk, monkeypatch):
     db.add_all([row(f"{n:06d}", today) for n in range(90, 99)])
     db.commit()
     assert daily.collect_due(db, datetime(2026, 11, 30, 16, 10, tzinfo=KST)) == 0 and calls == [1]
+
+
+def test_the_screen_is_told_when_a_plan_buys_sells_and_ends(desk, fake, signed_in):
+    from datetime import date
+    from app.models import MarketDay
+    from app.routers import trading as routes
+    db, account = desk
+    # Bought on a Thursday and kept three trading days: Friday, Monday (Saturday and Sunday are not counted), and Tuesday.
+    db.add(MarketDay(day=date(2026, 12, 7), is_open=True))
+    db.commit()
+    assert routes.last_day(db, date(2026, 12, 3), 3) == date(2026, 12, 8)
+    assert routes.last_day(db, date(2026, 12, 3), 0) == date(2026, 12, 3)
+    plan = holding(db, account, entry=10_000, hold_days=3)
+    plan.trade_date = date(2026, 12, 3)
+    db.commit()
+    shown = next(p for p in signed_in.get("/api/trading", params={"day": "2026-12-03"}).json()["plans"] if p["plan_id"] == str(plan.plan_id))["schedule"]
+    assert (shown["stop_price_krw"], shown["trail_price_krw"], shown["exit_day"], shown["exit_time"]) == (9600, 9700, "2026-12-08", "15:20")

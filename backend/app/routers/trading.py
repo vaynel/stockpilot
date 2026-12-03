@@ -1,5 +1,5 @@
 """The switches of automatic trading and what the plans are doing."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -14,7 +14,7 @@ from ..db import get_db
 from ..errors import ApiError
 from ..backtest import service
 from ..market import bars
-from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, OrderIntent, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
+from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, MarketDay, OrderIntent, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
 from ..trading import executor, planner, screen, sizing
 from .accounts import owned
 
@@ -35,8 +35,43 @@ def account_body(db: Session, account: Account) -> dict:
             "stop": {"stop_id": str(stop.stop_id), "stop_type": stop.stop_type, "reason": stop.reason, "occurred_at": stop.occurred_at} if stop else None}
 
 
-def plan_body(plan: TradePlan) -> dict:
-    return {"plan_id": str(plan.plan_id), "account_id": str(plan.account_id), "trade_date": plan.trade_date, "symbol": plan.symbol, "name": plan.name or plan.symbol,
+def last_day(db: Session, start: date, hold_days: int) -> date:
+    """The day a plan bought on `start` sells by its closing time: `hold_days` trading days later. Unknown days count when weekdays."""
+    known = dict(db.execute(select(MarketDay.day, MarketDay.is_open).where(MarketDay.day > start, MarketDay.day <= start + timedelta(days=hold_days * 2 + 14))).all())
+    day, count = start, 0
+    while count < hold_days:
+        day += timedelta(days=1)
+        count += known.get(day, day.weekday() < 5)
+    return day
+
+
+def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> dict:
+    """When the plan buys, when it sells and when it ends, in prices and times the screen can show as they are."""
+    version = db.get(StrategyVersion, plan.version_id) if plan.version_id else None
+    params = (version.params if version else None) or {}
+    line = plan.line_price_krw
+    if line is None and plan.assignment_id:
+        line = db.scalar(select(TradeCandidate.line_krw).where(TradeCandidate.assignment_id == plan.assignment_id, TradeCandidate.trade_date == plan.trade_date,
+                                                                TradeCandidate.symbol == plan.symbol))
+    entry = plan.avg_entry_krw
+    pct = lambda key: Decimal(str(params.get(key) or 0))  # noqa: E731
+    be, step2, step2_trail = pct("be_activate_pct"), pct("step2_activate_pct"), pct("step2_trail_pct")
+    highest = plan.highest_krw or entry
+    return {
+        # Entering: the price to close above and the window of the strategy. A plan made by hand has neither.
+        "line_krw": line, "entry_from": params.get("entry_from"), "entry_until": params.get("entry_until"),
+        "price_krw": price[0] if price else None, "price_at": price[1] if price else None,
+        # Holding: the prices that sell it, and the day and time it is sold at the latest.
+        "stop_price_krw": round(entry * (1 - plan.stop_pct / 100)) if entry else None,
+        "trail_price_krw": round(highest * (1 - plan.trail_pct / 100)) if entry and plan.trail_pct > 0 else None,
+        "breakeven_from_krw": round(entry * (1 + be / 100)) if entry and be > 0 else None,
+        "step2_from_krw": round(entry * (1 + step2 / 100)) if entry and step2 > 0 else None, "step2_trail_pct": step2_trail if step2 > 0 else None,
+        "exit_day": last_day(db, plan.trade_date, plan.hold_days), "exit_time": plan.exit_time,
+    }
+
+
+def plan_body(plan: TradePlan, db: Session | None = None, prices: dict | None = None) -> dict:
+    return {**({"schedule": schedule(db, plan, (prices or {}).get(plan.symbol))} if db is not None else {}),"plan_id": str(plan.plan_id), "account_id": str(plan.account_id), "trade_date": plan.trade_date, "symbol": plan.symbol, "name": plan.name or plan.symbol,
             "state": plan.state, "close_reason": plan.close_reason, "held_qty": plan.held_qty, "avg_entry_krw": plan.avg_entry_krw, "bought_krw": plan.bought_krw, "sold_krw": plan.sold_krw,
             "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days, "created_at": plan.created_at, "closed_at": plan.closed_at,
             "orders": [{"intent_id": str(i.intent_id), "purpose": i.purpose, "side": i.side, "qty": i.qty, "limit_price_krw": i.limit_price_krw, "status": i.status,
@@ -54,7 +89,9 @@ def read_trading(day: date | None = None, user: User = Depends(current_user), db
     plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_([a.account_id for a in accounts] or [0]), 
                                                 # Plans of the day, and swing plans of earlier days that are still open.
                                                 (TradePlan.trade_date == shown) | ((TradePlan.trade_date < shown) & TradePlan.state.in_(executor.OPEN_STATES))).order_by(TradePlan.plan_id.desc())).all()
-    return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p) for p in plans]}
+    # The last price of the stocks still in play, so the screen can say how far each is from its line or its stop.
+    prices = bars.last_closes(sorted({p.symbol for p in plans if p.state != "closed"}), shown)
+    return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p, db, prices) for p in plans]}
 
 
 class HoldingCheck(BaseModel):
