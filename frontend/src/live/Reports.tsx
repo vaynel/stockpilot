@@ -1,3 +1,5 @@
+import { ReportView } from './ReportView'
+import { WeeklyIndicators } from './WeeklyIndicators'
 import { usePagination } from '../Pagination'
 import { ChartBands, chartValue } from '../ChartTooltip'
 import { useEffect, useRef, useState } from 'react'
@@ -41,7 +43,7 @@ interface Mover extends Reason {
   mine: 'holding' | 'traded' | null
 }
 // One market series over the week: its last close, and the change from the close before the week.
-interface Tile {
+export interface Tile {
   key: string
   name: string
   show?: 'close' | 'change'
@@ -89,13 +91,13 @@ interface StrategyPerf {
   backtest_return_pct: number | null
   backtest_win_rate_pct: number | null
 }
-interface JournalNote {
+export interface JournalNote {
   date: string
   memo: string
   next_action: string
   reviews?: string[]
 }
-interface WeeklyFacts {
+export interface WeeklyFacts {
   auto_review?: AutoReview
   week: { start: string; end: string; until: string; label: string; complete: boolean }
   goal: {
@@ -1161,7 +1163,7 @@ export function WeeklyReport({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="weekly" title={report?.kind === 'weekly' ? report.title : '주간 운용 리포트'} params={params} caption="">
       <ReportState report={report} failed={failed} none={none} name="주간 리포트" />
-      {report?.status === 'done' && facts && <Weekly report={report} params={params} />}
+      {report?.status === 'done' && facts && <ReportView key={report.report_id} article={<Weekly report={report} params={params} />} indicators={<WeeklyIndicators report={report} />} />}
     </Frame>
   )
 }

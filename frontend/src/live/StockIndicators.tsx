@@ -137,7 +137,7 @@ function deriveSignals(f: StockFacts): { for: string[]; against: string[] } {
       ['외국인', f.supply.foreign],
       ['기관', f.supply.institution],
     ] as const) {
-      if (Math.abs(side.streak_days) >= 3) {
+      if (side && Math.abs(side.streak_days) >= 3) {
         ;(side.streak_days > 0 ? good : bad).push(who + ' ' + Math.abs(side.streak_days) + '일 연속 ' + (side.streak_days > 0 ? '순매수' : '순매도'))
       }
     }
@@ -246,9 +246,9 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
           </div>
           <div>
             <dt>외국인 5일 수급</dt>
-            <dd className={tone(f.supply?.foreign.d5_qty)}>{f.supply ? signedQty(f.supply.foreign.d5_qty) : '미확인'}</dd>
+            <dd className={tone(f.supply?.foreign?.d5_qty)}>{f.supply?.foreign?.d5_qty != null ? signedQty(f.supply.foreign.d5_qty) : '미확인'}</dd>
             <small>
-              {f.supply
+              {f.supply?.foreign?.streak_days != null
                 ? f.supply.foreign.streak_days !== 0
                   ? Math.abs(f.supply.foreign.streak_days) + '일 연속 ' + (f.supply.foreign.streak_days > 0 ? '순매수' : '순매도')
                   : '연속 흐름 없음'
@@ -260,7 +260,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
             <dd className={tone(f.holding?.return_pct)}>{f.holding ? f.holding.qty.toLocaleString('ko-KR') + '주' : '미보유'}</dd>
             <small>
               {f.holding
-                ? (f.holding.return_pct !== null ? signedPct(f.holding.return_pct) : '수익률 미확인') + (f.holding.weight_pct !== null ? ', 비중 ' + f.holding.weight_pct.toFixed(1) + '%' : '')
+                ? (f.holding.return_pct != null ? signedPct(f.holding.return_pct) : '수익률 미확인') + (f.holding.weight_pct != null ? ', 비중 ' + f.holding.weight_pct.toFixed(1) + '%' : '')
                 : f.trades
                   ? '최근 ' + f.trades.days + '일 청산 ' + f.trades.count + '건'
                   : '보유 및 거래 없음'}
@@ -431,7 +431,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
                     <StockDayChart
                       data={f.intraday!.series}
                       before={f.intraday!.before_krw}
-                      summary={koreanDay(f.intraday!.date) + ' 분봉의 종가, 마지막 ' + won(Math.round(f.intraday!.close_krw)) + ', 전날 종가 ' + won(Math.round(f.intraday!.before_krw))}
+                      summary={koreanDay(f.intraday!.date) + ' 분봉의 종가, 마지막 ' + won(Math.round(f.intraday!.close_krw ?? f.intraday!.series.at(-1)!.close_krw)) + ', 전날 종가 ' + won(Math.round(f.intraday!.before_krw))}
                     />
                     <figcaption className="pr-caption">분봉 종가 추이, 점선은 전날 종가 ({won(Math.round(f.intraday!.before_krw))})</figcaption>
                     {lines.intraday && <Prose lines={lines.intraday} />}
@@ -468,7 +468,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
           <div className={hasSupplyChart && hasPeersChart ? 'pr-pair' : 'pr-block'}>
             {hasSupplyChart && (
               <figure className="pr-figure">
-                <h3 className="pr-sub">외국인과 기관 {f.supply!.days}거래일 순매수</h3>
+                <h3 className="pr-sub">외국인과 기관 {f.supply!.days ?? f.supply!.rows.length}거래일 순매수</h3>
                 <StockSupplyChart
                   data={f.supply!.rows}
                   summary={'외국인과 기관의 ' + f.supply!.rows.length + '거래일 순매수'}
@@ -482,7 +482,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
                 <h3 className="pr-sub">{f.peers!.theme} 테마 {f.peers!.days}거래일 비교</h3>
                 <StockReturnBars rows={f.peers!.rows.map((r) => ({ key: r.symbol, name: r.name, value: r.return_pct, mine: r.mine }))} />
                 <figcaption className="pr-caption">
-                  {f.peers!.count}종목 중 {f.peers!.place}위, 중간값 {signedPct(f.peers!.median_pct)}
+                  {f.peers!.place != null && f.peers!.count + '종목 중 ' + f.peers!.place + '위'}{f.peers!.median_pct != null && ' 중간값 ' + signedPct(f.peers!.median_pct)}
                 </figcaption>
                 <Prose lines={peersProse} />
               </figure>
@@ -494,7 +494,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
 
         {!!f.themes?.rows.length && (
           <div className="pr-block">
-            <h3 className="pr-sub">소속 테마 ({f.themes.count}개)</h3>
+            <h3 className="pr-sub">소속 테마 ({f.themes.count ?? f.themes.rows.length}개)</h3>
             <ul className="sr-theme-tags">
               {f.themes.rows.slice(0, 8).map((t) => (
                 <li key={t.theme_code}>
@@ -517,7 +517,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
       >
         {f.finance && (
           <div className="pr-block">
-            <h3 className="pr-sub">실적과 가치 ({f.finance.year}년 {f.finance.basis})</h3>
+            <h3 className="pr-sub">실적과 가치 ({f.finance.year ?? f.finance.years.at(-1)?.year ?? ''}년 {f.finance.basis})</h3>
             <dl className="pr-metric-band">
               <div>
                 <dt>매출 성장률</dt>
@@ -617,11 +617,11 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
               <div>
                 <dt>평가손익</dt>
                 <dd className={tone(f.holding.pnl_krw)}>{signedWon(f.holding.pnl_krw)}</dd>
-                <small>{f.holding.return_pct !== null ? signedPct(f.holding.return_pct) : '수익률 미확인'}</small>
+                <small>{f.holding.return_pct != null ? signedPct(f.holding.return_pct) : '수익률 미확인'}</small>
               </div>
               <div>
                 <dt>포트폴리오 비중</dt>
-                <dd>{f.holding.weight_pct !== null ? f.holding.weight_pct.toFixed(1) + '%' : '미확인'}</dd>
+                <dd>{f.holding.weight_pct != null ? f.holding.weight_pct.toFixed(1) + '%' : '미확인'}</dd>
                 <small>연결 계좌 합산</small>
               </div>
             </dl>

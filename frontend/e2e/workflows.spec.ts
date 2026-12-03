@@ -1094,11 +1094,11 @@ test('추가 버튼은 모든 목록에서 제목과 같은 줄의 오른쪽 끝
   for (const route of ['factors', 'strategies', 'backtests', 'watch', 'assign', 'builder']) {
     await page.goto('/#/' + route)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-    const heads = page.locator('.list-head').filter({ has: page.locator('.plus') })
+    const heads = page.locator('.list-head:visible').filter({ has: page.locator('.plus:visible') })
     expect(await heads.count(), route).toBeGreaterThan(0)
     for (const head of await heads.all()) {
       const title = (await head.locator('h2, h3').boundingBox())!
-      const add = (await head.locator('button, a').first().boundingBox())!
+      const add = (await head.locator('button:visible, a:visible').filter({ has: page.locator('.plus') }).first().boundingBox())!
       // A positive action sits at the right end of the title row, and both share one centre line.
       const row = (await head.boundingBox())!
       expect(Math.abs(add.x + add.width - (row.x + row.width)), route).toBeLessThanOrEqual(1)
