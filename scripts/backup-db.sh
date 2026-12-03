@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dumps the StockPilot database to /root/backups and keeps the last 14 days. Run by stockpilot-backup.timer.
 # The private strategies of the server (STOCKPILOT_STRATEGY_DIR) are not in git, so they are kept beside the dump.
-# Restore: docker exec -i stockpilot_postgres pg_restore -U <user> -d stockpilot --clean < /root/backups/stockpilot-YYYYMMDD.pgdump
+# 운영 DB 복구 순서와 임시 복원 시험은 backend/README.md를 따른다.
 set -euo pipefail
 dir="${STOCKPILOT_BACKUP_DIR:-/root/backups}"
 file="$dir/stockpilot-$(date +%Y%m%d).pgdump"

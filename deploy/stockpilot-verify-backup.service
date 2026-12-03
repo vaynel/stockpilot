@@ -1,0 +1,9 @@
+[Unit]
+Description=Restore the latest StockPilot backup into a temporary database
+After=docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/bin/bash /root/stockpilot/scripts/verify-backup.sh
