@@ -108,7 +108,8 @@ export function Portfolio({ route }: { route: string }) {
   const code = params.get('stock')
   const [remembered, setRemembered] = useState(lastScope)
   const linked = params.get('account')
-  const scope = validScope(linked) ? linked : linked === null ? remembered : ''
+  const scope = validScope(linked) ? linked : linked === null && params.get('view') === 'accounts' ? (remembered || balances[0].account) : ''
+  const listScreen = scope ? 'portfolioByAccount' : 'portfolio'
 
   function remember(value: string) {
     setRemembered(value)
@@ -122,19 +123,21 @@ export function Portfolio({ route }: { route: string }) {
     remember(value)
     // The address always names the account, so a reload or a shared link shows the same scope.
     const params = new URLSearchParams(route.split('?')[1])
+    params.delete('view')
     params.set('account', value)
     location.replace('#/portfolio?' + params)
   }
-  // The address always names the scope. A missing or unknown account is replaced by the remembered one.
+  // Resolve the account tab to a concrete account, keeping the combined view as the entry point.
   const unknownScope = linked !== null && !validScope(linked)
   const [corrected, setCorrected] = useState(false)
   useLayoutEffect(() => {
     if (!route || validScope(linked)) return
     if (unknownScope) setCorrected(true)
     const next = new URLSearchParams(route.split('?')[1])
-    next.set('account', unknownScope ? '' : remembered)
+    next.delete('view')
+    next.set('account', scope)
     location.replace('#/portfolio?' + next)
-  }, [route, linked])
+  }, [route, linked, scope])
   useLayoutEffect(() => {
     if (!route) {
       lastOpened.current = null
@@ -165,14 +168,14 @@ export function Portfolio({ route }: { route: string }) {
   })
   return (
     <main className="container work-page portfolio">
-      <Crumb screen={code ? 'holding' : 'portfolio'} note={code ? undefined : '예시 데이터 기준일 ' + sampleDate.replaceAll('-', '.') + ' 장 마감'} />
+      <Crumb screen={code ? 'holding' : listScreen} note={code ? undefined : '예시 데이터 기준일 ' + sampleDate.replaceAll('-', '.') + ' 장 마감'} />
       <div className="page-head">
         {code && <BackLink href={listUrl} label="포트폴리오로" />}
         <h1 tabIndex={-1} ref={detailTitle}>
           {code ? '보유 종목 상세' : '포트폴리오'}
         </h1>
         <small>예시 데이터 기준일 {sampleDate.replaceAll('-', '.')} 장 마감</small>
-        {!code && <SectionTabs screen="portfolio" />}
+        {!code && <SectionTabs screen={listScreen} params={params} />}
       </div>
       {corrected && (
         <p className="notice warn" role="status">
@@ -220,17 +223,16 @@ export function Portfolio({ route }: { route: string }) {
           <section className="card portfolio-overview" aria-label="계좌 자산 요약">
             <div>
               <h2 className="scope-title">
-                <label className="card-scope">
-                <span className="visually-hidden">계좌</span>
-                <select value={scope} onChange={(event) => switchScope(event.target.value)}>
-                  <option value="">전체 계좌</option>
-                  {balances.map((b) => (
-                    <option key={b.account} value={b.account}>
-                      {b.account} •• {b.suffix}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                {scope && (
+                  <label className="card-scope">
+                    <span className="visually-hidden">계좌</span>
+                    <select value={scope} onChange={(event) => switchScope(event.target.value)}>
+                      {balances.map((b) => (
+                        <option key={b.account} value={b.account}>{b.account} •• {b.suffix}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 평가자산
               </h2>
               <strong className="asset-total">{won(total)}</strong>

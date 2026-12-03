@@ -38,6 +38,7 @@ export const kindNames: Record<string, [string, string]> = {
   filled: ['체결', '자동 주문이 체결될 때마다. 부분 체결과 전량 체결을 나눠 적고, 청산이 끝나면 계획의 손익을 함께 보냅니다'],
   order_cancelled: ['주문 취소', '증권사에서 잔량 취소가 확정됐을 때. 취소된 수량과 이미 체결된 수량을 보냅니다'],
   account_stopped: ['계좌 자동 중지', '하루 손실 한도에 닿았거나 주문이 3회 연속 거절됐을 때'],
+  job_failed: ['서버 작업 실패', '수집이나 백업이 실패하거나 일일 점검에서 누락을 발견했을 때. 메시지에 확인할 작업을 표시합니다'],
   watcher_stalled: ['감시 프로세스 멈춤', '장중에 감시가 3분 넘게 돌지 않을 때. 5분마다 확인합니다'],
   risk_disclosure: ['보유 종목 위험 공시', '보유 종목에 유상증자, 감자, 거래정지 같은 위험 공시가 접수됐을 때. DART 키가 있어야 하고 종목마다 6시간에 한 번 확인합니다'],
 }
@@ -167,14 +168,17 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                       {c.enabled ? '켜짐' : '꺼짐'}
                     </button>,
                     <span className="row-tools">
-                      <button type="button" className="icon-button" aria-label={'시험 전송 ' + nameOf(c)} title="시험 전송" disabled={testing === c.channel_id} onClick={() => test(c)}>
+                      <button type="button" className="tool-button compact" aria-label={'시험 전송 ' + nameOf(c)} title="시험 전송" disabled={testing === c.channel_id} onClick={() => test(c)}>
                         <Icon name="send" />
+                        <span className="tool-label">시험 전송</span>
                       </button>
-                      <button type="button" className="icon-button" aria-label={'채널 수정 ' + nameOf(c)} title="채널 수정" onClick={() => open(c)}>
+                      <button type="button" className="tool-button compact" aria-label={'채널 수정 ' + nameOf(c)} title="채널 수정" onClick={() => open(c)}>
                         <Icon name="gear" />
+                        <span className="tool-label">수정</span>
                       </button>
-                      <button type="button" className="icon-button danger" aria-label={'채널 삭제 ' + nameOf(c)} title="채널 삭제" onClick={() => (setRemoving(c), removeDialog.current?.showModal())}>
+                      <button type="button" className="tool-button compact danger" aria-label={'채널 삭제 ' + nameOf(c)} title="채널 삭제" onClick={() => (setRemoving(c), removeDialog.current?.showModal())}>
                         <Icon name="trash" />
+                        <span className="tool-label">삭제</span>
                       </button>
                     </span>,
                   ],
@@ -211,8 +215,9 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                     // Only a message that failed can be sent again. The other rows keep the cell empty.
                     n.status === 'failed' ? (
                       <span className="row-tools">
-                        <button type="button" className="icon-button" aria-label={'다시 보내기 ' + (kindNames[n.kind]?.[0] ?? n.kind) + ' ' + stamp(n.created_at)} title="다시 보내기" disabled={resending === n.notification_id} onClick={() => resend(n)}>
+                        <button type="button" className="tool-button compact" aria-label={'다시 보내기 ' + (kindNames[n.kind]?.[0] ?? n.kind) + ' ' + stamp(n.created_at)} title="다시 보내기" disabled={resending === n.notification_id} onClick={() => resend(n)}>
                           <Icon name="send" />
+                          <span className="tool-label">다시 보내기</span>
                         </button>
                       </span>
                     ) : null,

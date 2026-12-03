@@ -44,6 +44,8 @@ def test_the_document_and_its_page_need_the_login(client, signed_in):
     assert page.status_code == 200 and "/api/docs/static/init.js" in page.text and "<script>" not in page.text
     spec = signed_in.get("/api/openapi.json").json()
     assert spec["openapi"].startswith("3.") and spec["components"]["securitySchemes"]["session"]["in"] == "cookie"
+    for path in ("/api/audit", "/api/audit/{audit_id}"):
+        assert spec["paths"][path]["get"]["responses"]["403"]["description"] == "`audit_admin_required`"
     assert "/api/docs" not in spec["paths"] and "/api/openapi.json" not in spec["paths"]
     signed_in.delete("/api/sessions/current")
     assert client.get("/api/docs").status_code == 401 and client.get("/api/openapi.json").status_code == 401

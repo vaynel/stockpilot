@@ -94,7 +94,7 @@ export function ProfitCalendar({
         <p id="calendar-help" role="status" className={notice ? 'saved-notice' : undefined}>
           {notice ? '✓ ' + notice : '날짜를 누르면 그날의 매매일지가 열립니다.'}
         </p>
-        <a className="button-link primary" href={'#/journal/' + today} onClick={() => onOpen(today)}>
+        <a className="button-link" href={'#/journal/' + today} onClick={() => onOpen(today)}>
           {todayState === 'saved' ? '오늘 일지 보기' : todayState === 'none' || todayState === 'error' ? '오늘 일지 쓰기' : '오늘 일지 이어 쓰기'}
         </a>
       </div>

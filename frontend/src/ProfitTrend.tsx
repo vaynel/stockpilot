@@ -1,8 +1,10 @@
+import { usePagination } from './Pagination'
 import { profitClass, signedWon } from './portfolioData'
 import type { Holding } from './portfolioData'
 
 export function ProfitTrend({ holding, start, end }: { holding: Holding; start: string; end: string }) {
   const points = holding.trend.filter((p) => p.date >= start && p.date <= end)
+  const { pageRows, pager } = usePagination(points, point => point.date, holding.name + ' 일별 손익 내역')
   const profits = points.map((p) => p.profit)
   const lo = Math.min(0, ...profits),
     hi = Math.max(0, ...profits)
@@ -66,7 +68,7 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
                 </tr>
               </thead>
               <tbody>
-                {points.map((p) => (
+                {pageRows.map((p) => (
                   <tr key={p.date}>
                     <td>{p.date}</td>
                     <td className={profitClass(p.profit)}>{signedWon(p.profit)}</td>
@@ -74,6 +76,7 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
                 ))}
               </tbody>
             </table>
+            {pager}
           </details>
         </>
       ) : (

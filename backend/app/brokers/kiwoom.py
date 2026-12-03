@@ -301,7 +301,8 @@ class Kiwoom:
         """The stocks of one theme with the price now and the volume so far (ka90002)."""
         number = lambda value: abs(int(float(str(value or "0").replace("+", "").strip() or 0)))  # noqa: E731
         body = {"date_tp": "1", "thema_grp_cd": theme_code, "stex_tp": "1"}
-        return [{"symbol": self._symbol(r.get("stk_cd")), "name": str(r.get("stk_nm", "")).strip(), "price_krw": number(r.get("cur_prc")), "volume": number(r.get("acc_trde_qty"))}
+        return [{"symbol": self._symbol(r.get("stk_cd")), "name": str(r.get("stk_nm", "")).strip(), "price_krw": number(r.get("cur_prc")), "volume": number(r.get("acc_trde_qty")),
+                 "change_pct": str(r["flu_rt"]).strip() if r.get("flu_rt") is not None and str(r["flu_rt"]).strip() else None}
                 for page in self._call(token, "ka90002", body, "/api/dostk/thme") for r in page.get("thema_comp_stk") or [] if self._symbol(r.get("stk_cd"))]
 
     def account_numbers(self, token: str) -> list[str]:

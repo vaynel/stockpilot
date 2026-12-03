@@ -136,3 +136,39 @@ def test_a_condition_is_measured_against_the_days_it_did_not_hold(signed_in):
     # A condition that never holds has nothing to compare, and says so.
     flat = frames({**{f"F{n:02d}": [100.0] * 60 for n in range(40)}, factors.MARKET_SYMBOL: [100.0] * 60})
     assert factors.measure(factors.BY_KEY["cond.fell_hard"], flat)["condition"] is None
+
+
+def test_new_alpha_and_flow_factors_compute_without_lookahead():
+    from app.strategy import composed
+
+    n = 50
+    rng = np.random.default_rng(9)
+    close = 10_000.0 * np.cumprod(1 + rng.normal(0.001, 0.015, n))
+    open_ = close * (1 + rng.normal(0, 0.005, n))
+    high = np.maximum(open_, close) * 1.01
+    low = np.minimum(open_, close) * 0.99
+    vol = 1_000.0 * rng.uniform(0.5, 2.5, n)
+    turn = close * vol
+    f_net = np.array([10.0 if i % 4 != 0 else -5.0 for i in range(n)])
+    i_net = np.array([-4.0] * n)
+    b1 = factors.Bars(open_, high, low, close, vol, turn, np.full(n, 100.0), f_net, i_net)
+    # Perturb the last 10 days: the first 40 days of every new factor must stay identical.
+    c2 = close.copy()
+    c2[40:] *= 0.5
+    f2 = f_net.copy()
+    f2[40:] = -999.0
+    b2 = factors.Bars(open_, high, low, c2, vol, turn, np.full(n, 100.0), f2, i_net)
+    new_ohlcv = ("vol.ret_v_corr20", "vol.pv_corr20", "vola.skew20", "micro.ibs5", "micro.overnight5", "vol.dollar_mom20")
+    new_flow = ("flow.for_minus_inst5", "flow.inst5", "flow.for5", "flow.for_streak")
+    for key in (*new_ohlcv, *new_flow):
+        v1, v2 = factors.BY_KEY[key].compute(b1), factors.BY_KEY[key].compute(b2)
+        assert np.isfinite(v1[-1]), key
+        assert np.allclose(v1[:40], v2[:40], equal_nan=True), key
+    # Streak counts consecutive positive foreign net-buy days accurately (last 3 days: i=47,48=neg,49=pos -> 1).
+    assert factors.BY_KEY["flow.for_streak"].compute(b1)[-1] == 1.0
+    # OHLCV alpha factors are usable in composed strategy builder; flow-only factors are excluded cleanly.
+    usable = composed.usable()
+    for key in new_ohlcv:
+        assert key in usable, key
+    for key in new_flow:
+        assert key not in usable, key

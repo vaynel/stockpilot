@@ -1,0 +1,22 @@
+.grid-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+  color: var(--secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.grid-pagination > :first-child { margin-right: auto; }
+.grid-pagination button, .grid-pagination select { min-height: 36px; height: 36px; }
+.grid-pagination button { padding-inline: 12px; }
+.grid-pagination select { width: auto; min-width: 58px; padding: 0 30px 0 10px; margin-top: 0; }
+.grid-pagination label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: var(--secondary); }
+.grid-pagination button:disabled { opacity: .45; }
+@media (pointer: coarse) {
+  .grid-pagination button, .grid-pagination select { min-height: 44px; height: 44px; }
+}

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 // A small stand-in for the API: one user, and accounts that connect only with the key "good-key".
-async function serve(page: Page, state: { user: string | null; signupOpen: boolean; accounts: Record<string, unknown>[]; journal?: Record<string, unknown>; failSave?: boolean; groups?: { group_id: string; name: string; items: Record<string, unknown>[] }[]; backtests?: Record<string, unknown>[]; trading?: any; versions?: { version_id: string; version_no: number; status: string; note: string; params: Record<string, unknown> }[] }) {
+async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean; user: string | null; signupOpen: boolean; accounts: Record<string, unknown>[]; journal?: Record<string, unknown>; failSave?: boolean; groups?: { group_id: string; name: string; items: Record<string, unknown>[] }[]; backtests?: Record<string, unknown>[]; trading?: any; versions?: { version_id: string; version_no: number; status: string; note: string; params: Record<string, unknown> }[] }) {
   const detail = (alias: string, id: string) => ({
     account_id: id, account_alias: alias, broker: 'kiwoom', environment: 'real', account_number_masked: '••••5678', masked_key: '••••-key',
     connection_status: 'connected', verified_at: '2026-11-30T00:00:00Z', sync_status: 'succeeded', sync_error: null,
@@ -22,12 +22,12 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
     if (path === '/users' && method === 'POST') {
       state.user = request.postDataJSON().username
       state.signupOpen = false
-      return json(201, { user_id: '1', username: state.user })
+      return json(201, { user_id: '1', username: state.user, can_read_audit: !state.viewer && state.auditAdmin !== false })
     }
     if (path === '/sessions' && method === 'POST') {
       if (request.postDataJSON().password !== 'long-enough-password') return json(401, { code: 'authentication_failed', field: null, retryable: false })
       state.user = 'investor'
-      return json(201, { user_id: '1', username: 'investor' })
+      return json(201, { user_id: '1', username: 'investor', can_read_audit: !state.viewer && state.auditAdmin !== false })
     }
     if (path === '/sessions/current') {
       if (!state.user) return expired()
@@ -35,7 +35,7 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
         state.user = null
         return route.fulfill({ status: 204 })
       }
-      return json(200, { user_id: '1', username: state.user, role: state.viewer ? 'viewer' : 'owner', viewing: state.viewer ? 'investor' : null })
+      return json(200, { user_id: '1', username: state.user, role: state.viewer ? 'viewer' : 'owner', can_read_audit: !state.viewer && state.auditAdmin !== false, viewing: state.viewer ? 'investor' : null })
     }
     // A viewer's session: every write is refused, as the server does it.
     if (state.viewer && method !== 'GET') return json(403, { code: 'read_only', field: null, retryable: false })
@@ -65,8 +65,9 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
       return json(200, {
         today: '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
         positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: 0, today_sell_count: 0,
-        week: { start: '2026-11-30', base_equity_krw: 4400000, days: [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
-        month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: false, stocks: [] },
+        week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
+        month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: true, date: '2026-11-30', read_at: '2026-11-30T00:32:00Z',
+          stocks: [{ theme_code: '552', theme_name: '반도체_후공정', symbol: '123456', name: '예시 대장주', turnover_krw: '82700000000', change_pct: '-1.25' }] },
         themes: month === '2026-11' ? [{ date: '2026-11-03', themes: [{ theme_code: '552', name: '반도체_후공정', change_pct: '7.72', turnover_krw: '614866000000', stock_count: 5, rising_count: 5, main_stocks: 'SFA반도체, 하나마이크론' },
           { theme_code: '430', name: '증권', change_pct: '2.10', turnover_krw: '124058000000', stock_count: 19, rising_count: 15, main_stocks: '키움증권' }] }] : [],
         days: month === '2026-11' ? [{ date: '2026-11-03', realized_pnl_krw: 7200, sell_count: 1, fill_count: 2, journal: (state.journal?.status as string) ?? 'saved' }, { date: '2026-11-04', realized_pnl_krw: null, sell_count: 0, fill_count: 1, journal: null }] : [],
@@ -457,9 +458,9 @@ test('a new server: make the first account, connect a broker account, and see it
   await expect(main.getByRole('status')).toHaveText('계좌를 연결하고 잔고를 확인했습니다. 키움 주계좌')
   const row = main.getByRole('listitem', { name: '키움 주계좌' })
   await expect(row).toContainText('연결됨')
-  // What is done to an account is an icon on its own row, with its name for assistive technology and in the tooltip.
+  // What is done to an account is a labeled action button on its own row, aligned on one line at equal height.
   for (const name of ['연결 확인 키움 주계좌', '키 교체 키움 주계좌', '연결 해제 키움 주계좌']) await expect(row.getByRole('button', { name })).toBeVisible()
-  const tools = await row.locator('.icon-button').evaluateAll((list) => list.map((el) => el.getBoundingClientRect()).map((r) => [Math.round(r.y), r.width, r.height]))
+  const tools = await row.locator('.tool-button').evaluateAll((list) => list.map((el) => el.getBoundingClientRect()).map((r) => [Math.round(r.y), Math.round(r.height)]))
   expect(new Set(tools.map((t) => t.join())).size).toBe(1)
   await expect(row).toContainText('••••5678')
 
@@ -468,8 +469,22 @@ test('a new server: make the first account, connect a broker account, and see it
   const portfolio = page.locator('main.portfolio')
   await expect(portfolio.locator('.asset-total')).toHaveText('4,428,000원')
   await expect(portfolio.locator('.portfolio-overview dl')).toContainText('매수 가능액2,350,000원')
+  const summary = portfolio.getByRole('region', { name: '계좌 자산 요약' })
+  const controls = (await summary.locator('.scope-title').boundingBox())!
+  const bounds = (await summary.boundingBox())!
+  for (const value of await summary.locator('dd').all()) {
+    const box = (await value.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    if (page.viewportSize()!.width >= 1200) {
+      expect(box.x + box.width).toBeLessThan(controls.x)
+      expect(box.y + box.height / 2).toBeGreaterThan(controls.y)
+      expect(box.y + box.height / 2).toBeLessThan(controls.y + controls.height)
+    }
+  }
+  const labels = await summary.locator('dt').evaluateAll(items => items.map(item => item.getBoundingClientRect().y))
+  if (page.viewportSize()!.width >= 1200) expect(new Set(labels).size).toBe(1)
   // The refresh and the link to the connection are icons beside the account picker, in the same row and of the same height.
-  const picker = await portfolio.locator('.scope-title select').boundingBox()
+  const picker = await summary.getByRole('combobox').boundingBox()
   for (const name of ['잔고 새로 확인', '계좌 연결 설정']) {
     const box = await portfolio.getByRole(name === '잔고 새로 확인' ? 'button' : 'link', { name }).boundingBox()
     expect(Math.abs(box!.y - picker!.y)).toBeLessThanOrEqual(1)
@@ -486,6 +501,38 @@ test('a new server: make the first account, connect a broker account, and see it
   // A row of the holdings grid is one line.
   const heights = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
   expect(Math.max(...heights)).toBeLessThanOrEqual(56)
+})
+
+test('portfolio tabs show the combined balance, an individual account and the watchlist on every screen size', async ({ page }) => {
+  const accounts = ['키움 주계좌', '한국투자 연금계좌'].map((account_alias, i) => ({
+    account_alias, account_id: String(i + 1), account_number_masked: '••••000' + i,
+    connection_status: 'connected', last_successful_sync_at: '2026-11-30T03:00:00Z',
+    equity_krw: String(100000 * (i + 1)), cash_krw: '50000', buying_power_krw: '50000',
+    positions: i ? [] : [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: '50000', price_krw: '50000', valuation_pnl_krw: '0' }],
+  }))
+  await serve(page, { user: 'investor', signupOpen: false, accounts })
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/#/portfolio?account=2')
+    const summary = page.getByRole('region', { name: '계좌 자산 요약' })
+    const tabs = page.getByRole('navigation', { name: '포트폴리오', exact: true })
+    await expect(tabs.getByRole('link')).toHaveText(['전체', '계좌별', '관심종목'])
+    await expect(tabs.getByRole('link', { name: '계좌별' })).toHaveAttribute('aria-current', 'page')
+    await expect(summary.locator('.asset-total')).toHaveText('200,000원')
+    await expect(summary.getByRole('combobox')).toHaveValue('2')
+    await tabs.getByRole('link', { name: '전체' }).click()
+    await expect(summary.locator('.asset-total')).toHaveText('300,000원')
+    await expect(summary.getByRole('combobox')).toHaveCount(0)
+    await expect(page.getByRole('table', { name: '보유 종목' })).toContainText('삼성전자')
+    await tabs.getByRole('link', { name: '계좌별' }).click()
+    await expect(summary.locator('.asset-total')).toHaveText('100,000원')
+    await summary.getByRole('combobox').selectOption('2')
+    await page.reload()
+    await expect(summary.locator('.asset-total')).toHaveText('200,000원')
+    await tabs.getByRole('link', { name: '관심종목' }).click()
+    await expect(tabs.getByRole('link', { name: '관심종목' })).toHaveAttribute('aria-current', 'page')
+    await expect(tabs.getByRole('link')).toHaveText(['전체', '계좌별', '관심종목'])
+  }
 })
 
 test('log out, a wrong password, a login that lands on the dashboard, and a login that returns to the address it interrupted', async ({ page }) => {
@@ -519,6 +566,30 @@ test('log out, a wrong password, a login that lands on the dashboard, and a logi
   await expect(page).toHaveURL(/#\/watch\?group=1$/)
 })
 
+test('주간 수익률은 마지막 점의 가장자리와 값이 없는 날도 구분한다', async ({ page }) => {
+  const state = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }], weekDays: [
+    { date: '2026-11-30', return_pct: 0 }, { date: '2026-12-01', return_pct: null },
+    { date: '2026-12-02', return_pct: -1.25 }, { date: '2026-12-03', return_pct: 12.6 },
+    { date: '2026-12-04', return_pct: 12.6 },
+  ] }
+  await serve(page, state)
+  await page.goto('/#/dashboard')
+  const chart = page.locator('.weekly-return')
+  const bands = chart.locator('.chart-bands rect')
+  const tip = chart.getByRole('tooltip')
+  await bands.nth(2).focus()
+  await expect(tip).toContainText('12.01 수익률 미확인')
+  await page.keyboard.press('ArrowRight')
+  await expect(tip).toContainText('12.02 수익률 -1.25%')
+  const last = bands.last()
+  const bounds = (await last.boundingBox())!
+  const position = { x: bounds.width - 2, y: 12 }
+  if (test.info().project.use.hasTouch) await last.tap({ position })
+  else await last.click({ position })
+  await page.mouse.move(0, 0)
+  await expect(tip).toContainText('12.04 수익률 12.60%')
+})
+
 test('the dashboard shows assets, the month of realized profit and recent fills, and a day opens its fills', async ({ page }) => {
   const state = { user: 'investor', signupOpen: false, accounts: [] as Record<string, unknown>[] }
   await serve(page, state)
@@ -537,14 +608,37 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   const weekCard = board.locator('.card.kpi').filter({ has: page.getByRole('heading', { name: '이번 주 수익률' }) })
   await expect(weekCard).toContainText('+0.64%')
   await expect(weekCard).toContainText('지난주 말 대비, 이체한 돈 제외')
-  // The dashboard no longer lists the holdings. Recommendations are not ready, and the newest leading themes stand in the card.
-  await expect(board.getByRole('table', { name: '보유 종목 리스트' })).toHaveCount(0)
+  const samples = weekCard.locator('.chart-bands rect')
+  const tip = weekCard.getByRole('tooltip')
+  if (test.info().project.use.hasTouch) await samples.last().tap()
+  else {
+    await samples.last().hover()
+    await expect(tip).toHaveText(/11.30 수익률 0.64%/)
+    await samples.last().click()
+    await page.mouse.move(0, 0)
+  }
+  await expect(tip).toContainText('11.30 수익률 0.64%')
+  await weekCard.getByRole('heading').click()
+  await expect(tip).toHaveCount(0)
+  await samples.first().focus()
+  await expect(tip).toContainText('지난주 말 수익률 0.00%')
+  await page.keyboard.press('ArrowRight')
+  await expect(tip).toContainText('11.30 수익률 0.64%')
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+  // The dashboard no longer lists the holdings. The recommendation uses the stock-level turnover and price change from its dated snapshot.
+  await expect(board.getByRole('table', { name: '보유 종목', exact: true })).toHaveCount(0)
   const recommend = board.getByRole('region', { name: '오늘의 추천 종목' })
-  await expect(recommend).toContainText('추천 종목은 준비 중입니다.')
-  await expect(recommend.locator('.theme-list li').first()).toContainText('반도체 후공정')
-  await expect(recommend.locator('.theme-list li').first()).toContainText('6,149억')
-  await expect(recommend.locator('.theme-list li').first()).toContainText('등락률 +7.72%')
-  await expect(recommend.locator('.theme-list h3')).toContainText('09:30까지의 거래대금 순')
+  await expect(recommend).toContainText('11.30 09:32 기준')
+  const leader = recommend.getByRole('row').filter({ hasText: '예시 대장주' })
+  await expect(leader).toContainText('반도체 후공정')
+  await expect(leader).toContainText('827억원')
+  await expect(leader).toContainText('-1.25%')
+  const themes = board.getByRole('region', { name: '주도 테마' })
+  await expect(themes.locator('.theme-list li').first()).toContainText('반도체 후공정')
+  await expect(themes.locator('.theme-list li').first()).toContainText('6,149억')
+  await expect(themes.locator('.theme-list li').first()).toContainText('등락률 +7.72%')
+  await expect(themes.locator('.section-head small')).toContainText('09:30까지의 거래대금 순')
   // The calendar names the leading themes of a day in its label, and shows the first one where the cell has room.
   await expect(board.getByRole('link', { name: /11월 3일.*주도 테마 반도체_후공정, 증권/ })).toBeVisible()
   if (!test.info().project.name.includes('mobile')) {
@@ -578,6 +672,9 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(orders.getByLabel('종료일')).toHaveValue('2026-11-03')
   await expect(summary).toContainText('매수 800,000원, 매도 328,000원')
   const table = orders.getByRole('table', { name: '체결 내역' })
+  await expect(table.locator('thead th').filter({ hasText: '매매 구분' })).toHaveCount(1)
+  await expect(table.locator('.buy')).toHaveText('매수')
+  await expect(table.locator('.sell')).toHaveText('매도')
   // Times are Korean time: 05:00 UTC is 14:00.
   await expect(table.getByRole('row').nth(1)).toContainText('14:00')
   const heights = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
@@ -716,9 +813,17 @@ test('the journal shows the date once, a stock opens its chart with the buys and
   const chart = journal.getByRole('region', { name: /차트$/ })
   const table = journal.getByRole('table', { name: '그날의 체결' })
   await expect(chart.getByRole('img')).toHaveAccessibleName(/09:10 매수 4주 82,100원, 09:50 매도 4주 82,500원/)
-  await expect(chart.locator('polygon.mark.buy')).toHaveCount(1)
-  await expect(chart.locator('polygon.mark.sell')).toHaveCount(1)
-  await expect(chart.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['09:10 ▲ 매수 4주, 82,100원', '09:50 ▼ 매도 4주, 82,500원'])
+  await expect(chart.locator('circle.mark.buy')).toHaveCount(1)
+  await expect(chart.locator('rect.mark.sell')).toHaveCount(1)
+  await expect(chart.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['09:10 매수 4주, 82,100원', '09:50 매도 4주, 82,500원'])
+  const plot = chart.getByRole('img')
+  await plot.focus()
+  await plot.press('Home')
+  await expect(chart.getByRole('status')).toContainText('종가 82,010원')
+  await plot.press('ArrowRight')
+  await expect(chart.getByRole('status')).toContainText('09:01')
+  await plot.press('Escape')
+  await expect(chart.locator('.trade-tip')).toHaveCount(0)
   // A stock in the table shows its chart. It does not leave the journal.
   const stock = table.getByRole('button', { name: /삼성전자 .* 차트/ }).first()
   await expect(stock).toHaveAttribute('aria-pressed', 'true')
@@ -744,9 +849,15 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   const main = page.locator('main[data-screen="watch"]')
   await expect(page.getByRole('note')).toHaveCount(0)
   const table = main.getByRole('table', { name: '반도체 대형 종목' })
+  await main.getByRole('combobox', { name: '관심 그룹' }).selectOption('1')
   // A held stock shows its price and how it moved since it was added.
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('84,500원')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('+5.62%')
+  await main.getByRole('button', { name: '편집', exact: true }).click()
+  const addGroup = (await main.getByRole('button', { name: '그룹 추가' }).boundingBox())!
+  const removeGroup = (await main.getByRole('button', { name: '반도체 대형 그룹 삭제' }).boundingBox())!
+  expect(removeGroup.y).toBe(addGroup.y)
+  expect(removeGroup.x - (addGroup.x + addGroup.width)).toBe(8)
   await main.getByRole('button', { name: '그룹 추가' }).click()
   await page.getByRole('dialog', { name: '관심 그룹 추가' }).getByLabel('그룹 이름').fill('2차전지')
   await page.getByRole('dialog', { name: '관심 그룹 추가' }).getByRole('button', { name: '그룹 만들기' }).click()
@@ -761,14 +872,15 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   await expect(added.getByRole('row').filter({ hasText: 'SK하이닉스' })).toBeVisible()
   const heights = await added.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
   expect(Math.max(...heights)).toBeLessThanOrEqual(56)
+  await main.getByRole('button', { name: '편집', exact: true }).click()
   await added.getByRole('button', { name: '삭제 SK하이닉스' }).click()
   await expect(main.getByRole('status')).toHaveText('2차전지에서 삭제했습니다. SK하이닉스')
   await main.getByRole('button', { name: '되돌리기' }).click()
   await expect(added.getByRole('row').filter({ hasText: 'SK하이닉스' })).toBeVisible()
   await main.getByRole('button', { name: '2차전지 그룹 삭제' }).click()
   await page.getByRole('dialog', { name: '2차전지 그룹 삭제' }).getByRole('button', { name: '그룹 삭제' }).click()
-  await expect(main.getByRole('link', { name: /2차전지/ })).toHaveCount(0)
-  await expect(table).toBeVisible()
+  await expect(main.getByRole('option', { name: /2차전지/ })).toHaveCount(0)
+  await expect(main.getByRole('table', { name: '전체 종목' })).toBeVisible()
   await expect(main.getByRole('status')).toHaveText('2차전지 그룹을 삭제했습니다.')
 })
 
@@ -1275,7 +1387,7 @@ test('alerts: a wrong address is refused in the form, a channel is added, tested
 })
 
 test('audit log: the switch and its limits are found, a kind narrows the list, a record shows before and after, and the return keeps the kind', async ({ page }) => {
-  const event = (id: string, at: string, action: string, changes: Record<string, unknown[]>, more: Record<string, unknown> = {}) => ({ audit_id: id, occurred_at: at, action, outcome: 'succeeded', target_type: 'x', target_id: null, account_id: null, account_alias: null, reason_code: null, changes, ...more })
+  const event = (id: string, at: string, action: string, changes: Record<string, unknown[]>, more: Record<string, unknown> = {}) => ({ actor: 'investor', audit_id: id, occurred_at: at, action, outcome: 'succeeded', target_type: 'x', target_id: null, account_id: null, account_alias: null, reason_code: null, changes, ...more })
   const audit = [
     event('5', '2026-11-30T02:10:00Z', 'trading.resume', { halted: [true, false] }),
     event('4', '2026-11-30T02:05:00Z', 'trading.account_on', { auto_enabled: [false, true], max_order_krw: ['300000', '500000'], daily_loss_limit_krw: [null, '50000'] }, { account_id: '7', account_alias: '한투 계좌' }),
@@ -1289,6 +1401,8 @@ test('audit log: the switch and its limits are found, a kind narrows the list, a
   const table = main.getByRole('table', { name: '감사 로그' })
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(table.getByRole('columnheader', { name: '수행자' })).toBeVisible()
+  await expect(table.getByText('investor', { exact: true }).first()).toBeVisible()
   await expect(table.getByRole('row').filter({ hasText: '계좌 자동매매 켜기' })).toContainText('2026.11.30 11:05')
   await main.getByRole('button', { name: '이전 기록 더 보기' }).click()
   await expect(table.locator('tbody tr')).toHaveCount(4)
@@ -1315,6 +1429,7 @@ test('audit log: the switch and its limits are found, a kind narrows the list, a
   await expect(values.getByRole('row').filter({ hasText: '하루 손실 한도' })).toContainText(/없음.*50,000원/)
   await expect(values.getByRole('row').filter({ hasText: '자동매매' }).first()).toContainText(/꺼짐.*켜짐/)
   await expect(detail).toContainText('한투 계좌')
+  await expect(detail.locator('dt').filter({ hasText: '수행자' }).locator('..')).toContainText('investor')
   await shot(page, 'audit-detail')
   await detail.getByRole('link', { name: '감사 로그로' }).click()
   await expect(page).toHaveURL(/#\/audit\?kind=trading$/)
@@ -1380,42 +1495,20 @@ test('strategies: a version shows its status and the backtest behind it, the det
       for (const [, same] of rows) expect([...same], part).toHaveLength(1)
     }
   }
-  // The filter is the search bar of the other lists: choosing changes nothing until the search button applies it, and the address keeps it.
-  const filter = main.getByRole('form', { name: '전략 조회' })
+  const filter = main.getByRole('search', { name: '전략 조회' })
   const choose = filter.getByLabel('검증 여부')
   await expect(choose.locator('option')).toHaveText(['전체 4개', '검증됨 1개', '검증 안 됨 3개'])
   await choose.selectOption('passed')
-  await expect(filter.getByRole('status')).toHaveText('조회를 누르면 반영됩니다.')
-  await expect(cards).toHaveCount(4)
-  await filter.getByRole('button', { name: '조회' }).click()
   await expect(page).toHaveURL(/show=passed/)
   await expect(cards).toHaveCount(1)
-  await expect(filter).not.toContainText('조회를 누르면 반영됩니다.')
   await page.reload()
   await expect(choose).toHaveValue('passed')
   await choose.selectOption('open')
-  await filter.getByRole('button', { name: '조회' }).click()
   await expect(cards).toHaveCount(3)
-  await expect(main.locator('.strategy-list-head .list-head > small')).toHaveText('3개')
+  await expect(main.locator('.strategy-list-head').getByRole('status')).toHaveText('3개')
   await expect(main.getByRole('link', { name: '예시 시초 돌파', exact: true })).toHaveCount(0)
   await choose.selectOption('all')
-  await filter.getByRole('button', { name: '조회' }).click()
-  // The search field comes before the filter and the button, on one line on a desktop. Words narrow the cards by name.
   const searching = filter.getByRole('searchbox', { name: '전략 검색' })
-  const tops = await Promise.all([searching, choose, filter.getByRole('button', { name: '조회' })].map(async (it) => (await it.boundingBox())!))
-  if (!test.info().project.name.includes('mobile')) {
-    expect(Math.max(...tops.map((b) => b.y)) - Math.min(...tops.map((b) => b.y))).toBeLessThanOrEqual(1)
-    expect(tops[0].x < tops[1].x && tops[1].x < tops[2].x).toBe(true)
-  }
-  // The note of an unapplied filter stays one line, on a tablet too.
-  const size = page.viewportSize()!
-  for (const width of [size.width, ...(test.info().project.name.includes('mobile') ? [] : [768, 660, 910])]) {
-    await page.setViewportSize({ width, height: size.height })
-    await choose.selectOption('passed')
-    expect((await filter.getByRole('status').boundingBox())!.height, String(width)).toBeLessThanOrEqual(24)
-    await choose.selectOption('all')
-  }
-  await page.setViewportSize(size)
   // Typing in the middle of the words keeps the caret there, and a quick Enter keeps the last letter.
   await searching.fill('abef')
   await expect(page).toHaveURL(/q=abef/)
@@ -1432,7 +1525,6 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await page.reload()
   await expect(searching).toHaveValue('고가')
   await choose.selectOption('passed')
-  await searching.press('Enter')
   await expect(main.getByText('조회 조건에 맞는 전략이 없습니다.')).toBeVisible()
   await main.locator('.empty-state').getByRole('button', { name: '검색어 지우기' }).click()
   await expect(searching).toBeFocused()
@@ -1446,7 +1538,6 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await expect(choose).toHaveValue('passed')
   await filter.getByRole('button', { name: '검색어 지우기' }).click()
   await choose.selectOption('all')
-  await filter.getByRole('button', { name: '조회' }).click()
   await shot(page, 'strategies')
   // A rule that the server does not run yet opens a detail with its picture and the record of its earlier validation.
   await old.click()
@@ -1785,11 +1876,12 @@ test('rounds: the log lists plans, one opens its decision record, and its replay
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('신호 없이 마감')
   await oneLine(table)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-log-' + test.info().project.name + '.png', fullPage: true })
-  // The period is a fetch condition: it applies on 조회 and stays in the address.
-  await main.getByLabel('기간').selectOption('1')
+  // The caption describing a round is removed, and the period is chosen by start and end dates.
+  await expect(main).not.toContainText('전략이 하루에 한 종목을 사고파는 시도 한 번이 한 회차입니다')
+  await main.getByLabel('시작일').fill('2026-11-30')
   await expect(main.getByText('조회를 누르면 반영됩니다.')).toBeVisible()
   await main.getByRole('button', { name: '조회' }).click()
-  await expect(page).toHaveURL(/#\/log\?days=1$/)
+  await expect(page).toHaveURL(/#\/log\?start=2026-11-30&end=2026-11-30$/)
   await expect(main).toContainText('이 기간에 만든 회차가 없습니다.')
   await page.goto('/#/log')
   await table.getByRole('link', { name: /삼성전자/ }).click()
@@ -1946,7 +2038,7 @@ test('addresses of example screens that a real screen replaced lead to the real 
   }
 })
 
-test('reports: a weekly report is asked for from the list, and opens in the frame of the device with every part and its conclusion', async ({ page }) => {
+test('reports: a weekly report is asked for from the list, and opens as a single analytical document with four sections', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
   const facts = {
     week: { start: '2026-11-23', end: '2026-11-27', until: '2026-11-27', label: '11월 4주', complete: true },
@@ -1957,7 +2049,7 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
       indices: [{ key: 'kospi', name: '코스피', close: 5055, change: 1.1, unit: '%', as_of: '2026-11-27', spark: [5000, 5055] }, { key: 'kosdaq', name: '코스닥', close: 793.6, change: -0.8, unit: '%', as_of: '2026-11-27', spark: [800, 793.6] }],
       investors: { foreign_100m: 4200, institution_100m: -1900 },
       investor_days: [{ date: '2026-11-23', foreign_100m: 3000, institution_100m: -1000 }, { date: '2026-11-27', foreign_100m: 1200, institution_100m: -900 }],
-      theme_ranks: { up: [{ name: '반도체 생산', change_pct: 4.2, stocks: '삼성전자, SK하이닉스' }, { name: '조선', change_pct: 1.9, stocks: '' }], down: [{ name: '2차전지', change_pct: -3, stocks: '' }] },
+      theme_ranks: { up: [{ name: '반도체 생산', change_pct: 4.2, stocks: '삼성전자, SK하이닉스', why: '미국 반도체 실적 호조' }, { name: '조선', change_pct: 1.9, stocks: '' }], down: [{ name: '2차전지', change_pct: -3, stocks: '' }] },
       tiles: [{ key: 'usdkrw', name: '원/달러', show: 'close', close: 1387.4, change: -0.9, unit: '%', as_of: '2026-11-27', spark: [1400, 1395, 1387.4] },
         { key: 'us10y', name: '미 10년 금리', show: 'close', close: 4.12, change: -0.08, unit: '%p', as_of: '2026-11-27', spark: [4.2, 4.12] },
         { key: 'sox', name: '필라델피아 반도체', show: 'change', close: 9306, change: 3.4, unit: '%', as_of: '2026-11-27', spark: [9000, 9306] },
@@ -1965,31 +2057,32 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
     movers: [{ kind: 'theme', name: '반도체', change_pct: 4.2, date: '2026-11-24', mine: null, why: null }, { kind: 'stock', name: '삼성전자', symbol: '005930', change_pct: -2.8, date: '2026-11-25', mine: 'traded', why: null }],
     trades: { count: 9, wins: 5, losses: 4, results: [true, true, true, true, true, false, false, false, false], win_rate_pct: 55.6, payoff: 1.8, pnl_krw: 48200, auto_pnl_krw: 39500, personal_pnl_krw: 8700,
       best: { name: '삼성전자', return_pct: 4.1 }, worst: { name: 'SK하이닉스', return_pct: -2.8 }, days: [],
-      rows: [{ name: '삼성전자', date: '2026-11-23', return_pct: 4.1, pnl_krw: 20000 }, { name: 'SK하이닉스', date: '2026-11-25', return_pct: -2.8, pnl_krw: -6000 }] },
-    holdings: [{ symbol: '005930', name: '삼성전자', value_krw: 900000, pnl_krw: -53000, change_pct: -1.2, new: false }, { symbol: '035420', name: 'NAVER', value_krw: 300000, pnl_krw: 3600, change_pct: 2.3, new: true }],
+      rows: [{ name: '삼성전자', date: '2026-11-23', return_pct: 4.1, pnl_krw: 20000, method: 'auto' }, { name: 'SK하이닉스', date: '2026-11-25', return_pct: -2.8, pnl_krw: -6000, method: 'personal' }] },
+    holdings: [{ symbol: '005930', name: '삼성전자', value_krw: 900000, pnl_krw: -53000, change_pct: -1.2, new: false, why: '단기 차익 실현 매물 출회' }, { symbol: '035420', name: 'NAVER', value_krw: 300000, pnl_krw: 3600, change_pct: 2.3, new: true }],
     plans: { total: 14, bought: 6, open: 0, missed_line: 5, chased: 3, other: 0, exits: { trail: 3, stop: 2, time: 1 }, account_stops: 0, watcher_stalls: 0 },
+    strategies: [{ version_id: '1', strategy_name: '시초 돌파', version_no: 2, plans: 10, bought: 5, closed: 5, wins: 4, losses: 1, pnl_krw: 39500, return_pct: 2.8, backtest_return_pct: 4.5, backtest_win_rate_pct: 62 }],
     journal: [{ date: '2026-11-23', next_action: '10시 전에는 직접 사지 않는다' }],
-    next: { start: '2026-11-30', schedule: [{ date: '2026-12-10', label: '선물옵션 동시 만기일' }], night_futures_pct: 0.6, carry: { date: '2026-11-27', equity_krw: 2056200, cash_pct: 41.6 } },
+    journal_notes: [{ date: '2026-11-23', memo: '장 초반 추격 매수를 줄였다', next_action: '10시 전에는 직접 사지 않는다', reviews: ['다음 날 원칙을 지켰다'] }],
+    next: { start: '2026-11-30', schedule: [{ date: '2026-12-10', label: '선물옵션 동시 만기일' }], news_schedule: { label: '뉴스에서 찾은 다음 주 일정', note: '공식 일정표가 아닙니다.', news: 2, items: [{ date: '2026-12-09', label: '미국 소비자물가 발표' }] }, night_futures_pct: 0.6, carry: { date: '2026-11-27', equity_krw: 2056200, cash_pct: 41.6 } },
   }
   const titles = { goal: '목표에 0.6%p 모자란 한 주', weeks: '8주 가운데 6주가 플러스', market: '주도 테마는 3일 동안 반도체', movers: '반도체 오르고 삼성전자 내렸다', trades: '5승 4패, 번 돈의 82%는 자동매매', next: '목요일 선물옵션 동시 만기일' }
+  const summary = '이번 주 수익률은 +2.4%(+48,200원)입니다. 주간 목표 3%를 0.6%p 밑돌았습니다.'
+  const chapters = { performance: '주초 자산 2,008,000원 기준 이번 주 손익은 +48,200원입니다.', trades: '이번 주 청산한 매매는 9건(5승 4패)입니다.', market: '국내 증시는 코스피 +1.1%, 코스닥 -0.8%로 마감했습니다.', next: '주말 현금 비중은 41.6%입니다.' }
   const row = { report_id: '7', kind: 'weekly', symbol: null, period_start: '2026-11-23', period_end: '2026-11-27', title: '11월 4주 주간 운용 리포트', status: 'writing', created_at: '2026-11-30T02:59:00Z', finished_at: null }
   const state = { made: false, reads: 0 }
   await page.route('**/api/reports**', (route) => {
     const request = route.request()
     const json = (status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    // The first read after the request still finds the report being written.
     const now = () => (state.reads++ < 1 ? row : { ...row, status: 'done', title: titles.goal, finished_at: '2026-11-30T03:00:00Z' })
     if (request.method() === 'POST') return (state.made = true), json(202, { ...row, facts: null, body: null, sources: null, checks: null, warnings: null, writer: null, ai_model: null, error: null })
     if (new URL(request.url()).pathname.endsWith('/reports')) return json(200, { reports: state.made ? [now()] : [] })
-    return json(200, { ...row, status: 'done', title: titles.goal, finished_at: '2026-11-30T03:00:00Z', facts, body: { titles }, sources: null, checks: null, warnings: ['indices'], writer: 'rule', ai_model: null, error: null })
+    return json(200, { ...row, status: 'done', title: titles.goal, finished_at: '2026-11-30T03:00:00Z', facts, body: { titles, summary, chapters }, sources: [{ kind: 'news', title: '반도체 강세 기사', url: 'https://example.com/1', date: '2026-11-27', source: '예시일보', about: '반도체', used: true }], checks: null, warnings: [], writer: 'rule', ai_model: null, error: null })
   })
   await page.goto('/#/reports')
   const list = page.locator('main[data-screen="reports"]')
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(list.getByText('아직 리포트가 없습니다')).toBeVisible()
-  // The kind is chosen beside the button. The weekly report is the first choice.
-  await expect(list.getByRole('combobox', { name: '만들 리포트의 유형' }).locator('option')).toHaveText(['주간 운용', '포트폴리오 종합'])
-  await expect(list).not.toContainText('숫자는 서버가 계산합니다')
+  await expect(list.getByRole('combobox', { name: '만들 리포트의 유형' }).locator('option')).toHaveText(['주간 운용', '포트폴리오 종합', '종목 분석'])
   await list.getByRole('button', { name: '리포트 만들기' }).click()
   await expect(list.locator('.badge')).toHaveText('작성 중')
   await expect(list.locator('.badge')).toHaveText('완료')
@@ -1997,85 +2090,41 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
   await expect(page).toHaveURL(/#\/weekly\?report=7/)
   const report = page.locator('main[data-screen="weekly"]')
   await expect(report.getByRole('heading', { level: 1 })).toHaveText('11월 4주 주간 운용 리포트')
-  // What each part of the report shows. The parts are the same on every device: a phone opens them one at a time, a desktop shows them together.
-  const parts: Record<string, () => Promise<void>> = {
-    result: async () => {
-      await expect(report.locator('.wr-rows').filter({ hasText: '주초 자산' }).locator('div')).toHaveText(['이번 주 손익+48,200원', '주초 자산2,008,000원', '넣고 뺀 돈0원'])
-      await expect(report.getByRole('img', { name: '월 11/23 +9,000원, 화 11/24 +31,000원, 수 11/25 −17,000원, 목 11/26 +12,000원, 금 11/27 +13,200원' })).toBeVisible()
-      await expect(report.locator('.wr-rows').filter({ hasText: '주 평균' }).locator('div')).toHaveText(['8주 누적+8.64%', '주 평균+1.05%', '가장 좋은 주5주 +3.20%', '가장 나쁜 주4주 −1.00%', '목표를 이룬 주1주'])
-    },
-    market: async () => {
-      await expect(report.getByRole('img', { name: '내 계좌 +2.4%, 코스피 +1.1%, 코스닥 −0.8%' })).toBeVisible()
-      await expect(report.locator('.wr-grid-2:not(.wr-ranks) li')).toHaveText(['월요일반도체', '화요일반도체', '수요일2차전지', '목요일없음', '금요일반도체'])
-      await expect(report.locator('.wr-grid-3').filter({ hasText: '외국인' }).locator('li')).toHaveText(['외국인기관', '월요일+3,000억−1,000억', '금요일+1,200억−900억', '주간+4,200억−1,900억'])
-      await expect(report.locator('.wr-grid-quotes li')).toHaveText(['금요일주간 변화', '원/달러1,387.4−0.9%', '미 10년 금리4.12%−0.08%p', '미 반도체 지수9,306+3.4%', '야간선물11/27 밤+0.6%'])
-    },
-    stocks: async () => {
-      await expect(report.locator('.wr-ranks li')).toHaveText(['반도체 생산삼성전자, SK하이닉스+4.2%', '조선+1.9%', '2차전지−3.0%'])
-      await expect(report.locator('.wr-grid-3').filter({ hasText: '주간 등락' }).locator('li')).toHaveText(['주간 등락평가손익', '삼성전자−1.2%−53,000원', 'NAVER신규+2.3%+3,600원'])
-      await expect(report.locator('.wr-unread').filter({ hasText: '뉴스' })).toHaveText('움직인 까닭은 뉴스를 읽어야 붙습니다. 뉴스는 아직 읽지 못합니다.')
-    },
-    trades: async () => {
-      await expect(report.locator('.wr-dots i')).toHaveCount(9)
-      await expect(report.locator('.wr-rows').filter({ hasText: '승률' }).locator('div').first()).toHaveText('승률55.6%')
-      await expect(report.locator('.wr-grid-4 li')).toHaveText(['월삼성전자+4.1%+20,000원', '수SK하이닉스−2.8%−6,000원'])
-      await expect(report.getByRole('img', { name: '매수 6건, 선을 못 넘음 5건, 너무 오름 3건' })).toBeVisible()
-    },
-    next: async () => {
-      await expect(report.locator('.wr-schedule li')).toHaveText('12/10 목선물옵션 동시 만기일')
-      await expect(report.locator('.wr-rows').filter({ hasText: '보유 종목' }).locator('div')).toHaveText(['보유 종목2종목', '현금의 비중41.6%', '주말 평가자산2,056,200원'])
-      await expect(report.locator('.wr-night')).toContainText('금요일 밤 야간선물 +0.60%')
-      await expect(report.locator('.wr-unread').filter({ hasText: '경제 지표' })).toHaveText('경제 지표 발표 일정은 아직 읽지 못합니다.')
-    },
-  }
-  const figures = ['주간 수익률+2.40%목표 3%에 0.6%p 부족', '이번 주 손익+48,200원주초 201만원', '코스피 대비+1.3%p코스피 +1.1%', '청산한 매매5승 4패승률 55.6%', '현금의 비중41.6%보유 2종목']
-  if (test.info().project.name === 'live-mobile') {
-    // A phone: the headline with the week's return, then one part at a time under tabs.
-    const head = report.locator('.wk-hero')
-    await expect(head.locator('.wr-title')).toHaveText(titles.goal)
-    await expect(head.locator('.wr-hero strong')).toHaveText('+2.40%')
-    await expect(head.locator('.badge')).toHaveText('0.6%p 부족')
-    await expect(head.getByRole('img', { name: '주간 수익률 +2.40%, 목표 3%' })).toBeVisible()
-    await expect(head.locator('.wk-kpis div')).toHaveText(figures.slice(1, 4))
-    const tabs = report.getByRole('tablist', { name: '리포트의 부분' }).getByRole('tab')
-    await expect(tabs).toHaveText(['성과', '증시', '종목', '매매', '다음 주'])
-    const panel = report.getByRole('tabpanel')
-    for (const [n, key] of Object.keys(parts).entries()) {
-      if (n) await tabs.nth(n).click()
-      await expect(tabs.nth(n)).toHaveAttribute('aria-selected', 'true')
-      await expect(panel.locator('.wr-title')).toHaveText([titles.weeks, titles.market, titles.movers, titles.trades, titles.next][n])
-      await parts[key]()
-      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-    }
-    // The open part is in the address, so going back to the report opens the same part.
-    await expect(page).toHaveURL(/tab=next/)
-    await page.reload()
-    await expect(tabs.nth(4)).toHaveAttribute('aria-selected', 'true')
-    // The tabs stay at the top while the part under them scrolls.
-    await tabs.nth(2).click()
-    await page.mouse.wheel(0, 900)
-    await expect(report.getByRole('tablist')).toBeInViewport()
-  } else {
-    // A desktop: no tabs. The five figures across the top, then every part on the board.
-    await expect(report.getByRole('tablist')).toHaveCount(0)
-    await expect(report.locator('.wk-kpis div')).toHaveText(figures)
-    await expect(report.locator('.wk-panel .wr-kicker')).toHaveText(['목표와 요일별 손익', '최근 8주', '이번 주 증시', '이번 주에 움직인 테마', '내 보유 종목의 한 주', '내 매매', '다음 주'])
-    await expect(report.locator('.wk-panel .wr-title')).toHaveText([titles.goal, titles.weeks, titles.market, titles.movers, '보유 2종목의 주간 등락', titles.trades, titles.next])
-    await expect(report.getByRole('img', { name: '주간 수익률 +2.40%, 목표 3%' })).toBeVisible()
-    for (const key of Object.keys(parts)) await parts[key]()
-    for (const panel of await report.locator('.wk-panel').all()) expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-  }
-  // What is read is not small: nothing in the report is under 13px.
-  const smallest = await report.locator('.wk').evaluate((root) => Math.min(...[...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((el) => parseFloat(getComputedStyle(el).fontSize))))
+  await expect(report.locator('.pr-conclusion')).toHaveText(titles.goal)
+  await expect(report.locator('.pr-summary')).toHaveText(summary)
+  await expect(report.locator('.wk-kpi-strip > div')).toHaveCount(5)
+  await expect(report.locator('.pr-section-head h2')).toHaveText(['1. 주간 성과와 흐름', '2. 내 매매와 전략 복기', '3. 보유 종목과 시장 배경', '4. 다음 주 준비'])
+  await expect(report.getByRole('img', { name: '주간 수익률 +2.40%, 목표 3%' })).toBeVisible()
+  await expect(report.getByRole('img', { name: '월 11/23 +9,000원, 화 11/24 +31,000원, 수 11/25 −17,000원, 목 11/26 +12,000원, 금 11/27 +13,200원' })).toBeVisible()
+  await expect(report.getByRole('table', { name: '전략별 이번 주 성과' }).locator('tbody tr')).toContainText('시초 돌파 v2')
+  await expect(report.getByRole('img', { name: '매수 6건, 선을 못 넘음 5건, 너무 오름 3건' })).toBeVisible()
+  await expect(report.getByRole('table', { name: '청산한 매매' }).locator('tbody tr')).toHaveCount(2)
+  await expect(report.locator('.wk-journal-list')).toContainText('장 초반 추격 매수를 줄였다')
+  await expect(report.getByRole('img', { name: '내 계좌 +2.4%, 코스피 +1.1%, 코스닥 −0.8%' })).toBeVisible()
+  await expect(report.getByRole('table', { name: '보유 종목 주간 등락' }).locator('tbody tr')).toHaveCount(2)
+  await expect(report.locator('.wk-why-list')).toContainText('단기 차익 실현 매물 출회')
+  await expect(report.locator('.wk-macro-grid li')).toHaveCount(4)
+  await report.locator('summary', { hasText: '외국인과 기관 수급 표 보기' }).click()
+  await expect(report.getByRole('table', { name: '요일별 외국인과 기관 순매수' }).locator('tbody tr')).toHaveCount(3)
+  await report.locator('summary', { hasText: '이번 주 테마 흐름 보기' }).click()
+  await expect(report.locator('.wk-theme-detail')).toContainText('미국 반도체 실적 호조')
+  await expect(report.locator('.wk-schedule li')).toHaveCount(2)
+  // Nothing overflows horizontally and every data table row stays one line.
+  for (const card of await report.locator('.card').all()) expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  for (const line of await report.locator('.data-table tbody tr').all()) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
+  const smallest = await report.locator('.wk-doc').evaluate((root) => Math.min(...[...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((el) => parseFloat(getComputedStyle(el).fontSize))))
   expect(smallest).toBeGreaterThanOrEqual(13)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/weekly-' + test.info().project.name + '.png', fullPage: true })
   await report.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/reports/)
 })
 
-test('reports: a portfolio report is asked for by its kind, and opens with its risks, its figures and what to trim', async ({ page }) => {
+test('reports: a portfolio report is asked for by its kind, and opens as a single analytical document with five sections, paired charts, and folded normal tables', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
-  const risk = { top_stock_pct: 40, top3_pct: 70, effective_count: 2.3, correlated_pct: 60, swing_krw: 31400, swing_pct: 3.1, var_krw: 38000, beta: 1.21, market_drop_krw: 60500, top_stock_drop_krw: 120000 }
+  const risk = {
+    top_stock_pct: 40, top3_pct: 70, effective_count: 2.3, correlated_pct: 60, swing_krw: 31400, swing_pct: 3.1, var_krw: 38000, beta: 1.21,
+    market_drop_krw: 60500, top_stock_drop_krw: 120000, top_theme_pct: 60, top_theme: '반도체', top_theme_drop_krw: 60000,
+  }
   const days = Array.from({ length: 21 }, (_, n) => ({ date: '2026-11-' + String(n + 3).padStart(2, '0'), equity_krw: 1000000 - (n === 10 ? 8000 : 0), drawdown_pct: n === 10 ? -0.8 : 0 }))
   const facts = {
     as_of: '2026-12-01T06:40:00Z', accounts: 2,
@@ -2084,14 +2133,21 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
     holdings: [['AAA', '가나전자', 5, 400000, 30000, 40], ['BBB', '다라반도체', 20, 200000, -8000, 20], ['CCC', '마바제약', 10, 100000, 0, 10]].map(([symbol, name, qty, value_krw, pnl_krw, weight_pct]) => ({ symbol, name, qty, value_krw, pnl_krw, weight_pct, price_krw: 1 })),
     unpriced: [],
     versus: { points: [102, 101, 104, 103, 106, 105, 107, 106.8].map((mine, n) => ({ label: n + 1 + '주', mine, kospi: 100 + n * 0.6 })), mine_pct: 6.8, kospi_pct: 4.2, excess_pct: 2.6 },
-    risk, risks: [], themes: null, disclosures: null,
+    risk, risks: [],
+    themes: { as_of: '2026-12-01T06:00:00Z', count: 2, rows: [{ theme_code: 'T1', name: '반도체', weight_pct: 60, value_krw: 600000, stocks: [] }, { theme_code: 'T2', name: '제약', weight_pct: 10, value_krw: 100000, stocks: [] }], top: { theme_code: 'T1', name: '반도체', weight_pct: 60, value_krw: 600000, stocks: [] }, unmapped: [] },
+    disclosures: {
+      as_of: '2026-12-01T06:00:00Z', recent_days: 7, risk_days: 30, risk_words: ['유상증자'],
+      checked: [{ symbol: 'CCC', name: '마바제약' }], unchecked: [], recent_count: 1,
+      recent: [{ rcept_no: '202611280001', date: '2026-11-28', symbol: 'CCC', name: '마바제약', report_nm: '유상증자 결정', is_risk: true, risk_words: ['유상증자'], url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=202611280001' }],
+      risk: [{ rcept_no: '202611280001', date: '2026-11-28', symbol: 'CCC', name: '마바제약', report_nm: '유상증자 결정', is_risk: true, risk_words: ['유상증자'], url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=202611280001' }],
+    },
     correlation: { symbols: ['AAA', 'BBB', 'CCC'], pairs: [{ a: 'AAA', b: 'BBB', value: 0.86 }, { a: 'AAA', b: 'CCC', value: 0.31 }, { a: 'BBB', b: 'CCC', value: 0.28 }], high: [{ a: 'AAA', b: 'BBB', value: 0.86 }] },
     liquidity: [{ symbol: 'AAA', name: '가나전자', qty: 5, avg_volume: 800, days: 0.06 }, { symbol: 'BBB', name: '다라반도체', qty: 20, avg_volume: 600, days: 0.33 }, { symbol: 'CCC', name: '마바제약', qty: 10, avg_volume: null, days: null }],
     specific: [{ symbol: 'CCC', name: '마바제약', reasons: ['관리종목'], weight_pct: 10, pnl_krw: 0 }],
     equity_days: days, max_drawdown_pct: -0.8,
     limits: { daily_loss_limit_krw: 50000, limited_accounts: 1, days: days.slice(1).map((d) => ({ date: d.date, loss_krw: 0, used_pct: d.drawdown_pct ? 16 : 0 })), worst_used_pct: 16, assigned_budget_krw: 600000, buying_power_krw: 300000 },
     rebalance: { needed: true, trades: [{ symbol: 'AAA', name: '가나전자', sell_qty: 3, amount_krw: 240000, weight_pct: 40, after_weight_pct: 16 }], freed_krw: 240000, cash_pct_after: 54,
-      after: { ...risk, top_stock_pct: 20, correlated_pct: 36, swing_krw: 20100, var_krw: 24000, market_drop_krw: 38000 }, after_risks: [], planned: {}, unresolved: ['specific'] },
+      after: { ...risk, top_stock_pct: 20, top_theme_pct: 36, correlated_pct: 36, swing_krw: 20100, var_krw: 24000, market_drop_krw: 38000 }, after_risks: [], planned: {}, unresolved: ['specific'] },
   }
   const names = ['집중', '동조', '변동', '시장', '유동성', '종목 고유']
   const body = {
@@ -2105,7 +2161,7 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   await page.route('**/api/reports**', (route) => {
     const request = route.request()
     const json = (status: number, payload: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(payload) })
-    const detail = { ...row, facts, body, sources: null, checks: null, warnings: ['themes', 'disclosures'], writer: 'rule', ai_model: null, error: null }
+    const detail = { ...row, facts, body, sources: [{ kind: 'disclosure', title: '마바제약 유상증자 결정', url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=202611280001', date: '2026-11-28', source: 'DART', symbol: 'CCC' }], checks: null, warnings: [], writer: 'rule', ai_model: null, error: null }
     if (request.method() === 'POST') return asked.push(request.postDataJSON()), json(202, detail)
     if (new URL(request.url()).pathname.endsWith('/reports')) return json(200, { reports: asked.length ? [row] : [] })
     return json(200, detail)
@@ -2116,7 +2172,6 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   await list.getByRole('button', { name: '리포트 만들기' }).click()
   await expect(list.locator('tbody tr')).toContainText('포트폴리오 종합')
   expect(asked).toEqual([{ kind: 'portfolio' }])
-  // The choice and the button share one height and sit together at the right end.
   const [choice, make] = await Promise.all([list.getByRole('combobox').boundingBox(), list.getByRole('button', { name: '리포트 만들기' }).boundingBox()])
   expect(Math.abs(choice!.height - make!.height)).toBeLessThanOrEqual(1)
   expect(Math.abs(choice!.y - make!.y)).toBeLessThanOrEqual(1)
@@ -2124,32 +2179,213 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   await expect(page).toHaveURL(/#\/holdingsReport\?report=9/)
   const report = page.locator('main[data-screen="holdingsReport"]')
   await expect(report.getByRole('heading', { level: 1 })).toHaveText('포트폴리오 종합 리포트')
-  await expect(report.locator('.pr-head h2')).toHaveText(body.conclusion)
-  await expect(report.locator('.pr-head .wr-stats')).toContainText('+22,000원')
-  await expect(report.locator('.pr-risks li b')).toHaveText(names)
-  await expect(report.locator('.pr-risks .badge')).toHaveText(['주의', '주의', '주의', '정상', '정상', '주의'])
+  await expect(report.locator('.pr-conclusion')).toHaveText(body.conclusion)
+  await expect(report.locator('.pr-kpi-strip')).toContainText('+22,000원')
+  const riskTable = report.getByRole('table', { name: '한눈에 보는 위험' })
+  await expect(riskTable.locator('tbody button.pr-jump')).toHaveText(names)
+  await expect(riskTable.locator('tbody .badge')).toHaveText(['주의', '주의', '주의', '정상', '정상', '주의'])
   await expect(report.locator('.pr-verdict')).toHaveText(body.verdict)
-  await expect(report.locator('.pr-part')).toHaveText(['현황', '위험', '점검'])
-  await expect(report.locator('.pr-chapter h2')).toHaveText(['한눈에 보는 위험', '1 구성', '2 손익의 출처', '3 시장 대비 성과', '4 집중 위험주의', '5 동조 위험주의', '6 변동 위험주의', '7 시장 위험', '8 유동성 위험', '9 종목 고유 위험주의', '10 한도와 여력', '11 리밸런싱 제안', '12 점검할 것'])
+  await expect(report.locator('.pr-section-head h2')).toHaveText(['1. 보유 구성과 성과', '2. 쏠림과 동조 위험', '3. 손실 위험과 한도', '4. 종목 고유 이슈와 유동성', '5. 리밸런싱 제안과 점검할 것'])
   // Every figure says in words what it draws.
   await expect(report.getByRole('img', { name: '종목과 현금의 비중: 가나전자 40.0%, 다라반도체 20.0%, 마바제약 10.0%, 현금 30.0%' })).toBeVisible()
+  await expect(report.getByRole('table', { name: '보유 종목 현황' }).locator('tbody tr')).toHaveCount(3)
   await expect(report.getByRole('img', { name: '가나전자 +30,000원, 다라반도체 −8,000원, 마바제약 0원' })).toBeVisible()
   await expect(report.getByRole('img', { name: '내 자산 6.8%, 코스피 4.2%' })).toBeVisible()
+  await expect(report.getByRole('img', { name: '반도체 60.0%, 제약 10.0%, 기준 40%' })).toBeVisible()
   await expect(report.getByRole('table', { name: '종목끼리의 60거래일 상관' }).locator('td.pr-high')).toHaveText('0.86')
   await expect(report.getByRole('img', { name: '평가자산 21일, 고점 대비 가장 깊은 하락 0.8% (11/13)' })).toBeVisible()
-  await expect(report.getByRole('img', { name: '코스피 5% 하락 −60,500원, 최대 종목 하한가 −120,000원, 한도의 3배 150,000원' })).toBeVisible()
+  await expect(report.getByRole('img', { name: '코스피 5% 하락 −60,500원, 반도체 10% 하락 −60,000원, 최대 종목 하한가 −120,000원, 한도의 3배 150,000원' })).toBeVisible()
+  await expect(report.getByRole('table', { name: '보유 종목 위험 공시' }).locator('tbody tr')).toContainText('유상증자 결정')
+  // Healthy liquidity stays folded until opened.
+  await report.locator('summary', { hasText: '종목별 청산 소요일 표 보기' }).click()
   await expect(report.getByRole('table', { name: '종목별 청산에 걸리는 날' }).locator('tbody tr').first()).toContainText('0.1일 미만')
   await expect(report.getByRole('img', { name: '제안 뒤의 비중: 가나전자 16.0%, 다라반도체 20.0%, 마바제약 10.0%, 현금 54.0%' })).toBeVisible()
   await expect(report.getByRole('table', { name: '줄일 종목' }).locator('tbody tr')).toContainText('3주')
   await expect(report.getByRole('table', { name: '제안 전과 후의 위험 지표' }).locator('tbody tr').first()).toContainText('20.0%')
-  await expect(report.locator('.wr-points li')).toHaveText(body.checks)
+  await expect(report.locator('.pr-checks li')).toHaveText(body.checks)
   await expect(report.locator('.wr-foot')).toContainText('이 리포트는 주문을 내지 않습니다')
-  // Nothing in a chapter runs past its edge, and a table row stays one line.
+  await expect(report.getByRole('navigation', { name: '리포트 목차' }).getByRole('button')).toHaveCount(5)
+  // Nothing in the document runs past its edge, every table row stays one line, and no text drops under 13px.
   for (const card of await report.locator('.card').all()) expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-  for (const line of await report.locator('tbody tr').all()) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
+  for (const line of await report.locator('.data-table tbody tr').all()) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
+  const smallest = await report.locator('.pr-doc').evaluate((root) => Math.min(...[...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((el) => parseFloat(getComputedStyle(el).fontSize))))
+  expect(smallest).toBeGreaterThanOrEqual(13)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/portfolio-report-' + test.info().project.name + '.png', fullPage: true })
   await report.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/reports/)
+})
+
+test('reports: a stock analysis report is requested via the stock picker dialog and opens as a 4-chapter analytical document with visx charts', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const series = Array.from({ length: 60 }, (_, i) => {
+    const day = new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10)
+    const close = 76000 + i * 180 + Math.sin(i / 4) * 900
+    return { date: day, close_krw: Math.round(close), volume: 12000000 + (i % 5) * 2000000, ma20: i >= 19 ? Math.round(close - 1100) : null, ma60: i >= 59 ? Math.round(close - 3200) : null }
+  })
+  const cloudSeries = [
+    ...series.map((p) => ({ date: p.date, lead1_krw: p.close_krw - 2200, lead2_krw: p.close_krw - 3400 })),
+    ...Array.from({ length: 26 }, (_, i) => ({ date: null, lead1_krw: 84800 + i * 70, lead2_krw: 82900 + i * 50 })),
+  ]
+  const facts = {
+    as_of: '2026-12-04',
+    stock: { symbol: '005930', name: '삼성전자', market: 'KOSPI', trading_status: 'normal', is_managed: false, caution: null },
+    price: {
+      as_of: '2026-12-04', bars: 250, close_krw: 86800,
+      returns_pct: { d1: 1.8, d5: 4.8, d20: 9.4, d60: 14.2, d120: 18.5 },
+      averages: { ma5: { value_krw: 85100, above: true, gap_pct: 2.0 }, ma20: { value_krw: 83200, above: true, gap_pct: 4.3 }, ma60: { value_krw: 79400, above: true, gap_pct: 9.3 } },
+      volatility: { daily_pct: 1.65, atr_pct: 2.1 },
+      range_52w: { high_krw: 89500, low_krw: 68200, position_pct: 87.3, from_high_pct: -3.0, bars: 250, complete: true },
+      turnover: { last_krw: 1420000000000, avg20_krw: 980000000000, ratio: 1.45 },
+      series,
+    },
+    market: {
+      index: 'kospi', name: '코스피',
+      index_returns_pct: { d5: 1.1, d20: 3.2, d60: 6.4 },
+      excess_pct: { d5: 3.7, d20: 6.2, d60: 7.8 },
+      series: series.map((p, i) => ({ date: p.date, stock: 100 + i * 0.24, index: 100 + i * 0.11 })),
+    },
+    technical: {
+      order: 'rising',
+      cloud: { position: 'above', top_krw: 84200, bottom_krw: 82400, ahead: 'rising', ahead_days: 26, series: cloudSeries },
+      rsi: { value: 64.2, high: 70, low: 30, zone: 'middle', series: series.map((p, i) => ({ date: p.date, value: 46 + (i % 15) * 1.4 })) },
+      macd: { value_krw: 1420, signal_krw: 980, above: true, series: series.map((p, i) => ({ date: p.date, macd: -300 + i * 30, signal: -250 + i * 22, hist: -50 + i * 8 })) },
+    },
+    intraday: {
+      date: '2026-12-04', open_krw: 85600, high_krw: 87100, low_krw: 85300, close_krw: 86800, before_krw: 85250, position_pct: 83.3,
+      series: Array.from({ length: 16 }, (_, i) => ({ time: String(9 + Math.floor((i * 25) / 60)).padStart(2, '0') + ':' + String((i * 25) % 60).padStart(2, '0'), close_krw: 85400 + i * 95 })),
+    },
+    finance: {
+      year: 2025, basis: '연결', revenue_growth_pct: 14.2, operating_growth_pct: 38.5, margin_pct: 15.8, roe_pct: 11.4, debt_ratio_pct: 28.6,
+      value: { market_cap_krw: 518000000000000, per: 14.2, pbr: 1.45 },
+      years: [{ year: 2023, revenue_krw: 258900000000000, operating_krw: 6570000000000 }, { year: 2024, revenue_krw: 298500000000000, operating_krw: 32700000000000 }, { year: 2025, revenue_krw: 340900000000000, operating_krw: 45300000000000 }],
+    },
+    peers: {
+      theme: '반도체 생산', days: 20, count: 12, place: 2, median_pct: 4.1,
+      rows: [{ symbol: '042700', name: '한미반도체', return_pct: 12.6, mine: false }, { symbol: '005930', name: '삼성전자', return_pct: 9.4, mine: true }, { symbol: '000660', name: 'SK하이닉스', return_pct: 7.8, mine: false }, { symbol: '000990', name: 'DB하이텍', return_pct: -1.4, mine: false }],
+    },
+    supply: {
+      as_of: '2026-12-04', days: 20,
+      foreign: { d5_qty: 2840000, d20_qty: 6120000, streak_days: 4 },
+      institution: { d5_qty: 940000, d20_qty: -420000, streak_days: 2 },
+      rows: series.slice(-20).map((p, i) => ({ date: p.date, foreign_qty: i > 15 ? 720000 : (i % 3 === 0 ? -380000 : 410000), institution_qty: i % 2 === 0 ? 320000 : -240000 })),
+    },
+    themes: { count: 2, rows: [{ theme_code: 'T1', name: '반도체 생산', change_pct: 4.2 }, { theme_code: 'T2', name: 'AI 메모리', change_pct: 3.1 }] },
+    disclosures: { days: 30, count: 1, rows: [{ rcept_no: '202611290001', date: '2026-11-29', report_nm: '단일판매 공급계약 체결', is_risk: false, url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=202611290001' }], risk: [] },
+    held: true,
+    holding: { qty: 72, avg_price_krw: 81100, price_krw: 86800, value_krw: 6249600, pnl_krw: 410400, return_pct: 7.0, weight_pct: 30.4 },
+    trades: { days: 90, count: 3, wins: 2, losses: 1, win_rate_pct: 66.7, avg_return_pct: 2.8, pnl_krw: 248000, rows: [{ date: '2026-10-15', return_pct: 4.2 }, { date: '2026-11-04', return_pct: -1.8 }, { date: '2026-12-01', return_pct: 3.2 }] },
+    strategy: [{ name: '시초 거래량 돌파', version_no: 2, passed: true, line_krw: 87400, gap_pct: 0.7 }],
+    past: { report_id: '40', date: '2026-11-06', met: 2, missed: 1 },
+  }
+  const body = {
+    conclusion: '삼성전자는 상승 추세이고 신호가 같은 쪽이다.',
+    summary: ['20거래일 동안 9.4% 올랐고 코스피보다 6.2%p 앞섰다.', '외국인이 4거래일 연속 순매수했다.'],
+    signals: { for: ['이동평균 정배열', '구름대 위', '외국인 4일 연속 순매수', '영업이익 38.5% 증가'], against: [] },
+    lines: {
+      trend: ['5일, 20일, 60일, 120일선이 차례로 놓인 정배열이다. 기준일 거래대금은 20일 평균의 1.45배다.'],
+      rsi: ['RSI는 64.2이고 중립 구간이다.'],
+      macd: ['MACD는 1,420원으로 시그널 980원보다 높다.'],
+      intraday: ['시가 85,600원, 저가 85,300원, 고가 87,100원이다.'],
+      finance: ['2025년 매출은 14.2% 늘었고 영업이익은 38.5% 늘었다.'],
+      peers: ['반도체 생산 테마 12종목 가운데 20일 수익률이 2위다.'],
+      supply: ['외국인은 20일 동안 6,120,000주를 순매수했다.'],
+      disclosures: ['최근 30일에 위험 공시는 없다.'],
+      news: ['차세대 HBM 공급 확대 보도가 이어졌다.'],
+      strategy: ['배정한 시초 거래량 돌파의 조건을 모두 통과했다.'],
+      holding: ['72주를 보유 중이고 평균 매입가 81,100원 대비 +7.0%다.'],
+    },
+    limits: [],
+  }
+  const checks = [
+    { check_id: '1', kind: 'above_ma', label: '5거래일 뒤의 종가가 20일 이동평균선 위에 있다', note: '단기 추세 유지 여부 확인', due_on: '2026-12-11', ma_days: 20, threshold_krw: null, status: 'pending' },
+    { check_id: '2', kind: 'beats_index', label: '20거래일 동안의 수익률이 코스피의 수익률보다 높다', note: null, due_on: '2027-01-04', ma_days: null, threshold_krw: null, status: 'pending' },
+  ]
+  const row = { report_id: '61', kind: 'stock', symbol: '005930', period_start: '2026-12-04', period_end: '2026-12-04', title: '삼성전자 26.12.04 종목분석', status: 'done', created_at: '2026-12-04T06:00:00Z', finished_at: '2026-12-04T06:00:05Z' }
+  const asked: unknown[] = []
+  await page.route('**/api/stocks**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ stocks: [{ symbol: '005930', name: '삼성전자', market: 'KOSPI' }] }) }))
+  await page.route('**/api/reports**', (route) => {
+    const request = route.request()
+    const json = (status: number, payload: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(payload) })
+    const detail = {
+      ...row, facts, body, checks,
+      sources: [{ kind: 'disclosure', title: '삼성전자 단일판매 공급계약 체결', url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=202611290001', date: '2026-11-29', source: 'DART' }],
+      warnings: [], writer: 'rule', ai_model: null, error: null,
+    }
+    if (request.method() === 'POST') return asked.push(request.postDataJSON()), json(202, detail)
+    if (new URL(request.url()).pathname.endsWith('/reports')) return json(200, { reports: asked.length ? [row] : [] })
+    return json(200, detail)
+  })
+  await page.goto('/#/reports')
+  const list = page.locator('main[data-screen="reports"]')
+  await list.getByRole('combobox', { name: '만들 리포트의 유형' }).selectOption('stock')
+  await list.getByRole('button', { name: '리포트 만들기' }).click()
+  const dialog = page.getByRole('dialog', { name: '종목 리포트 만들기' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('searchbox', { name: '종목 검색' }).fill('삼성')
+  await dialog.getByLabel(/삼성전자/).check()
+  await dialog.getByRole('button', { name: '리포트 만들기' }).click()
+  expect(asked).toEqual([{ kind: 'stock', symbol: '005930' }])
+  await list.getByRole('link', { name: row.title }).click()
+  await expect(page).toHaveURL(/#\/stockReport\?report=61/)
+  const report = page.locator('main[data-screen="stockReport"]')
+  await expect(report.locator('.pr-conclusion')).toHaveText(body.conclusion)
+  await expect(report.locator('.pr-section-head h2')).toHaveText(['1. 가격 추세와 기술 지표', '2. 수급과 테마 내 위치', '3. 실적, 공시와 뉴스', '4. 내 보유, 전략과 점검 조건'])
+  await expect(report.getByRole('img', { name: /삼성전자 60거래일의 종가와 20일선/ })).toBeVisible()
+  await expect(report.getByRole('img', { name: /RSI 60거래일/ })).toBeVisible()
+  await expect(report.getByRole('img', { name: /MACD 60거래일/ })).toBeVisible()
+  await expect(report.getByRole('img', { name: /외국인과 기관의 20거래일 순매수/ })).toBeVisible()
+  await expect(report.getByRole('table', { name: '확인할 조건' }).locator('tbody tr')).toHaveCount(2)
+  for (const card of await report.locator('.card').all()) expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  for (const line of await report.locator('.data-table tbody tr').all()) expect((await line.boundingBox())!.height).toBeLessThanOrEqual(56)
+  const smallest = await report.locator('.sr-doc').evaluate((root) => Math.min(...[...root.querySelectorAll('*')].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim())).map((el) => parseFloat(getComputedStyle(el).fontSize))))
+  expect(smallest).toBeGreaterThanOrEqual(13)
+  await report.locator('.back-button').click()
+  await expect(page).toHaveURL(/#\/reports/)
+})
+
+test('reports: a stock analysis report also renders cleanly from the base server payload without overflow across 390, 820 and 1920px', async ({ page }, info) => {
+  test.skip(info.project.name !== 'live-desktop', 'the test sets the three widths itself')
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const series = Array.from({ length: 60 }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
+    close_krw: 75000 + i * 160,
+    volume: 10000000 + i * 100000,
+    ma20: i >= 19 ? 74000 + i * 150 : null,
+    ma60: i >= 59 ? 77000 : null,
+  }))
+  const detail = {
+    report_id: '62', kind: 'stock', symbol: '005930', period_start: '2026-12-04', period_end: '2026-12-04',
+    title: '삼성전자는 20거래일 동안 7.2% 올랐다. 종가는 20일선 위에 있다.', status: 'done',
+    created_at: '2026-12-04T06:00:00Z', finished_at: '2026-12-04T06:00:02Z',
+    facts: {
+      as_of: '2026-12-04',
+      stock: { symbol: '005930', name: '삼성전자', market: 'KOSPI', trading_status: 'normal', is_managed: false, caution: null },
+      price: { as_of: '2026-12-04', bars: 70, close_krw: 84440, returns_pct: { d1: 1.2, d5: 3.1, d20: 7.2, d60: 12.6, d120: null }, averages: { ma20: { value_krw: 82800, above: true, gap_pct: 2.0 } }, volatility: { daily_pct: 1.5, atr_pct: 2.0 }, range_52w: { high_krw: 86000, low_krw: 71000, position_pct: 89.6, from_high_pct: -1.8, bars: 70, complete: false }, turnover: { last_krw: 1100000000000, avg20_krw: 900000000000, ratio: 1.22 }, series },
+      market: { index: 'kospi', name: '코스피', index_returns_pct: { d5: 1.0, d20: 2.8, d60: 5.0 }, excess_pct: { d5: 2.1, d20: 4.4, d60: 7.6 }, series: series.map((p, i) => ({ date: p.date, stock: 100 + i * 0.21, index: 100 + i * 0.08 })) },
+      supply: { as_of: '2026-12-04', days: 5, foreign: { d5_qty: 1200000, d20_qty: 1200000, streak_days: 3 }, institution: { d5_qty: -400000, d20_qty: -400000, streak_days: -3 }, rows: series.slice(-5).map((p) => ({ date: p.date, foreign_qty: 240000, institution_qty: -80000 })) },
+      themes: { count: 1, rows: [{ theme_code: 'T1', name: '반도체 생산', change_pct: 3.4 }] },
+      disclosures: null, held: false, holding: null, trades: null,
+    },
+    body: {
+      conclusion: '삼성전자는 20거래일 동안 7.2% 올랐다. 종가는 20일선 위에 있다.',
+      summary: ['20거래일 동안 7.2% 올랐다. 종가는 20일선 위에 있다.'],
+      chapters: { price: '기준일 종가는 84,440원이다.', market: '코스피보다 4.4%p 높다.', supply: '외국인은 3일 연속 순매수다.', themes: '속한 테마는 1개다: 반도체 생산.', disclosures: null, holding: null, trades: null, news: null },
+      limits: ['이 종목의 공시를 읽지 못했다. DART 키가 없거나 DART에 회사 코드가 없는 종목이다.'],
+    },
+    sources: [], checks: [{ check_id: '1', kind: 'above_ma', label: '5거래일 뒤의 종가가 20일 이동평균선 위에 있다', note: null, due_on: '2026-12-11', ma_days: 20, threshold_krw: null, status: 'pending' }],
+    warnings: ['disclosures', 'news'], writer: 'rule', ai_model: null, error: null,
+  }
+  await page.route('**/api/reports**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(detail) }))
+  await page.goto('/#/stockReport?report=62')
+  const report = page.locator('main[data-screen="stockReport"]')
+  await expect(report.locator('.sr-signal-for li')).toContainText(['20일선 위', '외국인 3일 연속 순매수'])
+  await expect(report.locator('.sr-signal-against li')).toContainText(['기관 3일 연속 순매도'])
+  for (const [width, height] of [[390, 844], [820, 1180], [1920, 1080]]) {
+    await page.setViewportSize({ width, height })
+    await expect(report.locator('.sr-doc')).toBeVisible()
+    await expect(report.locator('.pr-section')).toHaveCount(4)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  }
 })
 
 test('strategies: the head of the list sits in a card, where the first thing of every other list starts', async ({ page }) => {
@@ -2157,18 +2393,27 @@ test('strategies: the head of the list sits in a card, where the first thing of 
   await page.goto('/#/strategies')
   const main = page.locator('main[data-screen="strategies"]')
   const head = main.locator('section.card', { has: page.getByRole('heading', { level: 2, name: '전략 후보', exact: true }) })
-  // The search bar is the first thing of the card, and its button and the adding button end at the same right edge on a desktop.
-  const bar = head.getByRole('form', { name: '전략 조회' })
-  await expect(bar.getByLabel('검증 여부')).toBeVisible()
-  await expect(head.getByRole('link', { name: '전략 만들기' })).toBeVisible()
-  const edge = async (it: ReturnType<typeof head.locator>) => { const box = (await it.boundingBox())!; return box.x + box.width }
-  expect(Math.abs((await edge(bar.getByRole('button', { name: '조회' }))) - (await edge(head.getByRole('link', { name: '전략 만들기' }))))).toBeLessThanOrEqual(1)
-  expect((await bar.boundingBox())!.y).toBeLessThan((await head.getByRole('heading', { name: '전략 후보' }).boundingBox())!.y)
+  const bar = head.getByRole('search', { name: '전략 조회' })
+  const size = page.viewportSize()!
+  for (const width of [360, 390, 768, 1241]) {
+    await page.setViewportSize({ width, height: size.height })
+    await expect(head.getByRole('navigation', { name: '관련 연구' }).getByRole('link')).toHaveCount(2)
+    await expect(head.getByRole('button', { name: '조회', exact: true })).toHaveCount(0)
+    const heading = (await head.getByRole('heading').boundingBox())!
+    const search = (await bar.getByRole('searchbox').boundingBox())!
+    const select = (await bar.getByLabel('검증 여부').boundingBox())!
+    const create = (await bar.getByRole('link', { name: '전략 만들기' }).boundingBox())!
+    expect(heading.y + heading.height).toBeLessThan(search.y)
+    expect(Math.abs(search.y - select.y)).toBeLessThanOrEqual(1)
+    if (width >= 768) expect(Math.abs(search.y + search.height - create.y - create.height)).toBeLessThanOrEqual(1)
+    expect(await head.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await page.setViewportSize(size)
   await page.goto('/#/factors')
   await expect(page.locator('main[data-screen="factors"]')).not.toContainText('전략의 조건에 쓰는 값입니다')
 })
 
-test('reports: a report is laid out for a phone, a tablet and a desktop', async ({ page }, info) => {
+test('reports: a weekly report keeps one document structure across phone, tablet and 1920px desktop without overflow', async ({ page }, info) => {
   test.skip(info.project.name !== 'live-desktop', 'the test sets the three widths itself')
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
   const facts = {
@@ -2187,26 +2432,11 @@ test('reports: a report is laid out for a phone, a tablet and a desktop', async 
     title: titles.goal, status: 'done', created_at: '2026-11-30T02:59:00Z', finished_at: '2026-11-30T03:00:00Z', facts, body: { titles }, sources: null, checks: null, warnings: [], writer: 'rule', ai_model: null, error: null }) }))
   await page.goto('/#/weekly?report=7')
   const report = page.locator('main[data-screen="weekly"]')
-  // A phone: the headline, then five tabs.
-  await page.setViewportSize({ width: 390, height: 844 })
-  await expect(report.locator('.wk-phone')).toBeVisible()
-  await expect(report.getByRole('tab')).toHaveText(['성과', '증시', '종목', '매매', '다음 주'])
-  // A tablet: the result stays in a rail on the left, and the other four parts turn over in tabs beside it.
-  await page.setViewportSize({ width: 820, height: 1180 })
-  await expect(report.locator('.wk-tablet')).toBeVisible()
-  await expect(report.getByRole('tab')).toHaveText(['증시', '종목', '매매', '다음 주'])
-  const [rail, side] = await Promise.all([report.locator('.wk-tablet > aside').boundingBox(), report.getByRole('tabpanel').boundingBox()])
-  expect(rail!.x + rail!.width).toBeLessThanOrEqual(side!.x)
-  await expect(report.locator('aside .wr-title')).toHaveText([titles.goal, titles.weeks])
-  await report.getByRole('tab', { name: '매매' }).click()
-  await expect(report.getByRole('tabpanel').locator('.wr-title')).toHaveText(titles.trades)
-  // A desktop: no tabs, every part on one board.
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(report.locator('.wk-desktop')).toBeVisible()
-  await expect(report.getByRole('tab')).toHaveCount(0)
-  await expect(report.locator('.wk-panel')).toHaveCount(7)
-  for (const width of [390, 820, 1440]) {
-    await page.setViewportSize({ width, height: 900 })
+  for (const [width, height] of [[390, 844], [820, 1180], [1920, 1080]]) {
+    await page.setViewportSize({ width, height })
+    await expect(report.locator('.wk-doc')).toBeVisible()
+    await expect(report.getByRole('tab')).toHaveCount(0)
+    await expect(report.locator('.pr-section')).toHaveCount(4)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   }
 })
@@ -2368,12 +2598,15 @@ test('backtest comparison: two finished runs are ticked in the list, laid side b
   await expect(budget).toContainText('+1,000,000원')
   await expect(budget).toHaveClass(/row-diff/)
   await expect(budget.locator('strong')).toHaveText('2,000,000원')
+  const comparisonPage = main.getByRole('navigation', { name: '두 실행의 조건과 버전의 값 페이지 이동' }).getByRole('combobox')
+  await comparisonPage.selectOption('2')
   await expect(settings.getByRole('row').filter({ hasText: '예시 배수' })).toContainText('+0.50')
   await expect(settings.getByRole('row').filter({ hasText: '진입 마감 시각' })).toContainText('다름')
   const same = settings.getByRole('row').filter({ hasText: '추격 상한' })
   await expect(same).toContainText('같음')
   await expect(same).not.toHaveClass(/row-diff/)
   await oneLine(settings)
+  await comparisonPage.selectOption('1')
   // The difference stays on the screen: no table is wider than its card, on a phone either.
   for (const table of [metrics, settings]) expect(await table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
   // No number is cut. A phone leaves the difference column of the long list out and keeps the row's mark and the bold value.
@@ -2481,7 +2714,7 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   const card = main.getByRole('region', { name: '계획이 되지 않은 후보' })
   await expect(card.locator('.list-head > small')).toHaveText('64종목')
   const table = card.getByRole('table', { name: '계획이 되지 않은 후보' })
-  await expect(table.locator('tbody tr')).toHaveCount(50)
+  await expect(table.locator('tbody tr')).toHaveCount(10)
   // The list asks for the same days as the rounds.
   expect(state.skipAsked).toBe('start=2026-11-24&end=2026-11-30&limit=2000')
   await expect(table.getByRole('row').filter({ hasText: '제이스코홀딩스' })).toContainText('거래 제한 종목')
@@ -2493,10 +2726,16 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await oneLine(table)
   expect(await table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-skips-' + test.info().project.name + '.png', fullPage: true })
-  // The rest is one button away, and the button says how many are left.
-  await card.getByRole('button', { name: '후보 더 보기 (14종목 남음)' }).click()
-  await expect(table.locator('tbody tr')).toHaveCount(64)
-  await expect(card.getByRole('button', { name: /후보 더 보기/ })).toHaveCount(0)
+  const pager = card.getByRole('navigation', { name: '계획이 되지 않은 후보 페이지 이동' })
+  await expect(pager.getByRole('button', { name: '이전 페이지' })).toBeDisabled()
+  for (let pageNumber = 2; pageNumber <= 7; pageNumber++) {
+    await pager.getByRole('button', { name: '다음 페이지' }).click()
+    await expect(pager.getByRole('combobox', { name: '페이지 선택' })).toHaveValue(String(pageNumber))
+  }
+  await expect(table.locator('tbody tr')).toHaveCount(4)
+  await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
+  await pager.getByRole('button', { name: '이전 페이지' }).click()
+  await expect(pager).toContainText('51–60 / 64건')
   // A reason narrows the rows when it is applied and says what it means.
   const filter = card.getByRole('form', { name: '후보 조회' })
   const narrow = async (reason: string) => {
@@ -2509,11 +2748,12 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await expect(card.locator('.list-head > small')).toHaveText('1종목')
   await expect(card).toContainText('계좌의 열린 회차가 이미 그 종목을 갖고 있어 두 번째 회차를 만들지 않았습니다.')
   await narrow('선 근처에 오지 않음 60종목')
-  await expect(table.locator('tbody tr')).toHaveCount(50)
+  await expect(table.locator('tbody tr')).toHaveCount(10)
+  await expect(pager).toContainText('1–10 / 60건')
   await narrow('전체 64종목')
-  await expect(table.locator('tbody tr')).toHaveCount(50)
+  await expect(table.locator('tbody tr')).toHaveCount(10)
   // The period of the search bar applies to both lists. A day without candidates says so.
-  await main.getByLabel('기간').selectOption('1')
+  await main.getByLabel('시작일').fill('2026-11-30')
   await main.getByRole('form', { name: '회차 조회' }).getByRole('button', { name: '조회' }).click()
   await expect(card).toContainText('이 기간에 계획이 되지 않은 후보가 없습니다.')
   await expect(card.locator('.list-head > small')).toHaveText('0종목')
@@ -2524,6 +2764,8 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await page.goto('/#/log?days=30')
   await expect(card).toContainText('최근 10종목만 불러왔습니다. 기간을 줄이면 나머지를 볼 수 있습니다.')
   await expect(table.locator('tbody tr')).toHaveCount(10)
+  await expect(pager).toContainText('1 / 1')
+  await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
 })
 
 test('the plan log lays the fills of automatic orders beside the price the decision saw, by strategy version, and says why one can not be compared', async ({ page }) => {
@@ -2568,7 +2810,7 @@ test('the plan log lays the fills of automatic orders beside the price the decis
   await expect(page).toHaveURL(/#\/decision\?.*run=31/)
   await page.goBack()
   // The section follows the period of the rounds. A day without fills says so.
-  await main.getByLabel('기간').selectOption('1')
+  await main.getByLabel('시작일').fill('2026-11-30')
   await main.getByRole('button', { name: '조회' }).click()
   await expect(main.getByRole('region', { name: '체결 가격 차이' })).toContainText('이 기간에 자동 주문의 체결이 없습니다.')
 })
@@ -2665,29 +2907,60 @@ test('a report follows a window that changed before its listeners were set', asy
 test('watch groups: on one column the groups are one picker, and the stocks of the open group are on the first screen', async ({ page }) => {
   const item = (n: number) => ({ symbol: String(100000 + n), name: '종목' + n, memo: null, registered_price_krw: 10000, held: false, price_krw: 10100 + n })
   const groups = Array.from({ length: 16 }, (_, n) => ({ group_id: String(n + 1), name: n === 1 ? '이름이 아주 길어서 휴대폰에서 잘리는 그룹' : '그룹' + (n + 1), items: Array.from({ length: n + 3 }, (_, i) => item(n * 100 + i)) }))
+  groups[2].items.push(groups[0].items[0])
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups })
   await page.goto('/#/watch')
   const main = page.locator('main[data-screen="watch"]')
-  const list = main.getByRole('list').filter({ has: page.getByRole('link', { name: /그룹3/ }) })
   const picker = main.getByRole('combobox', { name: '관심 그룹' })
-  const first = main.getByRole('table', { name: '그룹1 종목' }).locator('tbody tr').first()
-  await expect(first).toBeVisible()
-  if (test.info().project.name.includes('mobile')) {
-    await expect(list).toBeHidden()
-    // The first stock is on the screen before any scroll, and only the open group can be deleted.
-    expect((await first.boundingBox())!.y + 40).toBeLessThan(page.viewportSize()!.height * 0.6)
-    await expect(main.getByRole('button', { name: /그룹 삭제$/ })).toHaveCount(1)
-    await picker.selectOption({ label: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 (4)' })
-    await expect(page).toHaveURL(/#\/watch\?group=2$/)
-    await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
-    // Back returns to the group before, and a new group is opened in the picker.
-    await page.goBack()
-    await expect(picker).toHaveValue('1')
-    for (const button of await main.locator('.group-picker button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  } else {
-    await expect(list).toBeVisible()
-    await expect(picker).toBeHidden()
+  const combined = main.getByRole('table', { name: '전체 종목' })
+  await expect(combined.locator('tbody tr')).toHaveCount(10)
+  await expect(picker.getByRole('option', { name: '전체 (168)' })).toBeAttached()
+  const first = combined.locator('tbody tr').first()
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    const add = main.getByRole('button', { name: '종목 추가' })
+    await expect(first).toBeInViewport()
+    const groupBox = (await picker.boundingBox())!
+    const addBox = (await add.boundingBox())!
+    expect(Math.abs(groupBox.y + groupBox.height / 2 - addBox.y - addBox.height / 2)).toBeLessThan(2)
+    await expect(main.getByRole('button', { name: /삭제/ })).toHaveCount(0)
+    expect(await main.locator('.data-table-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   }
-  await shot(page, 'watch')
+  const pageSelect = main.getByRole('combobox', { name: '페이지 선택' })
+  await pageSelect.selectOption('17')
+  await expect(combined.locator('tbody tr')).toHaveCount(8)
+  await picker.selectOption('2')
+  await expect(page).toHaveURL(/#\/watch\?group=2$/)
+  await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
+  await expect(main.locator('.grid-pagination')).toHaveCount(0)
+  await page.goBack()
+  await expect(picker).toHaveValue('')
+  await main.getByRole('button', { name: '종목 추가' }).click()
+  const dialog = page.getByRole('dialog', { name: '종목 추가', exact: true })
+  await dialog.getByLabel('추가할 그룹').selectOption('1')
+  await dialog.getByLabel('추가할 종목 검색').fill('하이닉스')
+  await dialog.getByRole('checkbox', { name: /SK하이닉스/ }).check()
+  await dialog.getByRole('button', { name: '1종목 추가' }).click()
+  await expect(combined.locator('tbody tr')).toHaveCount(10)
+  await expect(picker.getByRole('option', { name: '전체 (169)' })).toBeAttached()
+  await picker.selectOption('1')
+  await expect(main.getByRole('table', { name: '그룹1 종목' })).toContainText('SK하이닉스')
 })
+
+for (const viewer of [true, false]) {
+  test(`audit permission: ${viewer ? 'viewer' : 'ordinary owner'} cannot open audit pages`, async ({ page }) => {
+    await serve(page, { user: 'restricted', viewer, auditAdmin: false, signupOpen: false, accounts: [] })
+    const requests: string[] = []
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/audit')) requests.push(request.url())
+    })
+    await page.goto('/#/orders')
+    await expect(page.getByRole('heading', { name: '주문 이력', level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: '감사 로그', exact: true })).toHaveCount(0)
+    for (const route of ['audit', 'auditDetails?event=1']) {
+      await page.goto('/#/' + route)
+      await expect(page.getByRole('alert')).toHaveText('관리자만 감사 로그를 열 수 있습니다.')
+    }
+    expect(requests).toEqual([])
+  })
+}

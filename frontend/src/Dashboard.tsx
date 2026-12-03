@@ -1,3 +1,4 @@
+import { RecommendedStocks } from './RecommendedStocks'
 import { useLayoutEffect, useRef } from 'react'
 import { Crumb } from './workspace/Frame'
 import { fills, sampleDate, sampleRealizedProfit, won } from './orders'
@@ -6,7 +7,12 @@ import { FillTable } from './FillTable'
 import { orderLink } from './workspace/nav'
 import { ProfitCalendar } from './ProfitCalendar'
 import { useWorkspaceValues } from './workspace/state'
-import weeklyReturn from './assets/weekly-return.svg'
+import { WeeklyReturnChart } from './WeeklyReturnChart'
+
+const sampleWeek = [1, 0.75, 1.42, 1.08, 2].map((return_pct, index) => ({
+  date: '2026-11-' + (23 + index),
+  return_pct,
+}))
 
 export function Dashboard({
   selected,
@@ -18,7 +24,7 @@ export function Dashboard({
   onOpen: (date: string) => void
 }) {
   const goal = useWorkspaceValues().weeklyGoal ?? '3.00'
-  const { cash, equity, total, holdings } = portfolioFor('')
+  const { cash, equity, total } = portfolioFor('')
   const heading = useRef<HTMLHeadingElement>(null)
   // Returning from the journal puts focus on the calendar day. Any other arrival starts at the title.
   useLayoutEffect(() => {
@@ -55,11 +61,7 @@ export function Dashboard({
             <h2>주간 수익률 추이</h2>
             <strong className="buy">실제 +2.00%</strong>
           </div>
-          <img
-            className="weekly-return"
-            src={weeklyReturn}
-            alt="11월 23일부터 27일까지 주간 누적 수익률은 1.00%, 0.75%, 1.42%, 1.08%, 2.00%"
-          />
+          <WeeklyReturnChart days={sampleWeek} goal={Number(goal)} />
           <div className="kpi-foot">
             <small>11.23 — 11.27</small>
             <small>주초 자산 기준 목표 {goal}%</small>
@@ -67,57 +69,9 @@ export function Dashboard({
         </section>
       </div>
       <div className="dashboard-middle">
-        <section className="card positions">
-          <div className="section-head">
-            <h2>
-              보유 종목 리스트 <small>{holdings.length}종목</small>
-            </h2>
-            <a className="text-link" href="#/portfolio">
-              포트폴리오
-            </a>
-          </div>
-          <div className="scroll">
-            <table aria-label="보유 종목 리스트">
-              <thead>
-                <tr>
-                  {['종목', '보유 수량', '현재가', '평가금액', '수익률'].map((name) => (
-                    <th scope="col" key={name}>
-                      {name}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {holdings.map((stock) => (
-                  <tr
-                    key={stock.code}
-                    className="row-link"
-                    onClick={(event) => {
-                      if (!(event.target as HTMLElement).closest('a') && !getSelection()?.toString()) event.currentTarget.querySelector('a')?.click()
-                    }}
-                  >
-                    <td>
-                      <a className="text-link" href={'#/portfolio?' + new URLSearchParams({ account: '', stock: stock.code })} aria-label={stock.name + ' 보유 종목 상세'}>
-                        {stock.name}
-                      </a>
-                    </td>
-                    <td>{stock.quantity}주</td>
-                    <td>{won(stock.price)}</td>
-                    <td>{won(stock.value)}</td>
-                    <td className={profitClass(stock.profit)}>
-                      {stock.profit > 0 ? '+' : ''}
-                      {((stock.profit / stock.cost) * 100).toFixed(2)}%
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="equity-total">
-            <span>평가액 합계</span>
-            <strong>{won(equity)}</strong>
-          </div>
-        </section>
+        <RecommendedStocks snapshot={{ date: sampleDate, read_at: sampleDate + 'T09:30:00+09:00', ready: true, stocks: [
+          { theme_code: 'example', theme_name: '반도체', symbol: '005930', name: '삼성전자', turnover_krw: 15200000000, change_pct: 1.25 },
+        ] }} />
         <ProfitCalendar selected={selected} restoreFocus={restoreFocus} onOpen={onOpen} />
       </div>
       <section className="card recent">

@@ -27,7 +27,7 @@ HOLDS = {"halted": "전체 정지", "account_off": "계좌의 자동매매가 �
          "broker_orders_unsupported": "주문을 지원하지 않는 증권사", "awaiting_reconcile": "접수를 확인 중인 주문", "stock_restricted": "거래정지나 관리종목",
          "duplicate_plan": "같은 종목의 다른 계획", "over_max_order": "주문 한 건의 최대 금액 초과", "no_buying_power": "매수 가능액 부족", "over_budget": "배정 예산 초과",
          "max_positions": "동시 보유 수 한도", "nothing_sellable": "팔 수 있는 수량 없음", "not_found_at_broker": "증권사에서 주문을 찾지 못함"}
-SKIPS = {"restricted": "거래 제한 종목", "risk_disclosure": "위험 공시 종목", "not_eligible": "전략 조건 미충족", "price_break": "가격 기준 변경", "no_history": "일봉 부족",
+SKIPS = {"restricted": "거래 제한 종목", "rate_product": "금리형 ETF", "risk_disclosure": "위험 공시 종목", "not_eligible": "전략 조건 미충족", "price_break": "가격 기준 변경", "no_history": "일봉 부족",
          "held": "이미 보유 중", "over_limit": "감시 한도 초과", "not_near": "선 근처에 오지 않음", "no_quote": "시세 없음"}
 assert set(SKIPS) == set(SKIP_REASONS)
 RULES = (

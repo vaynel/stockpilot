@@ -1,4 +1,8 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
+import { useParentSize } from '@visx/responsive'
+import { scaleLinear } from '@visx/scale'
+import { Bar, Circle, Line, LinePath } from '@visx/shape'
 import { won } from '../orders'
 
 export interface ChartBar {
@@ -17,112 +21,110 @@ export interface ChartFill {
   account_alias: string
 }
 
-const H = 240
-const pad = { left: 8, right: 64, top: 20, bottom: 24 }
-const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3))
+const height = 240
+const plotTop = 18
+const plotBottom = height - 28
+const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
+const clock = (minute: number) => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0')
 const sideName = { buy: '매수', sell: '매도' } as const
 const priced = (value: number) => won(Math.round(value))
 
-// One stock's day as a line of minute closes, with the investor's own buys and sells marked where they happened.
-// The price line is neutral, so the only color on the chart is the marks: red up for a buy, blue down for a sell.
 export function TradeChart({ name, bars, fills }: { name: string; bars: ChartBar[]; fills: ChartFill[] }) {
-  const plot = useRef<SVGSVGElement>(null)
-  const frame = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState<number | null>(null)
-  // The drawing is as wide as its place on the page, so a label of 12px is 12px on a phone too.
-  const [W, setW] = useState(640)
-  useLayoutEffect(() => {
-    const el = frame.current
-    if (!el) return
-    const fit = () => el.clientWidth && setW(el.clientWidth)
-    fit()
-    const watch = new ResizeObserver(fit)
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [])
-  // The time axis covers the minutes that have bars: a half day fills the width as a whole day does.
-  const first = Math.min(...bars.map((b) => minutes(b.time)), ...fills.map((f) => minutes(f.time)))
-  const last = Math.max(first + 1, ...bars.map((b) => minutes(b.time)), ...fills.map((f) => minutes(f.time)))
-  const clockOf = (minute: number) => String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(Math.round(minute) % 60).padStart(2, '0')
-  const prices = [...bars.flatMap((b) => [b.high, b.low]), ...fills.map((f) => Number(f.price_krw))]
-  const top = Math.max(...prices)
-  const bottom = Math.min(...prices)
-  const span = top - bottom || top * 0.01 || 1
-  const high = top + span * 0.08
-  const low = bottom - span * 0.08
-  const x = (clock: string) => pad.left + ((minutes(clock) - first) / (last - first)) * (W - pad.left - pad.right)
-  const y = (price: number) => pad.top + ((high - price) / (high - low)) * (H - pad.top - pad.bottom)
-  const line = bars.map((b, i) => (i ? 'L' : 'M') + x(b.time).toFixed(1) + ' ' + y(b.close).toFixed(1)).join(' ')
-  const levels = [top, (top + bottom) / 2, bottom]
-  // A few fills carry their label on the chart. More than that would cover the line, so they are read from the table and the pointer.
-  const labelled = fills.length <= 4
-  const shown = at === null ? null : bars[at]
-  const here = shown ? fills.filter((f) => f.time === shown.time) : []
-  function move(clientX: number) {
-    const box = plot.current?.getBoundingClientRect()
-    if (!box || !bars.length) return
-    const minute = first + (((clientX - box.left) / box.width) * W - pad.left) / (W - pad.left - pad.right) * (last - first)
-    let nearest = 0
-    bars.forEach((b, i) => {
-      if (Math.abs(minutes(b.time) - minute) < Math.abs(minutes(bars[nearest].time) - minute)) nearest = i
-    })
-    setAt(nearest)
+  const { parentRef, width } = useParentSize({ debounceTime: 0 })
+  const [selected, setSelected] = useState<number | null>(null)
+  // Include executions that fall in a minute with no recorded bar.
+  const times = useMemo(() => [...new Set([...bars, ...fills].map(row => minutes(row.time)))].sort((a, b) => a - b), [bars, fills])
+  const first = times[0]
+  const last = times[times.length - 1]
+  const prices = [...bars.flatMap(bar => [bar.low, bar.high]), ...fills.map(fill => Number(fill.price_krw))]
+  const high = Math.max(...prices)
+  const low = Math.min(...prices)
+  const padding = (high - low || high * 0.01 || 1) * 0.08
+  const right = width - Math.max(48, Math.round(high).toLocaleString('ko-KR').length * 7 + 14)
+  const x = scaleLinear({ domain: [first, last], range: [10, right] })
+  const y = scaleLinear({ domain: [low - padding, high + padding], range: [plotBottom, plotTop] })
+  const levels = low === high ? [low] : y.ticks(4).filter(Number.isInteger)
+  const minStep = (last - first) / Math.max(1, Math.floor((right - 10) / 85))
+  const step = [1, 5, 15, 30, 60, 120, 240, 480].find(interval => interval >= minStep) ?? 720
+  const timeTicks = [first]
+  for (let time = Math.ceil(first / step) * step; time < last; time += step) {
+    if (x(time) - x(first) >= 50 && x(last) - x(time) >= 50) timeTicks.push(time)
   }
-  const summary = name + ' 분봉, ' + bars[0].time + '부터 ' + bars.at(-1)!.time + '까지, 저가 ' + priced(bottom) + ', 고가 ' + priced(top) + '. ' + fills.map((f) => f.time + ' ' + sideName[f.side] + ' ' + f.qty + '주 ' + priced(Number(f.price_krw))).join(', ')
+  if (last !== first) timeTicks.push(last)
+  const activeTime = selected === null ? undefined : times[selected]
+  const bar = activeTime === undefined ? undefined : bars.find(row => minutes(row.time) === activeTime)
+  const trades = activeTime === undefined ? [] : fills.filter(row => minutes(row.time) === activeTime)
+
+  function point(event: PointerEvent<SVGSVGElement>) {
+    const minute = x.invert(event.clientX - event.currentTarget.getBoundingClientRect().left)
+    setSelected(times.reduce((best, time, index) => Math.abs(time - minute) < Math.abs(times[best] - minute) ? index : best, 0))
+  }
+
+  function navigate(event: KeyboardEvent<SVGSVGElement>) {
+    const index = selected ?? 0
+    switch (event.key) {
+      case 'ArrowRight': setSelected(Math.min(index + 1, times.length - 1)); break
+      case 'ArrowLeft': setSelected(Math.max(index - 1, 0)); break
+      case 'Home': setSelected(0); break
+      case 'End': setSelected(times.length - 1); break
+      case 'Escape': setSelected(null); break
+      default: return
+    }
+    event.preventDefault()
+  }
+
+  const summary = name + ' 분봉, ' + bars[0].time + '부터 ' + bars.at(-1)!.time + '까지, 저가 ' + priced(Math.min(...bars.map(row => row.low))) + ', 고가 ' + priced(Math.max(...bars.map(row => row.high))) + '. ' + fills.map(f => f.time + ' ' + sideName[f.side] + ' ' + f.qty + '주 ' + priced(Number(f.price_krw))).join(', ')
   return (
     <figure className="trade-chart">
-      <div className="trade-plot" ref={frame}>
-        <svg ref={plot} viewBox={'0 0 ' + W + ' ' + H} role="img" aria-label={summary} onPointerMove={(e) => move(e.clientX)} onPointerDown={(e) => move(e.clientX)} onPointerLeave={() => setAt(null)}>
-          {levels.map((price) => (
-            <g key={price}>
-              <line x1={pad.left} x2={W - pad.right} y1={y(price)} y2={y(price)} className="grid" />
-              <text x={W - pad.right + 6} y={y(price) + 4} className="tick">
-                {Math.round(price).toLocaleString('ko-KR')}
-              </text>
-            </g>
-          ))}
-          {[clockOf(first), clockOf(Math.round((first + last) / 2)), clockOf(last)].map((clock, i) => (
-            <text key={clock} x={x(clock)} y={H - 6} className="tick" textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'}>
-              {clock}
-            </text>
-          ))}
-          <path d={line} className="price" />
-          {shown && <line x1={x(shown.time)} x2={x(shown.time)} y1={pad.top} y2={H - pad.bottom} className="cross" />}
-          {fills.map((f, i) => {
-            const cx = x(f.time)
-            const cy = y(Number(f.price_krw))
-            const up = f.side === 'buy'
-            // A triangle that points the way the trade went, ringed in the surface color so it stays whole over the line.
-            const points = up ? `${cx},${cy - 7} ${cx - 7},${cy + 6} ${cx + 7},${cy + 6}` : `${cx},${cy + 7} ${cx - 7},${cy - 6} ${cx + 7},${cy - 6}`
-            const right = cx > W - pad.right - 130
-            return (
-              <g key={i}>
-                <polygon points={points} className={'mark ' + f.side} />
-                {labelled && (
-                  <text x={cx + (right ? -11 : 11)} y={cy + (up ? 18 : -10)} textAnchor={right ? 'end' : 'start'} className="mark-label">
-                    {sideName[f.side]} {f.qty}주 {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}
-                  </text>
-                )}
+      <figcaption>
+        <span className="price-key">1분봉 종가</span>
+        <span className="buy">매수</span>
+        <span className="sell">매도</span>
+      </figcaption>
+      <div className="trade-plot" ref={parentRef}>
+        {width > 0 && (
+          <svg width={width} height={height} role="img" tabIndex={0} aria-label={summary}
+            onPointerMove={point} onPointerDown={point} onPointerLeave={event => { if (event.pointerType === 'mouse') setSelected(null) }}
+            onFocus={() => setSelected(current => current ?? 0)} onBlur={() => setSelected(null)} onKeyDown={navigate}>
+            {levels.map(price => (
+              <g key={price}>
+                <Line from={{ x: 10, y: y(price) }} to={{ x: right, y: y(price) }} className="grid" />
+                <text x={right + 7} y={y(price)} dy="0.35em" className="tick">{price.toLocaleString('ko-KR')}</text>
               </g>
-            )
-          })}
-        </svg>
-        {shown && (
-          <div className="trade-tip" style={{ left: (x(shown.time) / W) * 100 + '%' }} data-side={x(shown.time) > W / 2 ? 'left' : 'right'}>
-            <b>{shown.time}</b> {priced(shown.close)}
-            {here.map((f, i) => (
-              <span key={i} className={f.side}>
-                {f.side === 'buy' ? '▲' : '▼'} {sideName[f.side]} {f.qty}주 {priced(Number(f.price_krw))}
-              </span>
             ))}
+            {timeTicks.map((time, i) => (
+              <text key={time} x={x(time)} y={height - 6} className="tick" textAnchor={timeTicks.length === 1 ? 'middle' : i === 0 ? 'start' : time === last ? 'end' : 'middle'}>{clock(time)}</text>
+            ))}
+            <LinePath data={bars} x={row => x(minutes(row.time))} y={row => y(row.close)} className="price" />
+            {bars.length === 1 && <Circle cx={x(minutes(bars[0].time))} cy={y(bars[0].close)} r={3} fill="var(--secondary)" />}
+            {activeTime !== undefined && <Line from={{ x: x(activeTime), y: plotTop }} to={{ x: x(activeTime), y: plotBottom }} className="cross" />}
+            {fills.map((fill, i) => {
+              const cx = x(minutes(fill.time))
+              const cy = y(Number(fill.price_krw))
+              const alignLeft = cx > right / 2
+              return (
+                <g key={i}>
+                  {fill.side === 'buy'
+                    ? <Circle cx={cx} cy={cy} r={5} className="mark buy" />
+                    : <Bar x={cx - 4.5} y={cy - 4.5} width={9} height={9} className="mark sell" />}
+                  {fills.length === 1 && (
+                    <text x={cx + (alignLeft ? -10 : 10)} y={cy - 9} textAnchor={alignLeft ? 'end' : 'start'} className="mark-label">
+                      {sideName[fill.side]} {fill.qty}주 {priced(Number(fill.price_krw))}
+                    </text>
+                  )}
+                </g>
+              )
+            })}
+          </svg>
+        )}
+        {activeTime !== undefined && (
+          <div className="trade-tip" role="status" style={{ left: x(activeTime) }} data-side={x(activeTime) > width / 2 ? 'left' : 'right'}>
+            <b>{clock(activeTime)}</b>
+            <span>종가 {bar ? priced(bar.close) : '미확인'}</span>
+            {trades.map((fill, i) => <span key={i} className={fill.side}>{sideName[fill.side]} {fill.qty}주 {priced(Number(fill.price_krw))}</span>)}
           </div>
         )}
       </div>
-      <figcaption>
-        <span className="buy">▲ 매수</span>
-        <span className="sell">▼ 매도</span>
-        <span>선은 1분봉 종가입니다</span>
-      </figcaption>
     </figure>
   )
 }

@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 
 from .db import session_factory
 from .market.bars import STEP_LIMIT
-from .models import DailyBar, FactorStat
+from .models import DailyBar, FactorStat, InvestorDaily
 from .strategy import private_conditions
 
 HORIZON = 5
@@ -39,7 +39,11 @@ MIN_STOCKS = 30
 
 @dataclass(frozen=True)
 class Bars:
-    """The daily bars of one stock as arrays of the same length, oldest first. `market` is the market's close on the same days."""
+    """The daily bars of one stock as arrays of the same length, oldest first.
+
+    `market` is the market's close on the same days. `foreign` and `institution` hold daily net buying in million KRW
+    when investor flow data is supplied, or None in single-stock bar-only contexts.
+    """
     open: np.ndarray
     high: np.ndarray
     low: np.ndarray
@@ -47,6 +51,8 @@ class Bars:
     volume: np.ndarray
     turnover: np.ndarray
     market: np.ndarray
+    foreign: np.ndarray | None = None
+    institution: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -80,6 +86,71 @@ def _bands(b: Bars) -> np.ndarray:
 
 def _day_returns(b: Bars) -> np.ndarray:
     return np.concatenate([[np.nan], _ratio(b.close[1:], b.close[:-1]) - 1]) * 100
+
+
+def _rolling_corr(a: np.ndarray, b: np.ndarray, period: int) -> np.ndarray:
+    sa, sb = pd.Series(a, dtype=float), pd.Series(b, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        corr = sa.rolling(period, min_periods=period).corr(sb).to_numpy(dtype=float)
+    both = (sa.notna() & sb.notna()).rolling(period, min_periods=period).sum().to_numpy(dtype=float) >= period
+    return np.where(both & np.isnan(corr), 0.0, corr)
+
+
+def _ret_v_corr20(b: Bars) -> np.ndarray:
+    with np.errstate(divide="ignore", invalid="ignore"):
+        log_v = np.where(b.volume > 0, np.log(b.volume), np.nan)
+    dlog_v = np.concatenate([[np.nan], np.diff(log_v)])
+    return _rolling_corr(_day_returns(b), dlog_v, 20)
+
+
+def _skew20(b: Bars) -> np.ndarray:
+    return pd.Series(_day_returns(b), dtype=float).rolling(20, min_periods=20).skew().to_numpy(dtype=float)
+
+
+def _ibs5(b: Bars) -> np.ndarray:
+    ibs = _ratio(b.close - b.low, b.high - b.low) * 100.0
+    return pd.Series(ibs, dtype=float).rolling(5, min_periods=5).mean().to_numpy(dtype=float)
+
+
+def _overnight5(b: Bars) -> np.ndarray:
+    prev = np.concatenate([[np.nan], b.close[:-1]])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gap = np.where((b.open > 0) & (prev > 0), np.log(b.open / prev), np.nan)
+    return pd.Series(gap, dtype=float).rolling(5, min_periods=5).sum().to_numpy(dtype=float) * 100.0
+
+
+def _flow_strength(flow: np.ndarray | None, turnover: np.ndarray, days: int) -> np.ndarray:
+    if flow is None:
+        return np.full(len(turnover), np.nan, dtype=float)
+    avg_turn_m = talib.SMA(turnover, 20) / 1e6
+    roll_sum = pd.Series(flow, dtype=float).rolling(days, min_periods=min(days, 3)).sum().to_numpy(dtype=float)
+    return _ratio(roll_sum, avg_turn_m) * 100.0
+
+
+def _for_minus_inst5(b: Bars) -> np.ndarray:
+    if b.foreign is None or b.institution is None:
+        return np.full(len(b.close), np.nan, dtype=float)
+    return _flow_strength(b.foreign, b.turnover, 5) - _flow_strength(b.institution, b.turnover, 5)
+
+
+def _for_streak(b: Bars) -> np.ndarray:
+    if b.foreign is None:
+        return np.full(len(b.close), np.nan, dtype=float)
+    out = np.full(len(b.foreign), np.nan, dtype=float)
+    streak = 0
+    for i, val in enumerate(b.foreign):
+        if np.isnan(val):
+            streak = 0
+        elif val > 0:
+            streak = streak + 1 if streak > 0 else 1
+            out[i] = float(streak)
+        elif val < 0:
+            streak = streak - 1 if streak < 0 else -1
+            out[i] = float(streak)
+        else:
+            streak = 0
+            out[i] = 0.0
+    return out
 
 
 def _flag(test: np.ndarray, known: np.ndarray) -> np.ndarray:
@@ -142,6 +213,17 @@ FACTORS: list[Factor] = [
     Factor("vola.atr14", "평균 진폭 14일", "변동성", "TA-Lib ATR", "14일 평균 진폭을 종가로 나눈다", "%", lambda b: _ratio(talib.ATR(b.high, b.low, b.close, 14), b.close) * 100),
     Factor("vola.std20", "20일 수익률 표준편차", "변동성", "TA-Lib STDDEV", "하루 수익률의 최근 20일 표준편차", "%", lambda b: talib.STDDEV(_day_returns(b), 20)),
     Factor("vola.band20", "볼린저 밴드 폭", "변동성", "TA-Lib BBANDS", "20일 평균의 위아래 2 표준편차 사이의 폭을 20일 평균으로 나눈다", "%", _bands),
+    # Proven alpha factors added from research scan (orthogonal to ATR and near-high, consistent across bull and bear).
+    Factor("vol.ret_v_corr20", "수익률과 거래량 변화 상관 20일", "거래량", "StockPilot", "최근 20일 일별 수익률과 로그 거래량 변화의 상관계수. 낮을수록 과열이 적다", "", _ret_v_corr20),
+    Factor("vol.pv_corr20", "가격과 거래량 상관 20일", "거래량", "StockPilot", "최근 20일 종가와 거래량의 상관계수. 낮을수록 추격 과열이 적다", "", lambda b: _rolling_corr(b.close, b.volume, 20)),
+    Factor("vola.skew20", "수익률 왜도 20일", "변동성", "StockPilot", "최근 20일 일별 수익률 분포의 왜도. 급등 스파이크가 잦으면 높다", "", _skew20),
+    Factor("micro.ibs5", "5일 평균 봉 내부 종가 위치", "가격", "StockPilot", "최근 5일의 (종가 빼기 저가)를 (고가 빼기 저가)로 나눈 값의 평균", "%", _ibs5),
+    Factor("micro.overnight5", "5일 누적 시초 갭 수익률", "가격", "StockPilot", "최근 5일 동안 전날 종가 대비 시가 로그 수익률의 합. 높으면 갭 과열 상태다", "%", _overnight5),
+    Factor("vol.dollar_mom20", "거래대금 증가율 5일 대 20일", "거래량", "StockPilot", "최근 5일 평균 거래대금을 최근 20일 평균 거래대금으로 나눈다", "배", lambda b: _ratio(talib.SMA(b.turnover, 5), talib.SMA(b.turnover, 20))),
+    Factor("flow.for_minus_inst5", "외국인 대 기관 5일 수급 괴리", "수급", "StockPilot", "최근 5일 외국인 순매수 강도에서 기관 순매수 강도를 뺀 값", "%", _for_minus_inst5),
+    Factor("flow.inst5", "기관 5일 순매수 강도", "수급", "StockPilot", "최근 5일 기관 순매수 합계를 20일 평균 거래대금으로 나눈다", "%", lambda b: _flow_strength(b.institution, b.turnover, 5)),
+    Factor("flow.for5", "외국인 5일 순매수 강도", "수급", "StockPilot", "최근 5일 외국인 순매수 합계를 20일 평균 거래대금으로 나눈다", "%", lambda b: _flow_strength(b.foreign, b.turnover, 5)),
+    Factor("flow.for_streak", "외국인 연속 순매수 일수", "수급", "StockPilot", "외국인이 연속으로 순매수한 거래일 수. 연속 순매도는 음수다", "일", _for_streak),
     # Conditions, one each, so each can be held against what came after it.
     Factor("cond.trend_up", "상승 추세", "추세", "StockPilot", "5일 평균이 20일 평균 위에 있고 종가가 20일 평균 위에 있다", "", trend_up, kind="condition"),
     Factor("cond.new_high20", "20일 고가 돌파", "가격", "StockPilot", "그날의 고가가 그 전 20일의 최고가를 넘었다", "", new_high20, kind="condition"),
@@ -151,7 +233,8 @@ FACTORS: list[Factor] = [
     Factor("cond.macd_positive", "MACD 히스토그램 양수", "추세", "StockPilot", "MACD 히스토그램이 0보다 크다", "", macd_positive, kind="condition"),
 ]
 # The conditions that only the investor's own strategies use come from the private folder of the server.
-FACTORS += private_conditions()
+if __name__ != "__main__":
+    FACTORS += private_conditions()
 BY_KEY = {f.key: f for f in FACTORS}
 
 
@@ -202,22 +285,40 @@ def holdout() -> set[str]:
 
 
 def tables(db: Session, start: date = WARMUP) -> dict[str, pd.DataFrame]:
-    """The daily bars as one table a field, days down and stocks across."""
+    """The daily bars and investor flows as one table a field, days down and stocks across."""
     rows = db.execute(select(DailyBar.symbol, DailyBar.trade_date, DailyBar.open_krw, DailyBar.high_krw, DailyBar.low_krw, DailyBar.close_krw, DailyBar.volume, DailyBar.turnover_krw)
                       .where(DailyBar.trade_date >= start)).all()
     frame = pd.DataFrame(rows, columns=["symbol", "day", "open", "high", "low", "close", "volume", "turnover"]).astype({c: float for c in ("open", "high", "low", "close", "volume", "turnover")})
-    return {field: frame.pivot(index="day", columns="symbol", values=field).sort_index() for field in ("open", "high", "low", "close", "volume", "turnover")}
+    out = {field: frame.pivot(index="day", columns="symbol", values=field).sort_index() for field in ("open", "high", "low", "close", "volume", "turnover")}
+    idx, cols = out["close"].index, out["close"].columns
+    inv_rows = db.execute(select(InvestorDaily.symbol, InvestorDaily.trade_date, InvestorDaily.foreign_mkrw, InvestorDaily.institution_mkrw)
+                          .where(InvestorDaily.trade_date >= start)).all()
+    if inv_rows:
+        inv = pd.DataFrame(inv_rows, columns=["symbol", "day", "foreign", "institution"])
+        inv["foreign"] = inv["foreign"].astype(float)
+        inv["institution"] = inv["institution"].astype(float)
+        out["foreign"] = inv.pivot(index="day", columns="symbol", values="foreign").reindex(index=idx, columns=cols)
+        out["institution"] = inv.pivot(index="day", columns="symbol", values="institution").reindex(index=idx, columns=cols)
+    else:
+        out["foreign"] = pd.DataFrame(np.nan, index=idx, columns=cols)
+        out["institution"] = pd.DataFrame(np.nan, index=idx, columns=cols)
+    return out
 
 
 def values(factor: Factor, t: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """The factor of every stock on every day. A stock is computed over the days it traded, so a gap in its bars does not shift its averages."""
     market = t["close"][MARKET_SYMBOL] if MARKET_SYMBOL in t["close"] else pd.Series(np.nan, index=t["close"].index)
     out = pd.DataFrame(np.nan, index=t["close"].index, columns=t["close"].columns)
+    has_for = "foreign" in t
+    has_inst = "institution" in t
     for symbol in out.columns:
         traded = t["close"][symbol].notna() & market.notna()
         if traded.sum() < 2:
             continue
-        b = Bars(*(t[field][symbol][traded].to_numpy(dtype=float) for field in ("open", "high", "low", "close", "volume", "turnover")), market[traded].to_numpy(dtype=float))
+        f_arr = t["foreign"][symbol][traded].to_numpy(dtype=float) if has_for and symbol in t["foreign"] else None
+        i_arr = t["institution"][symbol][traded].to_numpy(dtype=float) if has_inst and symbol in t["institution"] else None
+        b = Bars(*(t[field][symbol][traded].to_numpy(dtype=float) for field in ("open", "high", "low", "close", "volume", "turnover")),
+                 market[traded].to_numpy(dtype=float), f_arr, i_arr)
         out.loc[traded, symbol] = factor.compute(b)
     return out
 
@@ -311,5 +412,7 @@ def measure_all(db: Session) -> int:
 
 
 if __name__ == "__main__":
+    from app.factors import measure_all as _measure_all
+
     with session_factory()() as db:
-        measure_all(db)
+        _measure_all(db)

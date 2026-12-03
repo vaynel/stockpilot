@@ -12,8 +12,8 @@ from sqlalchemy.orm import Session
 from .. import performance
 from ..brokers.base import KST
 from ..market import series, themes
-from ..models import (Account, AccountDaily, AccountStop, JournalDay, MarketInvestorDay, MarketQuote, Notification, PositionDaily, RealizedMatch, Stock, ThemeDay, TradePlan, User,
-                      UserSetting)
+from ..models import (Account, AccountDaily, AccountStop, BacktestRun, JournalDay, MarketInvestorDay, MarketQuote, Notification, PositionDaily, RealizedMatch, Stock, Strategy, StrategyVersion,
+                      ThemeDay, TradePlan, User, UserSetting)
 
 WEEKS = 8
 # How a plan that bought nothing ended, as the report groups it.
@@ -105,6 +105,44 @@ def plans_of(db: Session, account_ids: list[int], user_id: int, monday: date, fr
     stalls = db.scalar(select(func.count()).select_from(Notification).where(Notification.user_id == user_id, Notification.kind == "watcher_stalled", Notification.dedupe_key.like("watcher_stalled:%"),
                                                                             Notification.created_at >= _start(monday), Notification.created_at < _start(friday + timedelta(days=1))))
     return {"total": len(plans), "bought": len(bought), "open": len(plans) - len(bought) - len(idle), **missed, "exits": exits, "account_stops": stops, "watcher_stalls": stalls}
+
+
+def strategies_of(db: Session, account_ids: list[int], user_id: int, monday: date, friday: date) -> list[dict]:
+    """Performance by strategy version in the week, alongside the version's newest succeeded backtest."""
+    plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_(account_ids or [0]), TradePlan.trade_date >= monday, TradePlan.trade_date <= friday,
+                                               TradePlan.version_id.is_not(None))).all()
+    if not plans:
+        return []
+    vids = sorted({p.version_id for p in plans if p.version_id is not None})
+    meta = {vid: (name, vno) for vid, name, vno in db.execute(select(StrategyVersion.version_id, Strategy.name, StrategyVersion.version_no)
+                                                              .join(Strategy, Strategy.strategy_id == StrategyVersion.strategy_id).where(StrategyVersion.version_id.in_(vids)))}
+    # Prefer the newest succeeded formal backtest for each version, falling back to any succeeded run.
+    runs = db.scalars(select(BacktestRun).where(BacktestRun.user_id == user_id, BacktestRun.version_id.in_(vids), BacktestRun.status == "succeeded")
+                      .order_by(BacktestRun.finished_at.desc(), BacktestRun.run_id.desc())).all()
+    bt: dict[int, dict] = {}
+    for run in runs:
+        if run.metrics and (run.version_id not in bt or (run.purpose == "formal" and bt[run.version_id]["purpose"] != "formal")):
+            bt[run.version_id] = {"purpose": run.purpose, "return_pct": _num(run.metrics.get("return_pct")), "win_rate_pct": _num(run.metrics.get("win_rate_pct"))}
+    grouped: dict[int, list[TradePlan]] = {}
+    for plan in plans:
+        grouped.setdefault(plan.version_id, []).append(plan)
+    found = []
+    for vid, items in grouped.items():
+        name, vno = meta.get(vid, (f"전략 #{vid}", 1))
+        bought = [p for p in items if p.bought_krw > 0]
+        closed = [p for p in bought if p.state == "closed"]
+        pnl = sum((p.sold_krw - p.bought_krw for p in closed), Decimal(0))
+        cost = sum((p.bought_krw for p in closed), Decimal(0))
+        wins = sum(1 for p in closed if p.sold_krw > p.bought_krw)
+        ref = bt.get(vid, {})
+        found.append({
+            "version_id": str(vid), "strategy_name": name, "version_no": vno,
+            "plans": len(items), "bought": len(bought), "closed": len(closed), "wins": wins, "losses": len(closed) - wins,
+            "pnl_krw": _num(pnl) if closed else None,
+            "return_pct": round(float(pnl / cost * 100), 2) if closed and cost > 0 else None,
+            "backtest_return_pct": ref.get("return_pct"), "backtest_win_rate_pct": ref.get("win_rate_pct"),
+        })
+    return sorted(found, key=lambda r: (-(r["pnl_krw"] or 0), -r["bought"], r["strategy_name"]))
 
 
 def movers_of(db: Session, monday: date, friday: date, trades: dict) -> list[dict]:
@@ -252,7 +290,14 @@ def facts(db: Session, user: User, monday: date, today: date) -> dict:
         "movers": movers_of(db, monday, until, trades),
         "trades": trades,
         "plans": plans_of(db, every, user.user_id, monday, until),
+        "strategies": strategies_of(db, every, user.user_id, monday, until),
         "journal": [{"date": j.trade_date, "next_action": str(j.content.get("next_action") or "").strip()} for j in journals if str(j.content.get("next_action") or "").strip()],
+        "journal_notes": [
+            {"date": j.trade_date, "memo": str(j.content.get("memo") or "").strip(), "next_action": str(j.content.get("next_action") or "").strip(),
+             "reviews": [r.text.strip() for r in j.reviews if r.text.strip()]}
+            for j in journals
+            if str(j.content.get("memo") or "").strip() or str(j.content.get("next_action") or "").strip() or any(r.text.strip() for r in j.reviews)
+        ],
         "next": {"start": next_monday, "schedule": expiry_days(next_monday, next_monday + timedelta(days=4)), "night_futures_pct": market["night_futures_pct"],
                  "carry": carry_of(db, connected, until)},
     }
@@ -299,3 +344,89 @@ def titles(f: dict) -> dict:
     night = nxt["night_futures_pct"]
     sixth = ", ".join(([f"야간선물 {_signed(night, 2)}%"] if night is not None else []) + days) or "다음 주에 정해진 만기일이 없습니다"
     return {"goal": first, "weeks": second, "market": third, "movers": fourth, "trades": fifth, "next": sixth}
+
+
+def _won(value: float | None) -> str:
+    if value is None:
+        return "미확인"
+    sign = "+" if value > 0 else "−" if value < 0 else ""
+    return f"{sign}{abs(round(value)):,}원"
+
+
+def prose(f: dict) -> dict:
+    """One-line summary and four short chapter paragraphs written by rule from the facts."""
+    goal, weeks, trades, plans, market, nxt = f["goal"], f["weeks"], f["trades"], f["plans"], f["market"], f["next"]
+    kospi = next((i for i in (market.get("indices") or []) if i["key"] == "kospi"), None)
+
+    if goal["return_pct"] is None:
+        summary = "이번 주 자산 기록이 없어 수익률을 계산하지 못했습니다. 계좌를 연결하면 날마다 기록됩니다."
+    else:
+        parts = [f"이번 주 수익률은 {_signed(goal['return_pct'], 2)}%({_won(goal['profit_krw'])})입니다."]
+        if goal["goal_pct"] is not None:
+            parts.append(f"주간 목표 {goal['goal_pct']}%를 {'달성했습니다' if goal['reached'] else f'{_gap(goal['gap_pct'])}%p 밑돌았습니다'}.")
+        if kospi is not None:
+            diff = round(goal["return_pct"] - kospi["change"], 1)
+            parts.append(f"코스피({_signed(kospi['change'], 1)}%)보다 {abs(diff):.1f}%p {'앞섰습니다' if diff >= 0 else '뒤졌습니다'}." if diff else "코스피와 같은 흐름이었습니다.")
+        summary = " ".join(parts)
+
+    # 1. Performance & 8-week trend
+    perf_lines = []
+    if goal["return_pct"] is not None:
+        transfer = f" 주중 순입출금 {_won(goal['net_transfer_krw'])}은 수익률에서 뺐습니다." if goal.get("net_transfer_krw") else ""
+        perf_lines.append(f"주초 자산 {abs(round(goal['base_equity_krw'])):,}원 기준 이번 주 손익은 {_won(goal['profit_krw'])}({ _signed(goal['return_pct'], 2)}%)입니다.{transfer}" if goal.get("base_equity_krw") is not None else summary)
+    if weeks["measured"]:
+        reached_txt = f", 목표를 이룬 주는 {weeks['reached']}주" if weeks["reached"] is not None else ""
+        perf_lines.append(f"최근 {weeks['measured']}주 가운데 {weeks['positive']}주가 플러스{reached_txt}입니다.")
+    performance_text = " ".join(perf_lines) or "이번 주와 최근 주간의 자산 기록이 아직 없습니다."
+
+    # 2. Trades & strategy review
+    trade_lines = []
+    if trades["count"]:
+        payoff = f", 손익비는 {trades['payoff']}입니다" if trades["payoff"] is not None else "입니다"
+        trade_lines.append(f"이번 주 청산한 매매는 {trades['count']}건({trades['wins']}승 {trades['losses']}패, 승률 {trades['win_rate_pct']}%){payoff}.")
+        trade_lines.append(f"실현손익은 자동매매 {_won(trades['auto_pnl_krw'])}, 직접 매매 {_won(trades['personal_pnl_krw'])}입니다.")
+    else:
+        trade_lines.append("이번 주에 청산한 매매는 없습니다.")
+    if plans["total"]:
+        trade_lines.append(f"자동매매 계획 {plans['total']}건 가운데 {plans['bought']}건이 매수로 이어졌고, {plans['missed_line']}건은 선을 넘지 못했으며 {plans['chased']}건은 추격 상한으로 보류됐습니다.")
+    if plans["account_stops"] or plans["watcher_stalls"]:
+        trade_lines.append(f"운용 중 자동 중지 {plans['account_stops']}번, 감시 멈춤 {plans['watcher_stalls']}번이 있었습니다.")
+    trades_text = " ".join(trade_lines)
+
+    # 3. Holdings & market background
+    market_lines = []
+    holdings = f.get("holdings") or []
+    if holdings:
+        moved = [h for h in holdings if h.get("change_pct") is not None]
+        if moved:
+            best_h = max(moved, key=lambda h: h["change_pct"])
+            worst_h = min(moved, key=lambda h: h["change_pct"])
+            line = f"주말 보유 {len(holdings)}종목 가운데 가장 많이 오른 종목은 {best_h['name']}({_signed(best_h['change_pct'], 1)}%)입니다."
+            if worst_h["symbol"] != best_h["symbol"]:
+                line += f" 가장 약했던 종목은 {worst_h['name']}({_signed(worst_h['change_pct'], 1)}%)입니다."
+            market_lines.append(line)
+        else:
+            market_lines.append(f"주말 보유 종목은 {len(holdings)}개입니다.")
+    indices = market.get("indices") or []
+    if indices:
+        idx_str = ", ".join(f"{i['name']} {_signed(i['change'], 1)}%" for i in indices)
+        inv = market.get("investors")
+        inv_str = f" 외국인은 {inv['foreign_100m']:+,}억, 기관은 {inv['institution_100m']:+,}억 순매매했습니다." if inv else ""
+        market_lines.append(f"국내 증시는 {idx_str}로 마감했습니다.{inv_str}")
+    market_text = " ".join(market_lines) or "이번 주 보유 종목과 증시 지표 기록이 아직 없습니다."
+
+    # 4. Next week preparation
+    next_lines = []
+    carry = nxt.get("carry")
+    if carry and carry.get("cash_pct") is not None:
+        next_lines.append(f"주말 평가자산 {abs(round(carry['equity_krw'])):,}원 가운데 현금 비중은 {carry['cash_pct']}%입니다." if carry.get("equity_krw") is not None else f"주말 현금 비중은 {carry['cash_pct']}%입니다.")
+    if nxt.get("night_futures_pct") is not None:
+        next_lines.append(f"금요일 밤 야간선물은 {_signed(nxt['night_futures_pct'], 2)}%로 마감했습니다.")
+    if nxt.get("schedule"):
+        sched = ", ".join(f"{s['date'].month}/{s['date'].day}({WEEKDAYS[s['date'].weekday()]}) {s['label']}" for s in nxt["schedule"])
+        next_lines.append(f"다음 주 파생 만기 일정은 {sched}입니다.")
+    else:
+        next_lines.append("다음 주에는 선물이나 옵션 만기일이 없습니다.")
+    next_text = " ".join(next_lines)
+
+    return {"summary": summary, "chapters": {"performance": performance_text, "trades": trades_text, "market": market_text, "next": next_text}}

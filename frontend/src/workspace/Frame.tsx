@@ -1,9 +1,12 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
 import { backLink, pathOf, sectionOf, tabLink, tabOf } from './nav'
+import { useSession } from '../live/session'
+import { demo } from '../live/api'
 
 // Sub-menu of the current top-level group. Shared by every screen under 로그 and 전략.
 export function SectionTabs({ screen, params }: { screen: string; params?: URLSearchParams }) {
+  const session = useSession()
   const section = sectionOf(screen)
   if (!section) return null
   const tab = tabOf(screen)
@@ -13,7 +16,7 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
         <div className="tab-group" key={group.links[0][0]} role="group" aria-label={group.label}>
           {group.label && <span className="tab-group-label">{group.label}</span>}
           <div className="work-tabs">
-            {group.links.map(([id, label]) => (
+            {group.links.filter(([id]) => id !== 'audit' || demo || session?.can_read_audit === true).map(([id, label]) => (
               <a key={id} href={tabLink(id, params)} aria-current={id === screen ? 'page' : id === tab ? 'location' : undefined}>
                 {label}
               </a>

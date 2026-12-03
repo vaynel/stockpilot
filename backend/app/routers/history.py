@@ -137,8 +137,7 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         "month": first.strftime("%Y-%m"), "days": days,
         # The themes that led each day of the month, for the calendar, and the newest day that has any.
         "themes": [{"date": d, "themes": rows} for d, rows in sorted(led.items()) if rows],
-        # Until the investor gives the rule for recommending stocks, there are none.
-        "recommendations": {"ready": False, "stocks": []},
+        "recommendations": themes.recommendations(db, today),
         "first_month": (db.scalar(select(func.min(Fill.executed_at)).where(Fill.account_id.in_(ids))) or now()).astimezone(KST).strftime("%Y-%m"),
         "recent_fills": [fill_row(f, alias, realized) for f in recent],
     }

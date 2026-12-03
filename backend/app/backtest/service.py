@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..auth import now
 from ..db import session_factory
 from ..models import BacktestRun, BacktestTrade, Strategy, StrategyVersion, SupplyLeader
-from ..market import investors
+from ..market import instruments, investors
 from ..strategy import composed, private_modules
 from . import engine
 
@@ -95,8 +95,10 @@ def execute(run_id: int) -> None:
                     run.progress_pct = percent
                     db.commit()
 
-            result = engine.run(run.universe["symbols"], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from, flows=lambda symbol: investors.flows(db, symbol))
-            run.metrics = result.metrics(account)
+            # Rate products are left out, as the planner leaves them out of live trading. A run says how many it left out.
+            rate = instruments.rate_products(db, run.universe["symbols"])
+            result = engine.run([s for s in run.universe["symbols"] if s not in rate], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from, flows=lambda symbol: investors.flows(db, symbol))
+            run.metrics = {**result.metrics(account), "excluded": {"rate_product": len(rate)}}
             run.verdict, run.verdict_detail = judge(run.metrics, run.criteria)
             run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, exit_date=t.exit_day if t.exit_day != t.day else None, entry_price_krw=t.entry_price,
                                         exit_price_krw=t.exit_price, qty=t.qty, stop_pct=t.stop_pct, trail_pct=t.trail_pct, exit_reason=t.exit_reason, net_pnl_krw=t.net_pnl_krw,

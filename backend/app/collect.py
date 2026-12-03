@@ -76,6 +76,11 @@ def check_watcher(db: Session, moment: datetime) -> bool:
     return True
 
 
+def report_failure(job: str, error: Exception) -> None:
+    sqlstate = getattr(getattr(error, "orig", None), "sqlstate", None)
+    print(job, type(error).__name__, *(["sqlstate", sqlstate] if sqlstate else []))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--force", action="store_true", help="read outside trading hours too")
@@ -83,53 +88,40 @@ def main() -> None:
         print("outside trading hours: nothing read")
         return
     with session_factory()() as db:
-        print("accounts", collect(db))
-        if check_watcher(db, now()):
-            print("watcher stalled")
-        print("notifications", notify.deliver(db))
+        failed = run_jobs(db)
+    if failed:
+        raise SystemExit(1)
+
+
+def run_jobs(db: Session) -> bool:
+    jobs = (
+        ("accounts", lambda: collect(db)),
+        ("watcher stalled", lambda: check_watcher(db, now())),
+        ("notifications", lambda: notify.deliver(db)),
+        ("themes", lambda: themes.collect_due(db, now())),
+        ("daily bars", lambda: daily.collect_due(db, now())),
+        ("cash flows", lambda: cashflow.collect_due(db, now())),
+        ("market series", lambda: series.collect_due(db, now())),
+        ("disclosures", lambda: disclosures.collect_due(db, now())),
+        ("report checks", lambda: checks.judge_due(db)),
+        ("old skipped candidates removed", lambda: planner.prune_skips(db, now().astimezone(KST).date())),
+        ("investor daily", lambda: investors.collect_due(db, now())),
+    )
+    failed = False
+    for name, run in jobs:
         try:
-            themes_read = themes.collect_due(db, now())
-            if themes_read:
-                print("themes", themes_read)
-        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
+            result = run()
+            if isinstance(result, dict) and result.get("failed") and name != "accounts":
+                failed = True
+            if name == "disclosures" and result:
+                result = {key: result[key] for key in ("read", "failed")}
+            if result:
+                print(name, result)
+        except Exception as error:
             db.rollback()
-            print("themes failed", type(error).__name__)
-        for name, job in (("daily bars", daily.collect_due), ("cash flows", cashflow.collect_due), ("market series", series.collect_due)):
-            try:
-                done = job(db, now())
-                if done:
-                    print(name, done)
-            except Exception as error:  # noqa: BLE001  one job must not fail the collection of accounts
-                db.rollback()
-                print(name, "failed", type(error).__name__)
-        try:  # filings of the held and watched stocks: a stock is asked again six hours after its last reading
-            filed = disclosures.collect_due(db, now())
-            if filed and (filed["read"] or filed["failed"]):
-                print("disclosures", {name: len(value) if name == "new_risk" else value for name, value in filed.items()})
-        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
-            db.rollback()
-            print("disclosures failed", type(error).__name__)
-        try:  # conditions of stock reports whose day has come. On a database without the table yet this fails and the run goes on.
-            judged = checks.judge_due(db)
-            if judged:
-                print("report checks", judged)
-        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
-            db.rollback()
-            print("report checks failed", type(error).__name__)
-        try:  # the record of passed-over candidates is kept for a while and then goes
-            pruned = planner.prune_skips(db, now().astimezone(KST).date())
-            if pruned:
-                print("old skipped candidates removed", pruned)
-        except Exception as error:  # noqa: BLE001  housekeeping must not fail the collection of accounts
-            db.rollback()
-            print("skipped candidates not pruned", type(error).__name__)
-        try:
-            read = investors.collect_due(db, now())
-            if read:
-                print("investor daily", read)
-        except Exception as error:  # noqa: BLE001  research data must not fail the collection of accounts
-            db.rollback()
-            print("investor daily failed", type(error).__name__)
+            report_failure(f"{name} failed", error)
+            failed = True
+    return failed
 
 
 if __name__ == "__main__":

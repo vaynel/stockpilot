@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import audit
-from ..auth import COOKIE, current_session, now, signed_in_user, start_session, throttle
+from ..auth import COOKIE, can_read_audit, current_session, now, signed_in_user, start_session, throttle
 from ..config import settings
 from ..db import get_db
 from ..errors import ApiError
@@ -26,7 +26,8 @@ class Credentials(BaseModel):
 def body_of(db: Session, user: User) -> dict:
     """Who is signed in. A viewer also learns whose screens it sees, and the screens learn to offer no changes."""
     owner = db.get(User, user.views_user_id) if user.role == "viewer" and user.views_user_id else None
-    return {"user_id": str(user.user_id), "username": user.login_name, "role": user.role, "viewing": owner.login_name if owner else None}
+    return {"user_id": str(user.user_id), "username": user.login_name, "role": user.role, "can_read_audit": can_read_audit(user),
+            "viewing": owner.login_name if owner else None}
 
 
 def owner_of(user: User) -> dict:

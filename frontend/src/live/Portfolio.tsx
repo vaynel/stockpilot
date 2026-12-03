@@ -14,6 +14,8 @@ import type { AccountDetail, PortfolioData } from './api'
 // A balance older than this is read again from the broker when the screen opens.
 const staleAfter = 60_000
 const amount = (value: string | null) => (value === null ? '미확인' : won(Math.round(Number(value))))
+const accountHref = (id: string) => '#/portfolio' + (id ? '?' + new URLSearchParams({ account: id }) : '')
+
 
 // Holdings and cash as the brokers report them. Nothing here is example data.
 export function Portfolio({ route }: { route: string }) {
@@ -71,9 +73,10 @@ export function Portfolio({ route }: { route: string }) {
 
   const accounts = data?.accounts ?? []
   const wanted = params.get('account') ?? ''
-  const account = accounts.find((a) => a.account_id === wanted)
+  const account = accounts.find((a) => a.account_id === wanted) ?? (params.get('view') === 'accounts' ? accounts[0] : undefined)
+  const listScreen = account || params.get('view') === 'accounts' ? 'portfolioByAccount' : 'portfolio'
   const scope = account ? [account] : accounts
-  const switchScope = (id: string) => location.replace('#/portfolio' + (id ? '?' + new URLSearchParams({ account: id }) : ''))
+  const switchScope = (id: string) => location.replace(accountHref(id))
   const positions = account ? [...account.positions].sort((a, b) => Number(b.value_krw) - Number(a.value_krw)) : (data?.positions ?? [])
   const known = scope.filter((a) => a.equity_krw !== null)
   const sum = (pick: (a: AccountDetail) => string | null) => (known.length ? String(known.reduce((total, a) => total + Number(pick(a) ?? 0), 0)) : null)
@@ -89,13 +92,13 @@ export function Portfolio({ route }: { route: string }) {
   const share = (value: number) => (total && Number(total) > 0 ? ((value / Number(total)) * 100).toFixed(1) + '%' : '')
   return (
     <main className="container work-page portfolio" data-live="true">
-      <Crumb screen={code ? 'holding' : 'portfolio'} />
+      <Crumb screen={code ? 'holding' : listScreen} />
       <div className="page-head">
         {code && <BackLink href={'#/portfolio' + (account ? '?' + new URLSearchParams({ account: account.account_id }) : '')} label="포트폴리오로" />}
         <h1 tabIndex={-1} ref={title}>
           {code ? '보유 종목 상세' : '포트폴리오'}
         </h1>
-        {!code && <SectionTabs screen="portfolio" />}
+        {!code && <SectionTabs screen={listScreen} params={params} />}
       </div>
       {data && code && <Holding symbol={code} position={positions.find((p) => p.symbol === code)} accounts={scope} scope={account?.account_id ?? ''} />}
       {loadError && (
@@ -125,44 +128,12 @@ export function Portfolio({ route }: { route: string }) {
       )}
       {data && accounts.length > 0 && !code && (
         <>
-          <section className="card portfolio-overview" aria-label="계좌 자산 요약">
-            <div>
-              {/* The refresh and the link to the connection act on the chosen account, so they sit beside its picker. */}
-              <h2 className="visually-hidden">평가자산</h2>
-              <div className="scope-title">
-                <label className="card-scope">
-                  <span className="visually-hidden">계좌</span>
-                  <select value={account ? account.account_id : ''} onChange={(event) => switchScope(event.target.value)}>
-                    <option value="">전체 계좌</option>
-                    {accounts.map((a) => (
-                      <option key={a.account_id} value={a.account_id}>
-                        {accountLabel(a)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className={'icon-button' + (syncing ? ' spinning' : '')}
-                  aria-disabled={syncing}
-                  aria-label="잔고 새로 확인"
-                  title={'잔고 새로 확인. 마지막 확인 ' + stamp(oldest)}
-                  onClick={() => !syncing && sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
-                >
-                  <Icon name="refresh" />
-                </button>
-                <a className="icon-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
-                  <Icon name="gear" />
-                </a>
-                {account && account.connection_status !== 'connected' && <Badge tone={account.connection_status === 'check_failed' ? 'bad' : 'none'}>{account.connection_status === 'check_failed' ? '확인 실패' : '연결 해제됨'}</Badge>}
-                {account?.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
-              </div>
-              <strong className="asset-total">{amount(total)}</strong>
-              <p className="visually-hidden" role="status">
-                {syncing ? '증권사에서 잔고를 읽고 있습니다.' : synced}
-              </p>
-            </div>
+          <section className="card portfolio-overview balance-summary" aria-label="계좌 자산 요약">
             <dl>
+              <div>
+                <dt>총자산</dt>
+                <dd className="asset-total">{amount(total)}</dd>
+              </div>
               <div>
                 <dt>보유 주식</dt>
                 <dd>{won(stockValue)}</dd>
@@ -185,6 +156,40 @@ export function Portfolio({ route }: { route: string }) {
                 </dd>
               </div>
             </dl>
+            <div className="scope-title">
+              {account ? (
+                <label className="card-scope">
+                  <span className="visually-hidden">계좌</span>
+                  <select value={account.account_id} onChange={(event) => switchScope(event.target.value)}>
+                    {accounts.map((a) => <option key={a.account_id} value={a.account_id}>{accountLabel(a)}</option>)}
+                  </select>
+                </label>
+              ) : <span className="balance-scope-name">전체 계좌</span>}
+              <button
+                type="button"
+                className={'tool-button' + (syncing ? ' spinning' : '')}
+                aria-disabled={syncing}
+                aria-label="잔고 새로 확인"
+                title={'잔고 새로 확인. 마지막 확인 ' + stamp(oldest)}
+                onClick={() => !syncing && sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
+              >
+                <Icon name="refresh" />
+                <span>새로 확인</span>
+              </button>
+              <a className="tool-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
+                <Icon name="gear" />
+                <span>계좌 설정</span>
+              </a>
+              {account && (account.connection_status !== 'connected' || account.environment === 'paper') && (
+                <div className="balance-account-status">
+                  {account.connection_status !== 'connected' && <Badge tone={account.connection_status === 'check_failed' ? 'bad' : 'none'}>{account.connection_status === 'check_failed' ? '확인 실패' : '연결 해제됨'}</Badge>}
+                  {account.environment === 'paper' && <Badge tone="none">모의투자</Badge>}
+                </div>
+              )}
+            </div>
+            <p className="visually-hidden" role="status">
+              {syncing ? '증권사에서 잔고를 읽고 있습니다.' : synced}
+            </p>
             {!syncing && (syncErrors.length > 0 || failed.length > 0) && (
               <p className="notice warn" role="alert">
                 {syncErrors.length ? syncErrors.join(' ') : failed.map((a) => a.account_alias).join(', ') + ' 계좌의 잔고를 새로 읽지 못했습니다.'} 아래 값은 마지막으로 확인한 잔고입니다.
@@ -193,14 +198,16 @@ export function Portfolio({ route }: { route: string }) {
           </section>
           <section className="card portfolio-card" aria-labelledby="holdings-title">
             <div className="section-head holdings-tools">
-              <h2 id="holdings-title">보유 종목</h2>
-              <small role="status">{term ? positions.length + '종목 중 ' + visible.length + '종목' : positions.length + '종목'}</small>
-            </div>
-            {positions.length > 0 && (
-              <div className="work-search">
-                <SearchField value={query} onSearch={setQuery} />
+              <div className="holdings-heading">
+                <h2 id="holdings-title">보유 종목</h2>
+                <small role="status">{term ? positions.length + '종목 중 ' + visible.length + '종목' : positions.length + '종목'}</small>
               </div>
-            )}
+              {positions.length > 0 && (
+                <div className="work-search">
+                  <SearchField value={query} onSearch={setQuery} />
+                </div>
+              )}
+            </div>
             {visible.length ? (
               <DataTable
                 grid

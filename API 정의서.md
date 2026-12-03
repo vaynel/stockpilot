@@ -153,8 +153,8 @@
 | POST | [`/api/assignments`](#post-apiassignments) | 전략 버전을 계좌에 배정한다 |
 | PUT | [`/api/assignments/{assignment_id}`](#put-apiassignmentsassignment_id) | 배정의 예산, 동시 보유 수, 대상, 스위치를 바꾼다 |
 | DELETE | [`/api/assignments/{assignment_id}`](#delete-apiassignmentsassignment_id) | 배정을 지운다 |
-| GET | [`/api/audit`](#get-apiaudit) | 사용자의 기록이다 |
-| GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 기록 한 건이다 |
+| GET | [`/api/audit`](#get-apiaudit) | 감사 로그 관리자만 자신의 기록을 조회한다 |
+| GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 감사 로그 관리자가 기록 한 건을 조회한다 |
 | GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근에 보낸 알림이다 |
 | POST | [`/api/notifications/channels`](#post-apinotificationschannels) | 알림 채널을 더한다 |
 | PUT | [`/api/notifications/channels/{channel_id}`](#put-apinotificationschannelschannel_id) | 채널의 알림 종류와 스위치, 주소를 바꾼다 |
@@ -193,7 +193,7 @@
 | `username` | 본문 | string | 필수 | 최대 길이 64 |
 | `password` | 본문 | string | 필수 | 최대 길이 256 |
 
-- **응답** `201` (만듦): `user_id`, `username`, `role`
+- **응답** `201` (만듦): `user_id`, `username`, `role`, `viewing`, `can_read_audit`
 - **오류**: `403 signup_closed`, `422 invalid_username`, `422 password_too_short`, `409 username_taken`
 - 설정의 가입 방식이 `first_user`이면 사용자가 한 명도 없을 때만 된다.
 
@@ -206,7 +206,7 @@
 | `username` | 본문 | string | 필수 | 최대 길이 64 |
 | `password` | 본문 | string | 필수 | 최대 길이 256 |
 
-- **응답** `201` (만듦): `user_id`, `username`, `role`, `viewing`
+- **응답** `201` (만듦): `user_id`, `username`, `role`, `viewing`, `can_read_audit`
 - **오류**: `401 authentication_failed`
 - 틀린 시도가 이어지면 잠시 막는다 (`too_many_attempts`).
 - 이름이 틀렸는지 비밀번호가 틀렸는지 구분해 주지 않는다.
@@ -215,7 +215,7 @@
 
 지금 로그인한 사람이 누구인지 묻는다.
 
-- **응답** `200` (성공): `user_id`, `username`, `role`(`owner` 또는 `viewer`), `viewing`(조회 전용 계정이 보는 사용자의 이름)
+- **응답** `200` (성공): `user_id`, `username`, `role`(`owner` 또는 `viewer`), `viewing`(조회 전용 계정이 보는 사용자의 이름), `can_read_audit`(감사 로그 열람 권한)
 
 ### DELETE /api/sessions/current
 
@@ -425,7 +425,7 @@
 - **오류**: `404 account_not_found`
 - `week.days[]`의 `return_pct`는 이체한 돈을 뺀 수익률이다. `net_transfer_krw`와 `profit_krw`가 함께 온다.
 - `themes[]`는 그 달의 날마다의 주도 테마다. 09:30까지의 거래대금 순으로 3개까지이고, 최소 거래대금에 못 미치면 빠진다.
-- `recommendations`는 아직 `{ready: false, stocks: []}`다.
+- `recommendations`는 조회 월과 독립적인 최근 09:30 회차의 date, read_at, ready, stocks를 준다. 주도 테마별 거래대금 1위 종목의 거래대금은 현재가 × 누적 거래량 추정치이고 change_pct는 해당 종목의 등락률이다.
 
 ### GET /api/journal/days/{day}
 
@@ -1324,28 +1324,28 @@
 
 ### GET /api/audit
 
-사용자의 기록이다. 최근 것부터 50건씩 나온다.
+감사 로그 관리자만 자신의 기록을 조회한다. 최근 것부터 50건씩 나온다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `group` | 쿼리 | string | 선택 | |
 | `before` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `viewer`), `next_before`, `groups[]`
-- **오류**: `422 invalid_input`
+- **응답** `200` (성공): `events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `actor`(수행자), `viewer`), `next_before`, `groups[]`
+- **오류**: `422 invalid_input`, `403 audit_admin_required`
 - 다음 쪽은 `before`에 앞 쪽의 `next_before`를 넣어 묻는다.
 - `group`으로 종류를 좁힌다.
 
 ### GET /api/audit/{audit_id}
 
-기록 한 건이다.
+감사 로그 관리자가 기록 한 건을 조회한다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `audit_id` | 경로 | string | 필수 | |
 
 - **응답** `200` (성공): 목록의 항목과 같다
-- **오류**: `404 audit_not_found`
+- **오류**: `404 audit_not_found`, `403 audit_admin_required`
 
 ### GET /api/notifications
 

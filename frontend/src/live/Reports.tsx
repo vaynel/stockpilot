@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
-import { api, explain, stamp } from './api'
+import { api, explain, noComposingEnter, stamp } from './api'
+import { HorizontalBarChart, MiniSpark, WeeklyTrendChart } from './ReportCharts'
 
 type Kind = 'weekly' | 'stock' | 'portfolio'
 interface ReportRow {
@@ -17,6 +18,12 @@ interface ReportRow {
   status: 'writing' | 'done' | 'failed'
   created_at: string
   finished_at: string | null
+}
+interface NewsSource {
+  title: string
+  url: string
+  date: string | null
+  source: string | null
 }
 interface Mover {
   kind: 'theme' | 'stock'
@@ -41,6 +48,43 @@ interface Trade {
   name: string
   return_pct: number | null
 }
+interface ThemeRank {
+  name: string
+  change_pct: number
+  stocks: string
+  why?: string | null
+  why_sources?: NewsSource[]
+}
+interface HoldingRow {
+  symbol: string
+  name: string
+  value_krw: number | null
+  pnl_krw: number | null
+  change_pct: number | null
+  new: boolean
+  why?: string | null
+  why_sources?: NewsSource[]
+}
+interface StrategyPerf {
+  version_id: string
+  strategy_name: string
+  version_no: number
+  plans: number
+  bought: number
+  closed: number
+  wins: number
+  losses: number
+  pnl_krw: number | null
+  return_pct: number | null
+  backtest_return_pct: number | null
+  backtest_win_rate_pct: number | null
+}
+interface JournalNote {
+  date: string
+  memo: string
+  next_action: string
+  reviews?: string[]
+}
 // Every number of the weekly report, as the server computed it. A null is data the server could not read.
 interface WeeklyFacts {
   week: { start: string; end: string; until: string; label: string; complete: boolean }
@@ -61,10 +105,10 @@ interface WeeklyFacts {
     investors: { foreign_100m: number; institution_100m: number } | null
     investor_days?: { date: string; foreign_100m: number; institution_100m: number }[] | null
     tiles: Tile[] | null
-    theme_ranks?: Record<'up' | 'down', { name: string; change_pct: number; stocks: string }[]>
+    theme_ranks?: Record<'up' | 'down', ThemeRank[]>
   }
-  // A report written before these were added does not have them.
-  holdings?: { symbol: string; name: string; value_krw: number | null; pnl_krw: number | null; change_pct: number | null; new: boolean }[]
+  holdings?: HoldingRow[]
+  why?: { note: string; searched: { id: string; kind: string; name: string; news: number }[]; explained: number }
   movers: Mover[]
   trades: {
     count: number
@@ -77,15 +121,41 @@ interface WeeklyFacts {
     personal_pnl_krw: number | null
     best: Trade | null
     worst: Trade | null
-    rows?: { name: string; date: string; return_pct: number | null; pnl_krw: number | null }[]
+    rows?: { name: string; date: string; return_pct: number | null; pnl_krw: number | null; method?: string }[]
   }
   plans: { total: number; bought: number; open: number; missed_line: number; chased: number; other: number; exits: Record<string, number>; account_stops: number; watcher_stalls: number }
+  strategies?: StrategyPerf[]
+  auto_review?: {
+    market_leaders?: {
+      stocks: { symbol: string; name: string; change_pct: number | null; buy_days: string[]; plan_days: string[]; realized_pnl_krw: number | null; themes?: string[] }[]
+    }
+    sample?: { rising_count: number; bought_rising_count: number; planned_only_rising_count: number }
+  }
   journal: { date: string; next_action: string }[]
-  next: { start: string; schedule: { date: string; label: string }[]; night_futures_pct: number | null; carry?: { date: string; equity_krw: number | null; cash_pct: number | null } | null }
+  journal_notes?: JournalNote[]
+  next: {
+    start: string
+    schedule: { date: string; label: string }[]
+    news_schedule?: { label: string; note: string; news: number; items: { date: string; label: string; source?: NewsSource }[] }
+    night_futures_pct: number | null
+    carry?: { date: string; equity_krw: number | null; cash_pct: number | null } | null
+  }
+}
+export interface ReportSource {
+  kind: string
+  title: string
+  url: string
+  date: string | null
+  source: string | null
+  symbol?: string | null
+  about?: string | null
+  used?: boolean | null
 }
 export interface ReportDetail extends ReportRow {
   facts: WeeklyFacts | null
-  body: ({ titles?: Record<string, string> } & Record<string, unknown>) | null
+  body: ({ titles?: Record<string, string>; summary?: string; chapters?: Record<string, string> } & Record<string, unknown>) | null
+  sources?: ReportSource[] | null
+  checks?: unknown[] | null
   warnings: string[] | null
   writer: string | null
   ai_model: string | null
@@ -93,7 +163,7 @@ export interface ReportDetail extends ReportRow {
 }
 
 const kindNames: Record<Kind, string> = { weekly: '주간 운용', stock: '종목 분석', portfolio: '포트폴리오 종합' }
-const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', gemini_cli: 'Gemini CLI', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
+export const writerNames: Record<string, string> = { claude_code: 'Claude Code', codex: 'Codex', gemini_cli: 'Gemini CLI', anthropic: 'Claude', openai: 'OpenAI', google: 'Gemini' }
 const statusNames = { writing: '작성 중', done: '완료', failed: '실패' } as const
 const weekdays = '일월화수목금토'
 const weekday = (date: string) => weekdays[new Date(date + 'T00:00:00Z').getUTCDay()]
@@ -102,6 +172,17 @@ const pct = (value: number, digits = 1) => (value > 0 ? '+' : value < 0 ? '−' 
 const signedWon = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + won(Math.abs(Math.round(value)))
 const tone = (value: number | null | undefined) => (value ? (value > 0 ? 'buy' : 'sell') : undefined)
 const exitNames: Record<string, string> = { trail: '추적 청산', stop: '손절', time: '시간 청산', manual: '직접 청산', unfilled: '미체결' }
+const methodNames: Record<string, string> = { auto: '자동', personal: '직접', mixed: '혼합', unknown: '미확인' }
+const changeText = (tile: Tile) => {
+  const shown = Number(tile.change.toFixed(tile.unit === '%p' ? 2 : 1))
+  return (shown > 0 ? '+' : shown < 0 ? '−' : '') + Math.abs(shown).toFixed(tile.unit === '%p' ? 2 : 1) + tile.unit
+}
+const closeText = (tile: Tile) => (tile.unit === '%p' ? tile.close.toFixed(2) + '%' : tile.close.toLocaleString('ko-KR', { maximumFractionDigits: 1 }))
+const hundredMillion = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '억'
+
+function jumpTo(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
 
 // Reads again every two seconds while the server is still writing.
 export function useReport(id: string | null) {
@@ -150,25 +231,58 @@ export function ReportList({ params }: { params: URLSearchParams }) {
     return () => window.clearTimeout(timer)
   }, [writing, reports])
   const [kind, setKind] = useState<Kind>('weekly')
-  const ask = () => {
+  const picker = useRef<HTMLDialogElement>(null)
+  const [find, setFind] = useState('')
+  const [found, setFound] = useState<{ symbol: string; name: string; market: string | null }[]>([])
+  const [picked, setPicked] = useState<string | null>(null)
+  useEffect(() => {
+    const term = find.trim()
+    setPicked(null)
+    if (!term) return setFound([])
+    let current = true
+    const timer = window.setTimeout(
+      () =>
+        api<{ stocks: typeof found }>('GET', '/stocks?' + new URLSearchParams({ q: term })).then(
+          (r) => current && setFound(r.stocks),
+          () => current && setFound([]),
+        ),
+      250,
+    )
+    return () => {
+      current = false
+      window.clearTimeout(timer)
+    }
+  }, [find])
+  const send = (body: { kind: Kind; symbol?: string }) => {
     setAsking(true)
-    api<ReportRow>('POST', '/reports', { kind })
+    return api<ReportRow>('POST', '/reports', body)
       .then(read, (reason) => setError(explain(reason)))
       .finally(() => setAsking(false))
   }
-  const screens: Partial<Record<Kind, string>> = { weekly: 'weekly', portfolio: 'holdingsReport' }
-  const link = (r: ReportRow) => (screens[r.kind] ? onward('reports', screens[r.kind]!, params, { report: r.report_id }) : undefined)
+  const ask = () => {
+    if (kind !== 'stock') return send({ kind })
+    setFind('')
+    picker.current?.showModal()
+  }
+  const askStock = (event: FormEvent) => {
+    event.preventDefault()
+    if (!picked) return
+    picker.current?.close()
+    send({ kind: 'stock', symbol: picked })
+  }
+  const screens: Record<Kind, string> = { weekly: 'weekly', portfolio: 'holdingsReport', stock: 'stockReport' }
+  const link = (r: ReportRow) => onward('reports', screens[r.kind], params, { report: r.report_id })
   return (
     <Frame screen="reports" title="리포트" params={params} caption="">
       <section className="card" aria-labelledby="report-list-title">
         <div className="list-head">
           <h2 id="report-list-title">리포트</h2>
           <small role="status">{reports === null ? '불러오는 중' : reports.length + '편'}</small>
-          {/* The kind is chosen beside the button that makes it. A stock report is asked for from a stock, so it is not here. */}
           <div className="report-make">
             <select aria-label="만들 리포트의 유형" value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
               <option value="weekly">{kindNames.weekly}</option>
               <option value="portfolio">{kindNames.portfolio}</option>
+              <option value="stock">{kindNames.stock}</option>
             </select>
             <button type="button" className="primary" onClick={ask} disabled={asking || writing}>
               리포트 만들기
@@ -195,7 +309,6 @@ export function ReportList({ params }: { params: URLSearchParams }) {
               key: r.report_id,
               href: link(r),
               cells: [
-                // The day is enough to tell reports apart. The report itself says the time it was written.
                 short(new Date(new Date(r.created_at).getTime() + 9 * 3600_000).toISOString().slice(0, 10)),
                 kindNames[r.kind],
                 link(r) ? (
@@ -212,158 +325,69 @@ export function ReportList({ params }: { params: URLSearchParams }) {
           />
         )}
       </section>
+      <dialog ref={picker} aria-labelledby="stock-report-title" className="stock-add">
+        <h2 id="stock-report-title">종목 리포트 만들기</h2>
+        <form onSubmit={askStock}>
+          <label>
+            종목 검색
+            <input type="search" autoFocus value={find} placeholder="종목명 또는 코드" onKeyDown={noComposingEnter} onChange={(event) => setFind(event.target.value)} />
+          </label>
+          <fieldset className="stock-options">
+            <legend className="visually-hidden">리포트를 만들 종목</legend>
+            {found.map((stock) => (
+              <label key={stock.symbol}>
+                <input type="radio" name="report-stock" checked={picked === stock.symbol} onChange={() => setPicked(stock.symbol)} />
+                <span>{stock.name}</span>
+                <small>{stock.symbol}</small>
+                <small className="numeric">{stock.market}</small>
+              </label>
+            ))}
+            {!found.length && <p className="muted">{find.trim() ? '검색어에 맞는 종목이 없습니다.' : '종목명이나 코드를 입력하세요.'}</p>}
+          </fieldset>
+          <div className="work-actions">
+            <button type="button" onClick={() => picker.current?.close()}>
+              취소
+            </button>
+            <button className="primary" disabled={!picked || asking}>
+              {picked ? '리포트 만들기' : '종목을 고르세요'}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </Frame>
   )
 }
 
-const Unread = ({ children }: { children: ReactNode }) => <p className="wr-unread">{children}</p>
-
-// A name on the left and its value on the right, one line each: what a phone reads fastest.
-function Rows({ rows }: { rows: ([string, ReactNode] | [string, ReactNode, string | undefined])[] }) {
+function WeeklySection({ id, no, name, badge, children }: { id: string; no: number; name: string; badge?: ReactNode; children: ReactNode }) {
   return (
-    <dl className="wr-rows">
-      {rows.map(([label, value, cls]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd className={cls}>{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <section id={id} className="pr-section" aria-labelledby={id + '-title'}>
+      <div className="pr-section-head">
+        <h2 id={id + '-title'}>
+          <span className="pr-sec-no">{no}.</span> {name}
+        </h2>
+        {badge}
+      </div>
+      {children}
+    </section>
   )
 }
 
-// Bars from a shared zero, one row each: gains to the right, losses to the left. The value is written at the end of its bar.
-function SignedBars({ rows }: { rows: { name: string; value: number; text: string; strong?: boolean }[] }) {
-  const rise = Math.max(...rows.map((r) => r.value), 0)
-  const fall = Math.max(...rows.map((r) => -r.value), 0)
-  const label = 62
-  const room = 92 // the widest value text
-  const span = 330 - label - room
-  // The zero sits where both sides fit: all gains start right after the names.
-  const zero = label + (fall ? Math.max((span * fall) / (rise + fall), Math.min(room, span / 2)) : 0)
-  const scale = Math.min(rise ? (330 - zero - room) / rise : Infinity, fall ? (zero - label) / fall : Infinity)
-  const step = 30
+function GoalProgress({ value, goal }: { value: number; goal: number | null }) {
+  const top = Math.max(goal ?? 0, Math.abs(value), 1) * 1.25
+  const barPct = Math.min((Math.max(0, value) / top) * 100, 100)
+  const goalPct = goal !== null ? Math.min((Math.max(0, goal) / top) * 100, 100) : null
+  const aria = '주간 수익률 ' + pct(value, 2) + (goal === null ? '' : ', 목표 ' + goal + '%')
   return (
-    <svg className="wr-chart wr-bars" viewBox={'0 0 330 ' + rows.length * step} role="img" aria-label={rows.map((r) => r.name + ' ' + r.text).join(', ')}>
-      <line x1={zero} x2={zero} y1="0" y2={rows.length * step} className="wr-axis" />
-      {rows.map((r, i) => {
-        const width = Math.max(Math.abs(r.value) * (Number.isFinite(scale) ? scale : 0), 1.5)
-        const x = r.value >= 0 ? zero : zero - width
-        return (
-          <g key={r.name}>
-            <text x="0" y={i * step + 20} className={r.strong ? 'wr-strong' : undefined}>
-              {r.name}
-            </text>
-            <rect x={x} y={i * step + 7} width={width} height="16" rx="3" className={(r.value >= 0 ? 'wr-up' : 'wr-down') + (r.strong === false ? ' wr-past' : '')} />
-            <text x={zero + (r.value >= 0 ? width : 0) + 6} y={i * step + 20} className={'wr-value ' + (r.value > 0 ? 'wr-uptext' : r.value < 0 ? 'wr-downtext' : '')}>
-              {r.text}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-
-// One bar from zero to the week's return, with the goal marked on it.
-function GoalBar({ value, goal }: { value: number; goal: number | null }) {
-  const top = Math.max(goal ?? 0, Math.abs(value), 1) * 1.3
-  const x = (v: number) => (Math.max(0, v) / top) * 330
-  return (
-    <svg className="wr-chart" viewBox="0 0 330 34" role="img" aria-label={'주간 수익률 ' + pct(value, 2) + (goal === null ? '' : ', 목표 ' + goal + '%')}>
-      <rect x="0" y="8" width="330" height="10" rx="5" className="wr-track" />
-      <rect x="0" y="8" width={x(value)} height="10" rx="5" className={value >= 0 ? 'wr-up' : 'wr-down'} />
-      {goal !== null && (
-        <>
-          <line x1={x(goal)} x2={x(goal)} y1="2" y2="24" className="wr-goal" />
-          <text x={x(goal)} y="33" textAnchor="middle">
-            목표 {goal}%
-          </text>
-        </>
-      )}
-    </svg>
-  )
-}
-
-// The last weeks as bars around zero, the goal as a dashed line.
-function WeeksChart({ rows, goal }: { rows: WeeklyFacts['weeks']['rows']; goal: number | null }) {
-  const top = Math.max(goal ?? 0, ...rows.map((r) => Math.abs(r.return_pct ?? 0)), 1) * 1.15
-  const zero = 52
-  const y = (v: number) => zero - (v / top) * 44
-  const step = 330 / rows.length
-  return (
-    <svg className="wr-chart" viewBox="0 0 330 112" role="img" aria-label={'최근 ' + rows.length + '주의 주간 수익률'}>
-      <line x1="0" x2="330" y1={zero} y2={zero} className="wr-axis" />
-      {goal !== null && (
-        <>
-          <line x1="0" x2="330" y1={y(goal)} y2={y(goal)} className="wr-goal wr-dash" />
-          <text x="0" y={y(goal) - 3}>
-            목표 {goal}%
-          </text>
-        </>
-      )}
-      {rows.map((r, i) => {
-        const v = r.return_pct
-        const last = i === rows.length - 1
-        return (
-          <g key={r.start}>
-            {v !== null && <rect x={i * step + step * 0.18} width={step * 0.64} y={Math.min(y(v), zero)} height={Math.max(Math.abs(y(v) - zero), 1)} rx="3" className={(v >= 0 ? 'wr-up' : 'wr-down') + (last ? '' : ' wr-past')} />}
-            {v !== null && last && (
-              <text x={i * step + step / 2} y={(goal !== null && Math.abs(y(v) - y(goal)) < 12 ? Math.min(y(v), y(goal)) : Math.min(y(v), zero)) - 4} textAnchor="middle" className="wr-strong">
-                {pct(v)}
-              </text>
-            )}
-            <text x={i * step + step / 2} y="108" textAnchor="middle" className={last ? 'wr-strong' : undefined}>
-              {last ? '이번 주' : v === null ? '없음' : short(r.start)}
-            </text>
-          </g>
-        )
-      })}
-    </svg>
-  )
-}
-
-// The sign follows the figure as it is shown: a change that rounds to zero carries none.
-const changeText = (tile: Tile) => {
-  const shown = Number(tile.change.toFixed(tile.unit === '%p' ? 2 : 1))
-  return (shown > 0 ? '+' : shown < 0 ? '−' : '') + Math.abs(shown).toFixed(tile.unit === '%p' ? 2 : 1) + tile.unit
-}
-const closeText = (tile: Tile) => (tile.unit === '%p' ? tile.close.toFixed(2) + '%' : tile.close.toLocaleString('ko-KR', { maximumFractionDigits: 1 }))
-const hundredMillion = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '억'
-
-
-function Spark({ values, up }: { values: number[]; up: boolean }) {
-  if (values.length < 2) return <svg className="wr-spark" viewBox="0 0 80 16" aria-hidden="true" />
-  const low = Math.min(...values)
-  const span = Math.max(...values) - low || 1
-  const points = values.map((v, i) => ((i / (values.length - 1)) * 80).toFixed(1) + ',' + (14 - ((v - low) / span) * 12).toFixed(1)).join(' ')
-  return (
-    <svg className="wr-spark" viewBox="0 0 80 16" preserveAspectRatio="none" aria-hidden="true">
-      <polyline points={points} className={up ? 'wr-upline' : 'wr-downline'} />
-    </svg>
-  )
-}
-
-function Tiles({ tiles }: { tiles: Tile[] }) {
-  return (
-    <ol className="wr-grid wr-grid-quotes">
-      <li className="wr-grid-head">
-        <span />
-        <span />
-        <span>금요일</span>
-        <span>주간 변화</span>
-      </li>
-      {tiles.map((tile) => (
-        <li key={tile.key}>
-          {/* The full name of the index does not fit a phone's row beside two figures. */}
-          <span>{tile.key === 'sox' ? '미 반도체 지수' : tile.name}</span>
-          <Spark values={tile.spark} up={tile.change >= 0} />
-          <b>{tile.key === 'night_futures' ? short(tile.as_of) + ' 밤' : closeText(tile)}</b>
-          <b className={tone(tile.change)}>{changeText(tile)}</b>
-        </li>
-      ))}
-    </ol>
+    <div className="wk-goalbar" role="img" aria-label={aria}>
+      <div className="wk-goalbar-track">
+        <i className={value >= 0 ? 'wr-up' : 'wr-down'} style={{ width: Math.max(barPct, value === 0 ? 0.5 : 1.5) + '%' }} />
+        {goalPct !== null && <span className="wk-goalbar-line" style={{ left: goalPct + '%' }} />}
+      </div>
+      <div className="wk-goalbar-meta">
+        <strong className={tone(value)}>{pct(value, 2)}</strong>
+        {goal !== null && <span>목표 {goal}%</span>}
+      </div>
+    </div>
   )
 }
 
@@ -372,514 +396,677 @@ function PlanBar({ plans }: { plans: WeeklyFacts['plans'] }) {
     ['매수', plans.bought, 'wr-part-a'],
     ['선을 못 넘음', plans.missed_line, 'wr-part-b'],
     ['너무 오름', plans.chased, 'wr-part-c'],
-    ['그 밖', plans.other + plans.open, 'wr-part-c'],
+    ['그 밖', plans.other + plans.open, 'wr-part-d'],
   ].filter((p) => p[1]) as [string, number, string][]
   return (
-    <div className="wr-planbar" role="img" aria-label={parts.map(([label, n]) => label + ' ' + n + '건').join(', ')}>
-      {parts.map(([label, n, cls]) => (
-        <div key={label} style={{ flexGrow: n }}>
-          <i className={cls} />
-          <small>
-            {label} {n}
-          </small>
-        </div>
-      ))}
+    <div className="wk-planbar" role="img" aria-label={parts.map(([label, n]) => label + ' ' + n + '건').join(', ')}>
+      <div className="wk-planbar-track">
+        {parts.map(([label, n, cls]) => (
+          <i key={label} className={cls} style={{ flexGrow: n }} />
+        ))}
+      </div>
+      <ul className="wk-planbar-legend">
+        {parts.map(([label, n, cls]) => (
+          <li key={label}>
+            <i className={cls} />
+            <span>{label}</span>
+            <b>{n}건</b>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
 
-function Weekly({ report, params }: { report: ReportDetail; params: URLSearchParams }) {
-  const mode = useMode()
+function Weekly({ report }: { report: ReportDetail }) {
   const f = report.facts!
   const t = report.body?.titles ?? {}
+  const chapters = report.body?.chapters ?? {}
   const { goal, weeks, trades, plans } = f
   const exits = Object.entries(plans.exits)
   const measured = weeks.rows.filter((w) => w.return_pct !== null)
   const compound = (measured.reduce((level, w) => level * (1 + w.return_pct! / 100), 1) - 1) * 100
   const bestWeek = measured.reduce((a, w) => (w.return_pct! > a.return_pct! ? w : a), measured[0])
   const worstWeek = measured.reduce((a, w) => (w.return_pct! < a.return_pct! ? w : a), measured[0])
+  const known = goal.return_pct !== null
+  const kospi = f.market.indices?.find((i) => i.key === 'kospi')
+  const ahead = known && kospi ? goal.return_pct! - kospi.change : null
+  const cash = f.next.carry?.cash_pct
+
+  // Fallbacks keep older stored weekly reports readable even before `summary` and `chapters` existed.
+  const summaryText =
+    report.body?.summary ??
+    (known
+      ? '이번 주 수익률은 ' +
+        pct(goal.return_pct!, 2) +
+        (goal.profit_krw !== null ? ' (' + signedWon(goal.profit_krw) + ')' : '') +
+        '입니다.' +
+        (ahead !== null ? ' 코스피 대비 ' + (ahead > 0 ? '+' : ahead < 0 ? '−' : '') + Math.abs(ahead).toFixed(1) + '%p입니다.' : '')
+      : '이번 주 자산 기록이 없어 수익률을 계산하지 못했습니다. 계좌를 연결하면 날마다 기록됩니다.')
+
+  const performanceProse = chapters.performance ?? (t.weeks ? t.weeks + '.' : '')
+  const tradesProse = chapters.trades ?? (t.trades ? t.trades + '.' : '')
+  const marketProse = chapters.market ?? [t.market, t.movers].filter(Boolean).join('. ')
+  const nextProse = chapters.next ?? (t.next ? t.next + '.' : '')
+
   const led = f.market.themes.map((d) => d.name).filter((name): name is string => !!name)
-  // One theme led every day: say it once instead of five times.
   const sameTheme = led.length > 1 && led.every((name) => name === led[0]) ? led[0] : null
   const ranks = f.market.theme_ranks
-  // The pieces of the report. Each is the same on every device: what differs is where the frame puts them.
-  const known = goal.return_pct !== null
-  const hero = !known ? (
-    <Unread>이 주의 자산 기록이 없어 수익률을 계산하지 못했습니다. 계좌를 연결하면 날마다 기록됩니다.</Unread>
-  ) : (
-    <>
-      <div className="wr-hero">
-        <strong className={tone(goal.return_pct)}>{pct(goal.return_pct!, 2)}</strong>
-        {goal.gap_pct !== null && <Badge tone={goal.reached ? 'ok' : 'none'}>{goal.reached ? '달성' : Math.abs(goal.gap_pct) + '%p 부족'}</Badge>}
-      </div>
-      <GoalBar value={goal.return_pct!} goal={goal.goal_pct} />
-    </>
-  )
-  const goalRows = known && (
-            <Rows
-              rows={[
-                ['이번 주 손익', goal.profit_krw === null ? none : signedWon(goal.profit_krw), tone(goal.profit_krw)],
-                ['주초 자산', goal.base_equity_krw === null ? none : won(Math.round(goal.base_equity_krw))],
-                ['넣고 뺀 돈', goal.net_transfer_krw === null ? none : signedWon(goal.net_transfer_krw).replace(/^\+0/, '0')],
-              ]}
-            />
-  )
-  const dayBars = known && !!goal.days.length && (
-              <>
-                <h3 className="wr-sub">요일별 손익</h3>
-                <SignedBars rows={goal.days.map((d) => ({ name: weekday(d.date) + ' ' + short(d.date), value: d.profit_krw ?? 0, text: d.profit_krw === null ? '없음' : signedWon(d.profit_krw) }))} />
-              </>
-  )
-  const goalHint = goal.goal_pct === null && (
-          <p className="muted">
-            주간 목표를 정하면 달성했는지를 함께 봅니다. <a href={onward('weekly', 'goal', new URLSearchParams())}>주간 목표 정하기</a>
-          </p>
-  )
-  const weeksPart = (
-    <>
-        <WeeksChart rows={weeks.rows} goal={goal.goal_pct} />
-        {!!measured.length && (
-          <Rows
-            rows={[
-              [measured.length + '주 누적', pct(compound, 2), tone(compound)],
-              ['주 평균', pct(measured.reduce((sum, w) => sum + w.return_pct!, 0) / measured.length, 2)],
-              ['가장 좋은 주', bestWeek.label + ' ' + pct(bestWeek.return_pct!, 2), tone(bestWeek.return_pct)],
-              ['가장 나쁜 주', worstWeek.label + ' ' + pct(worstWeek.return_pct!, 2), tone(worstWeek.return_pct)],
-              ...(weeks.reached === null ? [] : [['목표를 이룬 주', weeks.reached + '주'] as [string, string]]),
-            ]}
-          />
-        )}
-    </>
-  )
-  const versus = (
-    <>
-        {f.market.indices && (
-          <SignedBars
-            rows={[
-              ...(goal.return_pct === null ? [] : [{ name: '내 계좌', value: goal.return_pct, text: pct(goal.return_pct), strong: true }]),
-              ...f.market.indices.map((i) => ({ name: i.name, value: i.change, text: pct(i.change) })),
-            ]}
-          />
-        )}
-        <h3 className="wr-sub">주도 테마</h3>
-        {sameTheme ? (
-          <p className="wr-line">
-            {led.length}일 내내 <strong>{sameTheme}</strong>
-          </p>
-        ) : (
-          <ol className="wr-grid wr-grid-2">
-            {f.market.themes.map((d) => (
-              <li key={d.date}>
-                <span>{weekday(d.date)}요일</span>
-                <b>{d.name ?? '없음'}</b>
-              </li>
-            ))}
-          </ol>
-        )}
-    </>
-  )
-  const investors = f.market.investors && (
-          <>
-            <h3 className="wr-sub">누가 샀나 (코스피와 코스닥)</h3>
-            <ol className="wr-grid wr-grid-3">
-              <li className="wr-grid-head">
-                <span />
-                <span>외국인</span>
-                <span>기관</span>
-              </li>
-              {(f.market.investor_days ?? []).map((d) => (
-                <li key={d.date}>
-                  <span>{weekday(d.date)}요일</span>
-                  <b className={tone(d.foreign_100m)}>{hundredMillion(d.foreign_100m)}</b>
-                  <b className={tone(d.institution_100m)}>{hundredMillion(d.institution_100m)}</b>
-                </li>
-              ))}
-              <li className="wr-grid-total">
-                <span>주간</span>
-                <b className={tone(f.market.investors.foreign_100m)}>{hundredMillion(f.market.investors.foreign_100m)}</b>
-                <b className={tone(f.market.investors.institution_100m)}>{hundredMillion(f.market.investors.institution_100m)}</b>
-              </li>
-            </ol>
-          </>
-  )
-  const quotes = f.market.tiles && (
-          <>
-            <h3 className="wr-sub">환율, 금리, 미국 증시</h3>
-            <Tiles tiles={f.market.tiles} />
-          </>
-  )
-  const marketUnread = (!f.market.indices || !f.market.investors || !f.market.tiles) && (
-          <Unread>
-            {[!f.market.indices && '지수', !f.market.investors && '외국인과 기관의 순매수', !f.market.tiles && '환율, 금리, 미국 증시, 야간선물'].filter(Boolean).join(', ')}
-            은 읽지 못했습니다. 한국투자 계좌가 연결돼 있어야 읽습니다.
-          </Unread>
-  )
-  const themes =
-        ranks && (ranks.up.length > 0 || ranks.down.length > 0) ? (
-          <>
-            <div className="wk-pair">
-            {(
-              [
-                ['많이 오른 테마', ranks.up],
-                ['많이 내린 테마', ranks.down],
-              ] as const
-            ).map(
-              ([name, list]) =>
-                !!list.length && (
-                  <div key={name}>
-                    <h3 className="wr-sub">{name}</h3>
-                    <ol className="wr-grid wr-grid-2 wr-ranks">
-                      {list.map((theme) => (
-                        <li key={theme.name}>
-                          <span>
-                            {theme.name}
-                            {theme.stocks && <small>{theme.stocks}</small>}
-                          </span>
-                          <b className={tone(theme.change_pct)}>{pct(theme.change_pct)}</b>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                ),
-            )}
+  const explainedHoldings = (f.holdings ?? []).filter((h) => !!h.why)
+  const newsSchedule = f.next.news_schedule?.items ?? []
+  const journalNotes: JournalNote[] =
+    f.journal_notes && f.journal_notes.length
+      ? f.journal_notes
+      : f.journal.map((j) => ({ date: j.date, memo: '', next_action: j.next_action, reviews: [] }))
+  const sources: ReportSource[] = (report.sources ?? []).filter((s) => !!s?.title)
+  const missingLabels = [
+    !f.market.indices && '지수',
+    !f.market.investors && '외국인과 기관 수급',
+    !f.market.tiles && '환율, 금리, 미국 증시',
+    report.warnings?.includes('news') && '뉴스 기반 움직임 까닭과 일정',
+  ].filter((x): x is string => !!x)
+
+  const kpis: [string, ReactNode, string | undefined, string][] = [
+    [
+      '주간 수익률',
+      known ? pct(goal.return_pct!, 2) : '없음',
+      tone(goal.return_pct),
+      goal.goal_pct === null ? '목표 없음' : goal.reached ? '목표 ' + goal.goal_pct + '% 달성' : '목표 ' + goal.goal_pct + '%에 ' + Math.abs(goal.gap_pct ?? 0) + '%p 부족',
+    ],
+    [
+      '이번 주 손익',
+      goal.profit_krw === null ? '없음' : signedWon(goal.profit_krw),
+      tone(goal.profit_krw),
+      goal.base_equity_krw === null ? '주초 자산 없음' : '주초 ' + Math.round(goal.base_equity_krw / 10000).toLocaleString('ko-KR') + '만원',
+    ],
+    [
+      '코스피 대비',
+      ahead === null ? '없음' : (ahead > 0 ? '+' : ahead < 0 ? '−' : '') + Math.abs(ahead).toFixed(1) + '%p',
+      tone(ahead),
+      kospi ? '코스피 ' + pct(kospi.change) : '지수 미확인',
+    ],
+    [
+      '청산한 매매',
+      trades.count ? trades.wins + '승 ' + trades.losses + '패' : '없음',
+      undefined,
+      trades.win_rate_pct === null ? '이번 주 청산 없음' : '승률 ' + trades.win_rate_pct + '%',
+    ],
+    ['현금 비중', cash == null ? '없음' : cash + '%', undefined, f.holdings ? '보유 ' + f.holdings.length + '종목' : '보유 기록 없음'],
+  ]
+
+  return (
+    <article className="card pr-doc wk-doc">
+      {/* Executive one-liner, 5 core KPIs, and section jump bar */}
+      <header className="pr-doc-head" aria-labelledby="wk-conclusion">
+        <h2 id="wk-conclusion" className="pr-conclusion">
+          {t.goal ?? f.week.label + ' 주간 운용 리포트'}
+        </h2>
+        <p className="pr-summary">{summaryText}</p>
+
+        <dl className="wk-kpi-strip">
+          {kpis.map(([label, value, cls, note]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd className={cls}>{value}</dd>
+              <small>{note}</small>
             </div>
-            <p className="wr-note">테마의 등락은 그 주 날마다의 종가 등락을 더한 값입니다.</p>
-          </>
-        ) : f.movers.length ? (
-          <ul className="wr-movers">
-            {f.movers.map((m) => (
-              <li key={m.kind + m.name}>
-                <p>
-                  <strong>{m.name + (m.kind === 'theme' ? ' 테마' : '')}</strong> <b className={tone(m.change_pct)}>{pct(m.change_pct)}</b>
-                  {m.mine && <em>{m.mine === 'holding' ? '내 보유' : '내 매매'}</em>}
-                </p>
-              </li>
-            ))}
-          </ul>
+          ))}
+        </dl>
+
+        <nav className="wk-toc" aria-label="리포트 목차">
+          <button type="button" className="pr-jump" onClick={() => jumpTo('wk-sec-1')}>
+            1. 주간 성과와 흐름
+          </button>
+          <button type="button" className="pr-jump" onClick={() => jumpTo('wk-sec-2')}>
+            2. 내 매매와 전략 복기
+          </button>
+          <button type="button" className="pr-jump" onClick={() => jumpTo('wk-sec-3')}>
+            3. 보유 종목과 시장 배경
+          </button>
+          <button type="button" className="pr-jump" onClick={() => jumpTo('wk-sec-4')}>
+            4. 다음 주 준비
+          </button>
+        </nav>
+      </header>
+
+      {/* Section 1: Weekly performance against goal + daily P&L + 8-week trend */}
+      <WeeklySection
+        id="wk-sec-1"
+        no={1}
+        name="주간 성과와 흐름"
+        badge={goal.reached !== null ? <Badge tone={goal.reached ? 'ok' : 'none'}>{goal.reached ? '목표 달성' : Math.abs(goal.gap_pct ?? 0) + '%p 부족'}</Badge> : undefined}
+      >
+        {performanceProse && (
+          <div className="pr-prose">
+            <p>{performanceProse}</p>
+          </div>
+        )}
+
+        {known ? (
+          <div className="pr-block">
+            <GoalProgress value={goal.return_pct!} goal={goal.goal_pct} />
+          </div>
         ) : (
-          <p className="muted">이번 주의 테마 기록과 청산한 매매가 없습니다.</p>
-        )
-  const holdings = !!f.holdings?.length && (
+          <p className="muted pr-block">이 주의 자산 기록이 없어 수익률을 계산하지 못했습니다. 계좌를 연결하면 날마다 기록됩니다.</p>
+        )}
+
+        <div className={known && goal.days.length && weeks.rows.length ? 'pr-pair' : 'pr-block'}>
+          {known && !!goal.days.length && (
+            <figure className="pr-figure">
+              <h3 className="pr-sub">요일별 손익</h3>
+              <HorizontalBarChart
+                rows={goal.days.map((d) => ({
+                  name: weekday(d.date) + ' ' + short(d.date),
+                  value: d.profit_krw ?? 0,
+                  text: d.profit_krw === null ? '없음' : signedWon(d.profit_krw),
+                }))}
+              />
+              <figcaption className="pr-caption">입출금을 제외한 날마다의 평가자산 증감</figcaption>
+            </figure>
+          )}
+          {!!weeks.rows.length && (
+            <figure className="pr-figure">
+              <h3 className="pr-sub">최근 {weeks.rows.length}주 수익률 추이</h3>
+              <WeeklyTrendChart rows={weeks.rows} goal={goal.goal_pct} />
+              <figcaption className="pr-caption">막대는 주간 수익률, 점선은 주간 목표</figcaption>
+            </figure>
+          )}
+        </div>
+
+        {!!measured.length && (
+          <dl className="pr-metric-band wk-band-top">
+            <div>
+              <dt>{measured.length}주 누적</dt>
+              <dd className={tone(compound)}>{pct(compound, 2)}</dd>
+              <small>주 평균 {pct(measured.reduce((sum, w) => sum + w.return_pct!, 0) / measured.length, 2)}</small>
+            </div>
+            <div>
+              <dt>가장 좋은 주</dt>
+              <dd className={tone(bestWeek.return_pct)}>{pct(bestWeek.return_pct!, 2)}</dd>
+              <small>{bestWeek.label}</small>
+            </div>
+            <div>
+              <dt>가장 나쁜 주</dt>
+              <dd className={tone(worstWeek.return_pct)}>{pct(worstWeek.return_pct!, 2)}</dd>
+              <small>{worstWeek.label}</small>
+            </div>
+            <div>
+              <dt>주중 입출금</dt>
+              <dd>{goal.net_transfer_krw === null ? none : signedWon(goal.net_transfer_krw).replace(/^\+0/, '0')}</dd>
+              <small>{weeks.reached === null ? '목표 미설정' : '목표 달성 ' + weeks.reached + '주'}</small>
+            </div>
+          </dl>
+        )}
+
+        {goal.goal_pct === null && (
+          <p className="muted pr-block">
+            주간 목표를 정하면 달성 여부를 함께 봅니다. <a href={onward('weekly', 'goal', new URLSearchParams())}>주간 목표 정하기</a>
+          </p>
+        )}
+      </WeeklySection>
+
+      {/* Section 2: Trade & strategy review + journal reflections */}
+      <WeeklySection
+        id="wk-sec-2"
+        no={2}
+        name="내 매매와 전략 복기"
+        badge={trades.count ? <Badge tone={trades.wins >= trades.losses ? 'ok' : 'bad'}>{trades.wins}승 {trades.losses}패</Badge> : undefined}
+      >
+        {tradesProse && (
+          <div className="pr-prose">
+            <p>{tradesProse}</p>
+          </div>
+        )}
+
+        {!!trades.count && (
           <>
-            <ol className="wr-grid wr-grid-3">
-              <li className="wr-grid-head">
-                <span />
-                <span>주간 등락</span>
-                <span>평가손익</span>
-              </li>
-              {f.holdings.map((h) => (
-                <li key={h.symbol}>
-                  <span className="wr-named">
-                    <span>{h.name}</span>
-                    {h.new && <em title="이번 주에 새로 산 종목">신규</em>}
-                  </span>
-                  <b className={tone(h.change_pct)}>{h.change_pct === null ? '없음' : pct(h.change_pct)}</b>
-                  <b className={tone(h.pnl_krw)}>{h.pnl_krw === null ? '없음' : signedWon(h.pnl_krw)}</b>
-                </li>
-              ))}
-            </ol>
-          </>
-  )
-  const moversUnread = <Unread>움직인 까닭은 뉴스를 읽어야 붙습니다. 뉴스는 아직 읽지 못합니다.</Unread>
-  const tradeStats = !!trades.count && (
-          <>
-            <p className="wr-dots" role="img" aria-label={trades.wins + '승 ' + trades.losses + '패'}>
+            <dl className="pr-metric-band wk-band-top">
+              <div>
+                <dt>승률</dt>
+                <dd>{trades.win_rate_pct === null ? none : trades.win_rate_pct + '%'}</dd>
+                <small>{trades.wins}승 {trades.losses}패</small>
+              </div>
+              <div>
+                <dt>손익비</dt>
+                <dd>{trades.payoff ?? none}</dd>
+                <small>평균 이익 ÷ 평균 손실</small>
+              </div>
+              <div>
+                <dt>자동매매 실현손익</dt>
+                <dd className={tone(trades.auto_pnl_krw)}>{trades.auto_pnl_krw === null ? none : signedWon(trades.auto_pnl_krw)}</dd>
+                <small>자동 주문 청산 합계</small>
+              </div>
+              <div>
+                <dt>직접 매매 실현손익</dt>
+                <dd className={tone(trades.personal_pnl_krw)}>{trades.personal_pnl_krw === null ? none : signedWon(trades.personal_pnl_krw)}</dd>
+                <small>직접 주문 청산 합계</small>
+              </div>
+            </dl>
+            <p className="wr-dots wk-dots" role="img" aria-label={trades.wins + '승 ' + trades.losses + '패'}>
               {trades.results.slice(0, 40).map((win, i) => (
                 <i key={i} className={win ? 'wr-up' : 'wr-down'} />
               ))}
             </p>
-            <Rows
-              rows={[
-                ['승률', trades.win_rate_pct === null ? none : trades.win_rate_pct + '%'],
-                ['손익비 (평균 이익 ÷ 평균 손실)', trades.payoff ?? none],
-                ['자동매매의 실현손익', trades.auto_pnl_krw === null ? none : signedWon(trades.auto_pnl_krw), tone(trades.auto_pnl_krw)],
-                ['직접 매매의 실현손익', trades.personal_pnl_krw === null ? none : signedWon(trades.personal_pnl_krw), tone(trades.personal_pnl_krw)],
-              ]}
-            />
           </>
-  )
-  const tradeList = !!trades.rows?.length && (
-              <>
-                <h3 className="wr-sub">청산한 매매 {trades.rows.length}건</h3>
-                <ol className="wr-grid wr-grid-4">
-                  {trades.rows.slice(0, 30).map((r, i) => (
-                    <li key={i}>
-                      <span>{weekday(r.date)}</span>
-                      <span>{r.name}</span>
-                      <b className={tone(r.return_pct)}>{r.return_pct === null ? '없음' : pct(r.return_pct)}</b>
-                      <b className={tone(r.pnl_krw)}>{r.pnl_krw === null ? '없음' : signedWon(r.pnl_krw)}</b>
-                    </li>
-                  ))}
-                </ol>
-              </>
-  )
-  const tradeNotes = (
-    <>
+        )}
+
+        {!!f.strategies?.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">전략별 이번 주 성과</h3>
+            <DataTable
+              grid
+              label="전략별 이번 주 성과"
+              columns={[
+                { label: '전략' },
+                { label: '계획 / 매수', numeric: true, detail: true },
+                { label: '청산 승패', numeric: true },
+                { label: '이번 주 손익', numeric: true },
+                { label: '실전 수익률', numeric: true },
+                { label: '백테스트 수익률', numeric: true, detail: true },
+              ]}
+              rows={f.strategies.map((s) => ({
+                key: s.version_id,
+                cells: [
+                  s.strategy_name + ' v' + s.version_no,
+                  s.plans + '건 / ' + s.bought + '건',
+                  s.closed ? s.wins + '승 ' + s.losses + '패' : '청산 없음',
+                  s.pnl_krw === null ? none : <span className={tone(s.pnl_krw)}>{signedWon(s.pnl_krw)}</span>,
+                  s.return_pct === null ? none : <span className={tone(s.return_pct)}>{pct(s.return_pct, 2)}</span>,
+                  s.backtest_return_pct === null ? none : pct(s.backtest_return_pct, 1),
+                ],
+              }))}
+            />
+          </div>
+        )}
+
         {!!plans.total && (
-          <>
-            <h3 className="wr-sub">자동매매 계획 {plans.total}건은 어떻게 됐나</h3>
+          <div className="pr-block">
+            <h3 className="pr-sub">자동매매 계획 {plans.total}건 실행 결과</h3>
             <PlanBar plans={plans} />
-          </>
-        )}
-        <ul className="wr-points">
-          {!trades.rows?.length && trades.best && trades.best.return_pct !== null && (
-            <li>
-              최고 {trades.best.name} <b className={tone(trades.best.return_pct)}>{pct(trades.best.return_pct)}</b>
-              {trades.worst && trades.worst.name + trades.worst.return_pct !== trades.best.name + trades.best.return_pct && trades.worst.return_pct !== null && (
-                <>
-                  , 최악 {trades.worst.name} <b className={tone(trades.worst.return_pct)}>{pct(trades.worst.return_pct)}</b>
-                </>
+            <ul className="wr-points pr-checks">
+              {!!exits.length && <li>청산 사유: {exits.map(([reason, n]) => (exitNames[reason] ?? reason) + ' ' + n + '건').join(', ')}</li>}
+              {(plans.account_stops > 0 || plans.watcher_stalls > 0) && (
+                <li>
+                  운용 이상: 자동 중지 {plans.account_stops}번, 감시 멈춤 {plans.watcher_stalls}번
+                </li>
               )}
-            </li>
-          )}
-          {!!exits.length && <li>산 계획의 청산은 {exits.map(([reason, n]) => (exitNames[reason] ?? reason) + ' ' + n).join(', ')}</li>}
-          {(plans.account_stops > 0 || plans.watcher_stalls > 0) && (
-            <li>
-              자동 중지 {plans.account_stops}번, 감시 멈춤 {plans.watcher_stalls}번
-            </li>
-          )}
-        </ul>
-    </>
-  )
-  const nextPart = (
-    <>
-        {f.next.schedule.length ? (
-          <ul className="wr-schedule">
-            {f.next.schedule.map((s) => (
-              <li key={s.date}>
-                <b>
-                  {short(s.date)} {weekday(s.date)}
-                </b>
-                {s.label}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="wr-line">다음 주에는 선물이나 옵션의 만기일이 없습니다.</p>
+            </ul>
+          </div>
         )}
-        {(f.next.carry || !!f.holdings?.length) && (
-          <>
-            <h3 className="wr-sub">다음 주로 넘어가는 것</h3>
-            <Rows
-              rows={[
-                ...(f.holdings ? [['보유 종목', f.holdings.length + '종목'] as [string, string]] : []),
-                ...(f.next.carry?.cash_pct != null ? [['현금의 비중', f.next.carry.cash_pct + '%'] as [string, string]] : []),
-                ...(f.next.carry?.equity_krw != null ? [['주말 평가자산', won(Math.round(f.next.carry.equity_krw))] as [string, string]] : []),
-                ...(plans.open ? [['끝나지 않은 매매 계획', plans.open + '건'] as [string, string]] : []),
+
+        {!!f.auto_review?.market_leaders?.stocks?.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">이번 주 시장 주도주와 자동매매 대조</h3>
+            <DataTable
+              grid
+              label="시장 주도주와 자동매매 대조"
+              columns={[
+                { label: '종목' },
+                { label: '주간 등락', numeric: true },
+                { label: '자동매매', end: true },
+                { label: '실현손익', numeric: true, detail: true },
               ]}
+              rows={f.auto_review.market_leaders.stocks.map((s) => ({
+                key: s.symbol,
+                cells: [
+                  s.name,
+                  s.change_pct === null ? none : <span className={tone(s.change_pct)}>{pct(s.change_pct)}</span>,
+                  <Badge tone={s.buy_days.length ? 'ok' : 'none'}>{s.buy_days.length ? '매수 ' + s.buy_days.length + '일' : s.plan_days.length ? '계획만' : '미진입'}</Badge>,
+                  s.realized_pnl_krw === null ? none : <span className={tone(s.realized_pnl_krw)}>{signedWon(s.realized_pnl_krw)}</span>,
+                ],
+              }))}
             />
-          </>
+          </div>
         )}
-        {!!f.journal.length && (
-          <>
-            <h3 className="wr-sub">일지에 적은 다짐</h3>
-            <ul className="wr-points">
-              {f.journal.map((j) => (
-                <li key={j.date}>{j.next_action}</li>
+
+        {!!trades.rows?.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">청산한 매매 {trades.rows.length}건</h3>
+            <DataTable
+              grid
+              label="청산한 매매"
+              columns={[
+                { label: '요일' },
+                { label: '종목' },
+                { label: '방식', detail: true },
+                { label: '수익률', numeric: true },
+                { label: '실현손익', numeric: true },
+              ]}
+              rows={trades.rows.map((r, i) => ({
+                key: r.date + '-' + r.name + '-' + i,
+                cells: [
+                  short(r.date) + ' ' + weekday(r.date),
+                  r.name,
+                  r.method ? (methodNames[r.method] ?? r.method) : '미확인',
+                  r.return_pct === null ? none : <span className={tone(r.return_pct)}>{pct(r.return_pct)}</span>,
+                  r.pnl_krw === null ? none : <span className={tone(r.pnl_krw)}>{signedWon(r.pnl_krw)}</span>,
+                ],
+              }))}
+            />
+          </div>
+        )}
+
+        {!!journalNotes.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">이번 주 매매일지 기록</h3>
+            <ul className="wk-journal-list">
+              {journalNotes.map((j) => (
+                <li key={j.date}>
+                  <div className="wk-journal-day">
+                    {short(j.date)} ({weekday(j.date)})
+                  </div>
+                  <div className="wk-journal-body">
+                    {j.memo && <p>{j.memo}</p>}
+                    {j.next_action && (
+                      <p className="wk-journal-next">
+                        <strong>다짐:</strong> {j.next_action}
+                      </p>
+                    )}
+                    {!!j.reviews?.length &&
+                      j.reviews.map((rev, idx) => (
+                        <p key={idx} className="muted">
+                          사후 복기: {rev}
+                        </p>
+                      ))}
+                  </div>
+                </li>
               ))}
             </ul>
-          </>
+          </div>
         )}
-        {f.next.night_futures_pct !== null && (
-          <p className="wr-night">
-            금요일 밤 야간선물 <b className={tone(f.next.night_futures_pct)}>{pct(f.next.night_futures_pct, 2)}</b>
-            <small>코스피200 선물의 야간 종가를 그날 주간 종가와 견준 값입니다.</small>
-          </p>
+      </WeeklySection>
+
+      {/* Section 3: Holdings performance + market context (details folded to keep focus on investor's portfolio) */}
+      <WeeklySection id="wk-sec-3" no={3} name="보유 종목과 시장 배경">
+        {marketProse && (
+          <div className="pr-prose">
+            <p>{marketProse}</p>
+          </div>
         )}
-        <Unread>{f.next.night_futures_pct === null ? '야간선물과 ' : ''}경제 지표 발표 일정은 아직 읽지 못합니다.</Unread>
-    </>
-  )
-  const foot = (
-      <p className="wr-foot muted">
-        {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '가'} 썼습니다.
-        {report.warnings?.some((w) => w.startsWith('ai')) ? ' AI가 쓰지 못했거나 확인되지 않은 숫자를 쓴 제목은 서버의 규칙이 쓴 것으로 두었습니다.' : ''} 작성 {stamp(report.finished_at)}.
-      </p>
-  )
 
-  // The five figures the week is judged by. A desktop shows all five across its top, a phone and a tablet three under the headline.
-  const kospi = f.market.indices?.find((i) => i.key === 'kospi')
-  const ahead = known && kospi ? goal.return_pct! - kospi.change : null
-  const cash = f.next.carry?.cash_pct
-  const kpis: [string, ReactNode, string | undefined, string][] = [
-    ['주간 수익률', known ? pct(goal.return_pct!, 2) : '없음', tone(goal.return_pct),
-      goal.goal_pct === null ? '목표 없음' : goal.reached ? '목표 ' + goal.goal_pct + '% 달성' : '목표 ' + goal.goal_pct + '%에 ' + Math.abs(goal.gap_pct ?? 0) + '%p 부족'],
-    ['이번 주 손익', goal.profit_krw === null ? '없음' : signedWon(goal.profit_krw), tone(goal.profit_krw), goal.base_equity_krw === null ? '주초 자산 없음' : '주초 ' + Math.round(goal.base_equity_krw / 10000).toLocaleString('ko-KR') + '만원'],
-    ['코스피 대비', ahead === null ? '없음' : (ahead > 0 ? '+' : ahead < 0 ? '−' : '') + Math.abs(ahead).toFixed(1) + '%p', tone(ahead), kospi ? '코스피 ' + pct(kospi.change) : '지수를 읽지 못함'],
-    ['청산한 매매', trades.count ? trades.wins + '승 ' + trades.losses + '패' : '없음', undefined, trades.win_rate_pct === null ? '이번 주에 청산 없음' : '승률 ' + trades.win_rate_pct + '%'],
-    ['현금의 비중', cash == null ? '없음' : cash + '%', undefined, f.holdings ? '보유 ' + f.holdings.length + '종목' : '보유 기록 없음'],
-  ]
-  const figures = (list: typeof kpis) => (
-    <dl className="wk-kpis">
-      {list.map(([label, value, cls, note]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd className={cls}>{value}</dd>
-          <small>{note}</small>
-        </div>
-      ))}
-    </dl>
-  )
-  const sections = [
-    { key: 'result', name: '성과', title: t.weeks, body: <>{goalRows}{dayBars}<h3 className="wr-sub">최근 {weeks.rows.length}주의 주간 수익률</h3>{weeksPart}{goalHint}</> },
-    { key: 'market', name: '증시', title: t.market, body: <>{versus}<div className="wk-pair"><div>{investors}</div><div>{quotes}</div></div>{marketUnread}</> },
-    { key: 'stocks', name: '종목', title: t.movers, body: <>{themes}{holdings && <h3 className="wr-sub">내 보유 종목의 한 주</h3>}{holdings}{moversUnread}</> },
-    { key: 'trades', name: '매매', title: t.trades, body: <><div className="wk-pair"><div>{tradeStats}</div><div>{tradeList}</div></div>{tradeNotes}</> },
-    { key: 'next', name: '다음 주', title: t.next, body: nextPart },
-  ]
-  const headline = (
-    <section className="card wk-hero" aria-labelledby="wk-headline">
-      <p className="wr-kicker">
-        <span>{f.week.label} 주간 운용</span>
-        <small>{goal.goal_pct === null ? '목표 없음' : '목표 ' + goal.goal_pct + '%'}</small>
-      </p>
-      <h2 id="wk-headline" className="wr-title">
-        {t.goal}
-      </h2>
-      {hero}
-      {figures(kpis.slice(1, 4))}
-    </section>
-  )
+        {!!f.market.indices?.length && (
+          <figure className="pr-figure">
+            <h3 className="pr-sub">내 계좌와 국내 지수 비교</h3>
+            <HorizontalBarChart
+              rows={[
+                ...(known ? [{ name: '내 계좌', value: goal.return_pct!, text: pct(goal.return_pct!), strong: true }] : []),
+                ...f.market.indices.map((i) => ({ name: i.name, value: i.change, text: pct(i.change) })),
+              ]}
+            />
+          </figure>
+        )}
 
-  // A desktop is a board: every part is on the screen at once, sized by how much it holds.
-  if (mode === 'desktop')
-    return (
-      <div className="weekly-report wk wk-desktop">
-        {figures(kpis)}
-        <div className="wk-board">
-          <Panel span={7} name="목표와 요일별 손익" title={t.goal}>
-            <div className="wk-pair">
-              <div>
-                {/* The return is already the first figure of the strip above: here only its bar against the goal. */}
-                {known ? <GoalBar value={goal.return_pct!} goal={goal.goal_pct} /> : hero}
-                {goalRows}
+        {!!f.holdings?.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">내 보유 종목의 한 주 ({f.holdings.length}종목)</h3>
+            <DataTable
+              grid
+              label="보유 종목 주간 등락"
+              columns={[
+                { label: '종목' },
+                { label: '구분', detail: true },
+                { label: '주간 등락', numeric: true },
+                { label: '평가손익', numeric: true },
+              ]}
+              rows={f.holdings.map((h) => ({
+                key: h.symbol,
+                cells: [
+                  h.name,
+                  h.new ? <Badge tone="none">신규</Badge> : <span className="muted">보유</span>,
+                  h.change_pct === null ? none : <span className={tone(h.change_pct)}>{pct(h.change_pct)}</span>,
+                  h.pnl_krw === null ? none : <span className={tone(h.pnl_krw)}>{signedWon(h.pnl_krw)}</span>,
+                ],
+              }))}
+            />
+            {!!explainedHoldings.length && (
+              <div className="wk-why-box">
+                <p className="pr-caption">{f.why?.note ?? '뉴스에서 찾은 움직임 까닭입니다.'}</p>
+                <ul className="wk-why-list">
+                  {explainedHoldings.map((h) => (
+                    <li key={h.symbol}>
+                      <strong>{h.name}</strong>{' '}
+                      {h.change_pct !== null && <b className={tone(h.change_pct)}>{pct(h.change_pct)}</b>}
+                      <p>{h.why!.replaceAll('\n', ' ')}</p>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <div>{dayBars}</div>
-            </div>
-            {goalHint}
-          </Panel>
-          <Panel span={5} name={'최근 ' + weeks.rows.length + '주'} title={t.weeks}>
-            {weeksPart}
-          </Panel>
-          <Panel span={12} name="이번 주 증시" title={t.market}>
-            <div className="wk-trio">
-              <div>{versus}</div>
-              <div>{investors}</div>
-              <div>{quotes}</div>
-            </div>
-            {marketUnread}
-          </Panel>
-          <Panel span={7} name="이번 주에 움직인 테마" title={t.movers}>
-            {themes}
-            {moversUnread}
-          </Panel>
-          <Panel span={5} name="내 보유 종목의 한 주" title={f.holdings?.length ? '보유 ' + f.holdings.length + '종목의 주간 등락' : '보유 기록이 없습니다'}>
-            {holdings}
-          </Panel>
-          <Panel span={8} name="내 매매" title={t.trades}>
-            <div className="wk-pair">
-              <div>{tradeStats}</div>
-              <div>{tradeList}</div>
-            </div>
-            {tradeNotes}
-          </Panel>
-          <Panel span={4} name="다음 주" title={t.next}>
-            {nextPart}
-          </Panel>
+            )}
+          </div>
+        )}
+
+        {!!f.market.tiles?.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">환율, 금리, 미국 증시</h3>
+            <ul className="wk-macro-grid">
+              {f.market.tiles.map((tile) => (
+                <li key={tile.key}>
+                  <div className="wk-macro-top">
+                    <span>{tile.key === 'sox' ? '미 반도체 지수' : tile.name}</span>
+                    <b className={tone(tile.change)}>{changeText(tile)}</b>
+                  </div>
+                  <div className="wk-macro-bottom">
+                    <strong>{tile.key === 'night_futures' ? short(tile.as_of) + ' 밤' : closeText(tile)}</strong>
+                    <MiniSpark values={tile.spark} up={tile.change >= 0} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {f.market.investors && (
+          <div className="pr-block">
+            <details className="pr-fold">
+              <summary>
+                외국인과 기관 수급 표 보기 (주간 합계: 외국인 {hundredMillion(f.market.investors.foreign_100m)}, 기관 {hundredMillion(f.market.investors.institution_100m)})
+              </summary>
+              <DataTable
+                grid
+                label="요일별 외국인과 기관 순매수"
+                columns={[
+                  { label: '구분' },
+                  { label: '외국인', numeric: true },
+                  { label: '기관', numeric: true },
+                ]}
+                rows={[
+                  ...(f.market.investor_days ?? []).map((d) => ({
+                    key: d.date,
+                    cells: [
+                      short(d.date) + ' ' + weekday(d.date) + '요일',
+                      <span className={tone(d.foreign_100m)}>{hundredMillion(d.foreign_100m)}</span>,
+                      <span className={tone(d.institution_100m)}>{hundredMillion(d.institution_100m)}</span>,
+                    ],
+                  })),
+                  {
+                    key: 'total',
+                    tone: 'saved' as const,
+                    cells: [
+                      '주간 합계',
+                      <span className={tone(f.market.investors.foreign_100m)}>{hundredMillion(f.market.investors.foreign_100m)}</span>,
+                      <span className={tone(f.market.investors.institution_100m)}>{hundredMillion(f.market.investors.institution_100m)}</span>,
+                    ],
+                  },
+                ]}
+              />
+            </details>
+          </div>
+        )}
+
+        {(ranks && (ranks.up.length > 0 || ranks.down.length > 0)) || !!led.length ? (
+          <div className="pr-block">
+            <details className="pr-fold">
+              <summary>
+                이번 주 테마 흐름 보기 ({sameTheme ? '닷새 내내 주도 테마 ' + sameTheme : ranks?.up[0] ? '강세 1위 ' + ranks.up[0].name + ' ' + pct(ranks.up[0].change_pct) : '테마 요약'})
+              </summary>
+              <div className="wk-theme-detail">
+                {ranks && (ranks.up.length > 0 || ranks.down.length > 0) && (
+                  <div className="pr-pair wk-theme-pair">
+                    {(
+                      [
+                        ['많이 오른 테마', ranks.up],
+                        ['많이 내린 테마', ranks.down],
+                      ] as const
+                    ).map(
+                      ([name, list]) =>
+                        !!list.length && (
+                          <div key={name}>
+                            <h4 className="pr-sub">{name}</h4>
+                            <ol className="wr-grid wr-grid-2 wr-ranks">
+                              {list.map((theme) => (
+                                <li key={theme.name}>
+                                  <span>
+                                    {theme.name}
+                                    {theme.stocks && <small>{theme.stocks}</small>}
+                                    {theme.why && <small className="wk-theme-why">{theme.why.replaceAll('\n', ' ')}</small>}
+                                  </span>
+                                  <b className={tone(theme.change_pct)}>{pct(theme.change_pct)}</b>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        ),
+                    )}
+                  </div>
+                )}
+                {!!f.market.themes.length && (
+                  <div className="wk-daily-themes">
+                    <h4 className="pr-sub">요일별 09:30 주도 테마</h4>
+                    <ol className="wk-day-chips">
+                      {f.market.themes.map((d) => (
+                        <li key={d.date}>
+                          <span>{weekday(d.date)}요일</span>
+                          <b>{d.name ?? '없음'}</b>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            </details>
+          </div>
+        ) : null}
+      </WeeklySection>
+
+      {/* Section 4: Next week preparation */}
+      <WeeklySection id="wk-sec-4" no={4} name="다음 주 준비">
+        {nextProse && (
+          <div className="pr-prose">
+            <p>{nextProse}</p>
+          </div>
+        )}
+
+        <dl className="pr-metric-band wk-band-top">
+          <div>
+            <dt>주말 평가자산</dt>
+            <dd>{f.next.carry?.equity_krw != null ? won(Math.round(f.next.carry.equity_krw)) : none}</dd>
+            <small>{f.next.carry?.date ? short(f.next.carry.date) + ' 기준' : '기록 없음'}</small>
+          </div>
+          <div>
+            <dt>현금 비중</dt>
+            <dd>{cash != null ? cash + '%' : none}</dd>
+            <small>주말 이월 기준</small>
+          </div>
+          <div>
+            <dt>이월 보유 종목</dt>
+            <dd>{f.holdings ? f.holdings.length + '종목' : none}</dd>
+            <small>{plans.open ? '진행 중 계획 ' + plans.open + '건' : '열린 자동매매 계획 없음'}</small>
+          </div>
+          <div>
+            <dt>금요일 밤 야간선물</dt>
+            <dd className={tone(f.next.night_futures_pct)}>{f.next.night_futures_pct !== null ? pct(f.next.night_futures_pct, 2) : none}</dd>
+            <small>코스피200 야간 종가</small>
+          </div>
+        </dl>
+
+        <div className="pr-block">
+          <h3 className="pr-sub">다음 주 주요 일정</h3>
+          {f.next.schedule.length || newsSchedule.length ? (
+            <ul className="wr-schedule wk-schedule">
+              {f.next.schedule.map((s) => (
+                <li key={'exp-' + s.date}>
+                  <b>
+                    {short(s.date)} {weekday(s.date)}
+                  </b>
+                  <span>{s.label}</span>
+                  <Badge tone="none">만기</Badge>
+                </li>
+              ))}
+              {newsSchedule.map((item, idx) => (
+                <li key={'news-' + item.date + '-' + idx}>
+                  <b>
+                    {short(item.date)} {weekday(item.date)}
+                  </b>
+                  <span>
+                    {item.source?.url ? (
+                      <a href={item.source.url} target="_blank" rel="noreferrer">
+                        {item.label}
+                      </a>
+                    ) : (
+                      item.label
+                    )}
+                  </span>
+                  <Badge tone="none">뉴스 일정</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted">다음 주에는 선물이나 옵션 만기일이 없습니다.</p>
+          )}
+          {!!newsSchedule.length && f.next.news_schedule?.note && <small className="pr-caption">{f.next.news_schedule.note}</small>}
         </div>
-        {foot}
-      </div>
-    )
-  // A tablet keeps the result in a rail on the left and turns the rest over in tabs beside it.
-  // A phone shows the headline, then one part at a time under tabs that stay at the top.
-  const tabbed = mode === 'tablet' ? sections.slice(1) : sections
-  const active = tabbed.find((s) => s.key === params.get('tab')) ?? tabbed[0]
-  const pick = (key: string) => {
-    const query = new URLSearchParams(params)
-    query.set('tab', key)
-    location.replace('#/weekly?' + query)
-  }
-  const tabs = (
-    <>
-      <div className="wk-tabs" role="tablist" aria-label="리포트의 부분">
-        {tabbed.map((s, i) => (
-          <button
-            type="button"
-            role="tab"
-            key={s.key}
-            id={'wk-tab-' + s.key}
-            aria-selected={s === active}
-            aria-controls="wk-panel"
-            tabIndex={s === active ? 0 : -1}
-            onClick={() => pick(s.key)}
-            onKeyDown={(event) => {
-              const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0
-              if (!step) return
-              const next = tabbed[(i + step + tabbed.length) % tabbed.length]
-              pick(next.key)
-              requestAnimationFrame(() => document.getElementById('wk-tab-' + next.key)?.focus())
-            }}
-          >
-            {s.name}
-          </button>
-        ))}
-      </div>
-      <section className="card wk-panel" role="tabpanel" id="wk-panel" aria-labelledby={'wk-tab-' + active.key}>
-        <h2 className="wr-title">{active.title ?? active.name}</h2>
-        {active.body}
-      </section>
-    </>
-  )
-  if (mode === 'tablet')
-    return (
-      <div className="weekly-report wk wk-tablet">
-        <aside>
-          {headline}
-          <section className="card wk-panel" aria-labelledby="wk-result">
-            <h2 id="wk-result" className="wr-title">
-              {sections[0].title ?? sections[0].name}
-            </h2>
-            {sections[0].body}
-          </section>
-        </aside>
-        <div>{tabs}</div>
-        {foot}
-      </div>
-    )
-  return (
-    <div className="weekly-report wk wk-phone">
-      {headline}
-      {tabs}
-      {foot}
-    </div>
-  )
-}
 
-function Panel({ span, name, title, children }: { span: number; name: string; title: string | undefined; children: ReactNode }) {
-  return (
-    <section className={'card wk-panel wk-span-' + span} aria-label={name}>
-      <p className="wr-kicker">
-        <span>{name}</span>
-      </p>
-      <h2 className="wr-title">{title ?? name}</h2>
-      {children}
-    </section>
-  )
-}
+        {!!f.journal.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">다음 주에 지킬 다짐</h3>
+            <ul className="wr-points pr-checks">
+              {f.journal.map((j) => (
+                <li key={j.date}>
+                  <span className="muted">{short(j.date)} </span>
+                  {j.next_action}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </WeeklySection>
 
-type Mode = 'phone' | 'tablet' | 'desktop'
-const modeNow = (): Mode => (matchMedia('(min-width: 1200px)').matches ? 'desktop' : matchMedia('(min-width: 768px)').matches ? 'tablet' : 'phone')
-// Which of the three frames fits the window. The frame is chosen in code, not hidden by CSS: each device gets its own structure, not one structure bent three ways.
-function useMode() {
-  const [mode, setMode] = useState<Mode>(modeNow)
-  useEffect(() => {
-    const queries = [matchMedia('(min-width: 1200px)'), matchMedia('(min-width: 768px)')]
-    const update = () => setMode(modeNow())
-    queries.forEach((q) => q.addEventListener('change', update))
-    // The window may have changed between the first render and the listeners above.
-    update()
-    return () => queries.forEach((q) => q.removeEventListener('change', update))
-  }, [])
-  return mode
+      {/* Appendix and metadata footer */}
+      <footer className="pr-doc-foot">
+        {(!!sources.length || !!missingLabels.length) && (
+          <details className="pr-fold">
+            <summary>부록: 참고한 뉴스와 미수집 자료 안내{sources.length ? ' (' + sources.length + '건)' : ''}</summary>
+            <div className="pr-appendix">
+              {!!missingLabels.length && <p className="muted">이번 리포트에서 읽지 못한 자료: {missingLabels.join(', ')}</p>}
+              {!!sources.length && (
+                <div className="pr-sources">
+                  <h4 className="pr-sub">읽은 뉴스</h4>
+                  <ul>
+                    {sources.map((s) => (
+                      <li key={s.url + s.title}>
+                        <span>
+                          <a href={s.url} target="_blank" rel="noreferrer">
+                            {s.title}
+                          </a>
+                          {s.about && <small> ({s.about})</small>}
+                        </span>
+                        {s.date && <small>{s.date}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          </details>
+        )}
+        <p className="wr-foot muted">
+          {f.week.complete ? '' : '이 주는 아직 끝나지 않았습니다. '}숫자는 서버가 계산했고 제목은{' '}
+          {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '가'} 썼습니다.
+          {report.warnings?.some((w) => w.startsWith('ai')) ? ' AI가 쓰지 못했거나 확인되지 않은 숫자를 쓴 제목은 서버의 규칙이 쓴 것으로 두었습니다.' : ''} 작성 {stamp(report.finished_at)}.
+        </p>
+      </footer>
+    </article>
+  )
 }
 
 // The report named in the address, or the newest of its kind without one.
@@ -938,9 +1125,14 @@ export function WeeklyReport({ params }: { params: URLSearchParams }) {
   const { report, failed, none } = useOpened('weekly', params)
   const facts = report?.kind === 'weekly' ? report.facts : null
   return (
-    <Frame screen="weekly" title={facts ? facts.week.label + ' 주간 운용 리포트' : '주간 운용 리포트'} params={params} caption={facts ? short(facts.week.start) + ' ~ ' + short(facts.week.end) : ''}>
+    <Frame
+      screen="weekly"
+      title={facts ? facts.week.label + ' 주간 운용 리포트' : '주간 운용 리포트'}
+      params={params}
+      caption={facts ? short(facts.week.start) + ' ~ ' + short(facts.week.end) : ''}
+    >
       <ReportState report={report} failed={failed} none={none} name="주간 리포트" />
-      {report?.status === 'done' && facts && <Weekly report={report} params={params} />}
+      {report?.status === 'done' && facts && <Weekly report={report} />}
     </Frame>
   )
 }

@@ -546,6 +546,7 @@ test('포트폴리오는 계좌 범위를 주소에 남기고 비중이 현금�
   await main.getByLabel('종목 검색').fill('5930')
   await expect(table.getByRole('link', { name: '삼성전자 보유 종목 상세' })).toBeVisible()
   await expect(page.getByText('5종목 중 1종목')).toBeVisible()
+  await main.getByRole('link', { name: '계좌별', exact: true }).click()
   await main.getByRole('combobox', { name: /^계좌/ }).selectOption('키움증권')
   await expect(page).toHaveURL(/account=%ED%82%A4%EC%9B%80/)
   await expect(page.getByText('매수 가능액')).toBeVisible()
@@ -553,6 +554,7 @@ test('포트폴리오는 계좌 범위를 주소에 남기고 비중이 현금�
   await expect(page.getByText('다른 계좌에서 보유한 종목이 있습니다: NAVER')).toBeVisible()
   await page.getByRole('button', { name: '전체 계좌에서 찾기' }).click()
   await expect(table.getByRole('link', { name: 'NAVER 보유 종목 상세' })).toBeVisible()
+  await main.getByRole('link', { name: '계좌별', exact: true }).click()
   await main.getByRole('combobox', { name: /^계좌/ }).selectOption('키움증권')
   await main.getByLabel('종목 검색').fill('')
   await table.getByRole('link', { name: '삼성전자 보유 종목 상세' }).click()
@@ -645,18 +647,27 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   const links: string[] = []
   const titles: string[] = []
   const contents: number[] = []
-  const underTabs: number[] = []
+  const tabTops: number[] = []
+  const tabWidths = new Set<number>()
   for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
     // The path starts at the left end of its line on every screen, a detail screen included.
     lines.push((await spot('.crumb')) + ' ' + (await spot('.crumb-path')).split(',')[0])
     titles.push((await spot('h1')).split(',')[1])
-    // The content starts at one height on screens without a sub-menu, and at one height on screens with one.
+    // Keep the header aligned across routes. Group captions and wrapped tabs can add rows below it.
     const head = (await visible('.page-head').boundingBox())!
     if (tabbed.includes(route)) {
       // Pickers of the screen, such as the account, may follow the sub-menu on a phone, so the sub-menu is measured.
       const menu = (await visible('.page-head .section-tabs').boundingBox())!
-      underTabs.push(Math.round(menu.y + menu.height))
+      tabTops.push(Math.round(menu.y))
+      const section = visible('.page-head .section-tabs')
+      for (const link of await section.getByRole('link').all()) {
+        const box = (await link.boundingBox())!
+        tabWidths.add(box.width)
+        expect(box.height, route).toBe(44)
+        expect(box.x, route).toBeGreaterThanOrEqual(menu.x - 1)
+        expect(box.x + box.width, route).toBeLessThanOrEqual(menu.x + menu.width + 1)
+      }
     } else contents.push(Math.round(head.y + head.height))
     if (details.includes(route)) links.push(await spot('.work-parent'))
     else await expect(visible('.work-parent')).toHaveCount(0)
@@ -674,9 +685,8 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   expect(new Set(links).size, links.join(' ')).toBe(1)
   expect(new Set(titles).size, titles.join(' ')).toBe(1)
   expect(new Set(contents).size, contents.join(' ')).toBe(1)
-  expect(new Set(underTabs).size, underTabs.join(' ')).toBe(1)
-  // A phone gives every screen one line under the title, so all content starts at the same height.
-  if (page.viewportSize()!.width <= 620) expect(underTabs[0]).toBe(contents[0])
+  expect(new Set(tabTops).size, tabTops.join(' ')).toBe(1)
+  expect(tabWidths.size).toBe(1)
   await page.goto('/#/compare?run=r-1')
   await expect(visible('.crumb-path').locator('li')).toHaveText(['로그', '회차 실행 이력', '회차 재생', '실전과 재생 비교'])
   // The return button sits just before the title and says where it leads.
@@ -703,8 +713,11 @@ test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 �
   expect((await first.boundingBox())!.height).toBeLessThan(180)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
   await page.goto('/#/monitor')
-  const tabs = (await page.getByRole('navigation', { name: '전략', exact: true }).boundingBox())!
-  expect(tabs.height).toBeLessThanOrEqual(44)
+  const tabs = page.getByRole('navigation', { name: '전략', exact: true })
+  for (const caption of await tabs.locator('.tab-group-label').all()) {
+    await expect(caption).toBeInViewport()
+    expect((await caption.boundingBox())!.height).toBeGreaterThanOrEqual(20)
+  }
   await page.goto('/#/portfolio')
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
 })
@@ -836,7 +849,7 @@ test('표의 머리 칸과 행은 모든 화면에서 한 줄이다', async ({ p
 test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴에는 없다', async ({ page }) => {
   await page.goto('/#/portfolio')
   const tabs = page.getByRole('navigation', { name: '포트폴리오', exact: true })
-  await expect(tabs.getByRole('link')).toHaveText(['보유 종목', '관심종목'])
+  await expect(tabs.getByRole('link')).toHaveText(['전체', '계좌별', '관심종목'])
   await tabs.getByRole('link', { name: '관심종목' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '관심종목' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).locator('[aria-current=page]')).toHaveText('포트폴리오')
@@ -948,7 +961,11 @@ test('백테스트는 설정을 정해 실행하고 결과에 지표, 곡선, �
   await expect(history.getByRole('row')).toHaveCount(5)
   await expect(history.getByRole('row').nth(1)).toContainText('+1.90%')
   const trades = page.getByRole('table', { name: '백테스트 거래 목록' })
-  await expect(trades.getByRole('row')).toHaveCount(13)
+  await expect(trades.locator('tbody tr')).toHaveCount(10)
+  const tradePages = page.getByRole('navigation', { name: '백테스트 거래 목록 페이지 이동' })
+  await tradePages.getByRole('button', { name: '다음 페이지' }).click()
+  await expect(trades.locator('tbody tr')).toHaveCount(2)
+  await tradePages.getByRole('button', { name: '이전 페이지' }).click()
   await trades.getByRole('button', { name: /^근거/ }).first().click()
   await expect(page.getByRole('dialog')).toContainText('거래량 돌파 조건')
   await expect(page.getByRole('dialog')).toContainText('평균 단가 +3%에서 익절, -2%에서 손절')

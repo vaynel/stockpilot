@@ -174,3 +174,39 @@ def test_a_second_strategy_has_its_own_rules_and_numbers(stored_bars, signed_in,
     assert (run["strategy_name"], run["trades"][0]["entry_at"]) == ("예시 고가 돌파", "09:22")
     wrong = signed_in.post(f"/api/strategies/{listed['example_high']['strategy_id']}/versions", json={"params": {"entry_from": "15:00"}})
     assert wrong.json()["code"] == "invalid_params"
+
+
+def test_breakeven_and_two_step_profit_lock_exits():
+    # Entry at 10,000 (slot 11). Stop is 5% (9,500), base trail is disabled (0).
+    class ProfitParams:
+        hold_days = 0
+        exit_time = "15:20"
+        be_activate_pct = 3.0
+        step2_activate_pct = 10.0
+        step2_trail_pct = 4.0
+
+    # 1) Climbs +3.5% (10,350) at slot 20, holds above breakeven until slot 30 dips to 9,950 -> exits at +0.35% (10,035).
+    be_day = flat_day(date(2026, 11, 2), price=10_000)
+    for arr in (be_day.open, be_day.high, be_day.low, be_day.close):
+        arr[20:30] = 10_350
+    be_day.open[30], be_day.high[30], be_day.low[30], be_day.close[30] = 10_200, 10_200, 9_950, 9_980
+    cand = engine.Candidate(be_day, "AAA111", 10, 11, 10_000, stop=5.0, trail=0.0)
+    fill = engine.simulate([cand], ProfitParams(), engine.Account(slippage_pct=0, fee_pct=0)).loc[0]
+    assert int(fill.exit) == 30 and float(fill.exit_price) == pytest.approx(10_000 * (1 + sb.BE_BUFFER_PCT / 100))
+
+    # 2) Climbs +12% (11,200) -> step-2 4% trail activates (10,752); a dip to 10,700 at slot 30 exits at 10,752.
+    s2_day = flat_day(date(2026, 11, 2), price=10_000)
+    for arr in (s2_day.open, s2_day.high, s2_day.low, s2_day.close):
+        arr[20:30] = 11_200
+    s2_day.open[30], s2_day.high[30], s2_day.low[30], s2_day.close[30] = 11_000, 11_000, 10_700, 10_720
+    cand2 = engine.Candidate(s2_day, "AAA111", 10, 11, 10_000, stop=5.0, trail=0.0)
+    fill2 = engine.simulate([cand2], ProfitParams(), engine.Account(slippage_pct=0, fee_pct=0)).loc[0]
+    assert int(fill2.exit) == 30 and float(fill2.exit_price) == pytest.approx(11_200 * 0.96)
+
+    # 3) Never reaches +3% -> breakeven does not arm, fixed stop at 9,500 governs.
+    loss_day = flat_day(date(2026, 11, 2), price=10_000)
+    loss_day.high[20] = 10_200
+    loss_day.low[30], loss_day.close[30] = 9_450, 9_460
+    cand3 = engine.Candidate(loss_day, "AAA111", 10, 11, 10_000, stop=5.0, trail=0.0)
+    fill3 = engine.simulate([cand3], ProfitParams(), engine.Account(slippage_pct=0, fee_pct=0)).loc[0]
+    assert int(fill3.exit) == 30 and float(fill3.exit_price) == pytest.approx(9_500.0)

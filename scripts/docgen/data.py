@@ -208,6 +208,10 @@ T = {  # texts of one table's column
     "ai_notes.note_id": "글 번호", "ai_notes.kind": "`plan`(매매 계획의 설명), `trade_day`(하루의 설명), `journal_questions`(복기 질문)", "ai_notes.trade_date": "글이 다루는 날", "ai_notes.plan_id": "설명한 매매 계획. `plan`에만 있다",
     "ai_notes.lines": "문장이나 질문. 읽는 순서다", "ai_notes.facts": "글을 쓸 때 준 사실", "ai_notes.warnings": "AI의 답에서 버린 것. `ai_number:2`는 받지 않은 숫자가 든 둘째 문장을 버렸다는 뜻이다",
     "ai_notes.ai_provider": "글을 쓴 AI 서비스. 규칙이 썼으면 비어 있다", "ai_notes.ai_model": "글을 쓴 모델", "ai_notes.input_tokens": "AI에 보낸 토큰 수", "ai_notes.output_tokens": "AI가 쓴 토큰 수",
+    "theme_days.leader_symbol": "수집 당시 테마 내 추정 거래대금 1위 종목 코드",
+    "theme_days.leader_name": "같은 회차에 수집한 1위 종목명",
+    "theme_days.leader_turnover_krw": "1위 종목의 현재가 × 누적 거래량 (원)",
+    "theme_days.leader_change_pct": "1위 종목의 전일 대비 등락률 (%)",
     "theme_days.change_pct": "등락률 (%)","theme_days.period_return_pct": "기간 수익률 (%)", "theme_days.main_stocks": "주요 종목", "theme_days.turnover_krw": "구성 종목의 거래대금 합",
 }
 TYPES = {"BIGINT": "정수(64비트)", "INTEGER": "정수", "NUMERIC": "수", "TEXT": "문자열", "VARCHAR": "문자열", "DATE": "날짜", "DATETIME": "시각", "BOOLEAN": "참거짓", "JSONB": "JSON", "BLOB": "바이트", "DOUBLE PRECISION": "실수", "DOUBLE_PRECISION": "실수", "FLOAT": "실수"}

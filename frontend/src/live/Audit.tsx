@@ -4,10 +4,12 @@ import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
-import { api, explain, stamp } from './api'
+import { api, ApiError, explain, stamp } from './api'
 import { kindNames } from './Alerts'
+import { useSession } from './session'
 
 interface AuditEvent {
+  actor: string
   audit_id: string
   occurred_at: string
   action: string
@@ -111,7 +113,7 @@ function valueText(field: string, value: unknown): string {
 function summary(e: AuditEvent) {
   // Values that stayed the same are left to the detail screen.
   const fields = Object.keys(e.changes).filter((field) => !same(e.changes[field]))
-  if (!fields.length) return [e.viewer ? '조회 전용 계정 ' + e.viewer : '', e.reason_code ? (reasonNames[e.reason_code] ?? e.reason_code) : ''].filter(Boolean).join(', ')
+  if (!fields.length) return e.reason_code ? (reasonNames[e.reason_code] ?? e.reason_code) : ''
   const [before, after] = e.changes[fields[0]]
   return (fieldNames[fields[0]] ?? fields[0]) + ': ' + valueText(fields[0], before) + ' → ' + valueText(fields[0], after) + (fields.length > 1 ? ' 외 ' + (fields.length - 1) + '건' : '')
 }
@@ -119,7 +121,7 @@ const outcome = (e: AuditEvent) => <Badge tone={e.outcome === 'succeeded' ? 'ok'
 const accountOf = (e: AuditEvent) => (e.account_id ? (e.account_alias ?? '삭제한 계좌') : '')
 
 // What the investor changed and when: switches, limits, assignments, account connections, channels and logins.
-export function AuditLog({ params }: { params: URLSearchParams }) {
+function AuditList({ params }: { params: URLSearchParams }) {
   const group = params.get('kind') ?? ''
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
@@ -139,7 +141,13 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
           setGroups(page.groups)
           setError('')
         },
-        (reason) => setError(explain(reason)),
+        (reason) => {
+          if (reason instanceof ApiError && reason.status === 403) {
+            setEvents(null)
+            setNext(null)
+          }
+          setError(explain(reason))
+        },
       )
       .finally(() => setLoading(false))
   }
@@ -185,7 +193,7 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
               grid
               label="감사 로그"
               title={1}
-              columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '결과' }, { label: '계좌', detail: true }, { label: '내용', detail: true, wide: true }]}
+              columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '수행자' }, { label: '결과' }, { label: '계좌', detail: true }, { label: '내용', detail: true, wide: true }]}
               rows={events.map((e) => {
                 const href = onward('audit', 'auditDetails', params, { event: e.audit_id })
                 return {
@@ -196,6 +204,7 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
                     <a className="text-link" href={href} aria-label={actionOf(e) + ' ' + stamp(e.occurred_at) + ' 상세'}>
                       {actionOf(e)}
                     </a>,
+                    <span title={e.actor}>{e.actor}</span>,
                     outcome(e),
                     accountOf(e) || none,
                     summary(e) ? (
@@ -224,7 +233,7 @@ export function AuditLog({ params }: { params: URLSearchParams }) {
 }
 
 // One record with every value it changed, before and after.
-export function AuditDetail({ params }: { params: URLSearchParams }) {
+function AuditRecord({ params }: { params: URLSearchParams }) {
   const id = params.get('event')
   const [entry, setEntry] = useState<AuditEvent | null>(null)
   const [error, setError] = useState('')
@@ -261,8 +270,8 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
               <dd>{accountOf(entry) || '해당 없음'}</dd>
             </div>
             <div>
-              <dt>행위자</dt>
-              <dd>{entry.viewer ? '조회 전용 계정 ' + entry.viewer : '투자자'}</dd>
+              <dt>수행자</dt>
+              <dd>{entry.actor}</dd>
             </div>
             {entry.reason_code && (
               <div>
@@ -286,4 +295,16 @@ export function AuditDetail({ params }: { params: URLSearchParams }) {
       )}
     </Frame>
   )
+}
+
+function AuditAccessDenied() {
+  return <main className="container work-page"><h1>감사 로그</h1><p role="alert">관리자만 감사 로그를 열 수 있습니다.</p><a href="#/orders">주문 이력으로</a></main>
+}
+
+export function AuditLog({ params }: { params: URLSearchParams }) {
+  return useSession()?.can_read_audit === true ? <AuditList params={params} /> : <AuditAccessDenied />
+}
+
+export function AuditDetail({ params }: { params: URLSearchParams }) {
+  return useSession()?.can_read_audit === true ? <AuditRecord params={params} /> : <AuditAccessDenied />
 }

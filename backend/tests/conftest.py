@@ -6,6 +6,7 @@ os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ.setdefault("CREDENTIAL_KEY", "tNw8sVn0Qx2lH3dQe0k5aC0mY4r7b1uJ9pZ6fXcGk3E=")
 # The rules of the investor are not in the repository. The tests run on two example strategies instead.
 os.environ.setdefault("STOCKPILOT_STRATEGY_DIR", str(Path(__file__).parent / "strategies"))
+os.environ["AUDIT_ADMIN_USER_IDS"] = "[1]"
 os.environ["SIGNUP_MODE"] = "first_user"
 # The test client speaks plain HTTP, which would not send back a cookie marked Secure.
 os.environ["COOKIE_SECURE"] = "false"
@@ -153,7 +154,7 @@ class FakeBrokers:
             if api == "ka90002":
                 if data.get("thema_grp_cd") in self.broken_themes:
                     return httpx.Response(200, json={"return_code": 5, "return_msg": "조회 실패"})
-                return httpx.Response(200, json={"return_code": 0, "thema_comp_stk": [{"stk_cd": code, "stk_nm": name, "cur_prc": f"+{price}", "acc_trde_qty": str(volume)}
+                return httpx.Response(200, json={"return_code": 0, "thema_comp_stk": [{"stk_cd": code, "stk_nm": name, "cur_prc": f"+{price}", "acc_trde_qty": str(volume), "flu_rt": "-1.25"}
                                                                                      for code, name, price, volume in self.themes[data["thema_grp_cd"]][2]]})
         if api == "ka10099":
             return httpx.Response(200, json={"list": self.stocks.get(data.get("mrkt_tp"), []), "return_code": 0}) if request.url.path == "/api/dostk/stkinfo" else httpx.Response(404, json={})

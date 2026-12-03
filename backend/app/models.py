@@ -563,7 +563,7 @@ class TradeCandidate(Base):
     line_krw: Mapped[Decimal] = mapped_column(Numeric)
 
 
-SKIP_REASONS = ("restricted", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
+SKIP_REASONS = ("restricted", "rate_product", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
 
 
 class TradePlanSkip(Base):
@@ -575,7 +575,7 @@ class TradePlanSkip(Base):
 
     __tablename__ = "trade_plan_skips"
     __table_args__ = (UniqueConstraint("assignment_id", "symbol", "trade_date", name="uq_trade_plan_skips_assignment_symbol_day"),
-                      CheckConstraint("reason IN ('restricted', 'risk_disclosure', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
+                      CheckConstraint("reason IN ('restricted', 'rate_product', 'risk_disclosure', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
                       Index("ix_trade_plan_skips_account_day", "account_id", "trade_date"))
     skip_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"))
@@ -795,11 +795,17 @@ class ThemeDay(Base):
     # Average change of the theme's stocks on the day, and the broker's return of the theme over its period.
     change_pct: Mapped[Decimal] = mapped_column(Numeric)
     period_return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    # The highest-turnover member in this reading. Historical snapshots may lack these fields.
+    leader_symbol: Mapped[str | None] = mapped_column(Text)
+    leader_name: Mapped[str | None] = mapped_column(Text)
+    leader_turnover_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    leader_change_pct: Mapped[Decimal | None] = mapped_column(Numeric)
     # The stocks the broker names for the theme, as text.
     main_stocks: Mapped[str] = mapped_column(Text, server_default="")
     # What was traded in the theme's stocks from the open to the reading: price times volume, summed. None when it was not read.
     turnover_krw: Mapped[Decimal | None] = mapped_column(Numeric)
     source: Mapped[str] = mapped_column(Text)  # kiwoom | myfin
+    read_at: Mapped[datetime | None] = mapped_column(Time)
 
 
 class ThemeStock(Base):

@@ -21,8 +21,44 @@
       "name": "화면 코드",
       "paths": [
         "frontend/src/*.tsx",
+        "frontend/src/**/*.tsx"
+      ],
+      "all": [
+        "interface-design",
+        "unslop"
+      ],
+      "any": [
+        "data-display-and-selection",
+        "form-design",
+        "visual-emphasis-and-hierarchy",
+        "information-architecture",
+        "ui-context-and-scope",
+        "modal-and-overlay-patterns",
+        "responsive-paradigms",
+        "ui-density",
+        "repeated-component-alignment",
+        "notifications-and-recovery",
+        "status-colors-and-errors",
+        "gestalt-ui-organisation",
+        "component-family-consistency",
+        "button-states",
+        "loading-states-and-perceived-performance",
+        "nielsen-usability-heuristics",
+        "wcag-accessibility",
+        "tab-navigation",
+        "app-shell",
+        "scroll-areas",
+        "sticky-and-fixed-elements",
+        "dataviz",
+        "impeccable",
+        "ui-ux-pro-max"
+      ],
+      "why": "정보의 우선순위와 상태 표시, 화면 문구 다듬기, 그리고 이번 작업의 동작을 다루는 전문 스킬 하나"
+    },
+    {
+      "name": "화면 스타일",
+      "paths": [
         "frontend/src/*.css",
-        "frontend/src/**/*.tsx",
         "frontend/src/**/*.css"
       ],
       "all": [
@@ -54,7 +90,7 @@
         "impeccable",
         "ui-ux-pro-max"
       ],
-      "why": "정보의 우선순위와 상태 표시, 그리고 이번 작업의 동작을 다루는 전문 스킬 하나"
+      "why": "시각 토큰과 간격 기준, 그리고 이번 작업의 동작을 다루는 전문 스킬 하나"
     },
     {
       "name": "차트",
@@ -73,9 +109,21 @@
         "backend/app/apidoc.py"
       ],
       "all": [
-        "api-design-principles"
+        "api-design-principles",
+        "unslop"
       ],
-      "why": "경로의 이름, 방법, 상태 코드, 오류의 모양"
+      "why": "경로의 이름, 방법, 상태 코드, 오류의 모양, Swagger 설명 문구"
+    },
+    {
+      "name": "리포트와 설명 문구",
+      "paths": [
+        "backend/app/reports/*.py",
+        "backend/app/notes.py"
+      ],
+      "all": [
+        "unslop"
+      ],
+      "why": "사용자가 읽는 리포트와 설명 문장에서 AI 투 표현 제거"
     },
     {
       "name": "테이블",
@@ -411,6 +459,242 @@
         "wireframe"
       ],
       "judge": "저해상도 시안"
+    },
+    {
+      "words": [
+        "커밋",
+        "commit",
+        "스테이징",
+        "변경 정리"
+      ],
+      "skills": [
+        "commit-work",
+        "unslop"
+      ],
+      "judge": "변경 단위 분리, 간결한 커밋 메시지, 시크릿과 디버그 로그 유출 여부"
+    },
+    {
+      "words": [
+        "브랜치",
+        "리베이스",
+        "rebase",
+        "bisect",
+        "worktree",
+        "워크트리",
+        "체리픽",
+        "병합 충돌"
+      ],
+      "skills": [
+        "git-advanced-workflows"
+      ],
+      "judge": "격리 작업과 이력 정리, 회귀 원인 커밋 추적"
+    },
+    {
+      "words": [
+        "PR",
+        "풀 리퀘스트",
+        "머지",
+        "브랜치 마무리",
+        "작업 마무리"
+      ],
+      "skills": [
+        "finishing-a-development-branch",
+        "verification-before-completion",
+        "unslop"
+      ],
+      "judge": "전체 테스트 통과 증거 확인, 머지와 PR 정리, 간결한 PR 설명"
+    },
+    {
+      "words": [
+        "백테스트",
+        "팩터",
+        "조합 시험",
+        "전략 검증",
+        "슬리피지",
+        "편향"
+      ],
+      "skills": [
+        "backtesting-frameworks"
+      ],
+      "judge": "미래 참조 편향, 생존 편향, 거래 비용과 슬리피지 반영"
+    },
+    {
+      "words": [
+        "위험 지표",
+        "리스크",
+        "낙폭",
+        "MDD",
+        "샤프",
+        "베타",
+        "상관",
+        "리밸런싱"
+      ],
+      "skills": [
+        "risk-metrics-calculation"
+      ],
+      "judge": "변동성, 상관관계, 베타, 낙폭, 비중 한도 계산 기준"
+    },
+    {
+      "words": [
+        "FastAPI",
+        "라우터",
+        "Pydantic",
+        "의존성 주입",
+        "미들웨어"
+      ],
+      "skills": [
+        "fastapi-templates"
+      ],
+      "judge": "FastAPI 라우터, 요청과 응답 모델, 의존성 구조"
+    },
+    {
+      "words": [
+        "비동기",
+        "async",
+        "httpx",
+        "타임아웃",
+        "증권사 API",
+        "DART",
+        "Tavily"
+      ],
+      "skills": [
+        "async-python-patterns",
+        "error-handling-patterns"
+      ],
+      "judge": "외부 API 비동기 호출, 타임아웃, 재시도와 폴백 처리"
+    },
+    {
+      "words": [
+        "pytest",
+        "백엔드 테스트",
+        "FakeBrokers",
+        "가짜 증권사",
+        "픽스처"
+      ],
+      "skills": [
+        "python-testing-patterns"
+      ],
+      "judge": "테스트 픽스처와 모킹, 경계값과 예외 경로 검증"
+    },
+    {
+      "words": [
+        "프로파일",
+        "메모리",
+        "속도 개선",
+        "pandas",
+        "numpy",
+        "병목"
+      ],
+      "skills": [
+        "python-performance-optimization"
+      ],
+      "judge": "수치 연산과 메모리 병목 측정 및 개선"
+    },
+    {
+      "words": [
+        "느린 쿼리",
+        "EXPLAIN",
+        "N+1",
+        "쿼리 최적화",
+        "조회 성능"
+      ],
+      "skills": [
+        "sql-optimization-patterns"
+      ],
+      "judge": "실행 계획 분석, 복합 인덱스, 불필요한 쿼리 제거"
+    },
+    {
+      "words": [
+        "alembic",
+        "Alembic",
+        "마이그레이션",
+        "롤백",
+        "스키마 변경"
+      ],
+      "skills": [
+        "database-migration"
+      ],
+      "judge": "무중단 스키마 변경과 구버전 호환, 안전한 롤백"
+    },
+    {
+      "words": [
+        "인증",
+        "로그인",
+        "세션",
+        "쿠키",
+        "권한",
+        "조회 전용",
+        "암호화",
+        "CSRF"
+      ],
+      "skills": [
+        "auth-implementation-patterns"
+      ],
+      "judge": "세션 쿠키, Origin 검증, 권한 분리, 로그인 잠금"
+    },
+    {
+      "words": [
+        "리렌더",
+        "렌더링",
+        "번들",
+        "워터폴",
+        "React 성능"
+      ],
+      "skills": [
+        "react-best-practices"
+      ],
+      "judge": "불필요한 리렌더링, 비동기 워터폴, 번들 크기"
+    },
+    {
+      "words": [
+        "컴포넌트 구조",
+        "prop",
+        "합성",
+        "Context",
+        "리팩터"
+      ],
+      "skills": [
+        "composition-patterns"
+      ],
+      "judge": "불리언 prop 축소, 복합 컴포넌트와 상태 분리"
+    },
+    {
+      "words": [
+        "Playwright",
+        "e2e",
+        "테스트 깨",
+        "flaky",
+        "셀렉터"
+      ],
+      "skills": [
+        "e2e-testing-patterns"
+      ],
+      "judge": "안정적인 셀렉터, API 모킹, 간헐적 실패 제거"
+    },
+    {
+      "words": [
+        "GitHub Actions",
+        "CI",
+        "워크플로",
+        "파이프라인"
+      ],
+      "skills": [
+        "github-actions-templates"
+      ],
+      "judge": "테스트 자동화, 의존성 캐시, 시크릿 관리"
+    },
+    {
+      "words": [
+        "문구",
+        "안내문",
+        "리포트",
+        "설명 글",
+        "복기 질문"
+      ],
+      "skills": [
+        "unslop"
+      ],
+      "judge": "기계가 쓴 티가 나는 표현과 불필요한 수식어 제거"
     }
   ],
   "catalog": [
@@ -641,6 +925,10 @@
           "실제 브라우저를 조작하고 캡처한다. 회귀 테스트"
         ],
         [
+          "e2e-testing-patterns",
+          "안정적인 E2E 셀렉터, API 모킹, 간헐적 실패 제거 패턴"
+        ],
+        [
           "grade-generation",
           "만든 화면을 처음의 요청과 견줘 따로 채점한다"
         ],
@@ -685,16 +973,96 @@
       ]
     },
     {
+      "group": "Git과 완료 검증",
+      "when": "커밋, 브랜치, 워크트리, PR 정리와 완료 전 증거를 확인할 때",
+      "skills": [
+        [
+          "commit-work",
+          "변경을 논리 단위로 나눠 커밋하고 시크릿 유출을 막는다"
+        ],
+        [
+          "git-advanced-workflows",
+          "워크트리, 리베이스, 체리픽, bisect로 브랜치와 이력을 관리한다"
+        ],
+        [
+          "finishing-a-development-branch",
+          "전체 테스트 통과를 확인한 뒤 머지, PR 생성, 브랜치 정리를 진행한다"
+        ],
+        [
+          "verification-before-completion",
+          "완료 보고 전에 실제 테스트와 빌드 실행 결과로 통과를 확인한다"
+        ]
+      ]
+    },
+    {
+      "group": "퀀트와 백테스트",
+      "when": "전략 백테스트, 팩터 검증, 포트폴리오 위험 지표를 구현할 때",
+      "skills": [
+        [
+          "backtesting-frameworks",
+          "미래 참조 편향, 생존 편향, 비용과 슬리피지를 반영한 백테스트 기준"
+        ],
+        [
+          "risk-metrics-calculation",
+          "VaR, 샤프 비율, 최대 낙폭, 상관관계, 베타, 비중 한도 계산 기준"
+        ]
+      ]
+    },
+    {
       "group": "서버와 코드",
-      "when": "API, 테이블, AI 호출을 만들거나 코드를 검토할 때",
+      "when": "API, 데이터베이스, Python, React, 인증, CI를 구현하거나 검토할 때",
       "skills": [
         [
           "api-design-principles",
           "경로의 이름, 방법, 상태 코드, 오류의 모양"
         ],
         [
+          "fastapi-templates",
+          "FastAPI 라우터, Pydantic 모델, 의존성 주입, 미들웨어 구현 패턴"
+        ],
+        [
           "postgresql-table-design",
           "열의 형식, 키, 제약, 인덱스"
+        ],
+        [
+          "sql-optimization-patterns",
+          "PostgreSQL 실행 계획 분석, 복합 인덱스 튜닝, N+1 쿼리 제거"
+        ],
+        [
+          "database-migration",
+          "무중단 스키마 변경과 구버전 호환, 안전한 롤백 절차"
+        ],
+        [
+          "async-python-patterns",
+          "외부 API 비동기 호출, 타임아웃, 동시성 제한, 재시도 패턴"
+        ],
+        [
+          "python-testing-patterns",
+          "pytest 픽스처, 모킹, 예외 경로 테스트 작성 기준"
+        ],
+        [
+          "python-performance-optimization",
+          "Python 프로파일링, numpy와 pandas 수치 연산 및 메모리 병목 개선"
+        ],
+        [
+          "error-handling-patterns",
+          "재시도 가능 오류와 영구 오류 구분, 장애 시 폴백 처리 패턴"
+        ],
+        [
+          "auth-implementation-patterns",
+          "세션 쿠키, Origin 검증, 권한 분리, 로그인 잠금 구현 기준"
+        ],
+        [
+          "react-best-practices",
+          "React 비동기 워터폴 제거, 리렌더링 방지, 번들 최적화 기준"
+        ],
+        [
+          "composition-patterns",
+          "불리언 prop 축소, 복합 컴포넌트, 상태와 Context 분리 패턴"
+        ],
+        [
+          "github-actions-templates",
+          "의존성 캐시와 시크릿 보안을 갖춘 GitHub Actions CI 워크플로"
         ],
         [
           "claude-api",

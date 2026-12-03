@@ -10,7 +10,7 @@
 .dashboard { padding-bottom: 32px; }
 .dashboard .page-head { margin: 32px 0 24px; min-height: 40px; }
 .as-of { margin-left: 8px; }
-.dashboard .card { box-shadow: 0 1px 2px rgb(15 23 42 / 4%); min-width: 0; }
+.dashboard .card { box-shadow: var(--shadow-card); min-width: 0; }
 .kpi-row, .dashboard-middle { display: grid; gap: 24px; }
 .kpi-row, .dashboard-middle { grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); }
 .account-kpis { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); padding: 0; }
@@ -23,9 +23,15 @@
 .kpi .section-head { margin: 0; }
 .kpi .section-head strong.buy { font-size: 16px; }
 .kpi .amount { line-height: 40px; white-space: nowrap; }
-.weekly-return { display: block; max-width: 100%; height: auto; }
+.weekly-return { width: 100%; min-width: 0; height: 108px; }
+.weekly-return svg { display: block; }
+.weekly-return text { fill: var(--secondary); font-size: 11px; }
 .kpi-foot, .calendar-legend, .equity-total, .journal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dashboard-middle { margin-block: 24px; }
+.dashboard-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.dashboard-side > .live-positions { display: flex; flex-direction: column; }
+.dashboard-side > .live-positions:only-child, .dashboard-side > .themes-card { flex: 1; }
+.dashboard-side > .live-positions .help { margin-top: 12px; color: var(--secondary); font-size: 12px; }
 .dashboard .section-head > a, .month-nav, .calendar-legend, .equity-total span { color: var(--secondary); font-size: 12px; }
 .positions table { min-width: 0; }
 .positions tr > :not(:first-child) { text-align: right; }

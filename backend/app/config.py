@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     credential_key: str
     # first_user: sign-up works only while no user exists. open: anyone who reaches the server. closed: nobody.
     signup_mode: str = "first_user"
+    audit_admin_user_ids: set[int] = set()
     session_hours: int = 12
     # Set true behind HTTPS so the browser sends the session cookie only over TLS.
     cookie_secure: bool = False
