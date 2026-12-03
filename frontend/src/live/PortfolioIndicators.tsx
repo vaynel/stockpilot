@@ -579,7 +579,7 @@ export function PortfolioIndicators({ report }: { report: ReportDetail }) {
                 cells: [
                   short(d.date),
                   d.name,
-                  <a href={d.url} target="_blank" rel="noreferrer" className="clip" title={d.report_nm}>
+                  <a href={/^https?:\/\//i.test(d.url) ? d.url : undefined} target="_blank" rel="noreferrer" className="clip" title={d.report_nm}>
                     {d.report_nm}
                   </a>,
                   d.risk_words.join(', '),
@@ -610,7 +610,7 @@ export function PortfolioIndicators({ report }: { report: ReportDetail }) {
                   cells: [
                     short(d.date),
                     d.name,
-                    <a href={d.url} target="_blank" rel="noreferrer" className="clip" title={d.report_nm}>
+                    <a href={/^https?:\/\//i.test(d.url) ? d.url : undefined} target="_blank" rel="noreferrer" className="clip" title={d.report_nm}>
                       {d.report_nm}
                     </a>,
                     <Badge tone={d.is_risk ? 'bad' : 'none'}>{d.is_risk ? '위험' : '일반'}</Badge>,
@@ -749,7 +749,7 @@ export function PortfolioIndicators({ report }: { report: ReportDetail }) {
                 <ul>
                   {sources.map((s) => (
                     <li key={s.url + s.title}>
-                      <a href={s.url} target="_blank" rel="noreferrer">
+                      <a href={/^https?:\/\//i.test(s.url) ? s.url : undefined} target="_blank" rel="noreferrer">
                         {s.title}
                       </a>
                       {s.date && <small>{s.date}</small>}
