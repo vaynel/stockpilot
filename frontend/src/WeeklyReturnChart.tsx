@@ -1,4 +1,5 @@
-import { ChartBands } from './ChartTooltip'
+import { useEffect, useState } from 'react'
+import './weekly-inspect.css'
 import { useChartWidth } from './live/useChartWidth'
 import { scaleLinear } from '@visx/scale'
 import { Circle, Line, LinePath } from '@visx/shape'
@@ -13,6 +14,22 @@ const dateLabel = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(
 export function WeeklyReturnChart({ days, goal }: { days: ReturnDay[]; goal: number | null }) {
   const [parentRef, width] = useChartWidth()
   const points = [{ label: '지난주 말', value: 0 }, ...days.map(day => ({ label: dateLabel(day.date), value: day.return_pct }))]
+  const [hover, setHover] = useState<string | null>(null)
+  const [pinned, setPinned] = useState<string | null>(null)
+  const active = points.findIndex(point => point.label === (hover ?? pinned))
+  useEffect(() => {
+    const clear = () => { setPinned(null); setHover(null) }
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !parentRef.current?.contains(event.target)) clear()
+    }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') clear() }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [parentRef])
   const values = points.flatMap(point => point.value === null ? [] : [point.value])
   const end = points.length - 1
   const goalLabel = goal === null ? '' : '목표 ' + goal + '%'
@@ -50,9 +67,38 @@ export function WeeklyReturnChart({ days, goal }: { days: ReturnDay[]; goal: num
             (index === 0 || index === end || x(1) - x(0) >= 48) &&
             <text key={point.label} x={x(index)} y="103" textAnchor={index === end ? 'end' : 'middle'}>{point.label}</text>
           ))}
-          <ChartBands labels={points.map(p => p.label + ' 수익률 ' + (p.value === null ? '미확인' : p.value.toFixed(2) + '%') + (goal === null ? '' : '\n주간 목표 ' + goal.toFixed(2) + '%'))} start={left} end={width - 8} height={108} />
+          {active >= 0 && <g pointerEvents="none">
+            <Line from={{ x: x(active), y: 8 }} to={{ x: x(active), y: 85 }} stroke="var(--secondary)" strokeDasharray="2 3" />
+            {points[active].value !== null && <Circle cx={x(active)} cy={y(points[active].value)} r={5} fill={stroke} stroke="var(--card)" strokeWidth={2} />}
+          </g>}
+          <g className="chart-bands" onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)}>
+            {points.map((point, index) => {
+              const from = index === 0 ? 0 : (x(index - 1) + x(index)) / 2
+              const to = index === end ? width : (x(index + 1) + x(index)) / 2
+              const value = point.value === null ? '미확인' : point.value.toFixed(2) + '%'
+              return <rect key={point.label} x={from} y={0} width={to - from} height={108}
+                tabIndex={index === 0 ? 0 : -1} role="button" aria-pressed={pinned === point.label}
+                aria-label={point.label + ' 수익률 ' + value}
+                onPointerMove={() => setHover(point.label)} onFocus={() => setHover(point.label)}
+                onClick={() => { setPinned(point.label); setHover(point.label) }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    setPinned(point.label)
+                  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault()
+                    const next = event.key === 'ArrowLeft' ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling
+                    if (next instanceof SVGElement) next.focus()
+                  }
+                }} />
+            })}
+          </g>
         </svg>
       )}
+      {active >= 0 && <div className="weekly-readout" role="tooltip" style={active > end / 2 ? { right: 0 } : { left: 0 }}>
+        {points[active].label} 수익률 {points[active].value === null ? '미확인' : points[active].value.toFixed(2) + '%'}
+        {goal !== null && ' · 목표 ' + goal.toFixed(2) + '%'}
+      </div>}
     </div>
   )
 }

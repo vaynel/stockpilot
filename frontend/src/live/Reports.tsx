@@ -1,3 +1,4 @@
+import { usePagination } from '../Pagination'
 import { ChartBands, chartValue } from '../ChartTooltip'
 import { useEffect, useRef, useState } from 'react'
 import { scaleLinear } from '@visx/scale'
@@ -431,7 +432,9 @@ function Spark({ tile }: { tile: Tile }) {
 }
 
 function Tiles({ tiles }: { tiles: Tile[] }) {
+  const { pageRows, pager } = usePagination(tiles, tile => tile.key, '환율, 금리, 미국 증시')
   return (
+    <>
     <ol className="wr-grid wr-grid-quotes">
       <li className="wr-grid-head">
         <span />
@@ -439,7 +442,7 @@ function Tiles({ tiles }: { tiles: Tile[] }) {
         <span>최근 종가</span>
         <span>주간 변화</span>
       </li>
-      {tiles.map((tile) => (
+      {pageRows.map((tile) => (
         <li key={tile.key}>
           {/* The full name of the index does not fit a phone's row beside two figures. */}
           <span>{tile.key === 'sox' ? '미 반도체 지수' : tile.name}<small>{short(tile.as_of)} 기준</small></span>
@@ -449,6 +452,8 @@ function Tiles({ tiles }: { tiles: Tile[] }) {
         </li>
       ))}
     </ol>
+    {pager}
+    </>
   )
 }
 
@@ -664,6 +669,8 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
   const f = report.facts!
   const analysis = weeklyStockStories(f)
   const { goal, weeks, trades, plans } = f
+  const holdingsPage = usePagination(f.holdings ?? [], h => h.symbol, '주간 보유 종목')
+  const tradesPage = usePagination(trades.rows ?? [], (r, i) => r.date + r.name + i, '청산한 매매')
   const onlyAuto = !!f.auto_review?.auto.exit_count && f.auto_review.auto.exit_count === trades.count
   const exits = Object.entries(plans.exits)
   const measured = weeks.rows.filter((w) => w.return_pct !== null)
@@ -792,7 +799,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                 <span>주간 등락</span>
                 <span>평가손익</span>
               </li>
-              {f.holdings.map((h) => (
+              {holdingsPage.pageRows.map((h) => (
                 <li key={h.symbol}>
                   <span className="wr-named">
                     <span>{h.name}</span>
@@ -804,6 +811,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                 </li>
               ))}
             </ol>
+            {holdingsPage.pager}
           </>
   )
   const reasonNote = f.why?.explained
@@ -830,7 +838,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
               <>
                 <h3 className="wr-sub">청산한 매매 {trades.rows.length}건</h3>
                 <ol className="wr-grid wr-grid-4">
-                  {trades.rows.slice(0, 30).map((r, i) => (
+                  {tradesPage.pageRows.map((r, i) => (
                     <li key={i}>
                       <span>{weekday(r.date)}</span>
                       <span>{r.name}</span>
@@ -839,6 +847,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
                     </li>
                   ))}
                 </ol>
+                {tradesPage.pager}
               </>
   )
   const tradeNotes = (

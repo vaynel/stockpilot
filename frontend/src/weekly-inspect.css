@@ -1,0 +1,16 @@
+.weekly-return { position: relative; }
+.weekly-return .chart-bands rect { fill: transparent; pointer-events: all; cursor: pointer; }
+.weekly-return .weekly-readout {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: 100%;
+  pointer-events: none;
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--card);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

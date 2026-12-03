@@ -65,7 +65,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       return json(200, {
         today: '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
         positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: 0, today_sell_count: 0,
-        week: { start: '2026-11-30', base_equity_krw: 4400000, days: [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
+        week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
         month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: false, stocks: [] },
         themes: month === '2026-11' ? [{ date: '2026-11-03', themes: [{ theme_code: '552', name: '반도체_후공정', change_pct: '7.72', turnover_krw: '614866000000', stock_count: 5, rising_count: 5, main_stocks: 'SFA반도체, 하나마이크론' },
           { theme_code: '430', name: '증권', change_pct: '2.10', turnover_krw: '124058000000', stock_count: 19, rising_count: 15, main_stocks: '키움증권' }] }] : [],
@@ -568,6 +568,30 @@ test('log out, a wrong password, a login that lands on the dashboard, and a logi
   await expect(page).toHaveURL(/#\/watch\?group=1$/)
 })
 
+test('주간 수익률은 마지막 점의 가장자리와 값이 없는 날도 구분한다', async ({ page }) => {
+  const state = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }], weekDays: [
+    { date: '2026-11-30', return_pct: 0 }, { date: '2026-12-01', return_pct: null },
+    { date: '2026-12-02', return_pct: -1.25 }, { date: '2026-12-03', return_pct: 12.6 },
+    { date: '2026-12-04', return_pct: 12.6 },
+  ] }
+  await serve(page, state)
+  await page.goto('/#/dashboard')
+  const chart = page.locator('.weekly-return')
+  const bands = chart.locator('.chart-bands rect')
+  const tip = chart.getByRole('tooltip')
+  await bands.nth(2).focus()
+  await expect(tip).toContainText('12.01 수익률 미확인')
+  await page.keyboard.press('ArrowRight')
+  await expect(tip).toContainText('12.02 수익률 -1.25%')
+  const last = bands.last()
+  const bounds = (await last.boundingBox())!
+  const position = { x: bounds.width - 2, y: 12 }
+  if (test.info().project.use.hasTouch) await last.tap({ position })
+  else await last.click({ position })
+  await page.mouse.move(0, 0)
+  await expect(tip).toContainText('12.04 수익률 12.60%')
+})
+
 test('the dashboard shows assets, the month of realized profit and recent fills, and a day opens its fills', async ({ page }) => {
   const state = { user: 'investor', signupOpen: false, accounts: [] as Record<string, unknown>[] }
   await serve(page, state)
@@ -587,10 +611,17 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(weekCard).toContainText('+0.64%')
   await expect(weekCard).toContainText('지난주 말 대비, 이체한 돈 제외')
   const samples = weekCard.locator('.chart-bands rect')
-  const tip = page.getByRole('tooltip')
+  const tip = weekCard.getByRole('tooltip')
   if (test.info().project.use.hasTouch) await samples.last().tap()
-  else await samples.last().hover()
+  else {
+    await samples.last().hover()
+    await expect(tip).toHaveText(/11.30 수익률 0.64%/)
+    await samples.last().click()
+    await page.mouse.move(0, 0)
+  }
   await expect(tip).toContainText('11.30 수익률 0.64%')
+  await weekCard.getByRole('heading').click()
+  await expect(tip).toHaveCount(0)
   await samples.first().focus()
   await expect(tip).toContainText('지난주 말 수익률 0.00%')
   await page.keyboard.press('ArrowRight')
@@ -2643,12 +2674,15 @@ test('backtest comparison: two finished runs are ticked in the list, laid side b
   await expect(budget).toContainText('+1,000,000원')
   await expect(budget).toHaveClass(/row-diff/)
   await expect(budget.locator('strong')).toHaveText('2,000,000원')
+  const comparisonPage = main.getByRole('navigation', { name: '두 실행의 조건과 버전의 값 페이지 이동' }).getByRole('combobox')
+  await comparisonPage.selectOption('2')
   await expect(settings.getByRole('row').filter({ hasText: '예시 배수' })).toContainText('+0.50')
   await expect(settings.getByRole('row').filter({ hasText: '진입 마감 시각' })).toContainText('다름')
   const same = settings.getByRole('row').filter({ hasText: '추격 상한' })
   await expect(same).toContainText('같음')
   await expect(same).not.toHaveClass(/row-diff/)
   await oneLine(settings)
+  await comparisonPage.selectOption('1')
   // The difference stays on the screen: no table is wider than its card, on a phone either.
   for (const table of [metrics, settings]) expect(await table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
   // No number is cut. A phone leaves the difference column of the long list out and keeps the row's mark and the bold value.
@@ -2756,7 +2790,7 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   const card = main.getByRole('region', { name: '계획이 되지 않은 후보' })
   await expect(card.locator('.list-head > small')).toHaveText('64종목')
   const table = card.getByRole('table', { name: '계획이 되지 않은 후보' })
-  await expect(table.locator('tbody tr')).toHaveCount(50)
+  await expect(table.locator('tbody tr')).toHaveCount(10)
   // The list asks for the same days as the rounds.
   expect(state.skipAsked).toBe('start=2026-11-24&end=2026-11-30&limit=2000')
   await expect(table.getByRole('row').filter({ hasText: '제이스코홀딩스' })).toContainText('거래 제한 종목')
@@ -2768,10 +2802,16 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await oneLine(table)
   expect(await table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-skips-' + test.info().project.name + '.png', fullPage: true })
-  // The rest is one button away, and the button says how many are left.
-  await card.getByRole('button', { name: '후보 더 보기 (14종목 남음)' }).click()
-  await expect(table.locator('tbody tr')).toHaveCount(64)
-  await expect(card.getByRole('button', { name: /후보 더 보기/ })).toHaveCount(0)
+  const pager = card.getByRole('navigation', { name: '계획이 되지 않은 후보 페이지 이동' })
+  await expect(pager.getByRole('button', { name: '이전 페이지' })).toBeDisabled()
+  for (let pageNumber = 2; pageNumber <= 7; pageNumber++) {
+    await pager.getByRole('button', { name: '다음 페이지' }).click()
+    await expect(pager.getByRole('combobox', { name: '페이지 선택' })).toHaveValue(String(pageNumber))
+  }
+  await expect(table.locator('tbody tr')).toHaveCount(4)
+  await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
+  await pager.getByRole('button', { name: '이전 페이지' }).click()
+  await expect(pager).toContainText('51–60 / 64건')
   // A reason narrows the rows when it is applied and says what it means.
   const filter = card.getByRole('form', { name: '후보 조회' })
   const narrow = async (reason: string) => {
@@ -2784,9 +2824,10 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await expect(card.locator('.list-head > small')).toHaveText('1종목')
   await expect(card).toContainText('계좌의 열린 회차가 이미 그 종목을 갖고 있어 두 번째 회차를 만들지 않았습니다.')
   await narrow('선 근처에 오지 않음 60종목')
-  await expect(table.locator('tbody tr')).toHaveCount(50)
+  await expect(table.locator('tbody tr')).toHaveCount(10)
+  await expect(pager).toContainText('1–10 / 60건')
   await narrow('전체 64종목')
-  await expect(table.locator('tbody tr')).toHaveCount(50)
+  await expect(table.locator('tbody tr')).toHaveCount(10)
   // The period of the search bar applies to both lists. A day without candidates says so.
   await main.getByLabel('기간').selectOption('1')
   await main.getByRole('form', { name: '회차 조회' }).getByRole('button', { name: '조회' }).click()
@@ -2799,6 +2840,8 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await page.goto('/#/log?days=30')
   await expect(card).toContainText('최근 10종목만 불러왔습니다. 기간을 줄이면 나머지를 볼 수 있습니다.')
   await expect(table.locator('tbody tr')).toHaveCount(10)
+  await expect(pager).toContainText('1 / 1')
+  await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
 })
 
 test('the plan log lays the fills of automatic orders beside the price the decision saw, by strategy version, and says why one can not be compared', async ({ page }) => {
@@ -2942,7 +2985,7 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
   const main = page.locator('main[data-screen="watch"]')
   const picker = main.getByRole('combobox', { name: '관심 그룹' })
   const combined = main.getByRole('table', { name: '전체 종목' })
-  await expect(combined.locator('tbody tr')).toHaveCount(168)
+  await expect(combined.locator('tbody tr')).toHaveCount(10)
   await expect(picker.getByRole('option', { name: '전체 (168)' })).toBeAttached()
   const first = combined.locator('tbody tr').first()
   for (const width of [390, 768, 1024, 1440]) {
@@ -2955,9 +2998,13 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
     await expect(main.getByRole('button', { name: /삭제/ })).toHaveCount(0)
     expect(await main.locator('.data-table-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   }
+  const pageSelect = main.getByRole('combobox', { name: '페이지 선택' })
+  await pageSelect.selectOption('17')
+  await expect(combined.locator('tbody tr')).toHaveCount(8)
   await picker.selectOption('2')
   await expect(page).toHaveURL(/#\/watch\?group=2$/)
   await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
+  await expect(main.locator('.grid-pagination')).toHaveCount(0)
   await page.goBack()
   await expect(picker).toHaveValue('')
   await main.getByRole('button', { name: '종목 추가' }).click()
@@ -2966,7 +3013,8 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
   await dialog.getByLabel('추가할 종목 검색').fill('하이닉스')
   await dialog.getByRole('checkbox', { name: /SK하이닉스/ }).check()
   await dialog.getByRole('button', { name: '1종목 추가' }).click()
-  await expect(combined.locator('tbody tr')).toHaveCount(169)
+  await expect(combined.locator('tbody tr')).toHaveCount(10)
+  await expect(picker.getByRole('option', { name: '전체 (169)' })).toBeAttached()
   await picker.selectOption('1')
   await expect(main.getByRole('table', { name: '그룹1 종목' })).toContainText('SK하이닉스')
 })

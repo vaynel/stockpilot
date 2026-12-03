@@ -1,0 +1,19 @@
+.grid-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.grid-pagination > :first-child { margin-right: auto; }
+.grid-pagination button, .grid-pagination select { min-height: 40px; }
+.grid-pagination button { padding-inline: 12px; }
+.grid-pagination select { width: auto; padding-inline: 8px; }
+.grid-pagination button:disabled { opacity: .45; }
+@media (pointer: coarse) {
+  .grid-pagination button, .grid-pagination select { min-height: 44px; }
+}

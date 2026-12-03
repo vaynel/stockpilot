@@ -690,3 +690,7 @@ main[data-screen="stockReport"] { max-width: 960px; }
   .balance-summary dl > div { display: flex; grid-row: auto; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .balance-summary dd { margin-left: auto; }
 }
+
+@container (520px < width <= 760px) {
+  [aria-labelledby="backtest-runs"] .data-table td a { padding-block: 4px; }
+}

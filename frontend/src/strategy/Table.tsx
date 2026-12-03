@@ -1,3 +1,4 @@
+import { usePagination } from '../Pagination'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { MouseEvent, ReactNode, RefObject } from 'react'
 import type { Side } from './model'
@@ -80,42 +81,46 @@ export function DataTable({ label, columns, rows, title = 0, compact, grid }: { 
     if (event.metaKey || event.ctrlKey) window.open(href, '_blank', 'noopener')
     else location.hash = href.slice(1)
   }
+  const { pageRows, pager } = usePagination(rows, row => row.key, label)
   const wrap = useRef<HTMLDivElement>(null)
   const stacked = useStacked(wrap) && !grid
   const cellClass = (i: number) =>
     [columns[i].numeric ? 'numeric' : '', columns[i].end ? 'end' : '', columns[i].wide ? 'wide' : '', columns[i].detail ? 'col-detail' : '', i === title ? 'title' : ''].join(' ').trim() || undefined
   return (
-    <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (grid ? ' grid' : '') + (stacked ? ' stacked' : '')}>
-      <table className="data-table" role="table" aria-label={label}>
-        <thead role="rowgroup">
-          <tr role="row">
-            {columns.map((c, i) => (
-              <th scope="col" role="columnheader" key={c.label} className={cellClass(i)}>
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody role="rowgroup">
-          {rows.map((row) => (
-            <tr
-              role="row"
-              key={row.key}
-              className={[row.href ? 'row-link' : '', row.tone ? 'row-' + row.tone : ''].join(' ').trim() || undefined}
-              onClick={row.href ? (event) => open(event, row.href!) : undefined}
-            >
-              {row.cells.map((cell, i) => (
-                <td role="cell" key={i} className={cellClass(i)}>
-                  <span className="cell-label" aria-hidden="true">
-                    {columns[i].label}
-                  </span>
-                  <span className="cell">{cell}</span>
-                </td>
+    <>
+      <div ref={wrap} className={'data-table-wrap' + (compact ? ' compact' : '') + (grid ? ' grid' : '') + (stacked ? ' stacked' : '')}>
+        <table className="data-table" role="table" aria-label={label}>
+          <thead role="rowgroup">
+            <tr role="row">
+              {columns.map((c, i) => (
+                <th scope="col" role="columnheader" key={c.label} className={cellClass(i)}>
+                  {c.label}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody role="rowgroup">
+            {pageRows.map((row) => (
+              <tr
+                role="row"
+                key={row.key}
+                className={[row.href ? 'row-link' : '', row.tone ? 'row-' + row.tone : ''].join(' ').trim() || undefined}
+                onClick={row.href ? (event) => open(event, row.href!) : undefined}
+              >
+                {row.cells.map((cell, i) => (
+                  <td role="cell" key={i} className={cellClass(i)}>
+                    <span className="cell-label" aria-hidden="true">
+                      {columns[i].label}
+                    </span>
+                    <span className="cell">{cell}</span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pager}
+    </>
   )
 }

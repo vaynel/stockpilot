@@ -248,7 +248,6 @@ interface PriceList {
   versions: (PriceTotal & { version_id: string | null; strategy_name: string | null; version_no: number | null })[]
   comparisons: PriceRow[]
 }
-const pricePage = 20
 const percent = (value: number | null) => (value === null ? none : (value > 0 ? '+' : value < 0 ? '-' : '') + Math.abs(Number(value)).toFixed(2) + '%')
 const cost = (value: number | null) => (value === null ? none : signed(Number(value)))
 const missingPrice = '주문에 판단할 때의 가격이 남아 있지 않습니다. 직접 만든 계획의 주문이 그렇습니다.'
@@ -257,10 +256,8 @@ const missingPrice = '주문에 판단할 때의 가격이 남아 있지 않습�
 function ExecutionPrices({ start, end, params }: { start: string; end: string; params: URLSearchParams }) {
   const [list, setList] = useState<PriceList | null>(null)
   const [error, setError] = useState('')
-  const [shown, setShown] = useState(pricePage)
   useEffect(() => {
     setList(null)
-    setShown(pricePage)
     let current = true
     api<PriceList>('GET', '/trading/execution-prices?start=' + start + '&end=' + end + '&limit=1000').then(
       (next) => current && (setList(next), setError('')),
@@ -306,7 +303,7 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
             grid
             label="체결별 가격 차이"
             columns={[{ label: '체결 일시' }, { label: '종목' }, { label: '구분', detail: true }, { label: '전략', detail: true }, { label: '예상가', numeric: true, detail: true }, { label: '체결가', numeric: true }, { label: '수량', numeric: true, detail: true }, { label: '한 주의 차이', numeric: true }, { label: '차이 금액', numeric: true, detail: true }]}
-            rows={list!.comparisons.slice(0, shown).map((r) => ({
+            rows={list!.comparisons.map((r) => ({
               key: r.fill_id,
               href: onward('log', 'decision', params, { run: r.plan_id }),
               cells: [
@@ -328,13 +325,6 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
             <p className="muted skip-meaning">
               비교 불가 {unmatched.toLocaleString('ko-KR')}건: {missingPrice} 합계에는 넣지 않았습니다.
             </p>
-          )}
-          {list!.comparisons.length > shown && (
-            <div className="work-actions">
-              <button type="button" onClick={() => setShown(shown + pricePage)}>
-                체결 더 보기 ({(list!.comparisons.length - shown).toLocaleString('ko-KR')}건 남음)
-              </button>
-            </div>
           )}
         </>
       )}
@@ -376,18 +366,15 @@ const skipNames: Record<string, [string, string]> = {
 const skipName = (reason: string) => skipNames[reason]?.[0] ?? reason
 // The server lists up to this many rows of a period. The screen shows them a page at a time.
 const skipLimit = 2000
-const skipPage = 50
 
 // The other half of the log: candidates that never became a round. It follows the period of the rounds above.
 function SkippedCandidates({ start, end }: { start: string; end: string }) {
   const [list, setList] = useState<SkipList | null>(null)
   const [error, setError] = useState('')
   const [reason, setReason] = useState('')
-  const [shown, setShown] = useState(skipPage)
   useEffect(() => {
     setList(null)
     setReason('')
-    setShown(skipPage)
     let current = true
     api<SkipList>('GET', '/trading/skipped-candidates?start=' + start + '&end=' + end + '&limit=' + skipLimit).then(
       (next) => current && (setList(next), setError('')),
@@ -407,7 +394,7 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
           label="사유"
           value={reason}
           options={[['', '전체 ' + list!.total.toLocaleString('ko-KR') + '종목'], ...reasons.map(([key, count]): [string, string] => [key, skipName(key) + ' ' + count.toLocaleString('ko-KR') + '종목'])]}
-          onApply={(next) => (setReason(next), setShown(skipPage))}
+          onApply={setReason}
         />
       )}
       <div className="list-head">
@@ -431,7 +418,7 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
             grid
             label="계획이 되지 않은 후보"
             columns={[{ label: '날짜' }, { label: '종목' }, { label: '사유' }, { label: '넘어야 한 선', numeric: true, detail: true }, { label: '전략', detail: true }, { label: '계좌', detail: true }]}
-            rows={rows.slice(0, shown).map((s) => ({
+            rows={rows.map((s) => ({
               key: s.skip_id,
               cells: [
                 day(s.trade_date),
@@ -445,13 +432,6 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
               ],
             }))}
           />
-          {rows.length > shown && (
-            <div className="work-actions">
-              <button type="button" onClick={() => setShown(shown + skipPage)}>
-                후보 더 보기 ({(rows.length - shown).toLocaleString('ko-KR')}종목 남음)
-              </button>
-            </div>
-          )}
         </>
       )}
     </section>

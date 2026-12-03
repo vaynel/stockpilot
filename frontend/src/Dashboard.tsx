@@ -1,3 +1,4 @@
+import { usePagination } from './Pagination'
 import { useLayoutEffect, useRef } from 'react'
 import { Crumb } from './workspace/Frame'
 import { fills, sampleDate, sampleRealizedProfit, won } from './orders'
@@ -21,6 +22,7 @@ export function Dashboard({
 }) {
   const goal = useWorkspaceValues().weeklyGoal ?? '3.00'
   const { cash, equity, total, holdings } = portfolioFor('')
+  const { pageRows, pager } = usePagination(holdings, stock => stock.code, '보유 종목 리스트')
   const heading = useRef<HTMLHeadingElement>(null)
   // Returning from the journal puts focus on the calendar day. Any other arrival starts at the title.
   useLayoutEffect(() => {
@@ -86,7 +88,7 @@ export function Dashboard({
                 </tr>
               </thead>
               <tbody>
-                {holdings.map((stock) => (
+                {pageRows.map((stock) => (
                   <tr
                     key={stock.code}
                     className="row-link"
@@ -111,6 +113,7 @@ export function Dashboard({
               </tbody>
             </table>
           </div>
+          {pager}
           <div className="equity-total">
             <span>평가액 합계</span>
             <strong>{won(equity)}</strong>
