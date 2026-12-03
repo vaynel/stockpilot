@@ -23,7 +23,7 @@ export const settingsSection: Section = {
 // The watchlist sits beside the holdings: both are lists of stocks the investor follows.
 export const portfolioSection: Section = {
   label: '포트폴리오',
-  groups: [{ links: [['portfolio', '보유 종목'], ['watch', '관심종목']] }],
+  groups: [{ links: [['portfolio', '전체'], ['portfolioByAccount', '계좌별'], ['watch', '관심종목']] }],
 }
 const sections = [logSection, strategySection, settingsSection, portfolioSection]
 
@@ -87,6 +87,10 @@ const context: Record<string, string[]> = {
 }
 // A sub-menu link keeps what both screens share, such as the chosen account.
 export function tabLink(id: string, params?: URLSearchParams) {
+  if (id === 'portfolioByAccount') {
+    const account = params?.get('account')
+    return '#/portfolio?' + new URLSearchParams(account ? { account } : { view: 'accounts' })
+  }
   const query = new URLSearchParams()
   for (const key of context[id] ?? []) if (params?.get(key)) query.set(key, params.get(key)!)
   return '#/' + id + (query.size ? '?' + query : '')

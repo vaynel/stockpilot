@@ -490,7 +490,7 @@ test('달력은 날짜가 일지로 가는 길임을 알리고 방향키로 옮�
     const fills = page.getByRole('table', { name: '최근 체결 내역' })
     const overflow = await fills.evaluate((el) => el.parentElement!.scrollWidth > el.parentElement!.clientWidth + 1)
     expect(overflow).toBe(false)
-    const side = (await fills.getByText('▲').first().boundingBox())!
+    const side = (await fills.getByText('매수', { exact: true }).first().boundingBox())!
     expect(side.x + side.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   }
 })
@@ -546,6 +546,7 @@ test('포트폴리오는 계좌 범위를 주소에 남기고 비중이 현금�
   await main.getByLabel('종목 검색').fill('5930')
   await expect(table.getByRole('link', { name: '삼성전자 보유 종목 상세' })).toBeVisible()
   await expect(page.getByText('5종목 중 1종목')).toBeVisible()
+  await main.getByRole('link', { name: '계좌별', exact: true }).click()
   await main.getByRole('combobox', { name: /^계좌/ }).selectOption('키움증권')
   await expect(page).toHaveURL(/account=%ED%82%A4%EC%9B%80/)
   await expect(page.getByText('매수 가능액')).toBeVisible()
@@ -553,6 +554,7 @@ test('포트폴리오는 계좌 범위를 주소에 남기고 비중이 현금�
   await expect(page.getByText('다른 계좌에서 보유한 종목이 있습니다: NAVER')).toBeVisible()
   await page.getByRole('button', { name: '전체 계좌에서 찾기' }).click()
   await expect(table.getByRole('link', { name: 'NAVER 보유 종목 상세' })).toBeVisible()
+  await main.getByRole('link', { name: '계좌별', exact: true }).click()
   await main.getByRole('combobox', { name: /^계좌/ }).selectOption('키움증권')
   await main.getByLabel('종목 검색').fill('')
   await table.getByRole('link', { name: '삼성전자 보유 종목 상세' }).click()
@@ -836,7 +838,7 @@ test('표의 머리 칸과 행은 모든 화면에서 한 줄이다', async ({ p
 test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴에는 없다', async ({ page }) => {
   await page.goto('/#/portfolio')
   const tabs = page.getByRole('navigation', { name: '포트폴리오', exact: true })
-  await expect(tabs.getByRole('link')).toHaveText(['보유 종목', '관심종목'])
+  await expect(tabs.getByRole('link')).toHaveText(['전체', '계좌별', '관심종목'])
   await tabs.getByRole('link', { name: '관심종목' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '관심종목' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).locator('[aria-current=page]')).toHaveText('포트폴리오')

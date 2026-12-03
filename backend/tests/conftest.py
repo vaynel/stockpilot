@@ -6,6 +6,7 @@ os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 os.environ.setdefault("CREDENTIAL_KEY", "tNw8sVn0Qx2lH3dQe0k5aC0mY4r7b1uJ9pZ6fXcGk3E=")
 # The rules of the investor are not in the repository. The tests run on two example strategies instead.
 os.environ.setdefault("STOCKPILOT_STRATEGY_DIR", str(Path(__file__).parent / "strategies"))
+os.environ["AUDIT_ADMIN_USER_IDS"] = "[1]"
 os.environ["SIGNUP_MODE"] = "first_user"
 # The test client speaks plain HTTP, which would not send back a cookie marked Secure.
 os.environ["COOKIE_SECURE"] = "false"

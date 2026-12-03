@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 // A small stand-in for the API: one user, and accounts that connect only with the key "good-key".
-async function serve(page: Page, state: { user: string | null; signupOpen: boolean; accounts: Record<string, unknown>[]; journal?: Record<string, unknown>; failSave?: boolean; groups?: { group_id: string; name: string; items: Record<string, unknown>[] }[]; backtests?: Record<string, unknown>[]; trading?: any; versions?: { version_id: string; version_no: number; status: string; note: string; params: Record<string, unknown> }[] }) {
+async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean; user: string | null; signupOpen: boolean; accounts: Record<string, unknown>[]; journal?: Record<string, unknown>; failSave?: boolean; groups?: { group_id: string; name: string; items: Record<string, unknown>[] }[]; backtests?: Record<string, unknown>[]; trading?: any; versions?: { version_id: string; version_no: number; status: string; note: string; params: Record<string, unknown> }[] }) {
   const detail = (alias: string, id: string) => ({
     account_id: id, account_alias: alias, broker: 'kiwoom', environment: 'real', account_number_masked: '••••5678', masked_key: '••••-key',
     connection_status: 'connected', verified_at: '2026-11-30T00:00:00Z', sync_status: 'succeeded', sync_error: null,
@@ -22,12 +22,12 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
     if (path === '/users' && method === 'POST') {
       state.user = request.postDataJSON().username
       state.signupOpen = false
-      return json(201, { user_id: '1', username: state.user })
+      return json(201, { user_id: '1', username: state.user, can_read_audit: !state.viewer && state.auditAdmin !== false })
     }
     if (path === '/sessions' && method === 'POST') {
       if (request.postDataJSON().password !== 'long-enough-password') return json(401, { code: 'authentication_failed', field: null, retryable: false })
       state.user = 'investor'
-      return json(201, { user_id: '1', username: 'investor' })
+      return json(201, { user_id: '1', username: 'investor', can_read_audit: !state.viewer && state.auditAdmin !== false })
     }
     if (path === '/sessions/current') {
       if (!state.user) return expired()
@@ -35,7 +35,7 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
         state.user = null
         return route.fulfill({ status: 204 })
       }
-      return json(200, { user_id: '1', username: state.user, role: state.viewer ? 'viewer' : 'owner', viewing: state.viewer ? 'investor' : null })
+      return json(200, { user_id: '1', username: state.user, role: state.viewer ? 'viewer' : 'owner', can_read_audit: !state.viewer && state.auditAdmin !== false, viewing: state.viewer ? 'investor' : null })
     }
     // A viewer's session: every write is refused, as the server does it.
     if (state.viewer && method !== 'GET') return json(403, { code: 'read_only', field: null, retryable: false })
@@ -471,8 +471,22 @@ test('a new server: make the first account, connect a broker account, and see it
   const portfolio = page.locator('main.portfolio')
   await expect(portfolio.locator('.asset-total')).toHaveText('4,428,000원')
   await expect(portfolio.locator('.portfolio-overview dl')).toContainText('매수 가능액2,350,000원')
+  const summary = portfolio.getByRole('region', { name: '계좌 자산 요약' })
+  const controls = (await summary.locator('.scope-title').boundingBox())!
+  const bounds = (await summary.boundingBox())!
+  for (const value of await summary.locator('dd').all()) {
+    const box = (await value.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+    if (page.viewportSize()!.width >= 1200) {
+      expect(box.x + box.width).toBeLessThan(controls.x)
+      expect(box.y + box.height / 2).toBeGreaterThan(controls.y)
+      expect(box.y + box.height / 2).toBeLessThan(controls.y + controls.height)
+    }
+  }
+  const labels = await summary.locator('dt').evaluateAll(items => items.map(item => item.getBoundingClientRect().y))
+  if (page.viewportSize()!.width >= 1200) expect(new Set(labels).size).toBe(1)
   // The refresh and the link to the connection are icons beside the account picker, in the same row and of the same height.
-  const picker = await portfolio.locator('.scope-title select').boundingBox()
+  const picker = await summary.getByRole('combobox').boundingBox()
   for (const name of ['잔고 새로 확인', '계좌 연결 설정']) {
     const box = await portfolio.getByRole(name === '잔고 새로 확인' ? 'button' : 'link', { name }).boundingBox()
     expect(Math.abs(box!.y - picker!.y)).toBeLessThanOrEqual(1)
@@ -489,6 +503,38 @@ test('a new server: make the first account, connect a broker account, and see it
   // A row of the holdings grid is one line.
   const heights = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
   expect(Math.max(...heights)).toBeLessThanOrEqual(56)
+})
+
+test('portfolio tabs show the combined balance, an individual account and the watchlist on every screen size', async ({ page }) => {
+  const accounts = ['키움 주계좌', '한국투자 연금계좌'].map((account_alias, i) => ({
+    account_alias, account_id: String(i + 1), account_number_masked: '••••000' + i,
+    connection_status: 'connected', last_successful_sync_at: '2026-11-30T03:00:00Z',
+    equity_krw: String(100000 * (i + 1)), cash_krw: '50000', buying_power_krw: '50000',
+    positions: i ? [] : [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: '50000', price_krw: '50000', valuation_pnl_krw: '0' }],
+  }))
+  await serve(page, { user: 'investor', signupOpen: false, accounts })
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/#/portfolio?account=2')
+    const summary = page.getByRole('region', { name: '계좌 자산 요약' })
+    const tabs = page.getByRole('navigation', { name: '포트폴리오', exact: true })
+    await expect(tabs.getByRole('link')).toHaveText(['전체', '계좌별', '관심종목'])
+    await expect(tabs.getByRole('link', { name: '계좌별' })).toHaveAttribute('aria-current', 'page')
+    await expect(summary.locator('.asset-total')).toHaveText('200,000원')
+    await expect(summary.getByRole('combobox')).toHaveValue('2')
+    await tabs.getByRole('link', { name: '전체' }).click()
+    await expect(summary.locator('.asset-total')).toHaveText('300,000원')
+    await expect(summary.getByRole('combobox')).toHaveCount(0)
+    await expect(page.getByRole('table', { name: '보유 종목' })).toContainText('삼성전자')
+    await tabs.getByRole('link', { name: '계좌별' }).click()
+    await expect(summary.locator('.asset-total')).toHaveText('100,000원')
+    await summary.getByRole('combobox').selectOption('2')
+    await page.reload()
+    await expect(summary.locator('.asset-total')).toHaveText('200,000원')
+    await tabs.getByRole('link', { name: '관심종목' }).click()
+    await expect(tabs.getByRole('link', { name: '관심종목' })).toHaveAttribute('aria-current', 'page')
+    await expect(tabs.getByRole('link')).toHaveText(['전체', '계좌별', '관심종목'])
+  }
 })
 
 test('log out, a wrong password, a login that lands on the dashboard, and a login that returns to the address it interrupted', async ({ page }) => {
@@ -581,6 +627,9 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(orders.getByLabel('종료일')).toHaveValue('2026-11-03')
   await expect(summary).toContainText('매수 800,000원, 매도 328,000원')
   const table = orders.getByRole('table', { name: '체결 내역' })
+  await expect(table.locator('thead th').filter({ hasText: '매매 구분' })).toHaveCount(1)
+  await expect(table.locator('.buy')).toHaveText('매수')
+  await expect(table.locator('.sell')).toHaveText('매도')
   // Times are Korean time: 05:00 UTC is 14:00.
   await expect(table.getByRole('row').nth(1)).toContainText('14:00')
   const heights = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
@@ -719,9 +768,17 @@ test('the journal shows the date once, a stock opens its chart with the buys and
   const chart = journal.getByRole('region', { name: /차트$/ })
   const table = journal.getByRole('table', { name: '그날의 체결' })
   await expect(chart.getByRole('img')).toHaveAccessibleName(/09:10 매수 4주 82,100원, 09:50 매도 4주 82,500원/)
-  await expect(chart.locator('polygon.mark.buy')).toHaveCount(1)
-  await expect(chart.locator('polygon.mark.sell')).toHaveCount(1)
-  await expect(chart.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['09:10 ▲ 매수 4주, 82,100원', '09:50 ▼ 매도 4주, 82,500원'])
+  await expect(chart.locator('circle.mark.buy')).toHaveCount(1)
+  await expect(chart.locator('rect.mark.sell')).toHaveCount(1)
+  await expect(chart.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['09:10 매수 4주, 82,100원', '09:50 매도 4주, 82,500원'])
+  const plot = chart.getByRole('img')
+  await plot.focus()
+  await plot.press('Home')
+  await expect(chart.getByRole('status')).toContainText('종가 82,010원')
+  await plot.press('ArrowRight')
+  await expect(chart.getByRole('status')).toContainText('09:01')
+  await plot.press('Escape')
+  await expect(chart.locator('.trade-tip')).toHaveCount(0)
   // A stock in the table shows its chart. It does not leave the journal.
   const stock = table.getByRole('button', { name: /삼성전자 .* 차트/ }).first()
   await expect(stock).toHaveAttribute('aria-pressed', 'true')
@@ -747,9 +804,15 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   const main = page.locator('main[data-screen="watch"]')
   await expect(page.getByRole('note')).toHaveCount(0)
   const table = main.getByRole('table', { name: '반도체 대형 종목' })
+  await main.getByRole('combobox', { name: '관심 그룹' }).selectOption('1')
   // A held stock shows its price and how it moved since it was added.
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('84,500원')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('+5.62%')
+  await main.getByRole('button', { name: '편집', exact: true }).click()
+  const addGroup = (await main.getByRole('button', { name: '그룹 추가' }).boundingBox())!
+  const removeGroup = (await main.getByRole('button', { name: '반도체 대형 그룹 삭제' }).boundingBox())!
+  expect(removeGroup.y).toBe(addGroup.y)
+  expect(removeGroup.x - (addGroup.x + addGroup.width)).toBe(8)
   await main.getByRole('button', { name: '그룹 추가' }).click()
   await page.getByRole('dialog', { name: '관심 그룹 추가' }).getByLabel('그룹 이름').fill('2차전지')
   await page.getByRole('dialog', { name: '관심 그룹 추가' }).getByRole('button', { name: '그룹 만들기' }).click()
@@ -764,14 +827,15 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   await expect(added.getByRole('row').filter({ hasText: 'SK하이닉스' })).toBeVisible()
   const heights = await added.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
   expect(Math.max(...heights)).toBeLessThanOrEqual(56)
+  await main.getByRole('button', { name: '편집', exact: true }).click()
   await added.getByRole('button', { name: '삭제 SK하이닉스' }).click()
   await expect(main.getByRole('status')).toHaveText('2차전지에서 삭제했습니다. SK하이닉스')
   await main.getByRole('button', { name: '되돌리기' }).click()
   await expect(added.getByRole('row').filter({ hasText: 'SK하이닉스' })).toBeVisible()
   await main.getByRole('button', { name: '2차전지 그룹 삭제' }).click()
   await page.getByRole('dialog', { name: '2차전지 그룹 삭제' }).getByRole('button', { name: '그룹 삭제' }).click()
-  await expect(main.getByRole('link', { name: /2차전지/ })).toHaveCount(0)
-  await expect(table).toBeVisible()
+  await expect(main.getByRole('option', { name: /2차전지/ })).toHaveCount(0)
+  await expect(main.getByRole('table', { name: '전체 종목' })).toBeVisible()
   await expect(main.getByRole('status')).toHaveText('2차전지 그룹을 삭제했습니다.')
 })
 
@@ -1297,7 +1361,7 @@ test('alerts: a wrong address is refused in the form, a channel is added, tested
 })
 
 test('audit log: the switch and its limits are found, a kind narrows the list, a record shows before and after, and the return keeps the kind', async ({ page }) => {
-  const event = (id: string, at: string, action: string, changes: Record<string, unknown[]>, more: Record<string, unknown> = {}) => ({ audit_id: id, occurred_at: at, action, outcome: 'succeeded', target_type: 'x', target_id: null, account_id: null, account_alias: null, reason_code: null, changes, ...more })
+  const event = (id: string, at: string, action: string, changes: Record<string, unknown[]>, more: Record<string, unknown> = {}) => ({ actor: 'investor', audit_id: id, occurred_at: at, action, outcome: 'succeeded', target_type: 'x', target_id: null, account_id: null, account_alias: null, reason_code: null, changes, ...more })
   const audit = [
     event('5', '2026-11-30T02:10:00Z', 'trading.resume', { halted: [true, false] }),
     event('4', '2026-11-30T02:05:00Z', 'trading.account_on', { auto_enabled: [false, true], max_order_krw: ['300000', '500000'], daily_loss_limit_krw: [null, '50000'] }, { account_id: '7', account_alias: '한투 계좌' }),
@@ -1311,6 +1375,8 @@ test('audit log: the switch and its limits are found, a kind narrows the list, a
   const table = main.getByRole('table', { name: '감사 로그' })
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(table.locator('tbody tr')).toHaveCount(2)
+  await expect(table.getByRole('columnheader', { name: '수행자' })).toBeVisible()
+  await expect(table.getByText('investor', { exact: true }).first()).toBeVisible()
   await expect(table.getByRole('row').filter({ hasText: '계좌 자동매매 켜기' })).toContainText('2026.11.30 11:05')
   await main.getByRole('button', { name: '이전 기록 더 보기' }).click()
   await expect(table.locator('tbody tr')).toHaveCount(4)
@@ -1337,6 +1403,7 @@ test('audit log: the switch and its limits are found, a kind narrows the list, a
   await expect(values.getByRole('row').filter({ hasText: '하루 손실 한도' })).toContainText(/없음.*50,000원/)
   await expect(values.getByRole('row').filter({ hasText: '자동매매' }).first()).toContainText(/꺼짐.*켜짐/)
   await expect(detail).toContainText('한투 계좌')
+  await expect(detail.locator('dt').filter({ hasText: '수행자' }).locator('..')).toContainText('investor')
   await shot(page, 'audit-detail')
   await detail.getByRole('link', { name: '감사 로그로' }).click()
   await expect(page).toHaveURL(/#\/audit\?kind=trading$/)
@@ -1402,42 +1469,20 @@ test('strategies: a version shows its status and the backtest behind it, the det
       for (const [, same] of rows) expect([...same], part).toHaveLength(1)
     }
   }
-  // The filter is the search bar of the other lists: choosing changes nothing until the search button applies it, and the address keeps it.
-  const filter = main.getByRole('form', { name: '전략 조회' })
+  const filter = main.getByRole('search', { name: '전략 조회' })
   const choose = filter.getByLabel('검증 여부')
   await expect(choose.locator('option')).toHaveText(['전체 4개', '검증됨 1개', '검증 안 됨 3개'])
   await choose.selectOption('passed')
-  await expect(filter.getByRole('status')).toHaveText('조회를 누르면 반영됩니다.')
-  await expect(cards).toHaveCount(4)
-  await filter.getByRole('button', { name: '조회' }).click()
   await expect(page).toHaveURL(/show=passed/)
   await expect(cards).toHaveCount(1)
-  await expect(filter).not.toContainText('조회를 누르면 반영됩니다.')
   await page.reload()
   await expect(choose).toHaveValue('passed')
   await choose.selectOption('open')
-  await filter.getByRole('button', { name: '조회' }).click()
   await expect(cards).toHaveCount(3)
-  await expect(main.locator('.strategy-list-head .list-head > small')).toHaveText('3개')
+  await expect(main.locator('.strategy-list-head').getByRole('status')).toHaveText('3개')
   await expect(main.getByRole('link', { name: '예시 시초 돌파', exact: true })).toHaveCount(0)
   await choose.selectOption('all')
-  await filter.getByRole('button', { name: '조회' }).click()
-  // The search field comes before the filter and the button, on one line on a desktop. Words narrow the cards by name.
   const searching = filter.getByRole('searchbox', { name: '전략 검색' })
-  const tops = await Promise.all([searching, choose, filter.getByRole('button', { name: '조회' })].map(async (it) => (await it.boundingBox())!))
-  if (!test.info().project.name.includes('mobile')) {
-    expect(Math.max(...tops.map((b) => b.y)) - Math.min(...tops.map((b) => b.y))).toBeLessThanOrEqual(1)
-    expect(tops[0].x < tops[1].x && tops[1].x < tops[2].x).toBe(true)
-  }
-  // The note of an unapplied filter stays one line, on a tablet too.
-  const size = page.viewportSize()!
-  for (const width of [size.width, ...(test.info().project.name.includes('mobile') ? [] : [768, 660, 910])]) {
-    await page.setViewportSize({ width, height: size.height })
-    await choose.selectOption('passed')
-    expect((await filter.getByRole('status').boundingBox())!.height, String(width)).toBeLessThanOrEqual(24)
-    await choose.selectOption('all')
-  }
-  await page.setViewportSize(size)
   // Typing in the middle of the words keeps the caret there, and a quick Enter keeps the last letter.
   await searching.fill('abef')
   await expect(page).toHaveURL(/q=abef/)
@@ -1454,7 +1499,6 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await page.reload()
   await expect(searching).toHaveValue('고가')
   await choose.selectOption('passed')
-  await searching.press('Enter')
   await expect(main.getByText('조회 조건에 맞는 전략이 없습니다.')).toBeVisible()
   await main.locator('.empty-state').getByRole('button', { name: '검색어 지우기' }).click()
   await expect(searching).toBeFocused()
@@ -1468,7 +1512,6 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await expect(choose).toHaveValue('passed')
   await filter.getByRole('button', { name: '검색어 지우기' }).click()
   await choose.selectOption('all')
-  await filter.getByRole('button', { name: '조회' }).click()
   await shot(page, 'strategies')
   // A rule that the server does not run yet opens a detail with its picture and the record of its earlier validation.
   await old.click()
@@ -2354,6 +2397,11 @@ test('watch: a stock opens its newest report, and one without a report makes it'
   await expect(page).toHaveURL(/#\/stockReport\?.*report=11/)
   await page.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/watch\?group=1/)
+  await main.getByRole('combobox', { name: '관심 그룹' }).selectOption('')
+  await expect(main.getByRole('table', { name: '전체 종목' })).toBeVisible()
+  await main.getByRole('link', { name: '가나전자 리포트 열기' }).click()
+  await page.locator('.back-button').click()
+  await expect(page).toHaveURL(/#\/watch$/)
   await main.getByRole('button', { name: '다라테크 리포트 만들기' }).click()
   await expect(page).toHaveURL(/#\/stockReport\?.*report=12/)
   expect(asked).toEqual([{ kind: 'stock', symbol: '000002' }])
@@ -2364,13 +2412,22 @@ test('strategies: the head of the list sits in a card, where the first thing of 
   await page.goto('/#/strategies')
   const main = page.locator('main[data-screen="strategies"]')
   const head = main.locator('section.card', { has: page.getByRole('heading', { level: 2, name: '전략 후보', exact: true }) })
-  // The search bar is the first thing of the card, and its button and the adding button end at the same right edge on a desktop.
-  const bar = head.getByRole('form', { name: '전략 조회' })
-  await expect(bar.getByLabel('검증 여부')).toBeVisible()
-  await expect(head.getByRole('link', { name: '전략 만들기' })).toBeVisible()
-  const edge = async (it: ReturnType<typeof head.locator>) => { const box = (await it.boundingBox())!; return box.x + box.width }
-  expect(Math.abs((await edge(bar.getByRole('button', { name: '조회' }))) - (await edge(head.getByRole('link', { name: '전략 만들기' }))))).toBeLessThanOrEqual(1)
-  expect((await bar.boundingBox())!.y).toBeLessThan((await head.getByRole('heading', { name: '전략 후보' }).boundingBox())!.y)
+  const bar = head.getByRole('search', { name: '전략 조회' })
+  const size = page.viewportSize()!
+  for (const width of [360, 390, 768, 1241]) {
+    await page.setViewportSize({ width, height: size.height })
+    await expect(head.getByRole('navigation', { name: '관련 연구' }).getByRole('link')).toHaveCount(2)
+    await expect(head.getByRole('button', { name: '조회', exact: true })).toHaveCount(0)
+    const heading = (await head.getByRole('heading').boundingBox())!
+    const search = (await bar.getByRole('searchbox').boundingBox())!
+    const select = (await bar.getByLabel('검증 여부').boundingBox())!
+    const create = (await bar.getByRole('link', { name: '전략 만들기' }).boundingBox())!
+    expect(heading.y + heading.height).toBeLessThan(search.y)
+    expect(Math.abs(search.y - select.y)).toBeLessThanOrEqual(1)
+    if (width >= 768) expect(Math.abs(search.y + search.height - create.y - create.height)).toBeLessThanOrEqual(1)
+    expect(await head.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+  await page.setViewportSize(size)
   await page.goto('/#/factors')
   await expect(page.locator('main[data-screen="factors"]')).not.toContainText('전략의 조건에 쓰는 값입니다')
 })
@@ -2860,31 +2917,39 @@ test('weekly reports with an incomplete account history show the measurement gap
 test('watch groups: on one column the groups are one picker, and the stocks of the open group are on the first screen', async ({ page }) => {
   const item = (n: number) => ({ symbol: String(100000 + n), name: '종목' + n, memo: null, registered_price_krw: 10000, held: false, price_krw: 10100 + n })
   const groups = Array.from({ length: 16 }, (_, n) => ({ group_id: String(n + 1), name: n === 1 ? '이름이 아주 길어서 휴대폰에서 잘리는 그룹' : '그룹' + (n + 1), items: Array.from({ length: n + 3 }, (_, i) => item(n * 100 + i)) }))
+  groups[2].items.push(groups[0].items[0])
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups })
   await page.goto('/#/watch')
   const main = page.locator('main[data-screen="watch"]')
-  const list = main.getByRole('list').filter({ has: page.getByRole('link', { name: /그룹3/ }) })
   const picker = main.getByRole('combobox', { name: '관심 그룹' })
-  const first = main.getByRole('table', { name: '그룹1 종목' }).locator('tbody tr').first()
-  await expect(first).toBeVisible()
-  if (test.info().project.name.includes('mobile')) {
-    await expect(list).toBeHidden()
-    // The first stock is on the screen before any scroll, and only the open group can be deleted.
-    expect((await first.boundingBox())!.y + 40).toBeLessThan(page.viewportSize()!.height * 0.6)
-    await expect(main.getByRole('button', { name: /그룹 삭제$/ })).toHaveCount(1)
-    await picker.selectOption({ label: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 (4)' })
-    await expect(page).toHaveURL(/#\/watch\?group=2$/)
-    await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
-    // Back returns to the group before, and a new group is opened in the picker.
-    await page.goBack()
-    await expect(picker).toHaveValue('1')
-    for (const button of await main.locator('.group-picker button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  } else {
-    await expect(list).toBeVisible()
-    await expect(picker).toBeHidden()
+  const combined = main.getByRole('table', { name: '전체 종목' })
+  await expect(combined.locator('tbody tr')).toHaveCount(168)
+  await expect(picker.getByRole('option', { name: '전체 (168)' })).toBeAttached()
+  const first = combined.locator('tbody tr').first()
+  for (const width of [390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    const add = main.getByRole('button', { name: '종목 추가' })
+    await expect(first).toBeInViewport()
+    const groupBox = (await picker.boundingBox())!
+    const addBox = (await add.boundingBox())!
+    expect(Math.abs(groupBox.y + groupBox.height / 2 - addBox.y - addBox.height / 2)).toBeLessThan(2)
+    await expect(main.getByRole('button', { name: /삭제/ })).toHaveCount(0)
+    expect(await main.locator('.data-table-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   }
-  await shot(page, 'watch')
+  await picker.selectOption('2')
+  await expect(page).toHaveURL(/#\/watch\?group=2$/)
+  await expect(main.getByRole('table', { name: '이름이 아주 길어서 휴대폰에서 잘리는 그룹 종목' }).locator('tbody tr')).toHaveCount(4)
+  await page.goBack()
+  await expect(picker).toHaveValue('')
+  await main.getByRole('button', { name: '종목 추가' }).click()
+  const dialog = page.getByRole('dialog', { name: '종목 추가', exact: true })
+  await dialog.getByLabel('추가할 그룹').selectOption('1')
+  await dialog.getByLabel('추가할 종목 검색').fill('하이닉스')
+  await dialog.getByRole('checkbox', { name: /SK하이닉스/ }).check()
+  await dialog.getByRole('button', { name: '1종목 추가' }).click()
+  await expect(combined.locator('tbody tr')).toHaveCount(169)
+  await picker.selectOption('1')
+  await expect(main.getByRole('table', { name: '그룹1 종목' })).toContainText('SK하이닉스')
 })
 
 test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', async ({ page }) => {
@@ -2926,3 +2991,21 @@ test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', as
   await page.getByRole('link', { name: /관심종목으로/ }).click()
   await expect(page).toHaveURL(/#\/watch\?group=7$/)
 })
+
+for (const viewer of [true, false]) {
+  test(`audit permission: ${viewer ? 'viewer' : 'ordinary owner'} cannot open audit pages`, async ({ page }) => {
+    await serve(page, { user: 'restricted', viewer, auditAdmin: false, signupOpen: false, accounts: [] })
+    const requests: string[] = []
+    page.on('request', request => {
+      if (new URL(request.url()).pathname.startsWith('/api/audit')) requests.push(request.url())
+    })
+    await page.goto('/#/orders')
+    await expect(page.getByRole('heading', { name: '주문 이력', level: 1 })).toBeVisible()
+    await expect(page.getByRole('link', { name: '감사 로그', exact: true })).toHaveCount(0)
+    for (const route of ['audit', 'auditDetails?event=1']) {
+      await page.goto('/#/' + route)
+      await expect(page.getByRole('alert')).toHaveText('관리자만 감사 로그를 열 수 있습니다.')
+    }
+    expect(requests).toEqual([])
+  })
+}

@@ -6,6 +6,7 @@ export interface SessionUser {
   username: string
   // A viewer sees the screens of the investor named in `viewing` and can change nothing.
   role?: 'owner' | 'viewer'
+  can_read_audit?: boolean
   viewing?: string | null
 }
 // undefined while the first check runs, null when nobody is signed in.

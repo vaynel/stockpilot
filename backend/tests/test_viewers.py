@@ -27,13 +27,17 @@ def test_viewer_reads_the_owners_screens_and_every_write_is_refused(signed_in, f
     account = signed_in.post("/api/accounts", json=KIS).json()["account_id"]
     group = signed_in.post("/api/watch-groups", json={"name": "후보"}).json()["group_id"]
     viewer, who, path = viewer_client(tmp_path)
-    assert who == {"user_id": who["user_id"], "username": "claude", "role": "viewer", "viewing": "investor"}
+    assert who == {"user_id": who["user_id"], "username": "claude", "role": "viewer", "can_read_audit": False, "viewing": "investor"}
     assert viewer.get("/api/sessions/current").json() == who
     assert signed_in.get("/api/sessions/current").json()["role"] == "owner"
+    assert signed_in.get("/api/sessions/current").json()["can_read_audit"] is True
+    for path_to_log in ("/api/audit", "/api/audit/1", "/api/audit/999"):
+        denied = viewer.get(path_to_log)
+        assert (denied.status_code, denied.json()["code"]) == (403, "audit_admin_required")
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
 
     # The same data the owner sees.
-    for address in ("/api/accounts", "/api/portfolio", "/api/trading", "/api/assignments", "/api/strategies", "/api/backtests", "/api/watch-groups", "/api/notifications", "/api/audit"):
+    for address in ("/api/accounts", "/api/portfolio", "/api/trading", "/api/assignments", "/api/strategies", "/api/backtests", "/api/watch-groups", "/api/notifications"):
         seen, own = viewer.get(address), signed_in.get(address)
         assert seen.status_code == 200 and seen.json() == own.json(), address
     assert [a["account_id"] for a in viewer.get("/api/accounts").json()["accounts"]] == [account]
@@ -53,7 +57,7 @@ def test_viewer_reads_the_owners_screens_and_every_write_is_refused(signed_in, f
 
     # Its logins stand in the owner's audit log under its name, and it can log out.
     logins = [e for e in signed_in.get("/api/audit?group=session").json()["events"] if e["viewer"]]
-    assert [(e["action"], e["viewer"]) for e in logins] == [("session.log_in", "claude")]
+    assert [(e["action"], e["actor"], e["viewer"]) for e in logins] == [("session.log_in", "claude", "claude")]
     assert viewer.delete("/api/sessions/current").status_code == 204 and viewer.get("/api/accounts").status_code == 401
 
 
@@ -67,4 +71,8 @@ def test_removed_viewer_is_out_at_once_and_a_viewer_does_not_reopen_signup(signe
         assert db.scalar(select(User).where(User.login_name == "claude")) is None
     assert viewer.get("/api/accounts").status_code == 401
     assert signed_in.get("/api/setup").json() == {"signup_open": False}
-    assert [e["action"] for e in signed_in.get("/api/audit").json()["events"]][:2] == ["viewer.remove", "session.log_in"]
+    events = signed_in.get("/api/audit").json()["events"]
+    assert [(e["action"], e["actor"]) for e in events[:4]] == [
+        ("viewer.remove", "서버 관리 명령"), ("session.log_in", "미인증 (입력 계정 investor)"),
+        ("session.log_in", "claude"), ("viewer.add", "서버 관리 명령"),
+    ]

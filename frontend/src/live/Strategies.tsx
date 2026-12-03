@@ -6,7 +6,6 @@ import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { api, explain, stamp } from './api'
 import { SearchField } from '../SearchField'
-import { FilterBar } from './FilterBar'
 import { Icon } from './icons'
 import { targetOf } from './Trading'
 import { groupsOf, learnFields, paramText, percent, purposeNames, statusNames, styleOf, tone, universeName, verdictBadge } from './Backtests'
@@ -271,29 +270,27 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
       {error && !data && <Failed error={error} load={load} />}
       {data && (
         <>
-          {/* The head sits in a card like every other list's head, so the first thing on the screen starts where it does elsewhere. */}
           <section className="card strategy-list-head" aria-labelledby="strategy-list-title">
-          <FilterBar
-            title="전략 조회"
-            search={<SearchField value={words} onSearch={search} label="전략 검색" placeholder="전략명" />}
-            label="검증 여부"
-            value={show}
-            options={[['all', '전체 ' + counts.all + '개'], ['passed', '검증됨 ' + counts.passed + '개'], ['open', '검증 안 됨 ' + counts.open + '개']]}
-            onApply={pick}
-          />
-          <div className="list-head">
-            <h2 id="strategy-list-title">전략 후보</h2>
-            <small className="visually-hidden" role="status">{listed.length + '개'}</small>
-            <a className="head-link" href={onward('strategies', 'combos', params)}>
-              규칙 조합 시험
-            </a>
-            <a className="head-link" href={onward('strategies', 'candidates', params)}>
-              연구 후보
-            </a>
-            <a className="button-link primary" href={onward('strategies', 'builder', params)}>
-              전략 만들기
-            </a>
-          </div>
+            <div className="strategy-list-heading">
+              <h2 id="strategy-list-title">전략 후보</h2>
+              <small role="status">{listed.length}개</small>
+              <nav aria-label="관련 연구">
+                <a href={onward('strategies', 'combos', params)}>규칙 조합 시험</a>
+                <a href={onward('strategies', 'candidates', params)}>연구 후보</a>
+              </nav>
+            </div>
+            <div className="strategy-list-tools" role="search" aria-label="전략 조회">
+              <SearchField value={words} onSearch={search} label="전략 검색" placeholder="전략명" />
+              <label>
+                검증 여부
+                <select value={show} onChange={(event) => pick(event.target.value)}>
+                  <option value="all">전체 {counts.all}개</option>
+                  <option value="passed">검증됨 {counts.passed}개</option>
+                  <option value="open">검증 안 됨 {counts.open}개</option>
+                </select>
+              </label>
+              <a className="button-link primary" href={onward('strategies', 'builder', params)}>전략 만들기</a>
+            </div>
           </section>
           {listed.length === 0 && (
             <section className="card">

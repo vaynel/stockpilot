@@ -4,11 +4,7 @@ import { Stamp } from './strategy/Table'
 import { won, type Fill } from './orders'
 
 export function TradeSide({ side }: Pick<Fill, 'side'>) {
-  return (
-    <span className={side === '매수' ? 'buy' : 'sell'}>
-      <span aria-hidden="true">{side === '매수' ? '▲' : '▼'}</span> {side}
-    </span>
-  )
+  return <span className={side === '매수' ? 'buy' : 'sell'}>{side}</span>
 }
 
 // A row opens its order, or in the journal selects the fill to review. Narrow containers stack each row.
@@ -30,8 +26,8 @@ export function FillTable({
   href?: (fill: Fill) => string
 }) {
   const columns: [string, string?][] = review
-    ? [['체결 일시'], ['종목', 'title'], ['출처', 'col-detail'], ['방향'], ['체결 금액', 'numeric']]
-    : [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['방향'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
+    ? [['체결 일시'], ['종목', 'title'], ['출처', 'col-detail'], ['매매 구분'], ['체결 금액', 'numeric']]
+    : [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
   const wrap = useRef<HTMLDivElement>(null)
   function activate(event: MouseEvent<HTMLTableRowElement>, fill: Fill) {
     if ((event.target as HTMLElement).closest('a, button')) return

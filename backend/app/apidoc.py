@@ -17,9 +17,9 @@ GROUPS = [
 # (what it does, what it answers with, notes)
 R = {
     "GET /setup": ("로그인 화면이 가입을 받아도 되는지 묻는다. 로그인 없이 부른다.", "`signup_open`", []),
-    "POST /users": ("사용자를 만들고 바로 로그인시킨다. 로그인 없이 부른다.", "`user_id`, `username`, `role`", ["설정의 가입 방식이 `first_user`이면 사용자가 한 명도 없을 때만 된다."]),
-    "POST /sessions": ("로그인한다. 세션 쿠키를 준다. 로그인 없이 부른다.", "`user_id`, `username`, `role`, `viewing`", ["틀린 시도가 이어지면 잠시 막는다 (`too_many_attempts`).", "이름이 틀렸는지 비밀번호가 틀렸는지 구분해 주지 않는다."]),
-    "GET /sessions/current": ("지금 로그인한 사람이 누구인지 묻는다.", "`user_id`, `username`, `role`(`owner` 또는 `viewer`), `viewing`(조회 전용 계정이 보는 사용자의 이름)", []),
+    "POST /users": ("사용자를 만들고 바로 로그인시킨다. 로그인 없이 부른다.", "`user_id`, `username`, `role`, `viewing`, `can_read_audit`", ["설정의 가입 방식이 `first_user`이면 사용자가 한 명도 없을 때만 된다."]),
+    "POST /sessions": ("로그인한다. 세션 쿠키를 준다. 로그인 없이 부른다.", "`user_id`, `username`, `role`, `viewing`, `can_read_audit`", ["틀린 시도가 이어지면 잠시 막는다 (`too_many_attempts`).", "이름이 틀렸는지 비밀번호가 틀렸는지 구분해 주지 않는다."]),
+    "GET /sessions/current": ("지금 로그인한 사람이 누구인지 묻는다.", "`user_id`, `username`, `role`(`owner` 또는 `viewer`), `viewing`(조회 전용 계정이 보는 사용자의 이름), `can_read_audit`(감사 로그 열람 권한)", []),
     "DELETE /sessions/current": ("로그아웃한다. 세션을 끝내고 쿠키를 지운다.", "본문 없음", ["조회 전용 계정도 부를 수 있다."]),
     "GET /accounts": ("연결한 계좌의 목록이다.", "`accounts[]`: `account_id`, `account_alias`, `broker`, `environment`, `account_number_masked`, `masked_key`, `connection_status`, `verified_at`, `sync_status`, `sync_error`, `last_successful_sync_at`, `auto_enabled`", []),
     "POST /accounts": ("증권사 계좌를 연결한다. 키로 조회만 하는 호출을 먼저 해 보고, 실패하면 아무것도 저장하지 않는다.", "계좌 상세와 같다", ["키와 비밀 값은 응답에 다시 나오지 않는다. 가려진 키만 나온다.", "증권사가 거절하면 `broker_auth_failed`, 닿지 않으면 `broker_unavailable`이다."]),
@@ -130,8 +130,8 @@ R = {
     "POST /notifications/{notification_id}/deliveries": ("전송에 실패한 알림 한 건을 지금 다시 보낸다.", "다시 보낸 알림",
                                                          ["`failed` 상태의 알림만 다시 보낸다. 그 종류를 받는 켜진 채널이 없으면 `409 no_channel_for_kind`다.", "메시지만 다시 간다. 주문, 체결, 원장은 바뀌지 않는다.",
                                                           "한 채널에라도 닿으면 `sent`가 된다. 모두 실패하면 `502 notification_failed`이고 알림은 `failed`로 남는다."]),
-    "GET /audit": ("사용자의 기록이다. 최근 것부터 50건씩 나온다.", "`events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `viewer`), `next_before`, `groups[]`", ["다음 쪽은 `before`에 앞 쪽의 `next_before`를 넣어 묻는다.", "`group`으로 종류를 좁힌다."]),
-    "GET /audit/{audit_id}": ("기록 한 건이다.", "목록의 항목과 같다", []),
+    "GET /audit": ("감사 로그 관리자만 자신의 기록을 조회한다. 최근 것부터 50건씩 나온다.", "`events[]`(`audit_id`, `occurred_at`, `action`, `outcome`, `target_type`, `target_id`, `account_id`, `account_alias`, `reason_code`, `changes`, `actor`(수행자), `viewer`), `next_before`, `groups[]`", ["다음 쪽은 `before`에 앞 쪽의 `next_before`를 넣어 묻는다.", "`group`으로 종류를 좁힌다."]),
+    "GET /audit/{audit_id}": ("감사 로그 관리자가 기록 한 건을 조회한다.", "목록의 항목과 같다", []),
     "GET /reports": ("리포트의 목록이다. 최근에 요청한 것이 먼저다.", "`reports[]`", ["`kind`로 종류를 좁힌다.", "주간 운용 제목에는 기간, 포트폴리오 종합 제목에는 기준일이 있다. 목록과 상세는 같은 제목을 쓴다.", "10분이 지나도 작성 중인 리포트는 실패로 바꾼다.", "종목 리포트의 `checks_summary`에 확인할 조건의 맞은 수와 틀린 수가 있다."]),
     "POST /reports": ("리포트를 요청한다. 바로 `202`로 답하고 서버가 뒤에서 쓴다.", "리포트 한 편. `status`가 `writing`이다", ["`weekly`, `portfolio`, `stock`이 된다.",
                       "종목 리포트는 `symbol`이 필요하다 (`symbol_required`). 종목 목록에 없는 코드는 `unknown_symbol`이다. 사용자, 종목, 날마다 하나이고 같은 날 다시 요청하면 같은 리포트와 그 조건을 다시 쓴다.",
@@ -262,6 +262,8 @@ def codes_of(function) -> list[str]:
     """The errors a route raises itself, as `status code`, read from its source and from the helpers of its module that it calls."""
     source = inspect.getsource(function)
     found = raised(source)
+    if "Depends(audit_admin)" in source:
+        found.append(("403", "audit_admin_required"))
     module = inspect.getmodule(function)
     for name in dict.fromkeys(re.findall(r"\b([a-z_]+)\(", source)):
         helper = getattr(module, name, None)

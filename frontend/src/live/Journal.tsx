@@ -289,12 +289,12 @@ export function Journal({ date }: { date: string }) {
             </p>
           )}
           {!chart && !chartError && <p className="muted">차트를 불러오는 중입니다.</p>}
-          {chart && (chart.bars.length ? <TradeChart name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>)}
+          {chart && (chart.bars.length ? <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>)}
           {chart && chart.fills.length > 0 && (
             <ul className="trade-list" aria-label={chart.name + ' 체결 요약'}>
               {chart.fills.map((f, i) => (
                 <li key={i}>
-                  {f.time} <span className={f.side}>{f.side === 'buy' ? '▲ 매수' : '▼ 매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
+                  {f.time} <span className={f.side}>{f.side === 'buy' ? '매수' : '매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
                 </li>
               ))}
             </ul>

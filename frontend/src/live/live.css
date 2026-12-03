@@ -260,28 +260,30 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 .list-head > :is(button:not(.danger-fill), a.button-link) ~ :is(button:not(.danger-fill), a.button-link) { margin-left: 0; }
 .work-form .work-actions, form > .work-actions { justify-content: flex-end; }
 .backtest-submit { justify-items: end; }
-/* Watch groups in one column: one picker in place of the list, so the stocks start on the first screen. The picker already says the group, so the title keeps the count. */
-.group-picker { display: none; }
-@media (max-width: 850px) {
-  .watch-groups:has(.group-picker) > :is(.list-head, .group-list) { display: none; }
-  .group-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; gap: 8px; }
-  .work-page .card > .group-picker { margin-top: 0; }
-  .group-picker label { display: grid; gap: 4px; min-width: 0; margin: 0; line-height: 18px; }
-  .group-picker select { width: 100%; min-width: 0; height: 40px; min-height: 40px; margin: 0; font-weight: 600; text-overflow: ellipsis; }
-  main .group-picker .icon-button { width: 40px; height: 40px; }
-  .watch-layout #watch-list .group-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .watch-layout #watch-list small { margin: 0; font-size: 16px; font-weight: 700; color: var(--text); }
-  /* The icon ends where its column ends. The target keeps its size. */
-  main[data-screen="watch"] .data-table .icon-button { justify-content: flex-end; justify-items: end; padding: 0; }
-  main[data-screen="watch"] .data-table .icon-button:not(:hover) { border-color: transparent; background: transparent; color: var(--secondary); }
-}
-@media (max-width: 620px) {
-  .group-picker select { height: 44px; min-height: 44px; }
-  main .group-picker .icon-button { width: 44px; height: 44px; }
+.watch-toolbar, .watch-group-actions { display: flex; align-items: center; gap: 8px; }
+.watch-toolbar select { flex: 0 1 20rem; width: 0; min-width: 0; margin: 0 auto 0 0; text-overflow: ellipsis; font-weight: 600; }
+.watch-toolbar button, .watch-group-actions button { flex: none; white-space: nowrap; }
+.watch-group-actions button.danger { margin-left: 0; }
+.watch-toolbar:empty { display: none; }
+.watch-panel .status-row:not(:has(button)):has(p:empty) { margin: 0; min-height: 0; }
+@media (max-width: 1024px) {
+  main .watch-toolbar :is(select, button), main .watch-group-actions button, main .watch-panel .icon-button { min-height: 44px; }
+  main .watch-panel .icon-button { min-width: 44px; }
 }
 /* The strategy list's head is a card of its own above the cards it filters. */
 .strategy-list-head { max-width: none; margin-bottom: 16px; }
-.strategy-list-head > .list-head { margin-bottom: 0; }
+.strategy-list-heading, .strategy-list-heading nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.strategy-list-heading h2 { margin: 0; }
+.strategy-list-heading small { color: var(--secondary); }
+.strategy-list-heading nav { margin-left: auto; gap: 0 16px; }
+.strategy-list-heading nav a { display: inline-flex; align-items: center; min-height: 32px; }
+.strategy-list-tools { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 240px) 1fr; align-items: end; gap: 12px; }
+.strategy-list-tools .button-link { justify-self: end; white-space: nowrap; }
+@media (max-width: 600px) {
+  .strategy-list-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .strategy-list-tools .button-link { grid-column: 1 / -1; justify-self: stretch; justify-content: center; }
+  .strategy-list-tools :is(input, select, .button-link), .strategy-list-heading nav a { min-height: 44px; }
+}
 /* Reports: the kind is chosen right beside the button that makes it, both at the right end. */
 .report-make { order: 9; display: flex; gap: 8px; margin-left: auto; }
 .report-make select { width: auto; min-width: 0; }
@@ -366,7 +368,7 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 
 /* The journal's chart: a neutral price line, and the investor's buys and sells as the only color. */
 .trade-chart { margin: 16px 0 0; }
-.trade-plot { position: relative; }
+.trade-plot { position: relative; min-height: 240px; }
 .trade-plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .trade-plot .grid { stroke: var(--border); stroke-width: 1; }
 .trade-plot .tick { fill: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -378,7 +380,11 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .trade-plot .mark-label { fill: var(--text); font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--card); stroke-width: 3; }
 .trade-tip { position: absolute; top: 0; transform: translateX(8px); display: grid; gap: 2px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); font-size: 13px; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgb(15 23 42 / 0.08); }
 .trade-tip[data-side=left] { transform: translateX(calc(-100% - 8px)); }
-.trade-chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; color: var(--secondary); font-size: 12px; }
+.trade-chart figcaption span { display: inline-flex; align-items: center; gap: 5px; }
+.trade-chart figcaption span::before { content: ""; width: 8px; height: 8px; background: currentColor; }
+.trade-chart figcaption .price-key::before { width: 16px; height: 2px; }
+.trade-chart figcaption .buy::before { border-radius: 50%; }
+.trade-chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 4px; color: var(--secondary); font-size: 12px; }
 /* The journal's date: the heading is the one control. The picker lies over it, unseen. */
 .journal-date { position: relative; display: inline-flex; align-items: center; gap: 4px; }
 .journal-date input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
@@ -652,3 +658,35 @@ main[data-screen="stockReport"] { max-width: 960px; }
   .sr-foot summary { min-height: 44px; padding-block: 10px; }
 }
 @media (max-width: 374px) { .sr-returns td { font-size: 12px; } }
+
+.portfolio .balance-summary { align-items: center; gap: 16px 24px; }
+.portfolio .balance-summary dl {
+  display: grid; grid-auto-flow: column; grid-auto-columns: max-content;
+  flex: 1 1 auto; justify-content: space-between; gap: 2px 16px;
+}
+.balance-summary dl > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: baseline; }
+.balance-summary dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.balance-summary dd.asset-total { font-size: 26px; font-weight: 700; }
+.portfolio .balance-summary > .scope-title { max-width: 100%; margin: 0; padding-left: 20px; border-left: 1px solid var(--divider); }
+.balance-summary .card-scope { width: 14rem; max-width: calc(100% - 104px); }
+.balance-summary .card-scope select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.balance-summary .notice { flex-basis: 100%; }
+.balance-scope-name { display: none; }
+.balance-account-status { display: contents; }
+@media (max-width: 1100px) {
+  .portfolio .balance-summary dl { flex-basis: 100%; }
+  .portfolio .balance-summary > .scope-title { order: -1; width: 100%; padding: 0; border: 0; }
+  .balance-summary .card-scope, .balance-summary .balance-scope-name { margin-right: auto; }
+  .balance-summary .balance-scope-name { display: inline; }
+  .portfolio .balance-summary .card-scope select { height: 44px; }
+  .balance-account-status { display: flex; gap: 8px; flex-basis: 100%; }
+  .portfolio .balance-summary .scope-title .icon-button { height: 44px; width: 44px; }
+}
+@media (max-width: 850px) {
+  .portfolio .balance-summary dl:has(> :nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(3, max-content); row-gap: 6px; }
+}
+@media (max-width: 720px) {
+  .portfolio .balance-summary dl, .portfolio .balance-summary dl:has(> :nth-child(5)) { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .balance-summary dl > div { display: flex; grid-row: auto; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .balance-summary dd { margin-left: auto; }
+}

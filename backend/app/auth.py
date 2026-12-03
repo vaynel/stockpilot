@@ -41,6 +41,16 @@ def signed_in_user(session: LoginSession = Depends(current_session), db: Session
     return user
 
 
+def can_read_audit(user: User) -> bool:
+    return user.role == "owner" and user.user_id in settings().audit_admin_user_ids
+
+
+def audit_admin(user: User = Depends(signed_in_user)) -> User:
+    if not can_read_audit(user):
+        raise ApiError(403, "audit_admin_required")
+    return user
+
+
 def current_user(user: User = Depends(signed_in_user), db: Session = Depends(get_db)) -> User:
     """The investor whose data the request is about. A viewer sees the data of the owner it was made for."""
     if user.role != "viewer":

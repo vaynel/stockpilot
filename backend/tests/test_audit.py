@@ -14,6 +14,7 @@ def test_audit_lists_own_records_newest_first_with_before_and_after(signed_in, f
     assert listed["next_before"] is None
     on = listed["events"][1]
     assert (on["account_alias"], on["outcome"]) == ("한투 계좌", "succeeded")
+    assert all(e["actor"] == "investor" for e in listed["events"])
     assert on["changes"] == {"auto_enabled": [False, True], "max_order_krw": ["300000", "500000"], "daily_loss_limit_krw": [None, "50000"]}
     assert signed_in.get(f"/api/audit/{on['audit_id']}").json() == on
     connected = signed_in.get("/api/audit?group=account").json()["events"]
@@ -36,3 +37,15 @@ def test_audit_pages_and_hides_other_owners(signed_in):
     assert len(second["events"]) == 11 and second["next_before"] is None
     assert not {e["audit_id"] for e in first["events"]} & {e["audit_id"] for e in second["events"]}
     assert signed_in.get(f"/api/audit/{other}").status_code == 404
+
+
+def test_audit_requires_an_explicit_admin_grant(signed_in, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings(), "audit_admin_user_ids", set())
+    assert signed_in.get("/api/sessions/current").json()["can_read_audit"] is False
+    for url in ("/api/audit", "/api/audit/1"):
+        assert signed_in.get(url).status_code == 403
+    signed_in.delete("/api/sessions/current")
+    for url in ("/api/audit", "/api/audit/1"):
+        assert signed_in.get(url).status_code == 401
