@@ -1050,7 +1050,7 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   await expect(main.locator('.plan-summary')).toContainText('진행 중1건')
   // The price now, the price it buys at and the price it stops at are in the row, on a phone too.
   const samsung = table.getByRole('row').filter({ hasText: '삼성전자' })
-  for (const shown of ['84,500원', '85,000원', '80,750원']) await expect(samsung).toContainText(shown)
+  for (const shown of ['84,500', '85,000', '80,750', '93,500']) await expect(samsung).toContainText(shown)
   // When it buys and when it ends can be read without opening it, on a desktop.
   if (test.info().project.name.endsWith('desktop')) await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('14:30까지 돌파 대기')
   const rows = await table.locator('tbody tr').evaluateAll((list) => list.map((r) => r.getBoundingClientRect().height))
