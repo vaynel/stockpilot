@@ -1,3 +1,4 @@
+import { ChartBands } from './ChartTooltip'
 import { LinePath } from '@visx/shape'
 import { profitClass, signedWon } from './portfolioData'
 import type { Holding } from './portfolioData'
@@ -41,6 +42,7 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
                   <line key={tick} x1="0" x2="610" y1={y(tick)} y2={y(tick)} className="gridline" />
                 ))}
                 <LinePath data={points} x={(_, i) => x(i)} y={p => y(p.profit)} className="trend-line" />
+                <ChartBands labels={points.map(p => p.date + '\n평가손익 ' + signedWon(p.profit))} start={8} end={602} height={152} />
               </svg>
               <span className={'chart-end ' + profitClass(last.profit)} style={{ left: x(points.length - 1) / 610 * 100 + '%', top: (y(last.profit) / 152) * 100 + '%' }} aria-hidden="true" />
             </div>

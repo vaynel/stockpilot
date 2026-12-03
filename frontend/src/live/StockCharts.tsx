@@ -1,3 +1,4 @@
+import { chartValue } from '../ChartTooltip'
 import { useState } from 'react'
 import { useChartWidth } from './useChartWidth'
 import type { KeyboardEvent, ReactNode } from 'react'
@@ -20,7 +21,7 @@ function Plot({ label, height, count, left, tip, children }: { label: string; le
   const [at, setAt] = useState<number | null>(null)
   const scale = scaleLinear<number>({ domain: [0, Math.max(count - 1, 1)], range: [0, Math.max(1, width - left)] })
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
-    const point = localPoint(event)
+    const point = localPoint(event.currentTarget, event)
     if (point) setAt(Math.max(0, Math.min(count - 1, Math.round(scale.invert(point.x - left)))))
   }
   function step(event: KeyboardEvent) {
@@ -32,7 +33,7 @@ function Plot({ label, height, count, left, tip, children }: { label: string; le
   }
   return (
     <div className="sr-plot" ref={ref}>
-      <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
+      <svg width={width} height={height} role="img" aria-label={label} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={event => { if (event.pointerType !== 'touch') setAt(null) }} onKeyDown={step} onBlur={() => setAt(null)}>
         <g transform={`translate(${left},0)`}>{children(scale, Math.max(1, width - left))}</g>
         {at !== null && <line x1={left + scale(at)} x2={left + scale(at)} y1={0} y2={height} className="sr-cross" />}
       </svg>
@@ -255,7 +256,7 @@ export function SupplyChart({ data, summary }: { data: { date: string; foreign_q
     ['기관', (p: (typeof data)[number]) => p.institution_qty, 78],
   ] as const
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
-    const point = localPoint(event)
+    const point = localPoint(event.currentTarget, event)
     if (point) setAt(Math.max(0, Math.min(data.length - 1, Math.floor((point.x - left) / band.step()))))
   }
   function step(event: KeyboardEvent) {
@@ -267,7 +268,7 @@ export function SupplyChart({ data, summary }: { data: { date: string; foreign_q
   }
   return (
     <div className="sr-plot" ref={ref}>
-      <svg width={width} height={104} role="img" aria-label={summary} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => setAt(null)} onKeyDown={step} onBlur={() => setAt(null)}>
+      <svg width={width} height={104} role="img" aria-label={summary} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={event => { if (event.pointerType !== 'touch') setAt(null) }} onKeyDown={step} onBlur={() => setAt(null)}>
         {rows.map(([name, value, zero]) => {
           const most = Math.max(...data.map((p) => Math.abs(value(p))), 0)
           return (
@@ -311,7 +312,8 @@ export function ReturnBars({ rows }: { rows: { key: string; name: string; value:
       <svg width={width} height={rows.length * 26 + 2} role="img" aria-label={rows.map((r) => r.name + ' ' + signedPct(r.value)).join(', ')}>
         <line x1={x(0)} x2={x(0)} y1={0} y2={rows.length * 26 + 2} className="sr-axis" />
         {rows.map((r, i) => (
-          <g key={r.key} className={marked && !r.mine ? 'sr-faint' : undefined}>
+          <g key={r.key} {...chartValue(r.name + ' 수익률 ' + signedPct(r.value))} className={marked && !r.mine ? 'sr-faint' : undefined}>
+            <rect y={i * 26} width={width} height={26} fill="transparent" />
             <text x={0} y={i * 26 + 18} className={r.mine ? 'sr-mine' : undefined}>
               {r.name.length > 7 ? r.name.slice(0, 6) + '…' : r.name}
             </text>
@@ -358,7 +360,8 @@ export function FinanceChart({ years }: { years: { year: number; revenue_krw: nu
                 const mid = band(one.year)! + band.bandwidth() / 2
                 const thick = Math.min(band.bandwidth(), 24)
                 return (
-                  <g key={one.year}>
+                  <g key={one.year} {...chartValue(one.year + '년 ' + name + ' ' + (value === null ? '없음' : priced(value)))}>
+                    <rect x={mid - band.step() / 2} y={18} width={band.step()} height={94} fill="transparent" />
                     {value !== null && (
                       <>
                         <Bar x={mid - thick / 2} width={thick} y={Math.min(y(value / unit), y(0))} height={Math.max(1, Math.abs(y(value / unit) - y(0)))} rx={3} className={i === years.length - 1 ? 'sr-own' : 'sr-own-past'} />

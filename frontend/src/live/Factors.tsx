@@ -1,3 +1,4 @@
+import { chartValue } from '../ChartTooltip'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { DataTable, none } from '../strategy/Table'
@@ -321,7 +322,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                   <p>이 조건이 맞은 종목과 맞지 않은 종목을 같은 날끼리 견준 그 뒤 {s.horizon_days}거래일 수익률입니다. 맞은 쪽이 꾸준히 높아야 전략에 쓸 만한 조건입니다.</p>
                   <div className="fifths two" role="img" aria-label={'조건이 맞은 날 ' + signed(s.condition.on_pct) + '%, 맞지 않은 날 ' + signed(s.condition.off_pct) + '%'}>
                     {([['맞은 날', s.condition.on_pct], ['맞지 않은 날', s.condition.off_pct]] as const).map(([label, v]) => (
-                      <div key={label}>
+                      <div key={label} {...chartValue(label + ' 이후 수익률 ' + signed(v) + '%')}>
                         <span className={v >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(v) / Math.max(Math.abs(s.condition!.on_pct), Math.abs(s.condition!.off_pct), 0.01)) * 60) + 'px' }} />
                         <small>{signed(v)}%</small>
                         <small>{label}</small>
@@ -352,7 +353,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                 <h2 id="factor-months-title">월별 이후 수익 차</h2>
                 <div className="fifths months all-months" style={{ gridTemplateColumns: 'repeat(' + months.length + ', minmax(0, 1fr))' }} role="img" aria-label={'월별 이후 수익 차: ' + months.map((m) => m.month + ' ' + signed(m.ic) + '%p').join(', ')}>
                   {months.map((m) => (
-                    <div key={m.month}>
+                    <div key={m.month} {...chartValue(m.month + ' 이후 수익 차 ' + signed(m.ic) + '%p')}>
                       <span className={m.ic >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(m.ic) / high) * 56) + 'px' }} />
                       <small>{signed(m.ic)}</small>
                       <small>{m.month.slice(2).replace('-', '.')}</small>
@@ -373,7 +374,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                   <p>팩터 값이 작은 종목부터 큰 종목까지 다섯 묶음으로 나눴을 때 각 묶음의 그 뒤 {s.horizon_days}거래일 수익률입니다. 한쪽으로 고르게 커지거나 작아져야 종목을 가려내는 값입니다.</p>
                   <div className="fifths" role="img" aria-label={'다섯 묶음의 이후 수익률: ' + s.fifths.map((v) => (v === null ? '없음' : signed(v) + '%')).join(', ')}>
                     {s.fifths.map((v, i) => (
-                      <div key={i}>
+                      <div key={i} {...chartValue((i + 1) + '번째 묶음 수익률 ' + (v === null ? '없음' : signed(v) + '%'))}>
                         <span className={(v ?? 0) >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(v ?? 0) / tall) * 60) + 'px' }} />
                         <small>{v === null ? '없음' : signed(v) + '%'}</small>
                         <small>{i === 0 ? '값이 가장 작음' : i === 4 ? '값이 가장 큼' : i + 1 + '번째'}</small>
@@ -404,7 +405,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                 <h2 id="factor-months-title">월별 정보계수</h2>
                 <div className="fifths months all-months" style={{ gridTemplateColumns: 'repeat(' + months.length + ', minmax(0, 1fr))' }} role="img" aria-label={'월별 정보계수: ' + months.map((m) => m.month + ' ' + signed(m.ic, 3)).join(', ')}>
                   {months.map((m) => (
-                    <div key={m.month}>
+                    <div key={m.month} {...chartValue(m.month + ' 정보계수 ' + signed(m.ic, 3))}>
                       <span className={m.ic >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(m.ic) / high) * 56) + 'px' }} />
                       <small>{signed(m.ic, 2)}</small>
                       <small>{m.month.slice(2).replace('-', '.')}</small>

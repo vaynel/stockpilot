@@ -1,3 +1,4 @@
+import { chartValue } from '../ChartTooltip'
 import { useRef, useState } from 'react'
 import { Frame, Sheet } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
@@ -238,7 +239,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
             <p>팩터 값이 작은 종목부터 큰 종목까지 다섯 묶음으로 나눴을 때 각 묶음의 이후 수익입니다. 한쪽으로 고르게 커지거나 작아져야 종목을 가려냅니다.</p>
             <div className="fifths" role="img" aria-label={'다섯 묶음의 이후 수익률: ' + f.fifths.map((v) => pct(v)).join(', ')}>
               {f.fifths.map((v, i) => (
-                <div key={i}>
+                <div key={i} {...chartValue((i + 1) + '번째 묶음 수익률 ' + pct(v))}>
                   <span className={v >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, Math.abs(v) * 60) + 'px' }} />
                   <small>{pct(v)}</small>
                   <small>{i === 0 ? '값이 가장 작음' : i === 4 ? '값이 가장 큼' : i + 1 + '번째'}</small>
@@ -260,7 +261,7 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
             </dl>
             <div className="fifths months" role="img" aria-label={'최근 여섯 달의 월별 정보계수: ' + (f.monthly ?? []).map((v) => v.toFixed(2)).join(', ')}>
               {(f.monthly ?? []).map((v, i) => (
-                <div key={i}>
+                <div key={i} {...chartValue((6 + i) + '월 정보계수 ' + v.toFixed(2))}>
                   <span className={v >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, (Math.abs(v) / high) * 56) + 'px' }} />
                   <small>{v.toFixed(2)}</small>
                   <small>{6 + i}월</small>

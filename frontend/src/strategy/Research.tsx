@@ -1,3 +1,4 @@
+import { ChartBands, chartValue } from '../ChartTooltip'
 import { Bar, LinePath } from '@visx/shape'
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -97,7 +98,7 @@ const art: Record<string, { text: string; price: string; line?: number; lineLabe
 function StrategyArt({ strategy }: { strategy: Strategy }) {
   const a = art[strategy.entry] ?? art.volume
   const mark = (side: '매수' | '매도', [x, y]: [number, number]) => (
-    <g key={side}>
+    <g key={side} {...chartValue(side + ' 예시: ' + (side === '매수' ? a.text : ruleOf(strategy.exit)?.text ?? '청산 조건'))}>
       <circle cx={x} cy={y} r="5" className={side === '매수' ? 'art-mark buy' : 'art-mark sell'} />
       <text x={x} y={side === '매수' ? y + 22 : y - 12} textAnchor="middle" className={'art-side ' + (side === '매수' ? 'buy' : 'sell')}>
         {side === '매수' ? '▲ 매수' : '▼ 매도'}
@@ -105,7 +106,7 @@ function StrategyArt({ strategy }: { strategy: Strategy }) {
     </g>
   )
   return (
-    <svg className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={a.text + ' ' + (ruleOf(strategy.exit)?.text ?? '') + '한다.'}>
+    <svg {...chartValue(a.text + ' ' + (ruleOf(strategy.exit)?.text ?? ''))} className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={a.text + ' ' + (ruleOf(strategy.exit)?.text ?? '') + '한다.'}>
       {a.bars?.map((h, i) => <rect key={i} x={8 + i * 32 - 7} y={108 - h} width="14" height={h} rx="2" className={h >= 30 ? 'art-bar strong' : 'art-bar'} />)}
       {a.line !== undefined && <line x1="0" x2="272" y1={a.line} y2={a.line} className="art-line" />}
       {a.line !== undefined && (
@@ -860,6 +861,7 @@ function Analysis({ latest, history, strategy }: { latest: Execution; history: E
           <text x="8" y="186" className="curve-label">
             낙폭, 가장 깊은 곳 {pct(deep)}
           </text>
+          <ChartBands labels={curve.strategy.map((v, i) => (i + 1) + '번째 시점\n전략 ' + pct(v) + '\n기준 전략 ' + pct(curve.baseline[i]) + '\n낙폭 ' + pct(curve.drawdown[i]))} start={56} end={582} height={190} />
         </svg>
       </section>
       <section className="card" aria-labelledby="trades-title">
@@ -1051,7 +1053,7 @@ function Analysis({ latest, history, strategy }: { latest: Execution; history: E
           <p>진입 규칙의 신호가 강한 종목일수록 이후 수익이 높은지 봅니다. 다섯 묶음의 수익이 오른쪽으로 갈수록 커져야 규칙이 종목을 가려낸다고 볼 수 있습니다.</p>
           <div className="fifths" role="img" aria-label={'신호 세기 다섯 묶음의 이후 수익률: ' + diagnosis.fifths.map((v) => pct(v)).join(', ')}>
             {diagnosis.fifths.map((v, i) => (
-              <div key={i}>
+              <div key={i} {...chartValue((i + 1) + '번째 신호 묶음 수익률 ' + pct(v))}>
                 <span className={v >= 0 ? 'buy' : 'sell'} style={{ height: Math.max(4, Math.abs(v) * 60) + 'px' }} />
                 <small>{pct(v)}</small>
                 <small>{i === 0 ? '가장 약함' : i === 4 ? '가장 강함' : i + 1 + '번째'}</small>
@@ -1523,6 +1525,7 @@ function Spark({ code, change }: { code: string; change: number }) {
   return (
     <svg className={'spark ' + (change > 0 ? 'buy' : change < 0 ? 'sell' : '')} viewBox="0 0 68 20" role="img" aria-label={'최근 5일 ' + (change > 0 ? '상승' : change < 0 ? '하락' : '보합') + ' 마감'}>
       <LinePath data={closes} x={(_, i) => i * 16 + 2} y={c => 18 - (c - low) / span * 16} />
+      <ChartBands labels={closes.map((c, i) => (i + 1) + '번째 날 예시 추이 값 ' + c.toFixed(2))} start={2} end={66} height={20} />
     </svg>
   )
 }

@@ -1,3 +1,4 @@
+import { ChartBands, chartValue } from '../ChartTooltip'
 import { useEffect, useRef, useState } from 'react'
 import { scaleLinear } from '@visx/scale'
 import { Bar, LinePath } from '@visx/shape'
@@ -343,7 +344,8 @@ function SignedBars({ rows }: { rows: { name: string; value: number; text: strin
         const width = Math.max(Math.abs(r.value) * (Number.isFinite(scale) ? scale : 0), 1.5)
         const x = r.value >= 0 ? zero : zero - width
         return (
-          <g key={r.name}>
+          <g key={r.name} {...chartValue(r.name + ' ' + r.text)}>
+            <rect width={330} height={step} y={i * step} fill="transparent" />
             <text x="0" y={i * step + 20} className={r.strong ? 'wr-strong' : undefined}>
               {r.name}
             </text>
@@ -386,7 +388,8 @@ function WeeksChart({ rows, goal }: { rows: WeeklyFacts['weeks']['rows']; goal: 
         const v = r.return_pct
         const last = i === rows.length - 1
         return (
-          <g key={r.start}>
+          <g key={r.start} {...chartValue(r.start + ' 시작 주\n수익률 ' + (v === null ? '기록 없음' : pct(v, 2)) + (goal === null ? '' : '\n목표 ' + goal + '%'))}>
+            <rect x={left + i * step} width={step} height={112} fill="transparent" />
             {v !== null && <Bar x={left + i * step + step * 0.18} width={step * 0.64} y={Math.min(y(v), zero)} height={Math.max(Math.abs(y(v) - zero), 1)} rx="3" className={(v >= 0 ? 'wr-up' : 'wr-down') + (last ? '' : ' wr-past')} />}
             {v !== null && last && (
               <text x={328} y={(goal !== null && Math.abs(y(v) - y(goal)) < 12 ? Math.min(y(v), y(goal)) : Math.min(y(v), zero)) - 4} textAnchor="end" className="wr-strong">
@@ -412,13 +415,17 @@ const closeText = (tile: Tile) => (tile.unit === '%p' ? tile.close.toFixed(2) + 
 const hundredMillion = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '억'
 
 
-function Spark({ values, up }: { values: number[]; up: boolean }) {
-  if (values.length < 2) return <svg className="wr-spark" viewBox="0 0 80 16" aria-hidden="true" />
+function Spark({ tile }: { tile: Tile }) {
+  const values = tile.spark
+  const up = tile.change >= 0
+  if (!values.length) return <svg className="wr-spark" viewBox="0 0 80 16" aria-hidden="true" />
   const low = Math.min(...values)
   const span = Math.max(...values) - low || 1
   return (
-    <svg className="wr-spark" viewBox="0 0 80 16" preserveAspectRatio="none" aria-hidden="true">
-      <LinePath data={values} x={(_, i) => 80 * i / (values.length - 1)} y={v => 14 - (v - low) / span * 12} className={up ? 'wr-upline' : 'wr-downline'} />
+    <svg className="wr-spark" viewBox="0 0 80 16" preserveAspectRatio="none" role="img" aria-label={tile.name + ' 최근 종가'}>
+      <LinePath data={values} x={(_, i) => values.length === 1 ? 40 : 80 * i / (values.length - 1)} y={v => 14 - (v - low) / span * 12} className={up ? 'wr-upline' : 'wr-downline'} />
+      {values.length === 1 && <circle cx={40} cy={14} r={2} fill="currentColor" />}
+      <ChartBands labels={values.map((value, i) => tile.name + ' ' + (i + 1) + '번째 종가 ' + closeText({ ...tile, close: value }))} start={0} end={80} height={16} />
     </svg>
   )
 }
@@ -436,7 +443,7 @@ function Tiles({ tiles }: { tiles: Tile[] }) {
         <li key={tile.key}>
           {/* The full name of the index does not fit a phone's row beside two figures. */}
           <span>{tile.key === 'sox' ? '미 반도체 지수' : tile.name}<small>{short(tile.as_of)} 기준</small></span>
-          <Spark values={tile.spark} up={tile.change >= 0} />
+          <Spark tile={tile} />
           <b>{tile.key === 'night_futures' ? short(tile.as_of) + ' 밤' : closeText(tile)}</b>
           <b className={tone(tile.change)}>{changeText(tile)}</b>
         </li>
@@ -455,7 +462,7 @@ function PlanBar({ plans }: { plans: WeeklyFacts['plans'] }) {
   return (
     <div className="wr-planbar" role="img" aria-label={parts.map(([label, n]) => label + ' ' + n + '건').join(', ')}>
       {parts.map(([label, n, cls]) => (
-        <div key={label} style={{ flexGrow: n }}>
+        <div key={label} style={{ flexGrow: n }} {...chartValue(label + ' ' + n + '건')}>
           <i className={cls} />
           <small>
             {label} {n}
@@ -486,7 +493,7 @@ function WeeklyReason({ item, until, compact = false }: { item: Reason; until: s
 function ReviewBars({ title, rows, note }: { title: string; rows: { name: string; value: number; label: string; tone?: string }[]; note: string }) {
   const maximum = Math.max(...rows.map(row => Math.abs(row.value)), 1)
   return <figure className="wb-bars"><figcaption>{title}</figcaption>
-    <ol>{rows.map(row => <li key={row.name}>
+    <ol>{rows.map(row => <li key={row.name} {...chartValue(row.name + ' ' + row.label)}>
       <div><span>{row.name}</span><b>{row.label}</b></div>
       <svg className="wb-track" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><Bar x={0} y={0} width={Math.abs(row.value) / maximum * 100} height={6} className={row.tone ?? 'wb-teal'} /></svg>
     </li>)}</ol><p>{note}</p>
@@ -806,7 +813,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
           <>
             <p className="wr-dots" role="img" aria-label={trades.wins + '건 이익, ' + trades.losses + '건 손실 또는 보합'}>
               {trades.results.slice(0, 40).map((win, i) => (
-                <i key={i} className={win ? 'wr-up' : 'wr-down'} />
+                <i key={i} className={win ? 'wr-up' : 'wr-down'} {...chartValue((i + 1) + '번째 거래 ' + (win ? '이익' : '손실 또는 보합'))} />
               ))}
             </p>
             <Rows

@@ -1,3 +1,4 @@
+import { chartValue } from '../ChartTooltip'
 import { LinePath } from '@visx/shape'
 import { useEffect, useRef, useState } from 'react'
 import { won } from '../orders'
@@ -81,7 +82,7 @@ interface MyfinRule {
 const plainArt: Art = { price: '0,80 30,74 60,78 90,70 120,46 160,34 200,22 240,30 272,28', line: 62, buy: [124, 46], sell: [240, 30] }
 function RuleArt({ name, entry, art: a }: { name: string; entry: string; art: Art }) {
   const mark = (side: '매수' | '매도', [x, y]: [number, number]) => (
-    <g key={side}>
+    <g key={side} {...chartValue(side === '매수' ? '매수 조건: ' + entry : name + ' 매도 예시')}>
       <circle cx={x} cy={y} r="5" className={side === '매수' ? 'art-mark buy' : 'art-mark sell'} />
       <text x={x} y={side === '매수' ? y + 22 : y - 12} textAnchor="middle" className={'art-side ' + (side === '매수' ? 'buy' : 'sell')}>
         {side === '매수' ? '▲ 매수' : '▼ 매도'}
@@ -89,7 +90,7 @@ function RuleArt({ name, entry, art: a }: { name: string; entry: string; art: Ar
     </g>
   )
   return (
-    <svg className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={name + ': ' + entry + ' 사고, 청산 조건에 닿으면 판다.'}>
+    <svg {...chartValue(name + ' 매매 예시\n' + entry)} className="strategy-art" viewBox="0 0 272 112" role="img" aria-label={name + ': ' + entry + ' 사고, 청산 조건에 닿으면 판다.'}>
       {a.line !== undefined && <line x1="0" x2="272" y1={a.line} y2={a.line} className="art-line" />}
       {a.line !== undefined && a.lineLabel && (
         <text x="4" y={a.line - 6} className="art-label">

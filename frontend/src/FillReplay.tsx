@@ -1,3 +1,4 @@
+import { ChartBands, chartValue } from './ChartTooltip'
 import { LinePath } from '@visx/shape'
 import { orderLink } from './workspace/nav'
 import type { Fill } from './orders'
@@ -66,12 +67,14 @@ export function FillReplay({
             <i />
             <i />
             <i />
-            <svg className="price-path" viewBox="0 0 600 104" preserveAspectRatio="none" aria-hidden="true">
+            <svg className="price-path" viewBox="0 0 600 104" preserveAspectRatio="none" role="img" aria-label={fill.name + ' 분봉 예시'}>
               <LinePath data={chart.prices} x={(_, i) => i * 600 / (chart.prices.length - 1)}
                 y={value => 104 * (chart.high - value) / (chart.high - chart.low)} fill="none" stroke="var(--secondary)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+              <ChartBands labels={chart.prices.map((value, i) => fill.name + ' 예시 ' + (i + 1) + '번째 종가 ' + won(value))} start={0} end={600} height={104} />
             </svg>
             <img
               className="fill-point"
+              {...chartValue(fill.time + ' ' + fill.side + ' ' + fill.quantity + '주 ' + won(price))}
               style={{ top: ((chart.high - price) / (chart.high - chart.low)) * 100 + '%' }}
               src={fill.side === '매수' ? buy : sell}
               alt=""

@@ -1,3 +1,4 @@
+import { chartValue } from '../ChartTooltip'
 import { useState } from 'react'
 import { scaleLinear } from '@visx/scale'
 import { LinePath } from '@visx/shape'
@@ -53,7 +54,7 @@ export function HoldingPrices({ history, start, end, average }: { history: Price
     </div>
     <div ref={ref} className="hp-plot">
       {!!dates.length && <svg width="100%" height="188" role="img" tabIndex={0} aria-label="주가와 매수 체결 위치. 좌우 방향키로 날짜별 가격 확인"
-        onPointerMove={pickDay} onPointerDown={pickDay} onPointerLeave={() => setHoverDay('')} onBlur={() => setHoverDay('')}
+        onPointerMove={pickDay} onPointerDown={pickDay} onPointerLeave={event => { if (event.pointerType !== 'touch') setHoverDay('') }} onBlur={() => setHoverDay('')}
         onKeyDown={e => {
           if (e.key === 'Escape') return setHoverDay('')
           if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
@@ -66,14 +67,13 @@ export function HoldingPrices({ history, start, end, average }: { history: Price
           <text x={left - 6} y={y(v) + 4} textAnchor="end">{Math.round(v).toLocaleString('ko-KR')}</text>
         </g>)}
         {hoverDay && slots.has(hoverDay) && <line className="hp-cross" x1={x(hoverDay)} x2={x(hoverDay)} y1={10} y2={156} />}
-        {average > 0 && <line className="hp-avg" x1={left} x2={right} y1={y(average)} y2={y(average)} />}
-        {lines.map(l => <line className="hp-exit" key={l.id} x1={left} x2={right} y1={y(l.price)} y2={y(l.price)} />)}
+        {average > 0 && <line {...chartValue('평균 매수가 ' + amount(average))} className="hp-avg" x1={left} x2={right} y1={y(average)} y2={y(average)} />}
+        {lines.map(l => <line {...chartValue(l.account + ' ' + l.strategy + '\n매도 기준가 ' + amount(l.price) + ' / ' + l.qty + '주')} className="hp-exit" key={l.id} x1={left} x2={right} y1={y(l.price)} y2={y(l.price)} />)}
         <LinePath data={prices} x={p => x(p.date)} y={p => y(p.close)} fill="none" stroke="#0d9488" strokeWidth={2} />
         {prices.length === 1 && <circle cx={x(prices[0].date)} cy={y(prices[0].close)} r={3} fill="#0d9488" />}
-        {buys.map(b => <g key={b.id} onClick={() => setPicked(b.id)} className="hp-marker">
+        {buys.map(b => <g key={b.id} {...chartValue(tradeDay(b.date) + ' 매수 ' + amount(b.price) + ' / ' + b.qty + '주 / ' + amount(b.amount))} onClick={() => setPicked(b.id)} className="hp-marker">
           <circle cx={x(b.date)} cy={y(b.price)} r={9} fill="transparent" />
           <circle cx={x(b.date)} cy={y(b.price)} r={b.id === active?.id ? 5 : 3.5} fill="#b45309" stroke="white" strokeWidth={1.5} />
-          <title>{tradeDay(b.date)} 매수 {amount(b.price)} / {b.qty}주 / {amount(b.amount)}</title>
         </g>)}
         <text x={left} y={180}>{tradeDay(dates[0])}</text>
         {dates.length > 1 && <text x={right} y={180} textAnchor="end">{tradeDay(dates[dates.length - 1])}</text>}

@@ -1,3 +1,4 @@
+import { ChartBands, chartValue } from '../ChartTooltip'
 import type { ReactNode } from 'react'
 import { useChartWidth } from './useChartWidth'
 import { Bar, LinePath } from '@visx/shape'
@@ -61,7 +62,7 @@ type ChartRow = { label: string; value: Metric; muted?: boolean }
 function Chart({ title, rows, max, format, note }: { title: string; rows: ChartRow[]; max: number; format: (value: Metric) => string; note: string }) {
   return <figure className="pf-chart" aria-label={title}>
     <figcaption>{title}</figcaption>
-    {rows.map((r, i) => <div className="pf-bar" key={i}>
+    {rows.map((r, i) => <div className="pf-bar" key={i} {...chartValue(r.label + ' ' + format(r.value))}>
       <span>{r.label}</span><strong>{format(r.value)}</strong>
       {r.value != null && <svg aria-hidden="true" viewBox="0 0 100 6" preserveAspectRatio="none">
         <Bar width={100} height={6} fill="var(--pf-track)" />
@@ -93,6 +94,7 @@ function PerformanceChart({ series }: { series: NonNullable<Facts['versus']> }) 
       <line x1={left} x2={width} y1={y(100)} y2={y(100)} stroke="#ccd6db" />
       {hasMarket && <LinePath data={points} defined={p => p.kospi != null} x={(_, i) => x(i)} y={p => y(p.kospi!)} stroke="#738696" strokeWidth={1.8} strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
       <LinePath data={points} x={(_, i) => x(i)} y={p => y(p.mine)} stroke="var(--pf-teal)" strokeWidth={2.3} vectorEffect="non-scaling-stroke" />
+      <ChartBands labels={points.map(p => p.label + '\n계좌 ' + p.mine.toFixed(1) + (hasMarket ? '\n코스피 ' + (p.kospi == null ? '미측정' : p.kospi.toFixed(1)) : ''))} start={left} end={width - 4} height={88} />
     </svg></div>
     <div className="pf-dates" style={{ paddingLeft: left }}><span>{points[0].label}</span><span>{last.label}</span></div>
     <small>{series.base_date ? dateOnly(series.base_date) + ' 기준값 100' : '기간 시작 기준값 100'}</small>

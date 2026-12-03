@@ -1,3 +1,4 @@
+import { ChartTooltip } from './ChartTooltip'
 import { StrictMode, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { OrderHistory } from './OrderHistory'
@@ -292,5 +293,6 @@ function App() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
+    <ChartTooltip />
   </StrictMode>,
 )

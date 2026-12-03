@@ -353,7 +353,7 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 /* Portfolio, review round 1 */
 .work-page > .work-parent:first-child { margin-top: 12px; }
 .chart { position: relative; }
-.chart-end { position: absolute; width: 8px; height: 8px; border-radius: 999px; background: currentColor; transform: translate(-50%, -50%); }
+.chart-end { pointer-events: none; position: absolute; width: 8px; height: 8px; border-radius: 999px; background: currentColor; transform: translate(-50%, -50%); }
 .account-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .portfolio .data-table .cell small { display: inline; margin: 0 0 0 6px; }
 .portfolio .portfolio-overview dl { margin: 0; }

@@ -1,3 +1,4 @@
+import { ChartBands } from './ChartTooltip'
 import { useChartWidth } from './live/useChartWidth'
 import { scaleLinear } from '@visx/scale'
 import { Circle, Line, LinePath } from '@visx/shape'
@@ -43,14 +44,13 @@ export function WeeklyReturnChart({ days, goal }: { days: ReturnDay[]; goal: num
           )}
           <LinePath data={points} x={(_, index) => x(index)} y={point => y(point.value ?? 0)} defined={point => point.value !== null} fill="none" stroke={stroke} strokeWidth={2.5} />
           {points.map((point, index) => point.value !== null && (
-            <Circle key={point.label} cx={x(index)} cy={y(point.value)} r={index === last ? 4.5 : 3} fill={stroke}>
-              <title>{point.label} {point.value.toFixed(2)}%</title>
-            </Circle>
+            <Circle key={point.label} cx={x(index)} cy={y(point.value)} r={index === last ? 4.5 : 3} fill={stroke} />
           ))}
           {points.map((point, index) => (
             (index === 0 || index === end || x(1) - x(0) >= 48) &&
             <text key={point.label} x={x(index)} y="103" textAnchor={index === end ? 'end' : 'middle'}>{point.label}</text>
           ))}
+          <ChartBands labels={points.map(p => p.label + ' 수익률 ' + (p.value === null ? '미확인' : p.value.toFixed(2) + '%') + (goal === null ? '' : '\n주간 목표 ' + goal.toFixed(2) + '%'))} start={left} end={width - 8} height={108} />
         </svg>
       )}
     </div>

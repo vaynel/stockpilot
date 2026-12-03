@@ -148,3 +148,7 @@ body > #root > header { position: sticky; top: 0; z-index: 5; }
 .portfolio-card .holding-detail { padding: 24px 0; }
 .filterbar.period-filters { grid-template-columns: repeat(2,minmax(120px,200px)) auto; justify-content: start; gap:8px; }
 .portfolio-card .metrics {margin-bottom:24px}
+
+.chart-bands rect { fill: transparent; pointer-events: all; }
+.chart-bands rect:hover, .chart-bands rect:focus-visible { fill: var(--secondary); fill-opacity: .08; }
+.chart-value-tip { position: fixed; z-index: 1000; pointer-events: none; max-width: min(24rem, calc(100vw - 12px)); padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); box-shadow: 0 2px 8px rgb(15 23 42 / .12); white-space: pre-line; font-size: 13px; font-variant-numeric: tabular-nums; }
