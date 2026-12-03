@@ -563,7 +563,7 @@ class TradeCandidate(Base):
     line_krw: Mapped[Decimal] = mapped_column(Numeric)
 
 
-SKIP_REASONS = ("restricted", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
+SKIP_REASONS = ("restricted", "rate_product", "risk_disclosure", "not_eligible", "price_break", "no_history", "held", "over_limit", "not_near", "no_quote")
 
 
 class TradePlanSkip(Base):
@@ -575,7 +575,7 @@ class TradePlanSkip(Base):
 
     __tablename__ = "trade_plan_skips"
     __table_args__ = (UniqueConstraint("assignment_id", "symbol", "trade_date", name="uq_trade_plan_skips_assignment_symbol_day"),
-                      CheckConstraint("reason IN ('restricted', 'risk_disclosure', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
+                      CheckConstraint("reason IN ('restricted', 'rate_product', 'risk_disclosure', 'not_eligible', 'price_break', 'no_history', 'held', 'over_limit', 'not_near', 'no_quote')", name="ck_trade_plan_skips_reason"),
                       Index("ix_trade_plan_skips_account_day", "account_id", "trade_date"))
     skip_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"))

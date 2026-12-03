@@ -371,6 +371,7 @@ const skipNames: Record<string, [string, string]> = {
   over_limit: ['감시 한도 초과', '배정이 한 번에 볼 수 있는 종목이나 회차의 수를 넘었습니다. 선에 더 가까운 종목이 먼저 회차가 됩니다.'],
   not_near: ['선 근처에 오지 않음', '넓은 대상 배정의 후보입니다. 그날 고가가 넘어야 할 선의 3% 안에 오지 않아 회차를 만들지 않았습니다.'],
   no_quote: ['시세 없음', '그날 시세를 읽지 못해 선까지의 거리를 알 수 없었습니다.'],
+  rate_product: ['금리형 ETF', '머니마켓, CD금리, KOFR, 초단기채권처럼 이자만큼 오르는 상품은 날마다 신고가라 신호가 되지 않아 회차를 만들지 않았습니다.'],
 }
 const skipName = (reason: string) => skipNames[reason]?.[0] ?? reason
 // The server lists up to this many rows of a period. The screen shows them a page at a time.

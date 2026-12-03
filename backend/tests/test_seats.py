@@ -9,8 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from app import brokers, sync
 from app.brokers import BrokerError
 from app.db import session_factory
+from app.backtest import service
 from app.market import daily
-from app.models import Account, DailyBar, Notification, Order, OrderIntent, StrategyAssignment, TradePlan
+from app.models import Account, DailyBar, Notification, Order, OrderIntent, StrategyAssignment, StrategyVersion, TradePlan
 from app.trading import executor, planner, watcher
 from tests.test_backtest import flat_day
 from tests.test_trading import KST, MONDAY, desk, events, fill, plan_of  # noqa: F401  desk is a fixture
@@ -289,3 +290,25 @@ def test_a_waiting_plan_shows_the_prices_it_would_have_if_it_bought_at_its_line(
     db.commit()
     shown = next(p for p in signed_in.get("/api/trading", params={"day": "2026-12-03"}).json()["plans"] if p["plan_id"] == str(plan.plan_id))["schedule"]
     assert (shown["entry_price_krw"], shown["stop_price_krw"], shown["estimated"]) == (20_000, 19_000, True)
+
+
+def test_rate_products_get_no_plan_and_no_backtest_trade(desk, fake, signed_in):
+    from datetime import date
+    from app.market import instruments
+    from app.models import Stock
+    from app.trading import planner
+    db, account = desk
+    for name in ("KODEX 머니마켓액티브", "TIGER CD금리투자KIS(합성)", "TIGER KOFR금리액티브(합성)", "SOL 초단기채권액티브", "한투 KIS CD금리투자 ETN"):
+        assert instruments.is_rate_product(name), name
+    for name in ("갤럭시아머니트리", "삼성전자", "KODEX 200", "KODEX 삼성전자채권혼합", "TIGER 국고채10년"):
+        assert not instruments.is_rate_product(name), name
+    db.add_all([Stock(symbol="488770", name="KODEX 머니마켓액티브", market="KOSPI"), Stock(symbol="005930", name="삼성전자", market="KOSPI")])
+    db.commit()
+    assert instruments.rate_products(db, ["488770", "005930", "999999"]) == {"488770"}
+    plan = waiting_plan(db, account)
+    version = db.get(StrategyVersion, plan.version_id)
+    module = service.STRATEGIES["example_high"]
+    assignment = StrategyAssignment(account_id=account.account_id, version_id=version.version_id, budget_krw=300_000, max_positions=2)
+    db.add(assignment)
+    db.flush()
+    assert planner.make(db, assignment, version, module, module.Params(), "488770", "KODEX 머니마켓액티브", lambda symbol: [], date(2026, 12, 3)) == "rate_product"

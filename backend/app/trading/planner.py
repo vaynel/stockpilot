@@ -19,7 +19,7 @@ from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError
 from ..brokers.base import KST
-from ..market import bars, disclosures, feed, investors
+from ..market import bars, disclosures, feed, instruments, investors
 from ..market.bars import slot_of
 from ..models import Account, AccountTradingSetting, MarketDay, OrderIntent, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanSkip, UserSetting, WatchGroup
 from ..strategy import common as sb
@@ -172,8 +172,11 @@ def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, 
 
     Returns nothing when the plan was made, and otherwise the reason it was not (one of models.SKIP_REASONS).
     """
-    if restricted(db.get(Stock, symbol)):
+    stock = db.get(Stock, symbol)
+    if restricted(stock):
         return "restricted"
+    if instruments.is_rate_product(stock.name if stock else name):
+        return "rate_product"  # Interest, not a breakout: see app/market/instruments.py.
     if risk_disclosed(db, assignment.account_id, symbol, today):
         return "risk_disclosure"
     past = history(symbol)
