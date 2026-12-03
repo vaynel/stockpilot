@@ -146,7 +146,7 @@ function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearch
       backtest: { label: '백테스트 수익률', value: s.backtest?.return_pct ?? null, href: s.backtest ? '#/backtests?run=' + s.backtest.run_id : undefined },
       real: { label: '실제 수익률', value: s.real.trades ? s.real.return_pct : null },
       basis:
-        (s.backtest ? '기간 전체, ' + purposeNames[s.backtest.purpose] + ', 거래 ' + s.backtest.trades.toLocaleString('ko-KR') + '건, 최대 낙폭 ' + (s.backtest.max_drawdown_pct ?? 0) + '%' : '아직 백테스트를 돌리지 않았습니다') +
+        (s.backtest ? '기간 전체, ' + purposeNames[s.backtest.purpose] + ', 거래 ' + s.backtest.trades.toLocaleString('ko-KR') + '건, 손익비 ' + (s.backtest.profit_factor != null ? Number(s.backtest.profit_factor).toFixed(2) : '없음') + ', 최대 낙폭 ' + (s.backtest.max_drawdown_pct ?? 0) + '%' : '아직 백테스트를 돌리지 않았습니다') +
         '. ' +
         (s.real.trades ? '실제 거래 ' + s.real.trades + '건' : '실제 거래는 아직 없습니다'),
       detail: onward('strategies', 'strategy', params, { strategy: s.strategy_id, version: shown.version_id }),
@@ -360,7 +360,7 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
           exit: '손절, 추적 청산, ' + (swing ? swing + '거래일 뒤 ' : '당일 ') + String(version.params.exit_time ?? '15:20') + ' 시간 청산',
           backtest: { label: '백테스트 수익률', value: shownRun?.metrics?.return_pct ?? null, href: shownRun ? '#/backtests?run=' + shownRun.run_id : undefined },
           basis: shownRun
-            ? '기간 전체, ' + purposeNames[shownRun.purpose] + ', 거래 ' + (shownRun.metrics?.trades ?? 0) + '건, 최대 낙폭 ' + (shownRun.metrics?.max_drawdown_pct ?? 0) + '%. ' + listedAs.basis.split('. ').at(-1)
+            ? '기간 전체, ' + purposeNames[shownRun.purpose] + ', 거래 ' + (shownRun.metrics?.trades ?? 0) + '건, 손익비 ' + (shownRun.metrics?.profit_factor != null ? Number(shownRun.metrics.profit_factor).toFixed(2) : '없음') + ', 최대 낙폭 ' + (shownRun.metrics?.max_drawdown_pct ?? 0) + '%. ' + listedAs.basis.split('. ').at(-1)
             : '이 버전은 아직 백테스트를 돌리지 않았습니다. ' + listedAs.basis.split('. ').at(-1),
         }
       : undefined

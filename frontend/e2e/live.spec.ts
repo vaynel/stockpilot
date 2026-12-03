@@ -156,7 +156,7 @@ async function serve(page: Page, state: { user: string | null; signupOpen: boole
     state.backtests ??= []
     const finished = (run: Record<string, unknown>) => ({
       ...run, status: 'succeeded', progress_pct: 100, verdict: 'failed',
-      metrics: { trades: 2, trading_days: 2, return_pct: -1.25, net_pnl_krw: -12500, win_rate_pct: 50, profit_factor: 0.4, max_drawdown_pct: 2.1, skipped: { chase: 3, size: 1 } },
+      metrics: { trades: 2, trading_days: 2, return_pct: -1.25, net_pnl_krw: -12500, win_rate_pct: 50, profit_factor: 0.4, avg_win_krw: 8000, avg_loss_krw: -20500, max_drawdown_pct: 2.1, skipped: { chase: 3, size: 1 } },
       verdict_detail: [{ name: 'min_trades', required: 30, measured: 2, passed: false }, { name: 'min_return_pct', required: 0, measured: -1.25, passed: false },
         { name: 'min_profit_factor', required: 1.1, measured: 0.4, passed: false }, { name: 'max_drawdown_pct', required: 10, measured: 2.1, passed: true }],
     })
@@ -883,6 +883,9 @@ test('backtest: a wrong period is refused beside the button, a run shows its pro
   await expect(result.getByRole('status')).toContainText('40%')
   await expect(result.locator('.badge')).toHaveText('미달', { timeout: 10_000 })
   await expect(result.locator('.backtest-metrics')).toContainText('수익률-1.25%')
+  // The profit factor and the average payoff are shown beside the return.
+  await expect(result.locator('.backtest-metrics')).toContainText('손익비0.40')
+  await expect(result.locator('.backtest-metrics')).toContainText('평균 손익비0.39')
   await expect(result).toContainText('추격 상한 초과 3건')
   const criteria = main.getByRole('table', { name: '자동매매 기준과 측정값' })
   await expect(criteria.getByRole('row').filter({ hasText: '거래 건수' })).toContainText('30건 이상')
@@ -1373,7 +1376,7 @@ test('strategies: a version shows its status and the backtest behind it, the det
   const returns = card.getByRole('group', { name: '예시 시초 돌파 수익률' })
   await expect(returns).toContainText('백테스트 수익률+5.20%')
   await expect(returns).toContainText('실제 수익률+1.00%')
-  await expect(returns).toContainText('기간 전체, 정식 검증, 거래 41건, 최대 낙폭 4%. 실제 거래 2건')
+  await expect(returns).toContainText('기간 전체, 정식 검증, 거래 41건, 손익비 1.30, 최대 낙폭 4%. 실제 거래 2건')
   // A rule without a backtest or a real trade says so instead of showing a zero.
   const other = main.getByRole('link', { name: '예시 고가 돌파', exact: true })
   await expect(other.locator('.strategy-badges')).toHaveText('단타검증 전')

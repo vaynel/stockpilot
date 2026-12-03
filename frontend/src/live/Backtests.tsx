@@ -90,6 +90,9 @@ export interface Run {
     net_pnl_krw?: number
     win_rate_pct?: number
     profit_factor?: number | null
+    // The average gain of a winning trade and the average loss of a losing one, in won. The loss is negative.
+    avg_win_krw?: number | null
+    avg_loss_krw?: number | null
     max_drawdown_pct?: number
     skipped?: Record<string, number>
   } | null
@@ -177,6 +180,11 @@ export const verdictBadge = (run: Run) =>
   ) : (
     <Badge tone={run.verdict === 'passed' ? 'ok' : 'bad'}>{run.verdict === 'passed' ? '통과' : '미달'}</Badge>
   )
+// The sum of the gains over the sum of the losses. A run without a losing trade has no ratio: it is said in words.
+export const factorText = (factor: number | null | undefined, net?: number | null) =>
+  factor != null ? factor.toFixed(2) : (net ?? 0) > 0 ? '손실 거래 없음' : '없음'
+// The average gain of a winning trade over the average loss of a losing one.
+export const payoffText = (win: number | null | undefined, loss: number | null | undefined) => (win && loss ? (win / Math.abs(loss)).toFixed(2) : '없음')
 export const universeName = (run: Run) => (run.universe.name ?? '직접 고른 종목') + ' ' + run.universe.symbol_count + '종목'
 
 // Runs a strategy version over past minute bars and shows whether it meets the criteria for automatic trading.
@@ -501,7 +509,7 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                 grid
                 title={1}
                 label="백테스트 실행 기록"
-                columns={[{ label: '비교' }, { label: '실행' }, { label: '대상', detail: true }, { label: '기간', detail: true }, { label: '거래', numeric: true }, { label: '수익률', numeric: true }, { label: '판정', end: true }]}
+                columns={[{ label: '비교' }, { label: '실행' }, { label: '대상', detail: true }, { label: '기간', detail: true }, { label: '거래', numeric: true }, { label: '수익률', numeric: true }, { label: '손익비', numeric: true, detail: true }, { label: '판정', end: true }]}
                 rows={runs.map((run) => {
                   const href = '#/backtests?run=' + run.run_id
                   const on = picked.includes(run.run_id)
@@ -528,6 +536,7 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                       run.start_date.replaceAll('-', '.') + ' ~ ' + run.end_date.replaceAll('-', '.'),
                       run.metrics ? run.metrics.trades.toLocaleString('ko-KR') + '건' : none,
                       run.metrics?.return_pct == null ? none : <span className={tone(run.metrics.return_pct)}>{percent(run.metrics.return_pct)}</span>,
+                      run.metrics?.trades ? factorText(run.metrics.profit_factor, run.metrics.net_pnl_krw) : none,
                       verdictBadge(run),
                     ],
                   }
@@ -663,6 +672,14 @@ function RunDetail({ run }: { run: Run }) {
             <div>
               <dt>최대 낙폭</dt>
               <dd>{m.max_drawdown_pct}%</dd>
+            </div>
+            <div>
+              <dt>손익비</dt>
+              <dd title="이익 합계 ÷ 손실 합계">{factorText(m.profit_factor, m.net_pnl_krw)}</dd>
+            </div>
+            <div>
+              <dt>평균 손익비</dt>
+              <dd title="평균 이익 ÷ 평균 손실">{payoffText(m.avg_win_krw, m.avg_loss_krw)}</dd>
             </div>
           </dl>
         )}
