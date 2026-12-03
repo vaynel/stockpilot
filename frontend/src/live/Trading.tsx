@@ -73,7 +73,7 @@ interface PlanSchedule {
   exit_time: string
 }
 const dotted = (day: string) => day.slice(5).replace('-', '.')
-// Prices in the plan table: the unit is in the column name, so four of them fit a phone.
+// Prices in the plan table: the unit is said once beside the title, so four of them fit a phone.
 const price = (value: number | string | null | undefined) => (value == null ? none : Math.round(Number(value)).toLocaleString('ko-KR'))
 // The price from which a gain is locked: where the second, tighter trail starts, or else where the stop moves to breakeven.
 const lockFrom = (s?: PlanSchedule) => s?.step2_from_krw ?? s?.breakeven_from_krw ?? null
@@ -357,7 +357,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
       {state && !plan && (
         <section className="card" aria-labelledby="plans-today">
           <div className="list-head">
-            <h2 id="plans-today">오늘의 매매 계획</h2>
+            <h2 id="plans-today">
+              오늘의 매매 계획 <small>가격 단위 원</small>
+            </h2>
             <a className="head-link" href="#/assign">
               전략 배정
             </a>
@@ -385,7 +387,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="오늘의 매매 계획"
-                columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '상태', detail: true }, { label: '다음 일', detail: true }, { label: '현재가(원)', numeric: true }, { label: '진입가(원)', numeric: true }, { label: '손절가(원)', numeric: true }, { label: '익절가(원)', numeric: true }, { label: '보유', numeric: true, detail: true }, { label: '손익', numeric: true, detail: true }, { label: '보류 사유', detail: true }]}
+                columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '상태', detail: true }, { label: '다음 일', detail: true }, { label: '현재가', numeric: true }, { label: '진입가', numeric: true }, { label: '손절가', numeric: true }, { label: '익절가', numeric: true }, { label: '보유', numeric: true, detail: true }, { label: '손익', numeric: true, detail: true }, { label: '보류 사유', detail: true }]}
                 rows={state.plans.map((p) => {
                   const href = '#/monitor?plan=' + p.plan_id
                   const held = p.orders.find((o) => o.status === 'held')
