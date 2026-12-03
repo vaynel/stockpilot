@@ -50,8 +50,75 @@ interface Plan {
   exit_time: string
   hold_days?: number
   trade_date?: string
+  // When it buys, sells and ends. Missing from a server that does not send it yet.
+  schedule?: PlanSchedule
   orders: PlanOrder[]
   events: { at: string; kind: string; detail: Record<string, unknown> | null }[]
+}
+interface PlanSchedule {
+  line_krw: string | null
+  entry_from: string | null
+  entry_until: string | null
+  price_krw: number | null
+  price_at: string | null
+  stop_price_krw: string | null
+  trail_price_krw: string | null
+  breakeven_from_krw: string | null
+  step2_from_krw: string | null
+  step2_trail_pct: string | null
+  exit_day: string
+  exit_time: string
+}
+const dotted = (day: string) => day.slice(5).replace('-', '.')
+// How far the last price is from the line, in words that say which way: "4.0% 아래", "0.1% 위".
+function distance(s: PlanSchedule) {
+  if (!s.line_krw || s.price_krw == null) return null
+  const gap = (s.price_krw / Number(s.line_krw) - 1) * 100
+  return Math.abs(gap).toFixed(1) + '% ' + (gap < 0 ? '아래' : '위')
+}
+// The next thing that can happen to a plan, in one line for the table.
+function nextStep(p: Plan): string | null {
+  const s = p.schedule
+  if (!s) return null
+  if (p.state === 'waiting')
+    return s.line_krw ? won(Math.round(Number(s.line_krw))) + ' 넘으면 매수' + (s.entry_until ? ', ' + s.entry_until + ' 마감' : '') : s.entry_until ? s.entry_until + '까지 진입 대기' : null
+  if (p.state === 'holding' || p.state === 'exiting')
+    return (s.stop_price_krw ? '손절 ' + won(Number(s.stop_price_krw)) + ', ' : '') + dotted(s.exit_day) + ' ' + s.exit_time + ' 청산'
+  if (p.state === 'entering') return '매수 주문 체결 대기'
+  return null
+}
+// What will happen to one plan and when: the conditions that buy it, sell it or end it, with their prices and times.
+function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedule }) {
+  const steps: [string, string][] = []
+  const line = s.line_krw ? won(Math.round(Number(s.line_krw))) : null
+  if (plan.state === 'waiting') {
+    steps.push(['매수', line ? (s.entry_from ?? '09:00') + '부터 ' + (s.entry_until ?? '') + '까지 1분봉 종가가 ' + line + '을 처음 넘는 분에 삽니다' : '진입 신호가 나면 삽니다'])
+    if (s.price_krw != null) steps.push(['지금', won(Math.round(s.price_krw)) + (distance(s) ? ', 돌파선보다 ' + distance(s) : '')])
+    steps.push(['종료', (s.entry_until ?? '진입 마감') + '까지 신호가 없으면 다음 바퀴에 끝납니다. 기록은 남습니다'])
+    steps.push(['사면', dotted(s.exit_day) + ' ' + s.exit_time + '까지 보유하고, 그 전에 손절이나 추적 청산으로 팔 수 있습니다'])
+  } else if (plan.state === 'holding' || plan.state === 'exiting' || plan.state === 'entering') {
+    if (s.stop_price_krw) steps.push(['손절', won(Number(s.stop_price_krw)) + ' 이하로 내리면 팝니다'])
+    if (s.breakeven_from_krw) steps.push(['본절 보호', won(Number(s.breakeven_from_krw)) + '에 닿으면 손절선을 매수가 위로 올립니다'])
+    if (s.trail_price_krw) steps.push(['추적 청산', '지금은 ' + won(Number(s.trail_price_krw)) + ' 이하로 내리면 팝니다. 고가가 오르면 함께 올라갑니다'])
+    if (s.step2_from_krw) steps.push(['2단계 추적', won(Number(s.step2_from_krw)) + '에 닿으면 고가에서 ' + Number(s.step2_trail_pct) + '%로 좁힙니다'])
+    steps.push(['시간 청산', dotted(s.exit_day) + ' ' + s.exit_time + '에 남은 주식을 모두 팝니다'])
+    if (s.price_krw != null) steps.push(['지금', won(Math.round(s.price_krw))])
+  } else {
+    steps.push(['종료', closeNames[plan.close_reason ?? ''] ?? '끝났습니다'])
+  }
+  return (
+    <section className="card" aria-labelledby="plan-schedule">
+      <h2 id="plan-schedule">이 계획의 일정</h2>
+      <dl className="work-facts">
+        {steps.map(([label, text]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{text}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
 }
 interface TradingState {
   halted: boolean
@@ -311,7 +378,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="오늘의 매매 계획"
-                columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '상태' }, { label: '보유', numeric: true }, { label: '손익', numeric: true }, { label: '보류 사유', detail: true }]}
+                columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '상태' }, { label: '다음 일', detail: true }, { label: '현재가', numeric: true, detail: true }, { label: '보유', numeric: true }, { label: '손익', numeric: true }, { label: '보류 사유', detail: true }]}
                 rows={state.plans.map((p) => {
                   const href = '#/monitor?plan=' + p.plan_id
                   const held = p.orders.find((o) => o.status === 'held')
@@ -328,6 +395,15 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                       </>,
                       alias(p.account_id),
                       p.state === 'closed' ? <Badge tone="none">{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge> : <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>,
+                      nextStep(p) ?? none,
+                      p.schedule?.price_krw != null && p.state !== 'closed' ? (
+                        <>
+                          {won(Math.round(p.schedule.price_krw))}
+                          {p.state === 'waiting' && distance(p.schedule) && <small>{distance(p.schedule)}</small>}
+                        </>
+                      ) : (
+                        none
+                      ),
                       p.held_qty ? p.held_qty + '주' : none,
                       Number(p.bought_krw) ? <span className={tone(profit)}>{signedWon(profit)}</span> : none,
                       held ? holdNames[held.hold_reason ?? ''] ?? held.hold_reason : none,
@@ -387,6 +463,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               </div>
             </dl>
           </section>
+          {plan.schedule && <PlanTimeline plan={plan} schedule={plan.schedule} />}
           <section className="card" aria-labelledby="plan-orders">
             <h2 id="plan-orders">주문</h2>
             {plan.orders.length ? (
