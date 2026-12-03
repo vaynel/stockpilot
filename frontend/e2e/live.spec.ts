@@ -66,7 +66,8 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
         today: '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
         positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: 0, today_sell_count: 0,
         week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
-        month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: false, stocks: [] },
+        month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: true, date: '2026-11-30', read_at: '2026-11-30T00:32:00Z',
+          stocks: [{ theme_code: '552', theme_name: '반도체_후공정', symbol: '123456', name: '예시 대장주', turnover_krw: '82700000000', change_pct: '-1.25' }] },
         themes: month === '2026-11' ? [{ date: '2026-11-03', themes: [{ theme_code: '552', name: '반도체_후공정', change_pct: '7.72', turnover_krw: '614866000000', stock_count: 5, rising_count: 5, main_stocks: 'SFA반도체, 하나마이크론' },
           { theme_code: '430', name: '증권', change_pct: '2.10', turnover_krw: '124058000000', stock_count: 19, rising_count: 15, main_stocks: '키움증권' }] }] : [],
         days: month === '2026-11' ? [{ date: '2026-11-03', realized_pnl_krw: 7200, sell_count: 1, fill_count: 2, journal: (state.journal?.status as string) ?? 'saved' }, { date: '2026-11-04', realized_pnl_krw: null, sell_count: 0, fill_count: 1, journal: null }] : [],
@@ -628,14 +629,14 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(tip).toContainText('11.30 수익률 0.64%')
   await page.keyboard.press('Escape')
   await expect(tip).toHaveCount(0)
-  // The dashboard no longer lists the holdings. Recommendations are not ready, and the newest leading themes stand in the card.
+  // The dashboard no longer lists the holdings. The recommendation uses the stock-level turnover and price change from its dated snapshot.
   await expect(board.getByRole('table', { name: '보유 종목 리스트' })).toHaveCount(0)
   const recommend = board.getByRole('region', { name: '오늘의 추천 종목' })
-  await expect(recommend).toContainText('추천 종목은 준비 중입니다.')
-  await expect(recommend.locator('.theme-list li').first()).toContainText('반도체 후공정')
-  await expect(recommend.locator('.theme-list li').first()).toContainText('6,149억')
-  await expect(recommend.locator('.theme-list li').first()).toContainText('등락률 +7.72%')
-  await expect(recommend.locator('.theme-list h3')).toContainText('09:30까지의 거래대금 순')
+  await expect(recommend).toContainText('11.30 09:32 기준')
+  const leader = recommend.getByRole('row').filter({ hasText: '예시 대장주' })
+  await expect(leader).toContainText('반도체 후공정')
+  await expect(leader).toContainText('827억원')
+  await expect(leader).toContainText('-1.25%')
   // The calendar names the leading themes of a day in its label, and shows the first one where the cell has room.
   await expect(board.getByRole('link', { name: /11월 3일.*주도 테마 반도체_후공정, 증권/ })).toBeVisible()
   if (!test.info().project.name.includes('mobile')) {

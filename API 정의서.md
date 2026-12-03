@@ -427,7 +427,7 @@
 - **오류**: `404 account_not_found`
 - `week.days[]`의 `return_pct`는 이체한 돈을 뺀 수익률이다. `net_transfer_krw`와 `profit_krw`가 함께 온다.
 - `themes[]`는 그 달의 날마다의 주도 테마다. 09:30까지의 거래대금 순으로 3개까지이고, 최소 거래대금에 못 미치면 빠진다.
-- `recommendations`는 아직 `{ready: false, stocks: []}`다.
+- `recommendations`는 조회 월과 독립적인 최근 09:30 회차의 date, read_at, ready, stocks를 준다. 주도 테마별 거래대금 1위 종목의 거래대금은 현재가 × 누적 거래량 추정치이고 change_pct는 해당 종목의 등락률이다.
 
 ### GET /api/journal/days/{day}
 

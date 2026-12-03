@@ -117,3 +117,32 @@ def test_collect_records_completion_time_and_counts_each_member_once(signed_in, 
         row = db.scalars(select(ThemeDay)).one()
         assert (row.slot, row.read_at, row.turnover_krw) == ("0930", end, 12)
         assert members(db) == {"T": ["005930"]}
+
+
+def test_dashboard_recommends_the_top_member_of_each_ranked_morning_theme(signed_in, fake):
+    assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
+    fake.themes = {
+        "B": ("두번째", 4, [("002222", "둘", 100_000, 500_000)]),
+        "A": ("첫번째", 8, [("001111", "대표 표기", 100_000, 100_000), ("002222", "실제 1위", 100_000, 600_000)]),
+        "C": ("미달", 9, [("003333", "셋", 1, 2)]),
+    }
+    day = now().astimezone(KST).date()
+    at = datetime.combine(day, datetime.min.time(), KST).replace(hour=9, minute=34)
+    with session_factory()() as db:
+        rows = themes.read(db)
+        themes.store(db, day, "0930", rows, read_at=at)
+        themes.store(db, day, "close", rows[:1])
+    rec = signed_in.get("/api/dashboard?month=2025-01").json()["recommendations"]
+    assert rec["ready"] and rec["date"] == day.isoformat() and datetime.fromisoformat(rec["read_at"]) == at
+    assert [(s["theme_code"], s["symbol"], int(s["turnover_krw"]), float(s["change_pct"])) for s in rec["stocks"]] == [
+        ("A", "002222", 60_000_000_000, -1.25), ("B", "002222", 50_000_000_000, -1.25)]
+
+
+def test_recommendations_distinguish_a_legacy_reading_and_a_quiet_session(client):
+    day = now().astimezone(KST).date()
+    row = {"theme_code": "A", "name": "테마", "stock_count": 1, "rising_count": 1, "falling_count": 0, "change_pct": 1, "main_stocks": "이름만 있음"}
+    with session_factory()() as db:
+        for amount, ready in [(80_000_000_000, False), (1, True)]:
+            themes.store(db, day, "0930", [{**row, "turnover_krw": amount}])
+            rec = themes.recommendations(db, day)
+            assert rec["stocks"] == [] and rec["ready"] is ready

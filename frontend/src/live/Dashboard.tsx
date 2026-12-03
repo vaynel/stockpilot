@@ -1,13 +1,13 @@
+import { RecommendedStocks, type RecommendationSnapshot } from '../RecommendedStocks'
 import { WeeklyReturnChart } from '../WeeklyReturnChart'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Crumb } from '../workspace/Frame'
 import { FillTable } from '../FillTable'
-import { Badge } from '../strategy/Table'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { api, explain, tableFill } from './api'
-import type { FillRow, Position } from './api'
+import type { FillRow } from './api'
 import { Icon } from './icons'
 
 interface Day {
@@ -37,7 +37,7 @@ interface Board {
   equity_krw: string | null
   cash_krw: string | null
   stock_value_krw: string | null
-  positions: Position[]
+  recommendations?: RecommendationSnapshot
   // The themes that led each day of the month, at most three a day.
   themes?: { date: string; themes: Theme[] }[]
   today_realized_pnl_krw: string
@@ -270,6 +270,7 @@ export function Dashboard() {
           </div>
         </section>
       )}
+      {board && !board.has_accounts && <RecommendedStocks snapshot={board.recommendations} />}
       {board && board.has_accounts && (
         <>
           <div className="kpi-row">
@@ -309,16 +310,10 @@ export function Dashboard() {
             </section>
           </div>
           <div className="dashboard-middle">
-            <section className="card recommend" aria-labelledby="recommend-title">
-              <div className="section-head">
-                <h2 id="recommend-title">오늘의 추천 종목</h2>
-                <Badge tone="none">준비 중</Badge>
-              </div>
-              <div className="empty-state">
-                <p>추천 종목은 준비 중입니다. 추천 기준을 정하면 이 자리에 오늘의 종목이 나옵니다.</p>
-              </div>
+            <div className="dashboard-research">
+              <RecommendedStocks snapshot={board.recommendations} />
               {latestThemes && (
-                <div className="theme-list">
+                <section className="card theme-list">
                   <h3>
                     주도 테마 <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지의 거래대금 순'}</small>
                   </h3>
@@ -334,9 +329,9 @@ export function Dashboard() {
                       </li>
                     ))}
                   </ol>
-                </div>
+                </section>
               )}
-            </section>
+            </div>
             <Calendar board={board} month={month || board.month} onMonth={setMonth} />
           </div>
           <section className="card recent">

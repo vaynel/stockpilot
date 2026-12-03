@@ -154,7 +154,7 @@ class FakeBrokers:
             if api == "ka90002":
                 if data.get("thema_grp_cd") in self.broken_themes:
                     return httpx.Response(200, json={"return_code": 5, "return_msg": "조회 실패"})
-                return httpx.Response(200, json={"return_code": 0, "thema_comp_stk": [{"stk_cd": code, "stk_nm": name, "cur_prc": f"+{price}", "acc_trde_qty": str(volume)}
+                return httpx.Response(200, json={"return_code": 0, "thema_comp_stk": [{"stk_cd": code, "stk_nm": name, "cur_prc": f"+{price}", "acc_trde_qty": str(volume), "flu_rt": "-1.25"}
                                                                                      for code, name, price, volume in self.themes[data["thema_grp_cd"]][2]]})
         if api == "ka10099":
             return httpx.Response(200, json={"list": self.stocks.get(data.get("mrkt_tp"), []), "return_code": 0}) if request.url.path == "/api/dostk/stkinfo" else httpx.Response(404, json={})

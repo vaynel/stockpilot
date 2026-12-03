@@ -1,0 +1,9 @@
+.recommended-stocks { min-width: 0; }
+.recommended-stocks .section-head { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.recommended-stocks table { width: 100%; min-width: 0; border-collapse: collapse; margin-block: 12px; }
+.recommended-stocks table :is(th, td) { padding: 7px 4px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.recommended-stocks table th:first-child { text-align: left; padding-left: 0; white-space: normal; overflow-wrap: anywhere; }
+.recommended-stocks table :last-child:is(td, th) { padding-right: 0; }
+.recommended-stocks tbody th { font-size: 14px; color: var(--text); font-weight: 400; }
+.recommended-stocks tbody small { display: block; }
+.dashboard-research { display: grid; align-content: start; gap: 16px; min-width: 0; }
