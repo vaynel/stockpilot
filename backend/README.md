@@ -892,8 +892,23 @@ API는 아래와 같다.
 
 ```bash
 cp deploy/stockpilot-backup.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-backup.timer
-docker exec -i stockpilot_postgres pg_restore -U <user> -d stockpilot --clean < /root/backups/stockpilot-YYYYMMDD.pgdump   # 복구
+cp deploy/stockpilot-verify-backup.* /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now stockpilot-verify-backup.timer
+bash scripts/verify-backup.sh
 ```
+
+복원 시험은 일요일 02:00에 최근 일별 덤프를 임시 DB에 복원한다. 표 수, 마이그레이션 버전, 주문과 체결 및 계획의 행 수를 확인한 뒤 임시 DB를 지운다. 특정 덤프를 시험하려면 파일 경로를 인수로 준다.
+
+운영 DB를 복구할 때는 장외에 현재 DB를 별도로 보관하고, 선택한 덤프로 임시 복원 시험을 먼저 마친다. API와 감시를 중지한 뒤 수집 타이머와 DB에 쓰는 작업이 모두 멈췄는지 확인한다. 아래 복원 명령은 운영 DB의 기존 자료를 덤프 시점으로 되돌린다.
+
+```bash
+systemctl stop stockpilot-api stockpilot-trader
+# 수집, 넓은 종목 수집, 리포트 타이머와 실행 중인 작업을 중지한 뒤 복원한다.
+docker exec -i stockpilot_postgres sh -c 'pg_restore -U "$POSTGRES_USER" -d stockpilot --clean --if-exists --exit-on-error --single-transaction' < "$dump"
+```
+
+복원이 성공하면 서비스 코드와 DB 버전을 맞추고 중지했던 서비스를 원래 상태로 돌린다. API 상태와 다음 감시 회차를 확인한다.
 
 ## 백테스트
 

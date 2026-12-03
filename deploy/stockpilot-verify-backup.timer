@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify a StockPilot backup every week
+
+[Timer]
+OnCalendar=Sun *-*-* 02:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
