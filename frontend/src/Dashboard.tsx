@@ -9,7 +9,10 @@ import { ProfitCalendar } from './ProfitCalendar'
 import { useWorkspaceValues } from './workspace/state'
 import { WeeklyReturnChart } from './WeeklyReturnChart'
 
-const sampleWeek = [1, 0.75, 1.42, 1.08, 2].map((return_pct, i) => ({ date: '2026-11-' + (23 + i), return_pct }))
+const sampleWeek = [1, 0.75, 1.42, 1.08, 2].map((return_pct, index) => ({
+  date: '2026-11-' + (23 + index),
+  return_pct,
+}))
 
 export function Dashboard({
   selected,

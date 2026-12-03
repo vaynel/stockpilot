@@ -69,7 +69,8 @@ def usable() -> dict[str, factors.Factor]:
     """The factors a rule may use: those that need nothing but the stock's own daily bars."""
     rng = np.random.default_rng(1)
     close = 10_000 * np.cumprod(1 + rng.normal(0, 0.02, 200))
-    probe = factors.Bars(close, close * 1.01, close * 0.99, close, np.full(200, 1000.0), close * 1000, np.full(200, np.nan))
+    vol = 1000.0 * rng.uniform(0.5, 2.0, 200)
+    probe = factors.Bars(close, close * 1.01, close * 0.99, close, vol, close * vol, np.full(200, np.nan))
     return {f.key: f for f in factors.FACTORS if np.isfinite(f.compute(probe)).any()}
 
 

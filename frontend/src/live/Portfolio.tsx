@@ -167,16 +167,18 @@ export function Portfolio({ route }: { route: string }) {
               ) : <span className="balance-scope-name">전체 계좌</span>}
               <button
                 type="button"
-                className={'icon-button' + (syncing ? ' spinning' : '')}
+                className={'tool-button' + (syncing ? ' spinning' : '')}
                 aria-disabled={syncing}
                 aria-label="잔고 새로 확인"
                 title={'잔고 새로 확인. 마지막 확인 ' + stamp(oldest)}
                 onClick={() => !syncing && sync(scope.filter((a) => a.connection_status !== 'disconnected'))}
               >
                 <Icon name="refresh" />
+                <span>새로 확인</span>
               </button>
-              <a className="icon-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
+              <a className="tool-button" href="#/settings" aria-label="계좌 연결 설정" title="계좌 연결 설정">
                 <Icon name="gear" />
+                <span>계좌 설정</span>
               </a>
               {account && (account.connection_status !== 'connected' || account.environment === 'paper') && (
                 <div className="balance-account-status">
@@ -196,14 +198,16 @@ export function Portfolio({ route }: { route: string }) {
           </section>
           <section className="card portfolio-card" aria-labelledby="holdings-title">
             <div className="section-head holdings-tools">
-              <h2 id="holdings-title">보유 종목</h2>
-              <small role="status">{term ? positions.length + '종목 중 ' + visible.length + '종목' : positions.length + '종목'}</small>
-            </div>
-            {positions.length > 0 && (
-              <div className="work-search">
-                <SearchField value={query} onSearch={setQuery} />
+              <div className="holdings-heading">
+                <h2 id="holdings-title">보유 종목</h2>
+                <small role="status">{term ? positions.length + '종목 중 ' + visible.length + '종목' : positions.length + '종목'}</small>
               </div>
-            )}
+              {positions.length > 0 && (
+                <div className="work-search">
+                  <SearchField value={query} onSearch={setQuery} />
+                </div>
+              )}
+            </div>
             {visible.length ? (
               <DataTable
                 grid

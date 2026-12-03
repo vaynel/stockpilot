@@ -461,9 +461,9 @@ test('a new server: make the first account, connect a broker account, and see it
   await expect(main.getByRole('status')).toHaveText('계좌를 연결하고 잔고를 확인했습니다. 키움 주계좌')
   const row = main.getByRole('listitem', { name: '키움 주계좌' })
   await expect(row).toContainText('연결됨')
-  // What is done to an account is an icon on its own row, with its name for assistive technology and in the tooltip.
+  // What is done to an account is a labeled action button on its own row, aligned on one line at equal height.
   for (const name of ['연결 확인 키움 주계좌', '키 교체 키움 주계좌', '연결 해제 키움 주계좌']) await expect(row.getByRole('button', { name })).toBeVisible()
-  const tools = await row.locator('.icon-button').evaluateAll((list) => list.map((el) => el.getBoundingClientRect()).map((r) => [Math.round(r.y), r.width, r.height]))
+  const tools = await row.locator('.tool-button').evaluateAll((list) => list.map((el) => el.getBoundingClientRect()).map((r) => [Math.round(r.y), Math.round(r.height)]))
   expect(new Set(tools.map((t) => t.join())).size).toBe(1)
   await expect(row).toContainText('••••5678')
 
@@ -1894,10 +1894,10 @@ test('rounds: the log lists plans, one opens its decision record, and its replay
   await oneLine(table)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-log-' + test.info().project.name + '.png', fullPage: true })
   // The period is a fetch condition: it applies on 조회 and stays in the address.
-  await main.getByLabel('기간').selectOption('1')
+  await main.getByLabel('시작일').fill('2026-11-30')
   await expect(main.getByText('조회를 누르면 반영됩니다.')).toBeVisible()
   await main.getByRole('button', { name: '조회' }).click()
-  await expect(page).toHaveURL(/#\/log\?days=1$/)
+  await expect(page).toHaveURL(/#\/log\?start=2026-11-30&end=2026-11-30$/)
   await expect(main).toContainText('이 기간에 만든 회차가 없습니다.')
   await page.goto('/#/log')
   await table.getByRole('link', { name: /삼성전자/ }).click()
@@ -2410,6 +2410,9 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   }
   await report.getByText('차트의 값').click()
   await captureReport('stock-report-tablet-')
+  await report.getByRole('button', { name: '상세 지표 보기' }).click()
+  await expect(report.getByRole('heading', { name: /실적과 가치/ })).toBeVisible()
+  await report.getByRole('button', { name: '분석 본문 보기' }).click()
   await report.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/reports/)
 })
@@ -2830,7 +2833,7 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await narrow('전체 64종목')
   await expect(table.locator('tbody tr')).toHaveCount(10)
   // The period of the search bar applies to both lists. A day without candidates says so.
-  await main.getByLabel('기간').selectOption('1')
+  await main.getByLabel('시작일').fill('2026-11-30')
   await main.getByRole('form', { name: '회차 조회' }).getByRole('button', { name: '조회' }).click()
   await expect(card).toContainText('이 기간에 계획이 되지 않은 후보가 없습니다.')
   await expect(card.locator('.list-head > small')).toHaveText('0종목')
@@ -2887,7 +2890,7 @@ test('the plan log lays the fills of automatic orders beside the price the decis
   await expect(page).toHaveURL(/#\/decision\?.*run=31/)
   await page.goBack()
   // The section follows the period of the rounds. A day without fills says so.
-  await main.getByLabel('기간').selectOption('1')
+  await main.getByLabel('시작일').fill('2026-11-30')
   await main.getByRole('button', { name: '조회' }).click()
   await expect(main.getByRole('region', { name: '체결 가격 차이' })).toContainText('이 기간에 자동 주문의 체결이 없습니다.')
 })

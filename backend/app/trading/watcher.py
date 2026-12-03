@@ -144,9 +144,14 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > ENTRY_WAIT and not intent.cancel_requested_at:
             executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
-        # A swing plan is kept until its last day. Before that only its stops can sell it.
+        # A swing plan is kept until its last day. Before that only its stops (or a regime recovery exit) can sell it.
         last_day = planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
-        _maybe_exit(db, plan, day, last, closing if last_day else SLOTS + 1, moment, tradable)
+        exit_slot = closing if last_day else SLOTS + 1
+        if not last_day and plan.version_id and local.date() > plan.trade_date:
+            early = _market_off_exit_slot(db, plan, feed_)
+            if early is not None:
+                exit_slot = early
+        _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
         if last_day and not tradable:
             _warn(db, plan, f"left_over:{local.date()}", "마감 뒤에도 팔지 못한 주식이 남았습니다. 증권사 앱에서 직접 확인하세요.")
     elif plan.state == "exiting":
@@ -198,6 +203,25 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
     executor.send(db, intent.intent_id)
 
 
+def _market_off_exit_slot(db: Session, plan: TradePlan, feed_: Feed) -> int | None:
+    """For regime-switch strategies (`EXIT_ON_MARKET_OFF = True`), returns the open exit slot once market_ok turns False."""
+    version = db.get(StrategyVersion, plan.version_id)
+    if not version:
+        return None
+    strategy = db.get(Strategy, version.strategy_id)
+    if not strategy or not service.STRATEGIES.has(strategy.key):
+        return None
+    module = service.STRATEGIES[strategy.key]
+    if not getattr(module, "EXIT_ON_MARKET_OFF", False) or not hasattr(module, "market_ok"):
+        return None
+    params = module.Params(**version.params)
+    if not module.market_days(params):
+        return None
+    if not module.market_ok(feed_.history(module.MARKET_SYMBOL), params):
+        return slot_of(params.entry_from)
+    return None
+
+
 def _warn(db: Session, plan: TradePlan, key: str, text: str) -> None:
     """Tells the owner, once for a key, that a held plan is not being protected."""
     executor.tell(db, db.get(Account, plan.account_id), "watcher_stalled", plan, text, dedupe=f"plan:{plan.plan_id}:{key}")
@@ -216,6 +240,13 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
     if has_active(db, plan, "exit") or not tradable:
         return
     entry, start = float(plan.avg_entry_krw), None
+    be_act, s2_act, s2_trail = 0.0, 0.0, 0.0
+    if plan.version_id:
+        version = db.get(StrategyVersion, plan.version_id)
+        if version and isinstance(version.params, dict):
+            be_act = float(version.params.get("be_activate_pct") or 0.0)
+            s2_act = float(version.params.get("step2_activate_pct") or 0.0)
+            s2_trail = float(version.params.get("step2_trail_pct") or 0.0)
     # Every minute since the last check is looked at, oldest first. The first check of a plan reads the last minute only:
     # the minutes before it may be from before the shares were bought.
     if plan.watched_at:
@@ -225,11 +256,14 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
     # `known` is the price the decision saw. Without one the order is priced off the entry price, which nobody saw trade.
     reason, price, known = None, entry, None
     highest = float(plan.highest_krw or entry)
+    fixed_stop = entry * (1 - float(plan.stop_pct) / 100)
     for slot in fresh:
-        if day.low[slot] <= entry * (1 - float(plan.stop_pct) / 100):
+        if day.low[slot] <= fixed_stop:
             reason = reason or "stop"
-        elif day.low[slot] <= highest * (1 - float(plan.trail_pct) / 100):
-            reason = reason or "trail"
+        else:
+            stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, float(plan.stop_pct), float(plan.trail_pct), be_act, s2_act, s2_trail)
+            if day.low[slot] <= stop_lvl:
+                reason = reason or stop_kind
         highest = max(highest, float(day.high[slot]))
     if fresh:
         price = known = float(day.close[fresh[-1]])
@@ -240,10 +274,12 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         seen_price = _balance_price(db, plan, moment)
         if seen_price:
             price = known = seen_price
-            if seen_price <= entry * (1 - float(plan.stop_pct) / 100):
+            if seen_price <= fixed_stop:
                 reason = "stop"
-            elif seen_price <= highest * (1 - float(plan.trail_pct) / 100):
-                reason = "trail"
+            else:
+                stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, float(plan.stop_pct), float(plan.trail_pct), be_act, s2_act, s2_trail)
+                if seen_price <= stop_lvl:
+                    reason = stop_kind
             plan.highest_krw = max(highest, seen_price)
         else:
             _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")

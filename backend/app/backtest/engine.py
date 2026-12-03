@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import quantstats as qs
 import vectorbt as vbt
+from numba import njit
 
 from ..config import settings
 from ..market import bars
@@ -68,6 +69,8 @@ class Candidate:
     trail: float
     # The trading days after the entry day that a swing trade may be kept through. Empty for a day trade.
     later: list = field(default_factory=list)
+    # Optional intraday exit slot on the last day of `later` when a regime-switch strategy leaves early (e.g. market recovers).
+    early_exit_slot: int | None = None
     # The minute of the sale at the closing time, counted from the open of the entry day, set when the days are laid out.
     close_slot: int = -1
 
@@ -159,39 +162,98 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                     if skipped is not None:
                         skipped["price_break"] = skipped.get("price_break", 0) + 1
                 elif entry is not None:
-                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), history[i + 1: i + 1 + params.hold_days]))
+                    later = history[i + 1: i + 1 + params.hold_days]
+                    early_slot = None
+                    if rising is not None and getattr(strategy, "EXIT_ON_MARKET_OFF", False):
+                        for k, later_day in enumerate(later):
+                            if not rising.get(later_day.day, False):
+                                later = later[:k + 1]
+                                early_slot = slot_of(params.entry_from)
+                                break
+                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot))
             if progress:
                 progress(n, len(symbols))
     return found, days_seen
 
 
+@njit(cache=True)
+def _profit_stop_slot(open_: np.ndarray, high: np.ndarray, low: np.ndarray, close: np.ndarray, entry_idx: int,
+                      slip_ratio: float, stop_pct: float, trail_pct: float,
+                      be_act: float, be_buf: float, s2_act: float, s2_trail: float) -> tuple[int, float]:
+    """First traded minute after entry that touches the active fixed stop, breakeven floor, base trail or step-2 trail."""
+    raw_ep = open_[entry_idx]
+    if np.isnan(raw_ep) or raw_ep <= 0.0:
+        return -1, np.nan
+    ep = raw_ep * (1.0 + slip_ratio)
+    fixed_stop = ep * (1.0 - stop_pct / 100.0)
+    be_trigger = ep * (1.0 + be_act / 100.0) if be_act > 0.0 else 0.0
+    be_floor = ep * (1.0 + be_buf / 100.0)
+    s2_trigger = ep * (1.0 + s2_act / 100.0) if s2_act > 0.0 and s2_trail > 0.0 else 0.0
+    highest = high[entry_idx] if not np.isnan(high[entry_idx]) else raw_ep
+    if highest < ep:
+        highest = ep
+    for t in range(entry_idx + 1, len(close)):
+        if np.isnan(close[t]):
+            continue
+        level = fixed_stop
+        if be_act > 0.0 and highest >= be_trigger and be_floor > level:
+            level = be_floor
+        if trail_pct > 0.0:
+            tr_lvl = highest * (1.0 - trail_pct / 100.0)
+            if tr_lvl > level:
+                level = tr_lvl
+        if s2_trigger > 0.0 and highest >= s2_trigger:
+            s2_lvl = highest * (1.0 - s2_trail / 100.0)
+            if s2_lvl > level:
+                level = s2_lvl
+        if low[t] <= level:
+            return t, open_[t] if open_[t] <= level else level
+        if high[t] > highest:
+            highest = high[t]
+    return -1, np.nan
+
+
 def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFrame:
     """vectorbt buys one share of every candidate at the open of its entry minute and sells it by the trailing stop,
-    the fixed stop or the closing time. Returns one row per candidate with the minutes and prices per share.
+    the fixed stop, profit-protection stops (breakeven and step-2 trail) or the closing time. Returns one row per
+    candidate with the minutes and prices per share.
 
-    The trailing stop is vectorbt's own: it follows the highest price since the entry and sells inside the minute that
-    touches it. The fixed stop and the closing time go in as exit signals with their prices.
+    For classic trailing stops vectorbt runs `sl_trail=True` directly. When a strategy uses breakeven protection,
+    2-stage profit locking or disables base trailing (`trail <= 0`), the exact trigger bar is computed bar-by-bar with
+    the same highest-before-bar rule as `app/trading/watcher.py`, and vectorbt handles execution, fees and slippage.
     """
     length = SLOTS * (params.hold_days + 1)
     index = pd.RangeIndex(length)
     frame = lambda rows, kind=float: pd.DataFrame(np.array(rows, dtype=kind).T, index=index)  # noqa: E731
+    be_act = float(getattr(params, "be_activate_pct", 0.0) or 0.0)
+    s2_act = float(getattr(params, "step2_activate_pct", 0.0) or 0.0)
+    s2_trail = float(getattr(params, "step2_trail_pct", 0.0) or 0.0)
+    custom_exit = be_act > 0.0 or (s2_act > 0.0 and s2_trail > 0.0) or any(c.trail <= 0.0 for c in candidates)
     entries, exits, price, trail = [], [], [], []
     series = {name: [c.laid(name, length) for c in candidates] for name in ("open", "high", "low", "close")}
     for n, c in enumerate(candidates):
-        open_, low, traded = series["open"][n], series["low"][n], ~np.isnan(series["close"][n])
+        open_, high, low, close = series["open"][n], series["high"][n], series["low"][n], series["close"][n]
+        traded = ~np.isnan(close)
         buy = np.zeros(length, bool)
         buy[c.entry] = True
         sell = np.zeros(length, bool)
         at = open_.copy()
-        # The fixed stop: the first later minute whose low reaches it. A gap below it, as over a night, sells at the open.
-        level = open_[c.entry] * (1 - c.stop / 100)
-        hit = np.flatnonzero(low[c.entry + 1:] <= level)
-        if len(hit):
-            first = c.entry + 1 + int(hit[0])
-            sell[first], at[first] = True, min(level, open_[first])
+        if custom_exit:
+            hit_slot, hit_price = _profit_stop_slot(open_, high, low, close, c.entry, account.slippage_pct / 100.0,
+                                                    c.stop, c.trail, be_act, sb.BE_BUFFER_PCT, s2_act, s2_trail)
+            if hit_slot > c.entry:
+                sell[hit_slot], at[hit_slot] = True, hit_price
+        else:
+            # The fixed stop: the first later minute whose low reaches it. A gap below it, as over a night, sells at the open.
+            level = open_[c.entry] * (1 - c.stop / 100)
+            hit = np.flatnonzero(low[c.entry + 1:] <= level)
+            if len(hit):
+                first = c.entry + 1 + int(hit[0])
+                sell[first], at[first] = True, min(level, open_[first])
         # The closing time of the last day the position may be kept: the first traded minute at or after it, at its
         # open. It wins over a stop in the same minute. Near the end of the stored days the last day comes sooner.
-        closing = SLOTS * len(c.later) + slot_of(params.exit_time)
+        day_close_slot = c.early_exit_slot if c.early_exit_slot is not None else slot_of(params.exit_time)
+        closing = SLOTS * len(c.later) + day_close_slot
         late = np.flatnonzero(traded[max(closing, c.entry + 1):])
         if len(late):
             first = max(closing, c.entry + 1) + int(late[0])
@@ -200,12 +262,13 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
             # The stored days end before the closing time. The last price known stands for the sale.
             final = int(np.flatnonzero(traded)[-1])
             if final > c.entry:
-                sell[final], at[final], c.close_slot = True, series["close"][n][final], final
+                sell[final], at[final], c.close_slot = True, close[final], final
         entries.append(buy), exits.append(sell), price.append(at), trail.append(np.full(length, c.trail / 100))
+    kwargs = {"sl_stop": np.nan, "sl_trail": False} if custom_exit else {"sl_stop": frame(trail), "sl_trail": True, "stop_entry_price": "FillPrice", "stop_exit_price": "StopMarket"}
     portfolio = vbt.Portfolio.from_signals(
         close=frame(series["close"]), open=frame(series["open"]), high=frame(series["high"]), low=frame(series["low"]),
         entries=frame(entries, bool), exits=frame(exits, bool), price=frame(price), size=1, size_type="amount", init_cash=1e12,
-        fees=account.fee_pct / 100, slippage=account.slippage_pct / 100, sl_stop=frame(trail), sl_trail=True, stop_entry_price="FillPrice", stop_exit_price="StopMarket", freq="1min")
+        fees=account.fee_pct / 100, slippage=account.slippage_pct / 100, freq="1min", **kwargs)
     records = portfolio.trades.records
     return pd.DataFrame({"col": records["col"], "entry": records["entry_idx"], "exit": records["exit_idx"], "entry_price": records["entry_price"], "exit_price": records["exit_price"],
                          "pnl": records["pnl"]}).set_index("col")
@@ -258,8 +321,9 @@ def run(symbols: list[str], start: date, end: date, params, account: Account = A
             skip("cash" if cash < fill.entry_price else "size")
             continue
         exit_slot = int(fill.exit)
-        # vectorbt took the broker fee on both sides. The tax on the sale is taken here.
-        net = (fill.pnl - fill.exit_price * account.tax_pct / 100) * qty
+        # vectorbt took the broker fee on both sides. The tax on the sale is taken here (0% for tax-exempt ETF rules).
+        tax_pct = 0.0 if getattr(strategy, "TAX_EXEMPT", False) else account.tax_pct
+        net = (fill.pnl - fill.exit_price * tax_pct / 100) * qty
         reason = "time" if exit_slot == c.close_slot else "stop" if fill.exit_price <= stop_price * 1.0001 else "trail"
         sold = c.moment(exit_slot)
         held.append((sold, fill.entry_price * qty, c.symbol))

@@ -218,41 +218,43 @@ export function Journal({ date }: { date: string }) {
         </h1>
       </div>
       <section className="card" aria-labelledby="journal-day">
-        <div className="list-head">
-          <a className="icon-button" href={'#/journal/' + shift(date, -1)} aria-label="이전 날" title="이전 날">
-            <Icon name="prev" />
-          </a>
-          {/* The date is shown once. The heading is also the picker: the date input lies over it. */}
-          <span className="journal-date">
-            <h2 id="journal-day">{title(date)}</h2>
-            <span className="caret" aria-hidden="true">
-              ▾
-            </span>
-            <input
-              ref={picker}
-              type="date"
-              aria-label="날짜 선택"
-              value={date}
-              max={today}
-              onClick={() => {
-                try {
-                  picker.current?.showPicker()
-                } catch {
-                  /* The browser opens its own picker, or the date is typed. */
-                }
-              }}
-              onChange={(e) => e.target.value && e.target.value <= today && (location.hash = '/journal/' + e.target.value)}
-            />
-          </span>
-          {date < today ? (
-            <a className="icon-button" href={'#/journal/' + shift(date, 1)} aria-label="다음 날" title="다음 날">
-              <Icon name="next" />
+        <div className="list-head journal-day-head">
+          <div className="journal-date-nav">
+            <a className="icon-button" href={'#/journal/' + shift(date, -1)} aria-label="이전 날" title="이전 날">
+              <Icon name="prev" />
             </a>
-          ) : (
-            <span className="icon-button disabled" aria-hidden="true">
-              <Icon name="next" />
+            {/* The date is shown once. The heading is also the picker: the date input lies over it. */}
+            <span className="journal-date">
+              <h2 id="journal-day">{title(date)}</h2>
+              <span className="caret" aria-hidden="true">
+                ▾
+              </span>
+              <input
+                ref={picker}
+                type="date"
+                aria-label="날짜 선택"
+                value={date}
+                max={today}
+                onClick={() => {
+                  try {
+                    picker.current?.showPicker()
+                  } catch {
+                    /* The browser opens its own picker, or the date is typed. */
+                  }
+                }}
+                onChange={(e) => e.target.value && e.target.value <= today && (location.hash = '/journal/' + e.target.value)}
+              />
             </span>
-          )}
+            {date < today ? (
+              <a className="icon-button" href={'#/journal/' + shift(date, 1)} aria-label="다음 날" title="다음 날">
+                <Icon name="next" />
+              </a>
+            ) : (
+              <span className="icon-button disabled" aria-hidden="true">
+                <Icon name="next" />
+              </span>
+            )}
+          </div>
           {day && (dirty ? <Badge tone="bad">저장 안 됨</Badge> : day.status !== 'none' && <Badge tone={day.status === 'saved' ? 'ok' : 'none'}>{day.status === 'saved' ? '저장됨' : '작성 중'}</Badge>)}
           {day && (
             <span className="journal-stats">
@@ -277,190 +279,196 @@ export function Journal({ date }: { date: string }) {
             <p className="muted">체결이 없는 날입니다.</p>
           ))}
       </section>
-      {day && symbol && (
-        <section className="card" aria-labelledby="journal-chart-title">
-          <div className="list-head">
-            <h2 id="journal-chart-title">{names.get(symbol) ?? symbol} 차트</h2>
-            <small>종목을 누르면 그 종목의 차트로 바뀝니다</small>
-          </div>
-          {chartError && (
-            <p className="field-error" role="alert">
-              {chartError}
-            </p>
-          )}
-          {!chart && !chartError && <p className="muted">차트를 불러오는 중입니다.</p>}
-          {chart && (chart.bars.length ? <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>)}
-          {chart && chart.fills.length > 0 && (
-            <ul className="trade-list" aria-label={chart.name + ' 체결 요약'}>
-              {chart.fills.map((f, i) => (
-                <li key={i}>
-                  {f.time} <span className={f.side}>{f.side === 'buy' ? '매수' : '매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
       {day && (
-        <section className="card" aria-labelledby="journal-form-title">
-          <form
-            className="work-form"
-            noValidate
-            onSubmit={(event: FormEvent) => {
-              event.preventDefault()
-              save('saved')
-            }}
-          >
-            <div className="list-head">
-              <h2 id="journal-form-title">하루 일지</h2>
-              {day.status !== 'none' && (
-                <button type="button" className="icon-button danger" aria-label="일지 삭제" title="일지 삭제" onClick={() => remover.current?.showModal()}>
-                  <Icon name="trash" />
-                </button>
-              )}
-            </div>
-            {oldNotes.length > 0 && (
-              <ul className="legacy-notes" aria-label="예전에 적은 종목 메모">
-                {oldNotes.map(([code, text]) => (
-                  <li key={code}>
-                    <b>{names.get(code) ?? code}</b> {text} <small>예전에 적은 종목 메모</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {day.legacy_notes.length > 0 && (
-              <ul className="legacy-notes" aria-label="MyFin에서 옮긴 종목 메모">
-                {day.legacy_notes.map((note, i) => (
-                  <li key={i}>
-                    <b>{note.name}</b> {note.text} <small>MyFin에서 옮김</small>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {locked && (
-              // The journal as it was first written. A review is attached to it, so it is read and not edited.
-              <div className="journal-original" role="group" aria-label="처음 쓴 일지">
-                {entry.memo && <p className="journal-written">{entry.memo}</p>}
-                {entry.next_action && (
-                  <p>
-                    <b>다음 거래일에 지킬 한 가지</b> {entry.next_action}
-                  </p>
-                )}
-                <p className="help">작성 {stamp(day.updated_at)}. 사후 복기가 붙은 일지는 고칠 수 없습니다. 처음 쓴 글을 그대로 둡니다.</p>
+        <div className={'journal-workbench' + (symbol ? ' with-chart' : '')}>
+          {symbol && (
+            <section className="card" aria-labelledby="journal-chart-title">
+              <div className="list-head">
+                <h2 id="journal-chart-title">{names.get(symbol) ?? symbol} 차트</h2>
+                <small>종목을 누르면 그 종목의 차트로 바뀝니다</small>
               </div>
-            )}
-            {!locked && (
-              <label>
-                오늘의 매매를 돌아보며
-                <textarea ref={memo} rows={6} maxLength={20000} value={entry.memo} aria-invalid={!!error} aria-describedby={error ? 'journal-error' : undefined} onChange={(e) => change({ ...entry, memo: e.target.value })} />
-              </label>
-            )}
-            {!locked && (
-              <label>
-                다음 거래일에 지킬 한 가지 <span className="optional">(선택)</span>
-                <input type="text" maxLength={500} value={entry.next_action} onKeyDown={noComposingEnter} onChange={(e) => change({ ...entry, next_action: e.target.value })} />
-              </label>
-            )}
-            {error && (
-              <p id="journal-error" className="field-error" role="alert">
-                {error}
+              {chartError && (
+                <p className="field-error" role="alert">
+                  {chartError}
+                </p>
+              )}
+              {!chart && !chartError && <p className="muted">차트를 불러오는 중입니다.</p>}
+              {chart && (chart.bars.length ? <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>)}
+              {chart && chart.fills.length > 0 && (
+                <ul className="trade-list" aria-label={chart.name + ' 체결 요약'}>
+                  {chart.fills.map((f, i) => (
+                    <li key={i}>
+                      {f.time} <span className={f.side}>{f.side === 'buy' ? '매수' : '매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          <section className="card" aria-labelledby="journal-form-title">
+            <form
+              className="work-form"
+              noValidate
+              onSubmit={(event: FormEvent) => {
+                event.preventDefault()
+                save('saved')
+              }}
+            >
+              <div className="list-head journal-form-head">
+                <h2 id="journal-form-title">하루 일지</h2>
+                {day.status !== 'none' && (
+                  <button type="button" className="tool-button compact danger" aria-label="일지 삭제" title="일지 삭제" onClick={() => remover.current?.showModal()}>
+                    <Icon name="trash" />
+                    <span>삭제</span>
+                  </button>
+                )}
+              </div>
+              {oldNotes.length > 0 && (
+                <ul className="legacy-notes" aria-label="예전에 적은 종목 메모">
+                  {oldNotes.map(([code, text]) => (
+                    <li key={code}>
+                      <b>{names.get(code) ?? code}</b> {text} <small>예전에 적은 종목 메모</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {day.legacy_notes.length > 0 && (
+                <ul className="legacy-notes" aria-label="MyFin에서 옮긴 종목 메모">
+                  {day.legacy_notes.map((note, i) => (
+                    <li key={i}>
+                      <b>{note.name}</b> {note.text} <small>MyFin에서 옮김</small>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {locked && (
+                // The journal as it was first written. A review is attached to it, so it is read and not edited.
+                <div className="journal-original" role="group" aria-label="처음 쓴 일지">
+                  {entry.memo && <p className="journal-written">{entry.memo}</p>}
+                  {entry.next_action && (
+                    <p>
+                      <b>다음 거래일에 지킬 한 가지</b> {entry.next_action}
+                    </p>
+                  )}
+                  <p className="help">작성 {stamp(day.updated_at)}. 사후 복기가 붙은 일지는 고칠 수 없습니다. 처음 쓴 글을 그대로 둡니다.</p>
+                </div>
+              )}
+              {!locked && (
+                <label>
+                  오늘의 매매를 돌아보며
+                  <textarea ref={memo} rows={6} maxLength={20000} value={entry.memo} aria-invalid={!!error} aria-describedby={error ? 'journal-error' : undefined} onChange={(e) => change({ ...entry, memo: e.target.value })} />
+                </label>
+              )}
+              {!locked && (
+                <label>
+                  다음 거래일에 지킬 한 가지 <span className="optional">(선택)</span>
+                  <input type="text" maxLength={500} value={entry.next_action} onKeyDown={noComposingEnter} onChange={(e) => change({ ...entry, next_action: e.target.value })} />
+                </label>
+              )}
+              {error && (
+                <p id="journal-error" className="field-error" role="alert">
+                  {error}
+                </p>
+              )}
+              {/* A journal with a review has nothing to save. */}
+              <div className="work-actions" style={locked ? { display: 'none' } : undefined}>
+                {dirty && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    onClick={() => {
+                      keep(date, null)
+                      setEntry(entryOf(day))
+                      setMessage('입력을 되돌렸습니다.')
+                      setError('')
+                    }}
+                  >
+                    되돌리기
+                  </button>
+                )}
+                {day.status !== 'saved' && (
+                  <button type="button" aria-disabled={!!busy || !dirty} onClick={() => dirty && save('draft')}>
+                    {busy === 'draft' ? '저장 중' : '임시 저장'}
+                  </button>
+                )}
+                <button className="primary" aria-disabled={!!busy || (!dirty && day.status === 'saved')}>
+                  {busy === 'saved' ? '저장 중' : '저장'}
+                </button>
+              </div>
+              <p className="work-status" role="status" tabIndex={-1} ref={statusLine}>
+                {message}
               </p>
-            )}
-            {/* A journal with a review has nothing to save. */}
-            <div className="work-actions" style={locked ? { display: 'none' } : undefined}>
-              {dirty && (
-                <button
-                  type="button"
-                  className="quiet"
-                  onClick={() => {
-                    keep(date, null)
-                    setEntry(entryOf(day))
-                    setMessage('입력을 되돌렸습니다.')
-                    setError('')
-                  }}
-                >
-                  되돌리기
-                </button>
-              )}
-              {day.status !== 'saved' && (
-                <button type="button" aria-disabled={!!busy || !dirty} onClick={() => dirty && save('draft')}>
-                  {busy === 'draft' ? '저장 중' : '임시 저장'}
-                </button>
-              )}
-              <button className="primary" aria-disabled={!!busy || (!dirty && day.status === 'saved')}>
-                {busy === 'saved' ? '저장 중' : '저장'}
-              </button>
-            </div>
-            <p className="work-status" role="status" tabIndex={-1} ref={statusLine}>
-              {message}
-            </p>
-          </form>
-        </section>
+            </form>
+          </section>
+        </div>
       )}
       {day && (day.fills.length > 0 || day.status !== 'none') && (
-        <NoteCard
-          id="journal-questions-title"
-          title="복기 질문"
-          path={'/journal/days/' + date + '/questions'}
-          make="복기 질문 만들기"
-          numbered
-          empty="그날의 체결과 메모에서 스스로 답해 볼 질문 서너 개를 만듭니다. 금액과 계좌는 AI에 보내지 않습니다."
-          footer={<p className="help">{day.status === 'saved' ? '답은 아래 사후 복기에 남깁니다.' : '일지를 저장하면 사후 복기에 답을 남길 수 있습니다.'}</p>}
-        />
-      )}
-      {day && day.status === 'saved' && (
-        <section className="card" aria-labelledby="journal-review-title">
-          <div className="list-head">
-            <h2 id="journal-review-title">사후 복기</h2>
-            <small>결과를 확인한 뒤에 배운 점을 덧붙입니다</small>
-          </div>
-          {day.reviews.length > 0 && (
-            <ol className="review-list" aria-label="사후 복기 목록">
-              {day.reviews.map((r) => (
-                <li key={r.review_id}>
-                  <time dateTime={r.created_at}>복기 {stamp(r.created_at)}</time>
-                  <button type="button" className="icon-button danger" aria-label={'복기 삭제 ' + stamp(r.created_at)} title="복기 삭제" onClick={() => (setRemoving(r), reviewRemover.current?.showModal())}>
-                    <Icon name="trash" />
+        <div className={'journal-review-grid' + (day.status === 'saved' ? ' two-col' : '')}>
+          <NoteCard
+            id="journal-questions-title"
+            title="복기 질문"
+            path={'/journal/days/' + date + '/questions'}
+            make="복기 질문 만들기"
+            numbered
+            empty="그날의 체결과 메모에서 스스로 답해 볼 질문 서너 개를 만듭니다. 금액과 계좌는 AI에 보내지 않습니다."
+            footer={<p className="help">{day.status === 'saved' ? '답은 아래 사후 복기에 남깁니다.' : '일지를 저장하면 사후 복기에 답을 남길 수 있습니다.'}</p>}
+          />
+          {day.status === 'saved' && (
+            <section className="card" aria-labelledby="journal-review-title">
+              <div className="list-head">
+                <h2 id="journal-review-title">사후 복기</h2>
+                <small>결과를 확인한 뒤에 배운 점을 덧붙입니다</small>
+              </div>
+              {day.reviews.length > 0 && (
+                <ol className="review-list" aria-label="사후 복기 목록">
+                  {day.reviews.map((r) => (
+                    <li key={r.review_id}>
+                      <time dateTime={r.created_at}>복기 {stamp(r.created_at)}</time>
+                      <button type="button" className="tool-button compact danger" aria-label={'복기 삭제 ' + stamp(r.created_at)} title="복기 삭제" onClick={() => (setRemoving(r), reviewRemover.current?.showModal())}>
+                        <Icon name="trash" />
+                        <span>삭제</span>
+                      </button>
+                      <p>{r.text}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <form className="work-form" noValidate onSubmit={addReview}>
+                <label>
+                  나중에 배운 점
+                  <textarea
+                    ref={reviewBox}
+                    rows={3}
+                    maxLength={5000}
+                    value={review}
+                    aria-invalid={!!reviewError}
+                    aria-describedby={reviewError ? 'review-error' : 'review-help'}
+                    onChange={(e) => (setReview(e.target.value), draftReview(date, e.target.value), setReviewError(''), setReviewMessage(''))}
+                  />
+                </label>
+                <p id="review-help" className="help">
+                  {locked ? '복기는 쓴 시각과 함께 따로 남습니다. 하루 일지는 바뀌지 않습니다.' : '복기를 더하면 하루 일지는 처음 쓴 그대로 남고 고칠 수 없습니다. 복기는 쓴 시각과 함께 따로 남습니다.'}
+                </p>
+                {reviewError && (
+                  <p id="review-error" className="field-error" role="alert">
+                    {reviewError}
+                  </p>
+                )}
+                <div className="work-actions">
+                  <button aria-disabled={!!busy}>
+                    {busy === 'review' ? '더하는 중' : '복기 추가'}
                   </button>
-                  <p>{r.text}</p>
-                </li>
-              ))}
-            </ol>
+                </div>
+                {/* The result takes the focus when it appears, so it is rendered only when there is one. */}
+                {reviewMessage && (
+                  <p className="work-status" role="status" tabIndex={-1} ref={reviewStatus}>
+                    {reviewMessage}
+                  </p>
+                )}
+              </form>
+            </section>
           )}
-          <form className="work-form" noValidate onSubmit={addReview}>
-            <label>
-              나중에 배운 점
-              <textarea
-                ref={reviewBox}
-                rows={3}
-                maxLength={5000}
-                value={review}
-                aria-invalid={!!reviewError}
-                aria-describedby={reviewError ? 'review-error' : 'review-help'}
-                onChange={(e) => (setReview(e.target.value), draftReview(date, e.target.value), setReviewError(''), setReviewMessage(''))}
-              />
-            </label>
-            <p id="review-help" className="help">
-              {locked ? '복기는 쓴 시각과 함께 따로 남습니다. 하루 일지는 바뀌지 않습니다.' : '복기를 더하면 하루 일지는 처음 쓴 그대로 남고 고칠 수 없습니다. 복기는 쓴 시각과 함께 따로 남습니다.'}
-            </p>
-            {reviewError && (
-              <p id="review-error" className="field-error" role="alert">
-                {reviewError}
-              </p>
-            )}
-            <div className="work-actions">
-              <button className="primary" aria-disabled={!!busy}>
-                {busy === 'review' ? '더하는 중' : '복기 추가'}
-              </button>
-            </div>
-            {/* The result takes the focus when it appears, so it is rendered only when there is one. */}
-            {reviewMessage && (
-              <p className="work-status" role="status" tabIndex={-1} ref={reviewStatus}>
-                {reviewMessage}
-              </p>
-            )}
-          </form>
-        </section>
+        </div>
       )}
       <dialog ref={reviewRemover} aria-labelledby="review-remove-title">
         <h2 id="review-remove-title">복기 삭제</h2>

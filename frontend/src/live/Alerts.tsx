@@ -168,14 +168,17 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                       {c.enabled ? '켜짐' : '꺼짐'}
                     </button>,
                     <span className="row-tools">
-                      <button type="button" className="icon-button" aria-label={'시험 전송 ' + nameOf(c)} title="시험 전송" disabled={testing === c.channel_id} onClick={() => test(c)}>
+                      <button type="button" className="tool-button compact" aria-label={'시험 전송 ' + nameOf(c)} title="시험 전송" disabled={testing === c.channel_id} onClick={() => test(c)}>
                         <Icon name="send" />
+                        <span className="tool-label">시험 전송</span>
                       </button>
-                      <button type="button" className="icon-button" aria-label={'채널 수정 ' + nameOf(c)} title="채널 수정" onClick={() => open(c)}>
+                      <button type="button" className="tool-button compact" aria-label={'채널 수정 ' + nameOf(c)} title="채널 수정" onClick={() => open(c)}>
                         <Icon name="gear" />
+                        <span className="tool-label">수정</span>
                       </button>
-                      <button type="button" className="icon-button danger" aria-label={'채널 삭제 ' + nameOf(c)} title="채널 삭제" onClick={() => (setRemoving(c), removeDialog.current?.showModal())}>
+                      <button type="button" className="tool-button compact danger" aria-label={'채널 삭제 ' + nameOf(c)} title="채널 삭제" onClick={() => (setRemoving(c), removeDialog.current?.showModal())}>
                         <Icon name="trash" />
+                        <span className="tool-label">삭제</span>
                       </button>
                     </span>,
                   ],
@@ -212,8 +215,9 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                     // Only a message that failed can be sent again. The other rows keep the cell empty.
                     n.status === 'failed' ? (
                       <span className="row-tools">
-                        <button type="button" className="icon-button" aria-label={'다시 보내기 ' + (kindNames[n.kind]?.[0] ?? n.kind) + ' ' + stamp(n.created_at)} title="다시 보내기" disabled={resending === n.notification_id} onClick={() => resend(n)}>
+                        <button type="button" className="tool-button compact" aria-label={'다시 보내기 ' + (kindNames[n.kind]?.[0] ?? n.kind) + ' ' + stamp(n.created_at)} title="다시 보내기" disabled={resending === n.notification_id} onClick={() => resend(n)}>
                           <Icon name="send" />
+                          <span className="tool-label">다시 보내기</span>
                         </button>
                       </span>
                     ) : null,

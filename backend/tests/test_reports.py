@@ -363,3 +363,40 @@ def test_portfolio_index_starts_and_finishes_on_the_account_observation_dates(mo
     assert (result["mine_pct"], result["kospi_pct"], result["excess_pct"]) == (4.0, 3.0, 1.0)
     quotes.remove((thursday, 103))
     assert portfolio.versus_of(None, [1], monday, friday)["kospi_pct"] is None
+
+def test_weekly_report_includes_strategy_breakdown_journal_notes_and_chapter_prose(signed_in, fake, monkeypatch):
+    from app.models import BacktestRun, Strategy, StrategyVersion
+
+    account, monday = connect(signed_in), last_monday()
+    seed_week(account, monday)
+    with session_factory()() as db:
+        user = db.scalar(select(User))
+        strategy = Strategy(key="test:breakout", name="시초 거래량 돌파", description="test", owner_user_id=user.user_id)
+        db.add(strategy)
+        db.flush()
+        version = StrategyVersion(strategy_id=strategy.strategy_id, version_no=2, params={}, status="passed")
+        db.add(version)
+        db.flush()
+        db.add(BacktestRun(
+            user_id=user.user_id, version_id=version.version_id, purpose="formal", status="succeeded",
+            start_date=monday - timedelta(days=60), end_date=monday - timedelta(days=3),
+            universe={}, account={}, criteria={}, metrics={"return_pct": 4.8, "win_rate_pct": 61.5}, verdict="passed",
+        ))
+        db.add(TradePlan(
+            account_id=account, trade_date=monday + timedelta(days=1), symbol="005930",
+            version_id=version.version_id, state="closed", close_reason="trail",
+            budget_krw=300_000, stop_pct=2, trail_pct=3, bought_krw=100_000, sold_krw=105_000,
+        ))
+        db.commit()
+
+    monkeypatch.setattr(service, "start", service.execute)
+    report = signed_in.get("/api/reports/" + signed_in.post("/api/reports", json={"kind": "weekly", "week": monday.isoformat()}).json()["report_id"]).json()
+    strategies = report["facts"]["strategies"]
+    assert len(strategies) == 1
+    assert strategies[0]["strategy_name"] == "시초 거래량 돌파" and strategies[0]["version_no"] == 2
+    assert (strategies[0]["plans"], strategies[0]["bought"], strategies[0]["closed"], strategies[0]["wins"], strategies[0]["losses"]) == (1, 1, 1, 1, 0)
+    assert (strategies[0]["pnl_krw"], strategies[0]["return_pct"], strategies[0]["backtest_return_pct"]) == (5000.0, 5.0, 4.8)
+    assert report["facts"]["journal_notes"] == [{"date": monday.isoformat(), "memo": "급하게 샀다", "next_action": "10시 전에는 직접 사지 않는다", "reviews": []}]
+    assert "목표" in report["body"]["summary"] and "48,000원" in report["body"]["summary"]
+    assert set(report["body"]["chapters"]) == {"performance", "trades", "market", "next"}
+    assert "시초 거래량 돌파" not in report["body"]["summary"]  # summary stays a concise 1-line headline

@@ -1,8 +1,8 @@
 import { RecommendedStocks, type RecommendationSnapshot } from '../RecommendedStocks'
-import { WeeklyReturnChart } from '../WeeklyReturnChart'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import { Crumb } from '../workspace/Frame'
+import { WeeklyReturnChart } from '../WeeklyReturnChart'
 import { FillTable } from '../FillTable'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
@@ -52,7 +52,6 @@ const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일
 const short = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
 const money = (value: string | null) => (value === null ? '미확인' : won(Math.round(Number(value))))
 
-// The change of the total since the last day before this week, one point per day.
 // A month of realized profit. A day opens the fills of that day.
 function Calendar({ board, month, onMonth }: { board: Board; month: string; onMonth: (month: string) => void }) {
   const today = board.today
@@ -299,7 +298,7 @@ export function Dashboard() {
                 <h2>이번 주 수익률</h2>
                 {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
               </div>
-              {week.some(d => d.return_pct !== null) && board.week.base_equity_krw ? <WeeklyReturnChart days={week} goal={goal} /> : <p className="muted">이번 주 잔고 기록이 아직 없습니다.</p>}
+              {week.some(day => day.return_pct !== null) && board.week.base_equity_krw ? <WeeklyReturnChart days={week} goal={goal} baseEquity={board.week.base_equity_krw} /> : <p className="muted">이번 주 수익률을 계산할 잔고 기록이 아직 없습니다.</p>}
               <div className="kpi-foot">
                 <small>{board.week.start === board.today ? short(board.today) : short(board.week.start) + ' ~ ' + short(board.today)}</small>
                 <small>
@@ -310,25 +309,33 @@ export function Dashboard() {
             </section>
           </div>
           <div className="dashboard-middle">
-            <div className="dashboard-research">
+            <div className="dashboard-side">
               <RecommendedStocks snapshot={board.recommendations} />
               {latestThemes && (
-                <section className="card theme-list">
-                  <h3>
-                    주도 테마 <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지의 거래대금 순'}</small>
-                  </h3>
-                  <ol>
-                    {latestThemes.themes.map((t) => (
-                      <li key={t.theme_code}>
-                        <strong>{t.name.replaceAll('_', ' ')}</strong>
-                        <span>{eok(t.turnover_krw)}</span>
-                        <small>
-                          등락률 <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>, {t.stock_count}종목 중 {t.rising_count}종목 상승
-                          {t.main_stocks ? ', ' + t.main_stocks : ''}
-                        </small>
-                      </li>
-                    ))}
-                  </ol>
+                <section className="card themes-card" aria-labelledby="themes-title">
+                  <div className="section-head">
+                    <h2 id="themes-title">주도 테마</h2>
+                    <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지의 거래대금 순'}</small>
+                  </div>
+                  <div className="theme-list">
+                    <ol>
+                      {latestThemes.themes.map((t, index) => (
+                        <li key={t.theme_code}>
+                          <span className="theme-rank" aria-hidden="true">{index + 1}</span>
+                          <div className="theme-body">
+                            <div className="theme-top">
+                              <strong>{t.name.replaceAll('_', ' ')}</strong>
+                              <span className="theme-turnover">{eok(t.turnover_krw)}</span>
+                            </div>
+                            <small>
+                              등락률 <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>, {t.stock_count}종목 중 {t.rising_count}종목 상승
+                              {t.main_stocks ? ', ' + t.main_stocks : ''}
+                            </small>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
                 </section>
               )}
             </div>

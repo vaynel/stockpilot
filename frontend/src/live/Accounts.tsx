@@ -160,18 +160,19 @@ export function Accounts({ params }: { params: URLSearchParams }) {
                       {connected && (
                         <button
                           type="button"
-                          className={'icon-button' + (doing('check') ? ' spinning' : '')}
+                          className={'tool-button' + (doing('check') ? ' spinning' : '')}
                           aria-disabled={!!working}
                           aria-label={'연결 확인 ' + a.account_alias}
                           title={'연결 확인. 마지막 잔고 확인 ' + stamp(a.last_successful_sync_at)}
                           onClick={() => !working && act(a, 'check', () => api('POST', '/accounts/' + a.account_id + '/connection-checks'), a.account_alias + ' 연결을 확인했습니다.')}
                         >
                           <Icon name="check" />
+                          <span>연결 확인</span>
                         </button>
                       )}
                       <button
                         type="button"
-                        className="icon-button"
+                        className="tool-button"
                         aria-label={'입출금 기록 ' + a.account_alias}
                         title="입출금 기록"
                         onClick={() => {
@@ -180,13 +181,15 @@ export function Accounts({ params }: { params: URLSearchParams }) {
                         }}
                       >
                         <Icon name="transfer" />
+                        <span>입출금</span>
                       </button>
-                      <button type="button" className="icon-button" disabled={!!working} aria-label={(connected ? '키 교체 ' : '키 다시 등록 ') + a.account_alias} title={connected ? '키 교체' : '키 다시 등록'} onClick={() => open(a)}>
+                      <button type="button" className="tool-button" disabled={!!working} aria-label={(connected ? '키 교체 ' : '키 다시 등록 ') + a.account_alias} title={connected ? '키 교체' : '키 다시 등록'} onClick={() => open(a)}>
                         <Icon name="key" />
+                        <span>{connected ? '키 교체' : '키 등록'}</span>
                       </button>
                       <button
                         type="button"
-                        className="icon-button danger"
+                        className="tool-button danger"
                         disabled={!!working}
                         aria-label={(connected ? '연결 해제 ' : '계좌 삭제 ') + a.account_alias}
                         title={connected ? '연결 해제' : '계좌 삭제'}
@@ -196,6 +199,7 @@ export function Accounts({ params }: { params: URLSearchParams }) {
                         }}
                       >
                         <Icon name={connected ? 'unlink' : 'trash'} />
+                        <span>{connected ? '연결 해제' : '계좌 삭제'}</span>
                       </button>
                     </span>
                   </div>

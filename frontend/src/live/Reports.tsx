@@ -75,6 +75,26 @@ interface AutoReview {
   auto: { bought_stocks?: { symbol: string; name: string; buy_days: string[] }[]; buy_symbols: number; plan_symbols: number; exit_count: number; realized_pnl_krw: number | null }
 }
 
+interface StrategyPerf {
+  version_id: string
+  strategy_name: string
+  version_no: number
+  plans: number
+  bought: number
+  closed: number
+  wins: number
+  losses: number
+  pnl_krw: number | null
+  return_pct: number | null
+  backtest_return_pct: number | null
+  backtest_win_rate_pct: number | null
+}
+interface JournalNote {
+  date: string
+  memo: string
+  next_action: string
+  reviews?: string[]
+}
 interface WeeklyFacts {
   auto_review?: AutoReview
   week: { start: string; end: string; until: string; label: string; complete: boolean }
@@ -120,13 +140,25 @@ interface WeeklyFacts {
     rows?: { symbol?: string; method?: string; name: string; date: string; return_pct: number | null; pnl_krw: number | null }[]
   }
   plans: { total: number; bought: number; open: number; missed_line: number; chased: number; other: number; exits: Record<string, number>; account_stops: number; watcher_stalls: number }
+  strategies?: StrategyPerf[]
+  journal_notes?: JournalNote[]
   journal: { date: string; next_action: string }[]
   next: { news_schedule?: { label: string; note: string; items: { date: string; label: string; source: Article }[] }; start: string; schedule: { date: string; label: string }[]; night_futures_pct: number | null; carry?: { date: string; equity_krw: number | null; cash_pct: number | null } | null }
 }
+export interface ReportSource {
+  kind: string
+  title: string
+  url: string
+  date: string | null
+  source: string | null
+  symbol?: string | null
+  about?: string | null
+  used?: boolean | null
+}
 export interface ReportDetail extends ReportRow {
   facts: WeeklyFacts | null
-  body: ({ titles?: Record<string, string> } & Record<string, unknown>) | null
-  sources: unknown[] | null
+  body: ({ titles?: Record<string, string>; summary?: string; chapters?: Record<string, string> } & Record<string, unknown>) | null
+  sources: ReportSource[] | null
   checks: unknown[] | null
   warnings: string[] | null
   writer: string | null
@@ -980,9 +1012,11 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
   }, [selectedTab, report.report_id])
   return (
     <article className="weekly-report weekly-brief" aria-label="주간 운용 본문">
+      {report.body?.summary && <p className="wb-prose">{report.body.summary}</p>}
       <WeeklyLeaders f={f} analysis={analysis} />
       <section className="wb-chapter" id="weekly-result" aria-labelledby="wb-result">
         <h2 id="wb-result">계좌에 남은 성과</h2>
+        {report.body?.chapters?.performance && <p>{report.body.chapters.performance}</p>}
         <p className="wb-prose wb-verdict">{headline}</p>
         <p>{known ? '입출금을 제외한 계좌 성과입니다.' : '수익률은 이번 주와 그 전의 계좌 평가 기록이 모두 있어야 계산할 수 있습니다.'}
           {known && goal.goal_pct === null && ' 설정한 주간 목표는 없습니다.'}
@@ -1015,6 +1049,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
       </section>
       <section className="wb-chapter" id="weekly-stocks" aria-labelledby="wb-stocks">
         <h2 id="wb-stocks">보유 종목과 하락 테마</h2>
+        {report.body?.chapters?.market && <p>{report.body.chapters.market}</p>}
         {ranks?.down[0] && <p className="wb-prose">하락 폭이 가장 컸던 테마는 {ranks.down[0].name}입니다. 장 마감 등락률의 주간 합은 {pct(ranks.down[0].change_pct)}였습니다.</p>}
         {!!ranks?.down[0]?.why && ranks.down[0] !== analysis.firstWithNews && <WeeklyReason item={ranks.down[0]} until={f.week.until} compact />}
         {!ranks?.up.length && !ranks?.down.length && !!f.movers.length && legacyMovers}
@@ -1022,13 +1057,45 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
           {holdings && <><h3 className="wr-sub">보유 종목</h3><p className="wb-note">등락은 주초 직전 종가를 기준으로 계산하며, 신규 종목은 매입가를 기준으로 합니다. 평가손익은 취득 이후의 금액입니다.</p>{holdings}</>}
           {reasonNote}
         <div id="weekly-trades"><h3 className="wr-sub">전체 계좌의 청산 매매</h3>
+        {!!f.strategies?.length && (
+          <div className="pr-block">
+            <h3 className="pr-sub">전략별 이번 주 성과</h3>
+            <DataTable
+              grid
+              label="전략별 이번 주 성과"
+              columns={[
+                { label: '전략' },
+                { label: '계획 / 매수', numeric: true, detail: true },
+                { label: '청산 승패', numeric: true },
+                { label: '이번 주 손익', numeric: true },
+                { label: '실전 수익률', numeric: true },
+                { label: '백테스트 수익률', numeric: true, detail: true },
+              ]}
+              rows={f.strategies.map((s) => ({
+                key: s.version_id,
+                cells: [
+                  s.strategy_name + ' v' + s.version_no,
+                  s.plans + '건 / ' + s.bought + '건',
+                  s.closed ? s.wins + '승 ' + s.losses + '패' : '청산 없음',
+                  s.pnl_krw === null ? none : <span className={tone(s.pnl_krw)}>{signedWon(s.pnl_krw)}</span>,
+                  s.return_pct === null ? none : <span className={tone(s.return_pct)}>{pct(s.return_pct, 2)}</span>,
+                  s.backtest_return_pct === null ? none : pct(s.backtest_return_pct, 1),
+                ],
+              }))}
+            />
+          </div>
+        )}
+
+        {report.body?.chapters?.trades && <p>{report.body.chapters.trades}</p>}
         {!onlyAuto && <p className="wb-prose">{trades.count ? '이번 주에 청산한 매매는 ' + trades.count + '건입니다.' + (trades.pnl_krw != null ? ' 실현손익은 ' + signedWon(trades.pnl_krw) + '입니다.' : '') : '이번 주에 청산한 매매가 없습니다.'}</p>}
         {!onlyAuto && !!trades.count && <p className="wb-note">청산 손익은 매도가 끝난 거래만 합산합니다. 보유 중인 종목의 평가손익은 위의 보유 종목에서 볼 수 있습니다.</p>}
         {(trades.count > 0 || plans.total > 0 || plans.account_stops > 0 || plans.watcher_stalls > 0) && <>{tradeNotes}<details className="wb-evidence"><summary>매매 성적과 개별 청산 내역</summary><div className="wb-market-grid"><div>{tradeStats}</div><div>{tradeList}</div></div></details></>}</div>
       </section>
       <section className="wb-chapter" id="weekly-next" aria-labelledby="wb-next">
         <h2 id="wb-next">다음 주 확인할 일</h2>
+        {report.body?.chapters?.next && <p>{report.body.chapters.next}</p>}
         {analysis.next && <p className="wb-prose">{analysis.next}</p>}
+        {f.journal_notes?.map(note => <div key={note.date}><b>{short(note.date)}</b><p>{note.memo}</p>{note.reviews?.map((line, i) => <p key={i}>{line}</p>)}</div>)}
         {nextPart}
       </section>
       {foot}

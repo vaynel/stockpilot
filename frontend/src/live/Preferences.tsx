@@ -48,46 +48,71 @@ export function Goal({ params }: { params: URLSearchParams }) {
   }
   return (
     <Frame screen="goal" title="주간 목표 설정" params={params} caption="모든 계좌의 합계에 적용됩니다">
-      <section className="card form-card" aria-labelledby="goal-title">
-        <h2 id="goal-title">
-          주간 목표 수익률 {saved !== undefined && <Badge tone={saved === null ? 'none' : 'ok'}>{saved === null ? '목표 없음' : '적용 중 ' + saved.toFixed(2) + '%'}</Badge>}
-        </h2>
-        <form className="work-form" noValidate onSubmit={save}>
-          <label>
-            목표 수익률 (%)
-            <input
-              ref={field}
-              type="text"
-              inputMode="decimal"
-              placeholder="3.00"
-              value={grouped(target)}
-              disabled={saved === undefined}
-              aria-invalid={!!error}
-              aria-describedby={(error ? 'goal-error ' : '') + 'goal-help'}
-              onChange={(e) => (setTarget(ungrouped(e.target.value)), setError(''), setMessage(''))}
-            />
-          </label>
-          {error && (
-            <p id="goal-error" className="field-error" role="alert">
-              {error}
+      <div className="goal-layout">
+        <section className="card" aria-labelledby="goal-title">
+          <h2 id="goal-title">
+            주간 목표 수익률 {saved !== undefined && <Badge tone={saved === null ? 'none' : 'ok'}>{saved === null ? '목표 없음' : '적용 중 ' + saved.toFixed(2) + '%'}</Badge>}
+          </h2>
+          <form className="work-form" noValidate onSubmit={save}>
+            <label>
+              목표 수익률 (%)
+              <input
+                ref={field}
+                type="text"
+                inputMode="decimal"
+                placeholder="3.00"
+                value={grouped(target)}
+                disabled={saved === undefined}
+                aria-invalid={!!error}
+                aria-describedby={(error ? 'goal-error ' : '') + 'goal-help'}
+                onChange={(e) => (setTarget(ungrouped(e.target.value)), setError(''), setMessage(''))}
+              />
+            </label>
+            {error && (
+              <p id="goal-error" className="field-error" role="alert">
+                {error}
+              </p>
+            )}
+            <p id="goal-help" className="help">
+              {base === null
+                ? '지난주 말의 잔고 기록이 없어 금액으로 바꿔 보여 줄 수 없습니다. 이체한 돈은 수익으로 세지 않습니다.'
+                : '지난주 말 운용 자산 ' + won(base) + ' 기준으로 ' + (Number.isFinite(number) && number > 0 ? won(Math.round((base * number) / 100)) : '0원') + '입니다. 이체한 돈은 수익으로 세지 않습니다.'}
             </p>
-          )}
-          <p id="goal-help" className="help">
-            {base === null
-              ? '지난주 말의 잔고 기록이 없어 금액으로 바꿔 보여 줄 수 없습니다. 이체한 돈은 수익으로 세지 않습니다.'
-              : '지난주 말 운용 자산 ' + won(base) + ' 기준으로 ' + (Number.isFinite(number) && number > 0 ? won(Math.round((base * number) / 100)) : '0원') + '입니다. 이체한 돈은 수익으로 세지 않습니다.'}
+            <div className="work-actions">
+              <button className="primary" disabled={saved === undefined}>
+                목표 저장
+              </button>
+            </div>
+          </form>
+          <p className="work-status" role="status">
+            {message}
           </p>
-          <div className="work-actions">
-            <a href="#/dashboard">대시보드의 이번 주 수익률</a>
-            <button className="primary" disabled={saved === undefined}>
-              목표 저장
-            </button>
-          </div>
-        </form>
-        <p className="work-status" role="status">
-          {message}
-        </p>
-      </section>
+        </section>
+        <section className="card goal-summary" aria-labelledby="goal-preview-title">
+          <h2 id="goal-preview-title">목표 금액 미리보기</h2>
+          <dl className="work-facts">
+            <div>
+              <dt>기준 운용 자산 (지난주 말)</dt>
+              <dd>{base === null ? '기록 없음' : won(base)}</dd>
+            </div>
+            <div>
+              <dt>입력한 주간 목표</dt>
+              <dd>{Number.isFinite(number) && number > 0 ? number.toFixed(2) + '%' : '목표 없음'}</dd>
+            </div>
+            <div>
+              <dt>목표 수익 금액</dt>
+              <dd className="goal-preview-amount">
+                {base === null ? '계산 불가' : Number.isFinite(number) && number > 0 ? won(Math.round((base * number) / 100)) : '0원'}
+              </dd>
+            </div>
+          </dl>
+          <p className="goal-link-row">
+            <a className="text-link" href="#/dashboard">
+              대시보드의 이번 주 수익률
+            </a>
+          </p>
+        </section>
+      </div>
     </Frame>
   )
 }
@@ -357,16 +382,19 @@ export function Services({ params }: { params: URLSearchParams }) {
                 ) : (
                   <span className="row-tools">
                     {/* An agent has no key to enter: checking it once is what connects it. Its slot stays, so the tools of every row line up. */}
-                    <button type="button" className="icon-button" aria-label={s.name + (s.configured ? ' 키 바꾸기' : ' 키 입력')} title={s.configured ? '키 바꾸기' : '키 입력'} onClick={() => open(s)}
+                    <button type="button" className="tool-button compact" aria-label={s.name + (s.configured ? ' 키 바꾸기' : ' 키 입력')} title={s.configured ? '키 바꾸기' : '키 입력'} onClick={() => open(s)}
                       style={s.access === 'agent' ? { visibility: 'hidden' } : undefined} disabled={s.access === 'agent'}>
                       <Icon name="key" />
+                      <span className="tool-label">{s.configured ? '키 변경' : '키 입력'}</span>
                     </button>
-                    <button type="button" className="icon-button" aria-label={s.name + ' 연결 확인'} title={busy === s.provider ? '확인하는 중' : '연결 확인'} disabled={(s.access === 'agent' ? !s.installed : !s.configured) || busy === s.provider}
+                    <button type="button" className="tool-button compact" aria-label={s.name + ' 연결 확인'} title={busy === s.provider ? '확인하는 중' : '연결 확인'} disabled={(s.access === 'agent' ? !s.installed : !s.configured) || busy === s.provider}
                       onClick={() => act(s, () => api('POST', '/settings/service-keys/' + s.provider + '/checks'), s.access === 'agent' ? s.name + '가 답했습니다. 사용할 AI로 고를 수 있습니다.' : s.name + '가 저장한 키를 받아 주었습니다.')}>
                       <Icon name="refresh" />
+                      <span className="tool-label">확인</span>
                     </button>
-                    <button type="button" className="icon-button danger" aria-label={s.name + (s.access === 'agent' ? ' 연결 해제' : ' 키 삭제')} title={s.access === 'agent' ? '연결 해제' : '키 삭제'} disabled={!s.configured || busy === s.provider} onClick={() => (setRemoving(s), removeDialog.current?.showModal())}>
+                    <button type="button" className="tool-button compact danger" aria-label={s.name + (s.access === 'agent' ? ' 연결 해제' : ' 키 삭제')} title={s.access === 'agent' ? '연결 해제' : '키 삭제'} disabled={!s.configured || busy === s.provider} onClick={() => (setRemoving(s), removeDialog.current?.showModal())}>
                       <Icon name="trash" />
+                      <span className="tool-label">{s.access === 'agent' ? '해제' : '삭제'}</span>
                     </button>
                   </span>
                 ),

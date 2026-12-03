@@ -1,3 +1,5 @@
+import { ReportView } from './ReportView'
+import { StockIndicators } from './StockIndicators'
 import type { ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
@@ -324,7 +326,7 @@ export function StockReport({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="stockReport" title={report?.title ?? '종목 분석 리포트'} params={params} caption={caption}>
       <ReportState report={report} failed={failed} none={nothing} name="종목 리포트" />
-      {ready && <Stock report={report} />}
+      {ready && <ReportView key={report.report_id} article={report.body?.lines ? <Stock report={report} /> : undefined} indicators={<StockIndicators report={report} />} />}
     </Frame>
   )
 }

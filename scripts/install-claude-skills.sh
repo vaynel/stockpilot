@@ -57,12 +57,38 @@ install_skill ui-ux-pro-max nextlevelbuilder/ui-ux-pro-max-skill 11ca2b3bdd55564
 install_skill impeccable pbakaus/impeccable 2fc5e1459efbbf06d92c7306517c286bf12490cf .claude/skills/impeccable
 install_skill interface-design Dammyjay93/interface-design 2f9be3206855bcb2d1d0af262c8bae25cba6658d .claude/skills/interface-design
 install_skill playwright-cli microsoft/playwright-cli dc5f4d5616ab5a28ded12fd7101a4d49bd59a820 skills/playwright-cli
-install_skill web-design-guidelines vercel-labs/agent-skills ba46938889d4e58635362fb8f618e1178ac3ec46 skills/web-design-guidelines
-install_skill design-system-starter softaworks/agent-toolkit 3027f20f3181758385a1bb8c022d4041dfb4de84 skills/design-system-starter
+vercel_revision=ba46938889d4e58635362fb8f618e1178ac3ec46
+install_skill web-design-guidelines vercel-labs/agent-skills "$vercel_revision" skills/web-design-guidelines
+install_skill react-best-practices vercel-labs/agent-skills "$vercel_revision" skills/react-best-practices
+install_skill composition-patterns vercel-labs/agent-skills 5a37a6329fbad3666c3207392a6a7c0110e92efb skills/composition-patterns
+
+toolkit_revision=3027f20f3181758385a1bb8c022d4041dfb4de84
+install_skill design-system-starter softaworks/agent-toolkit "$toolkit_revision" skills/design-system-starter
+install_skill commit-work softaworks/agent-toolkit "$toolkit_revision" skills/commit-work
+
+install_skill unslop cursor/plugins eb4db2b55b2b7dec3d9282754cddf0a56bf4ff10 pstack/skills/unslop
+
+superpowers_revision=22f0b463e7a5e579904dd6211a520321035526f7
+install_skill finishing-a-development-branch obra/superpowers "$superpowers_revision" skills/finishing-a-development-branch
+install_skill verification-before-completion obra/superpowers "$superpowers_revision" skills/verification-before-completion
+
 install_skill wireframe paperclipai/paperclip dadbc495b3cbdc171fddc40d09aafcc3e9206305 packages/skills-catalog/catalog/bundled/product/wireframe
 
 agents_revision=c96b5f6552dba32e4492307493ee613581430715
 install_skill api-design-principles wshobson/agents "$agents_revision" plugins/backend-development/skills/api-design-principles
 install_skill postgresql-table-design wshobson/agents "$agents_revision" plugins/database-design/skills/postgresql-table-design
 install_skill incident-runbook-templates wshobson/agents "$agents_revision" plugins/incident-response/skills/incident-runbook-templates
+install_skill git-advanced-workflows wshobson/agents "$agents_revision" plugins/developer-essentials/skills/git-advanced-workflows
+install_skill backtesting-frameworks wshobson/agents "$agents_revision" plugins/quantitative-trading/skills/backtesting-frameworks
+install_skill risk-metrics-calculation wshobson/agents "$agents_revision" plugins/quantitative-trading/skills/risk-metrics-calculation
+install_skill fastapi-templates wshobson/agents "$agents_revision" plugins/api-scaffolding/skills/fastapi-templates
+install_skill async-python-patterns wshobson/agents "$agents_revision" plugins/python-development/skills/async-python-patterns
+install_skill python-testing-patterns wshobson/agents "$agents_revision" plugins/python-development/skills/python-testing-patterns
+install_skill python-performance-optimization wshobson/agents "$agents_revision" plugins/python-development/skills/python-performance-optimization
+install_skill sql-optimization-patterns wshobson/agents "$agents_revision" plugins/developer-essentials/skills/sql-optimization-patterns
+install_skill database-migration wshobson/agents "$agents_revision" plugins/framework-migration/skills/database-migration
+install_skill error-handling-patterns wshobson/agents "$agents_revision" plugins/developer-essentials/skills/error-handling-patterns
+install_skill auth-implementation-patterns wshobson/agents "$agents_revision" plugins/developer-essentials/skills/auth-implementation-patterns
+install_skill e2e-testing-patterns wshobson/agents "$agents_revision" plugins/developer-essentials/skills/e2e-testing-patterns
+install_skill github-actions-templates wshobson/agents "$agents_revision" plugins/cicd-automation/skills/github-actions-templates
 install_skill wicked-garden-product-acceptance-criteria mikeparcewski/wicked-garden f96ec1981b8d96345a36e88ffac73630a05d4e3c skills/product/acceptance-criteria

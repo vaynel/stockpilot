@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react'
 import './weekly-inspect.css'
 import { useChartWidth } from './live/useChartWidth'
+import { won } from './orders'
+import { signedWon } from './portfolioData'
 import { scaleLinear } from '@visx/scale'
 import { Circle, Line, LinePath } from '@visx/shape'
 
 interface ReturnDay {
   date: string
   return_pct: number | null
+  equity_krw?: string | null
+  profit_krw?: string | null
 }
 
 const dateLabel = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
 
-export function WeeklyReturnChart({ days, goal }: { days: ReturnDay[]; goal: number | null }) {
+export function WeeklyReturnChart({ days, goal, baseEquity }: { days: ReturnDay[]; goal: number | null; baseEquity?: string | null }) {
   const [parentRef, width] = useChartWidth()
-  const points = [{ label: '지난주 말', value: 0 }, ...days.map(day => ({ label: dateLabel(day.date), value: day.return_pct }))]
+  const points = [
+    { label: '지난주 말', value: 0 as number | null, equity: baseEquity ?? null, profit: null as string | null },
+    ...days.map(day => ({ label: dateLabel(day.date), value: day.return_pct, equity: day.equity_krw ?? null, profit: day.profit_krw ?? null })),
+  ]
   const [hover, setHover] = useState<string | null>(null)
   const [pinned, setPinned] = useState<string | null>(null)
   const active = points.findIndex(point => point.label === (hover ?? pinned))
@@ -80,11 +87,17 @@ export function WeeklyReturnChart({ days, goal }: { days: ReturnDay[]; goal: num
                 tabIndex={index === 0 ? 0 : -1} role="button" aria-pressed={pinned === point.label}
                 aria-label={point.label + ' 수익률 ' + value}
                 onPointerMove={() => setHover(point.label)} onFocus={() => setHover(point.label)}
-                onClick={() => { setPinned(point.label); setHover(point.label) }}
+                onClick={() => {
+                  setPinned(prev => {
+                    const next = prev === point.label ? null : point.label
+                    setHover(next)
+                    return next
+                  })
+                }}
                 onKeyDown={event => {
                   if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault()
-                    setPinned(point.label)
+                    setPinned(prev => prev === point.label ? null : point.label)
                   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
                     event.preventDefault()
                     const next = event.key === 'ArrowLeft' ? event.currentTarget.previousElementSibling : event.currentTarget.nextElementSibling
@@ -95,10 +108,14 @@ export function WeeklyReturnChart({ days, goal }: { days: ReturnDay[]; goal: num
           </g>
         </svg>
       )}
-      {active >= 0 && <div className="weekly-readout" role="tooltip" style={active > end / 2 ? { right: 0 } : { left: 0 }}>
-        {points[active].label} 수익률 {points[active].value === null ? '미확인' : points[active].value.toFixed(2) + '%'}
-        {goal !== null && ' · 목표 ' + goal.toFixed(2) + '%'}
-      </div>}
+      {active >= 0 && (
+        <div className="weekly-readout" role="tooltip" style={active > end / 2 ? { right: 0 } : { left: 0 }}>
+          {points[active].label} 수익률 {points[active].value === null ? '미확인' : points[active].value.toFixed(2) + '%'}
+          {points[active].profit != null && ', 손익 ' + signedWon(Math.round(Number(points[active].profit)))}
+          {points[active].equity != null && ', 평가자산 ' + won(Math.round(Number(points[active].equity)))}
+          {goal !== null && ', 목표 ' + goal.toFixed(2) + '%'}
+        </div>
+      )}
     </div>
   )
 }

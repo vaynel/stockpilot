@@ -1,3 +1,5 @@
+import { ReportView } from './ReportView'
+import { PortfolioIndicators } from './PortfolioIndicators'
 import { ChartBands, chartValue } from '../ChartTooltip'
 import type { ReactNode } from 'react'
 import { useChartWidth } from './useChartWidth'
@@ -256,6 +258,6 @@ export function PortfolioReport({ params }: { params: URLSearchParams }) {
   const ready = report?.status === 'done' && report.kind === 'portfolio' && report.facts && report.body
   return <Frame screen="holdingsReport" title={ready ? report.title : '포트폴리오 종합 리포트'} params={params} caption="">
     <ReportState report={report} failed={failed} none={nothing} name="포트폴리오 리포트" />
-    {ready && <Portfolio report={report} />}
+    {ready && <ReportView key={report.report_id} article={<Portfolio report={report} />} indicators={<PortfolioIndicators report={report} />} />}
   </Frame>
 }

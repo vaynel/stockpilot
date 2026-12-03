@@ -8,7 +8,10 @@ import talib
 
 from ..market.bars import DayBars
 
-__all__ = ["DayBars", "atr_pct", "clamp", "next_traded", "quantity", "stop_pct", "trail_pct", "volume_baseline"]
+__all__ = ["BE_BUFFER_PCT", "DayBars", "atr_pct", "clamp", "exit_stop_level", "next_traded", "quantity", "stop_pct", "trail_pct", "volume_baseline"]
+
+# Breakeven stop sits slightly above entry to cover round-trip fee, slippage and sell tax (~0.33%).
+BE_BUFFER_PCT = 0.35
 
 
 def clamp(value: float, low: float, high: float) -> float:
@@ -20,7 +23,26 @@ def stop_pct(atr_pct: float, p) -> float:
 
 
 def trail_pct(atr_pct: float, p) -> float:
-    return clamp(p.trail_atr_mult * atr_pct, p.trail_min, p.trail_max)
+    return 0.0 if p.trail_atr_mult <= 0 else clamp(p.trail_atr_mult * atr_pct, p.trail_min, p.trail_max)
+
+
+def exit_stop_level(entry: float, highest: float, stop_pct: float, trail_pct: float,
+                    be_activate_pct: float = 0.0, step2_activate_pct: float = 0.0, step2_trail_pct: float = 0.0) -> tuple[float, str]:
+    """Active stop price and exit reason ('stop' or 'trail') from entry price and highest price seen before the current bar."""
+    level, reason = entry * (1 - stop_pct / 100), "stop"
+    if be_activate_pct > 0 and highest >= entry * (1 + be_activate_pct / 100):
+        be_level = entry * (1 + BE_BUFFER_PCT / 100)
+        if be_level > level:
+            level, reason = be_level, "trail"
+    if trail_pct > 0:
+        tr_level = highest * (1 - trail_pct / 100)
+        if tr_level > level:
+            level, reason = tr_level, "trail"
+    if step2_activate_pct > 0 and step2_trail_pct > 0 and highest >= entry * (1 + step2_activate_pct / 100):
+        s2_level = highest * (1 - step2_trail_pct / 100)
+        if s2_level > level:
+            level, reason = s2_level, "trail"
+    return level, reason
 
 
 def atr_pct(history: list[DayBars], days: int) -> float | None:

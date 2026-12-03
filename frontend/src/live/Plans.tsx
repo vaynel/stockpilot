@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
@@ -65,7 +65,10 @@ function outcome(p: PlanRow) {
 }
 const reasonName = (text: string) => closeNames[text] ?? text
 const missingNames: Record<string, string> = { no_version: '직접 만든 계획이라 다시 돌릴 전략 버전이 없습니다.', no_bars: '그날의 분봉이 저장돼 있지 않습니다.' }
-const periods: [string, string][] = [['1', '오늘'], ['7', '최근 7일'], ['30', '최근 30일'], ['90', '최근 90일']]
+const maxPeriodDays = 92
+const isoDate = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '')
+const shiftDate = (base: string, deltaDays: number) => new Date(Date.parse(base + 'T00:00:00Z') + deltaDays * 86_400_000).toISOString().slice(0, 10)
+const spanDays = (start: string, end: string) => Math.round((Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86_400_000)
 
 function Facts({ items }: { items: [string, ReactNode][] }) {
   return (
@@ -119,36 +122,121 @@ function Missing({ screen, title, params, error }: { screen: string; title: stri
 
 // Every plan of the chosen days: what the strategy tried and what came of it.
 export function PlanLog({ params }: { params: URLSearchParams }) {
-  const days = periods.some(([key]) => key === params.get('days')) ? params.get('days')! : '7'
+  const today = kst(new Date().toISOString()).date
+  const defaultStart = shiftDate(today, -6)
+  // Support direct start/end date params, while keeping legacy ?days= links working.
+  const rawStart = isoDate(params.get('start'))
+  const rawEnd = isoDate(params.get('end'))
+  const legacyDays = Number(params.get('days'))
+  let end = rawEnd && rawEnd <= today ? rawEnd : today
+  let start = rawStart || (Number.isInteger(legacyDays) && legacyDays >= 1 && legacyDays <= maxPeriodDays ? shiftDate(end, -(legacyDays - 1)) : defaultStart)
+  if (start > end) start = end
+  if (spanDays(start, end) > maxPeriodDays) start = shiftDate(end, -maxPeriodDays)
+  const range = { start, end }
+  const [draft, setDraft] = useState(range)
+  const [rangeError, setRangeError] = useState('')
+  const startInput = useRef<HTMLInputElement>(null)
+  const endInput = useRef<HTMLInputElement>(null)
+  const errorId = useId()
+  useEffect(() => {
+    setDraft({ start, end })
+    setRangeError('')
+  }, [start, end])
   const [plans, setPlans] = useState<PlanRow[] | null>(null)
   const [error, setError] = useState('')
-  // The days of the period. Both lists of the screen, the rounds and the candidates that never became one, read the same days.
-  const end = kst(new Date().toISOString()).date
-  const range = { start: new Date(Date.parse(end + 'T00:00:00Z') - (Number(days) - 1) * 86_400_000).toISOString().slice(0, 10), end }
   useEffect(() => {
     setPlans(null)
-    const { start, end } = range
+    let current = true
     api<{ plans: PlanRow[] }>('GET', '/trading/plans?start=' + start + '&end=' + end).then(
-      (r) => (setPlans(r.plans), setError('')),
-      (reason) => (setPlans([]), setError(explain(reason))),
+      (r) => current && (setPlans(r.plans), setError('')),
+      (reason) => current && (setPlans([]), setError(explain(reason))),
     )
-  }, [days])
+    return () => {
+      current = false
+    }
+  }, [start, end])
+  const dirty = draft.start !== start || draft.end !== end
+  function applyRange(event: FormEvent) {
+    event.preventDefault()
+    if (!draft.start || !draft.end) {
+      setRangeError('시작일과 종료일을 모두 선택하세요.')
+      ;(draft.start ? endInput : startInput).current?.focus()
+      return
+    }
+    if (draft.start > draft.end) {
+      setRangeError('종료일을 시작일과 같거나 이후로 선택하세요.')
+      endInput.current?.focus()
+      return
+    }
+    if (spanDays(draft.start, draft.end) > maxPeriodDays) {
+      setRangeError('기간은 최대 ' + maxPeriodDays + '일까지 조회할 수 있습니다.')
+      startInput.current?.focus()
+      return
+    }
+    setRangeError('')
+    const query = new URLSearchParams(params)
+    query.delete('days')
+    if (draft.start === defaultStart && draft.end === today) {
+      query.delete('start')
+      query.delete('end')
+    } else {
+      query.set('start', draft.start)
+      query.set('end', draft.end)
+    }
+    location.replace('#/log' + (query.size ? '?' + query : ''))
+  }
   const traded = (plans ?? []).filter((p) => p.entry_qty > 0).length
   return (
-    <Frame screen="log" title="회차 실행 이력" params={params} caption="전략이 하루에 한 종목을 사고파는 시도 한 번이 한 회차입니다">
+    <Frame screen="log" title="회차 실행 이력" params={params} caption="">
       <section className="card" aria-labelledby="plan-log-title">
-        <FilterBar
-          title="회차 조회"
-          label="기간"
-          value={days}
-          options={periods}
-          onApply={(value) => {
-            const query = new URLSearchParams(params)
-            if (value === '7') query.delete('days')
-            else query.set('days', value)
-            location.replace('#/log' + (query.size ? '?' + query : ''))
+        <form
+          className="filterbar date-range-filter"
+          aria-label="회차 조회"
+          noValidate
+          onSubmit={applyRange}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+              setDraft({ start, end })
+              setRangeError('')
+            }
           }}
-        />
+        >
+          <label>
+            시작일
+            <input
+              ref={startInput}
+              type="date"
+              max={today}
+              value={draft.start}
+              aria-invalid={!!rangeError}
+              aria-describedby={rangeError ? errorId : undefined}
+              onChange={(event) => (setDraft((prev) => ({ ...prev, start: event.target.value })), setRangeError(''))}
+            />
+          </label>
+          <label>
+            종료일
+            <input
+              ref={endInput}
+              type="date"
+              max={today}
+              value={draft.end}
+              aria-invalid={!!rangeError}
+              aria-describedby={rangeError ? errorId : undefined}
+              onChange={(event) => (setDraft((prev) => ({ ...prev, end: event.target.value })), setRangeError(''))}
+            />
+          </label>
+          <p className="query-hint" role="status">
+            {dirty ? '조회를 누르면 반영됩니다.' : ''}
+          </p>
+          <button type="submit" className="primary">
+            조회
+          </button>
+          {rangeError && (
+            <p id={errorId} className="date-error" role="alert">
+              {rangeError}
+            </p>
+          )}
+        </form>
         <div className="list-head">
           <h2 id="plan-log-title">회차</h2>
           <small role="status">{plans === null ? '불러오는 중' : plans.length + '건, 매매한 회차 ' + traded + '건'}</small>
