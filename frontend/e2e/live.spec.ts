@@ -3086,3 +3086,28 @@ for (const viewer of [true, false]) {
     expect(requests).toEqual([])
   })
 }
+
+test('관심종목의 최근 추이와 오늘 및 1주 등락률을 같은 행에서 읽는다', async ({ page }) => {
+  const stock = { name: '삼성전자', symbol: '005930', held: true, price_krw: 11000, registered_price_krw: 9500,
+    trend: { points: [{ date: '2026-11-27', price: 12500 }, { date: '2026-12-03', price: 10000 }, { date: '2026-12-04', price: 11000 }],
+      today_pct: 10, week_pct: -12, week_base: '2026-11-27' } }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [{ group_id: '1', name: '반도체', items: [stock] }] })
+  await page.goto('/#/watch')
+  const table = page.getByRole('table', { name: '전체 종목' })
+  const plot = table.getByRole('group', { name: '삼성전자 최근 가격 추이' })
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expect(table.getByText('+10.00%', { exact: true })).toBeVisible()
+    await expect(table.getByText('-12.00%', { exact: true })).toBeVisible()
+    await expect(plot).toBeVisible()
+    expect(await table.locator('..').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
+  await plot.locator('rect').first().focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tooltip')).toHaveText('2026-12-03 10,000원')
+  await plot.locator('rect').last().click()
+  await expect(page.getByRole('tooltip')).toHaveText('2026-12-04 11,000원')
+  await expect(page).toHaveURL(/#\/watch$/)
+  await page.getByRole('combobox', { name: '관심 그룹' }).selectOption('1')
+  await expect(page.getByRole('table', { name: '반도체 종목' }).getByText('-12.00%', { exact: true })).toBeVisible()
+})

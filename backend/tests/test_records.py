@@ -163,3 +163,31 @@ def test_holding_chart_prices_fills_and_current_exit(signed_in):
     assert len(result["sell_lines"]) == 1 and result["sell_lines"][0]["price"] == 81480
     assert not signed_in.get(path, params={"account_ids": [str(other)]}).json()["sell_lines"]
     assert not signed_in.get(path, params={"end": "2020-01-01"}).json()["sell_lines"]
+
+
+def test_watch_price_trend_respects_dates_and_missing_sessions(signed_in, fake, monkeypatch):
+    from datetime import date
+    from app.models import DailyBar, MarketDay
+    from app.routers import records
+
+    today = date(2026, 12, 7)  # Monday; the previous Monday was closed in this fixture.
+    monkeypatch.setattr(records, "now", lambda: datetime(2026, 12, 7, 10, tzinfo=KST))
+    with session_factory()() as db:
+        db.add_all([Stock(symbol=s, name=s) for s in ("AAA111", "BBB222")])
+        db.add(MarketDay(day=date(2026, 11, 30), is_open=False))
+        for s, day, price in [("AAA111", date(2026, 11, 27), 80), ("AAA111", date(2026, 12, 4), 100),
+                               ("BBB222", date(2026, 12, 3), 95)]:
+            db.add(DailyBar(symbol=s, trade_date=day, open_krw=price, high_krw=price, low_krw=price,
+                            close_krw=price, volume=100, turnover_krw=100 * price))
+        db.commit()
+    fake.closes = {"AAA111": (110, "2026-12-07T00:30:00Z")}
+    group = signed_in.post("/api/watch-groups", json={"name": "추이"}).json()
+    url = f"/api/watch-groups/{group['group_id']}/items"
+    items = signed_in.post(url, json={"symbols": ["AAA111", "BBB222"]}).json()["items"]
+    assert items[0]["trend"] == {
+        "points": [{"date": "2026-11-27", "price": 80}, {"date": "2026-12-04", "price": 100}, {"date": today.isoformat(), "price": 110}],
+        "today_pct": 10, "week_pct": 37.5, "week_base": "2026-11-27",
+    }
+    assert items[1]["trend"]["today_pct"] is None and items[1]["trend"]["week_pct"] is None
+    assert signed_in.get("/api/watch-groups").json()["groups"][0]["items"] == items
+    assert signed_in.delete(url + "/BBB222").json()["items"] == items[:1]

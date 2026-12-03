@@ -917,7 +917,9 @@ test('관심 그룹은 직접 만들고 지우며 전략 배정의 대상이 된
   await adding.getByRole('checkbox', { name: /NAVER/ }).check()
   await adding.getByRole('button', { name: '2종목 추가' }).click()
   await expect(page.getByRole('status')).toHaveText('반도체에 추가했습니다. SK하이닉스, NAVER')
-  await expect(page.getByRole('table', { name: '반도체 종목' }).getByRole('row', { name: /SK하이닉스/ })).toContainText('+1.24%')
+  const added = page.getByRole('table', { name: '반도체 종목' }).getByRole('row', { name: /SK하이닉스/ })
+  await expect(added).toContainText('+0.82%') // 245,000 versus the prior close of 243,000.
+  await expect(added).toContainText('+2.08%') // The previous Friday closed at 240,000.
   await page.reload()
   await expect(page.getByRole('heading', { level: 2, name: /반도체/ })).toBeVisible()
   // The new group is a target of an assignment, and a group in use cannot be deleted.

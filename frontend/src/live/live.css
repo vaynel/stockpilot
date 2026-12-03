@@ -958,3 +958,28 @@ main[data-screen="stockReport"] { max-width: 960px; }
 @container (520px < width <= 760px) {
   [aria-labelledby="backtest-runs"] .data-table td a { padding-block: 4px; }
 }
+
+.watch-spark { display: inline-block; width: clamp(44px, 6vw, 80px); height: 24px; vertical-align: middle; overflow: visible; }
+.watch-panel .data-table .numeric { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.watch-panel .cell small.watch-inline-price { display: none; }
+@container (max-width: 760px) {
+  .watch-panel .cell small.watch-code { display: none; }
+  .watch-panel .cell small.watch-inline-price { display: inline; }
+  .watch-panel .data-table-wrap.grid .data-table .col-detail { display: none; }
+  .watch-panel .data-table-wrap.grid .data-table .title { max-width: 10rem; }
+  .watch-panel .data-table-wrap.grid .data-table .title .text-link { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+}
+@container (min-width: 521px) and (max-width: 760px) {
+  .watch-panel .data-table-wrap.grid .data-table tr > :is(:nth-child(2), :nth-child(9)) { display: table-cell; }
+  .watch-panel .cell small.watch-inline-price { display: none; }
+  .watch-panel .cell small.watch-code { display: inline; }
+}
+@container (max-width: 520px) {
+  .watch-panel .data-table-wrap.grid .data-table { table-layout: fixed; width: 100%; }
+  .watch-panel .data-table-wrap.grid th:nth-child(3) { width: 17%; }
+  .watch-panel .data-table-wrap.grid th:nth-child(4),
+  .watch-panel .data-table-wrap.grid th:nth-child(5) { width: 23%; }
+  .watch-panel .data-table-wrap.grid th.end { width: 34px; }
+  .watch-panel .watch-spark { width: 100%; max-width: 80px; }
+  .watch-panel td.title .cell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

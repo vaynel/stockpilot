@@ -8,7 +8,8 @@ import { groupsOf, saveGroups, useWorkspaceValues } from '../workspace/state'
 import type { StockGroup } from '../workspace/state'
 import { SearchField } from '../SearchField'
 import { sampleDate, won } from '../orders'
-import { portfolioFor } from '../portfolioData'
+import { WatchChange, WatchSparkline } from '../live/WatchTrend'
+import { portfolioFor, sampleCloses } from '../portfolioData'
 import { Badge, DataTable, SideMark, none, signClass } from './Table'
 import {
   accounts,
@@ -1361,15 +1362,19 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
             label={current.name + ' 종목'}
             columns={[
               { label: '종목' },
-              { label: '5일 추이', detail: true },
-              { label: '종가', numeric: true },
-              { label: '전일 대비', numeric: true },
+              { label: '최근 추이' },
+              { label: '종가', numeric: true, detail: true },
+              { label: '오늘', numeric: true },
+              { label: '1주 대비', numeric: true },
               { label: '보유', detail: true },
               { label: 'AI 리포트', detail: true },
               { label: '관리', end: true },
             ]}
             rows={rows.map((s) => {
-              const change = (s.change > 0 ? '+' : s.change < 0 ? '−' : '') + Math.abs(s.change).toFixed(2) + '%'
+              const points = sampleCloses(s.code).slice(-20)
+              const latest = points.at(-1)
+              const previous = points.at(-2)
+              const base = points.at(-6) // The example week has five sessions.
               return {
                 key: s.code,
                 cells: [
@@ -1377,9 +1382,10 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
                     <strong>{s.name}</strong>
                     <small>{s.code}</small>
                   </>,
-                  <Spark code={s.code} change={s.change} />,
+                  <WatchSparkline name={s.name} points={points} />,
                   won(s.price),
-                  <span className={signClass(change)}>{change}</span>,
+                  <WatchChange value={latest && previous ? (latest.price / previous.price - 1) * 100 : s.change} basis="전 거래일 종가 대비" />,
+                  <WatchChange value={latest && base ? (latest.price / base.price - 1) * 100 : null} basis={base ? base.date + ' 종가 대비' : '1주 비교 가격 없음'} />,
                   held.has(s.code) ? <Badge tone="none">보유 중</Badge> : none,
                   s.code === '000660' ? (
                     <a className="text-link" href="#/market?from=watch">
@@ -1515,17 +1521,3 @@ function WatchGroup({ params, groups, current }: { params: URLSearchParams; grou
   )
 }
 // Five closes ending at today's change. The example data has one close per stock, so the earlier days are drawn from its code.
-function Spark({ code, change }: { code: string; change: number }) {
-  const seed = [...code].reduce((sum, ch) => sum + ch.charCodeAt(0), 0)
-  const steps = [0, 1, 2, 3].map((i) => (((seed * (i + 3)) % 7) - 3) / 2)
-  const closes = [...steps.map((_, i) => steps.slice(0, i + 1).reduce((a, b) => a + b, 0)), 0]
-  closes[4] = closes[3] + change * 2
-  const low = Math.min(...closes)
-  const span = Math.max(...closes) - low || 1
-  return (
-    <svg className={'spark ' + (change > 0 ? 'buy' : change < 0 ? 'sell' : '')} viewBox="0 0 68 20" role="img" aria-label={'최근 5일 ' + (change > 0 ? '상승' : change < 0 ? '하락' : '보합') + ' 마감'}>
-      <LinePath data={closes} x={(_, i) => i * 16 + 2} y={c => 18 - (c - low) / span * 16} />
-      <ChartBands labels={closes.map((c, i) => (i + 1) + '번째 날 예시 추이 값 ' + c.toFixed(2))} start={2} end={66} height={20} />
-    </svg>
-  )
-}

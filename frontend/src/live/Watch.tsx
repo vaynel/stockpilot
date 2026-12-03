@@ -7,12 +7,14 @@ import { onward } from '../workspace/nav'
 import { ApiError, api, explain, noComposingEnter, stamp } from './api'
 import { Icon } from './icons'
 import type { ReportRow } from './Reports'
+import { WatchChange, WatchSparkline, type WatchTrendData } from './WatchTrend'
 import { WatchStock } from './WatchStock'
 import { StockState } from './StockState'
 
 interface Item {
   symbol: string
   name: string
+  trend?: WatchTrendData | null
   memo: string | null
   registered_price_krw: number | null
   held: boolean
@@ -238,7 +240,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
             <DataTable
               grid
               label={(current?.name ?? '전체') + ' 종목'}
-              columns={[{ label: '종목' }, { label: '현재가', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true }, { label: '보유', detail: true }, { label: 'AI 리포트', detail: true }, ...(editing && current ? [{ label: '관리', end: true }] : [])]}
+              columns={[{ label: '종목' }, { label: '현재가', numeric: true, detail: true }, { label: '최근 추이' }, { label: '오늘', numeric: true }, { label: '1주 대비', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true, detail: true }, { label: '보유', detail: true }, { label: 'AI 리포트', detail: true }, ...(editing && current ? [{ label: '관리', end: true }] : [])]}
               rows={items.map((item) => {
                 const href = '#/watch?' + new URLSearchParams({ ...(current ? { group: current.group_id } : {}), stock: item.symbol })
                 const move = item.price_krw && item.registered_price_krw ? (item.price_krw / item.registered_price_krw - 1) * 100 : null
@@ -248,9 +250,13 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   cells: [
                     <>
                       <a className="text-link" href={href} aria-label={item.name + ' 관심종목 상세'}>{item.name}</a>
-                      <small>{item.symbol}</small> <StockState stock={item} />
+                      <small className="watch-code">{item.symbol}</small>
+                      {item.price_krw != null && <small className="watch-inline-price" aria-label="현재가">{won(Math.round(item.price_krw))}</small>} <StockState stock={item} />
                     </>,
                     item.price_krw ? item.price_at ? <span title={stamp(item.price_at) + ' 분봉의 종가'}>{won(Math.round(item.price_krw))}</span> : won(Math.round(item.price_krw)) : none,
+                    <WatchSparkline name={item.name} points={item.trend?.points ?? []} />,
+                    <WatchChange value={item.trend?.today_pct} basis={item.trend?.today_pct == null ? '오늘 시세 또는 전 거래일 종가 없음' : '전 거래일 종가 대비'} />,
+                    <WatchChange value={item.trend?.week_pct} basis={item.trend?.week_pct == null ? '1주 비교 가격 없음' : item.trend.week_base + ' 종가 대비 ' + item.trend.points.at(-1)?.date + ' 기준'} />,
                     item.registered_price_krw ? won(Math.round(item.registered_price_krw)) : none,
                     move === null ? none : <span className={move > 0 ? 'buy' : move < 0 ? 'sell' : undefined}>{(move > 0 ? '+' : '') + move.toFixed(2) + '%'}</span>,
                     item.held ? <Badge tone="none">보유 중</Badge> : none,
@@ -275,6 +281,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
               <p>{current ? '이 그룹에 종목이 없습니다.' : '등록한 관심종목이 없습니다.'}</p>
             </div>
           )}
+          {!!items.length && <p className="help watch-note">추이는 최근 최대 20거래일의 가격입니다. 오늘은 전 거래일 종가 대비, 1주는 마지막 시세와 7일 전 종가를 비교합니다. 휴장일에는 직전 거래일 종가를 씁니다.</p>}
           {items.some((item) => item.price_at) && (
             <p className="help watch-note">보유하지 않은 종목의 현재가는 마지막으로 수집한 1분봉의 종가입니다. 가장 최근 분봉은 {stamp(items.map((item) => item.price_at ?? '').sort().at(-1)!)}입니다.</p>
           )}

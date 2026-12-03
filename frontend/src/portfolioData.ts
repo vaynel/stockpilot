@@ -109,6 +109,11 @@ const stocks: Stock[] = [
   },
 ]
 
+export function sampleCloses(code: string) {
+  const stock = stocks.find(s => s.code === code)
+  return stock ? stock.closes.map((price, i) => ({ date: dates[i], price })) : []
+}
+
 export function portfolioFor(account: string) {
   const holdings = stocks
     .flatMap((stock) => {
