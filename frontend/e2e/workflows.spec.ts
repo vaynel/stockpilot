@@ -647,18 +647,27 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   const links: string[] = []
   const titles: string[] = []
   const contents: number[] = []
-  const underTabs: number[] = []
+  const tabTops: number[] = []
+  const tabWidths = new Set<number>()
   for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
     // The path starts at the left end of its line on every screen, a detail screen included.
     lines.push((await spot('.crumb')) + ' ' + (await spot('.crumb-path')).split(',')[0])
     titles.push((await spot('h1')).split(',')[1])
-    // The content starts at one height on screens without a sub-menu, and at one height on screens with one.
+    // Keep the header aligned across routes. Group captions and wrapped tabs can add rows below it.
     const head = (await visible('.page-head').boundingBox())!
     if (tabbed.includes(route)) {
       // Pickers of the screen, such as the account, may follow the sub-menu on a phone, so the sub-menu is measured.
       const menu = (await visible('.page-head .section-tabs').boundingBox())!
-      underTabs.push(Math.round(menu.y + menu.height))
+      tabTops.push(Math.round(menu.y))
+      const section = visible('.page-head .section-tabs')
+      for (const link of await section.getByRole('link').all()) {
+        const box = (await link.boundingBox())!
+        tabWidths.add(box.width)
+        expect(box.height, route).toBe(44)
+        expect(box.x, route).toBeGreaterThanOrEqual(menu.x - 1)
+        expect(box.x + box.width, route).toBeLessThanOrEqual(menu.x + menu.width + 1)
+      }
     } else contents.push(Math.round(head.y + head.height))
     if (details.includes(route)) links.push(await spot('.work-parent'))
     else await expect(visible('.work-parent')).toHaveCount(0)
@@ -676,9 +685,8 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   expect(new Set(links).size, links.join(' ')).toBe(1)
   expect(new Set(titles).size, titles.join(' ')).toBe(1)
   expect(new Set(contents).size, contents.join(' ')).toBe(1)
-  expect(new Set(underTabs).size, underTabs.join(' ')).toBe(1)
-  // A phone gives every screen one line under the title, so all content starts at the same height.
-  if (page.viewportSize()!.width <= 620) expect(underTabs[0]).toBe(contents[0])
+  expect(new Set(tabTops).size, tabTops.join(' ')).toBe(1)
+  expect(tabWidths.size).toBe(1)
   await page.goto('/#/compare?run=r-1')
   await expect(visible('.crumb-path').locator('li')).toHaveText(['로그', '회차 실행 이력', '회차 재생', '실전과 재생 비교'])
   // The return button sits just before the title and says where it leads.
@@ -705,8 +713,11 @@ test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 �
   expect((await first.boundingBox())!.height).toBeLessThan(180)
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
   await page.goto('/#/monitor')
-  const tabs = (await page.getByRole('navigation', { name: '전략', exact: true }).boundingBox())!
-  expect(tabs.height).toBeLessThanOrEqual(44)
+  const tabs = page.getByRole('navigation', { name: '전략', exact: true })
+  for (const caption of await tabs.locator('.tab-group-label').all()) {
+    await expect(caption).toBeInViewport()
+    expect((await caption.boundingBox())!.height).toBeGreaterThanOrEqual(20)
+  }
   await page.goto('/#/portfolio')
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
 })
