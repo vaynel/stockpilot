@@ -53,7 +53,8 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
     if line is None and plan.assignment_id:
         line = db.scalar(select(TradeCandidate.line_krw).where(TradeCandidate.assignment_id == plan.assignment_id, TradeCandidate.trade_date == plan.trade_date,
                                                                 TradeCandidate.symbol == plan.symbol))
-    entry = plan.avg_entry_krw
+    # The price bought at. Before the buy it is the line: the prices that sell it are then what they would be if it bought there.
+    entry = plan.avg_entry_krw or (Decimal(str(line)) if line is not None and plan.state == "waiting" else None)
     pct = lambda key: Decimal(str(params.get(key) or 0))  # noqa: E731
     be, step2, step2_trail = pct("be_activate_pct"), pct("step2_activate_pct"), pct("step2_trail_pct")
     highest = plan.highest_krw or entry
@@ -61,6 +62,7 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
         # Entering: the price to close above and the window of the strategy. A plan made by hand has neither.
         "line_krw": line, "entry_from": params.get("entry_from"), "entry_until": params.get("entry_until"),
         "price_krw": price[0] if price else None, "price_at": price[1] if price else None,
+        "entry_price_krw": round(entry) if entry else None, "estimated": plan.avg_entry_krw is None,
         # Holding: the prices that sell it, and the day and time it is sold at the latest.
         "stop_price_krw": round(entry * (1 - plan.stop_pct / 100)) if entry else None,
         "trail_price_krw": round(highest * (1 - plan.trail_pct / 100)) if entry and plan.trail_pct > 0 else None,

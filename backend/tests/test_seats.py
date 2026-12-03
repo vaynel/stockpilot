@@ -274,3 +274,18 @@ def test_the_screen_is_told_when_a_plan_buys_sells_and_ends(desk, fake, signed_i
     db.commit()
     shown = next(p for p in signed_in.get("/api/trading", params={"day": "2026-12-03"}).json()["plans"] if p["plan_id"] == str(plan.plan_id))["schedule"]
     assert (shown["stop_price_krw"], shown["trail_price_krw"], shown["exit_day"], shown["exit_time"]) == (9600, 9700, "2026-12-08", "15:20")
+
+
+def test_a_waiting_plan_shows_the_prices_it_would_have_if_it_bought_at_its_line(desk, fake, signed_in):
+    from datetime import date
+    from app.models import TradeCandidate
+    db, account = desk
+    plan = waiting_plan(db, account)
+    plan.trade_date, plan.stop_pct = date(2026, 12, 3), 5
+    db.commit()
+    shown = next(p for p in signed_in.get("/api/trading", params={"day": "2026-12-03"}).json()["plans"] if p["plan_id"] == str(plan.plan_id))["schedule"]
+    assert (shown["entry_price_krw"], shown["stop_price_krw"]) == (None, None)        # no line known: nothing is guessed
+    plan.line_price_krw = 20_000
+    db.commit()
+    shown = next(p for p in signed_in.get("/api/trading", params={"day": "2026-12-03"}).json()["plans"] if p["plan_id"] == str(plan.plan_id))["schedule"]
+    assert (shown["entry_price_krw"], shown["stop_price_krw"], shown["estimated"]) == (20_000, 19_000, True)

@@ -1032,8 +1032,8 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
     events: [{ at: '2026-11-30T00:00:10Z', kind: 'created', detail: { by: 'assignment' } }, { at: '2026-11-30T00:22:05Z', kind: 'signal', detail: { minute: '09:21', qty: 3 } }, { at: '2026-11-30T00:22:06Z', kind: 'order_held', detail: { purpose: 'entry', reason: 'halted' } }] }
   const done = { ...plan, plan_id: '4', symbol: '000660', name: 'SK하이닉스', state: 'closed', close_reason: 'trail', bought_krw: '490000', sold_krw: '503000', orders: [], events: [] }
   // The schedule of the waiting plan: the line it buys above, the window and the last price.
-  Object.assign(plan, { schedule: { line_krw: '85000', entry_from: '09:05', entry_until: '14:30', price_krw: 84500, price_at: '2026-11-30T02:59:00Z', stop_price_krw: null, trail_price_krw: null,
-    breakeven_from_krw: null, step2_from_krw: null, step2_trail_pct: null, exit_day: '2026-12-14', exit_time: '15:20' } })
+  Object.assign(plan, { schedule: { line_krw: '85000', entry_from: '09:05', entry_until: '14:30', price_krw: 84500, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 85000, estimated: true, stop_price_krw: '80750', trail_price_krw: null,
+    breakeven_from_krw: '87550', step2_from_krw: '93500', step2_trail_pct: '4', exit_day: '2026-12-14', exit_time: '15:20' } })
   const state = { user: 'investor', signupOpen: false, accounts: [], trading: { halted: true, watcher_seen_at: '2026-11-30T02:50:00Z', plans: [plan, done], assignments: [],
     account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } }
   await serve(page, state)
@@ -1048,8 +1048,11 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('추적 청산')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('13,000원')
   await expect(main.locator('.plan-summary')).toContainText('진행 중1건')
+  // The price now, the price it buys at and the price it stops at are in the row, on a phone too.
+  const samsung = table.getByRole('row').filter({ hasText: '삼성전자' })
+  for (const shown of ['84,500원', '85,000원', '80,750원']) await expect(samsung).toContainText(shown)
   // When it buys and when it ends can be read without opening it, on a desktop.
-  if (test.info().project.name.endsWith('desktop')) await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('85,000원 넘으면 매수, 14:30 마감')
+  if (test.info().project.name.endsWith('desktop')) await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('14:30까지 돌파 대기')
   const rows = await table.locator('tbody tr').evaluateAll((list) => list.map((r) => r.getBoundingClientRect().height))
   expect(Math.max(...rows)).toBeLessThanOrEqual(56)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/monitor-' + test.info().project.name + '.png', fullPage: true })
@@ -1059,6 +1062,7 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   await expect(timeline).toContainText('돌파선보다 0.6% 아래')
   await expect(timeline).toContainText('14:30까지 신호가 없으면 다음 바퀴에 끝납니다')
   await expect(timeline).toContainText('12.14 15:20까지 보유')
+  await expect(timeline).toContainText('93,500원에 닿으면 이익을 잠그는 추적 청산이 시작됩니다')
   await expect(page).toHaveURL(/#\/monitor\?plan=5$/)
   await expect(main.getByRole('table', { name: '계획의 주문' }).getByRole('row').filter({ hasText: '진입 매수' })).toContainText('보류')
   const log = main.getByRole('table', { name: '계획의 진행 기록' })
