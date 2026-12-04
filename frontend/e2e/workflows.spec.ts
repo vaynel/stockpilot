@@ -661,9 +661,11 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
       const menu = (await visible('.page-head .section-tabs').boundingBox())!
       tabTops.push(Math.round(menu.y))
       const section = visible('.page-head .section-tabs')
+      const equalWidthTabs = (await section.locator('.work-tabs').count()) > 0
       for (const link of await section.getByRole('link').all()) {
         const box = (await link.boundingBox())!
-        tabWidths.add(box.width)
+        if (equalWidthTabs) tabWidths.add(box.width)
+        expect(box.width, route).toBeGreaterThanOrEqual(44)
         expect(box.height, route).toBe(44)
         expect(box.x, route).toBeGreaterThanOrEqual(menu.x - 1)
         expect(box.x + box.width, route).toBeLessThanOrEqual(menu.x + menu.width + 1)
@@ -714,10 +716,24 @@ test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 �
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
   await page.goto('/#/monitor')
   const tabs = page.getByRole('navigation', { name: '전략', exact: true })
-  for (const caption of await tabs.locator('.tab-group-label').all()) {
-    await expect(caption).toBeInViewport()
-    expect((await caption.boundingBox())!.height).toBeGreaterThanOrEqual(20)
+  const destinations = tabs.getByRole('link')
+  await expect(destinations).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '팩터', '백테스트'])
+  const viewport = page.viewportSize()!
+  const switcher = tabs.locator('.strategy-switcher')
+  for (const width of [320, viewport.width, 768]) {
+    await page.setViewportSize({ width, height: viewport.height })
+    expect(await switcher.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    const firstTab = (await destinations.first().boundingBox())!
+    for (const destination of await destinations.all()) {
+      await expect(destination).toBeInViewport({ ratio: 1 })
+      expect((await destination.boundingBox())!.y).toBeCloseTo(firstTab.y, 0)
+    }
   }
+  await page.setViewportSize(viewport)
+  await destinations.last().click()
+  await expect(tabs.getByRole('link', { name: '백테스트' })).toHaveAttribute('aria-current', 'page')
+  await page.goBack()
+  await expect(tabs.getByRole('link', { name: '오늘의 운용' })).toHaveAttribute('aria-current', 'page')
   await page.goto('/#/portfolio')
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThan(844 * 2)
 })

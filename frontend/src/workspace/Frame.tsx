@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { MouseEvent, ReactNode } from 'react'
-import { backLink, pathOf, sectionOf, tabLink, tabOf } from './nav'
+import { backLink, pathOf, sectionOf, strategySection, tabLink, tabOf } from './nav'
 import { useSession } from '../live/session'
 import { demo } from '../live/api'
 
@@ -10,17 +10,26 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
   const section = sectionOf(screen)
   if (!section) return null
   const tab = tabOf(screen)
+  const link = ([id, label]: [string, string]) => (
+    <a key={id} href={tabLink(id, params)} aria-label={id === 'assign' ? label : undefined} aria-current={id === screen ? 'page' : id === tab ? 'location' : undefined}>
+      {id === 'assign' ? <span><span className="strategy-qualifier">전략 </span>배정</span> : label}
+    </a>
+  )
+  if (section === strategySection) {
+    return (
+      <nav className="section-tabs" aria-label={section.label}>
+        <div className="strategy-switcher">
+          {section.groups.flatMap(group => group.links.map(link))}
+        </div>
+      </nav>
+    )
+  }
   return (
     <nav className="section-tabs" aria-label={section.label}>
       {section.groups.map((group) => (
         <div className="tab-group" key={group.links[0][0]} role="group" aria-label={group.label}>
-          {group.label && <span className="tab-group-label">{group.label}</span>}
           <div className="work-tabs">
-            {group.links.filter(([id]) => id !== 'audit' || demo || session?.can_read_audit === true).map(([id, label]) => (
-              <a key={id} href={tabLink(id, params)} aria-current={id === screen ? 'page' : id === tab ? 'location' : undefined}>
-                {label}
-              </a>
-            ))}
+            {group.links.filter(([id]) => id !== 'audit' || demo || session?.can_read_audit === true).map(link)}
           </div>
         </div>
       ))}

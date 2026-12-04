@@ -23,26 +23,6 @@
   border: 0;
   background: none;
 }
-.page-head nav.section-tabs .tab-group-label {
-  position: static;
-  display: block;
-  width: 100%;
-  min-width: 0;
-  height: auto;
-  box-sizing: border-box;
-  clip-path: none;
-  overflow: visible;
-  margin: 0;
-  padding: 3px 8px;
-  border: 0;
-  border-inline-start: 3px solid #526888;
-  border-radius: 0;
-  background: #e8edf4;
-  color: #344761;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 18px;
-}
 .page-head nav.section-tabs .work-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -70,13 +50,53 @@
 .page-head nav.section-tabs .work-tabs a:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .page-head nav.section-tabs .work-tabs a::after { content: none; }
 .page-head nav.section-tabs .tab-group:first-child .work-tabs a:first-child { margin-inline-start: 0; }
-@media (max-width: 620px) {
-  .page-head nav.section-tabs .tab-group:has(.tab-group-label) { flex-basis: 100%; }
-  .page-head nav.section-tabs .tab-group-label { width: max-content; }
-}
 @media (max-width: 475px) {
   .page-head nav.section-tabs .work-tabs:has(> a:nth-child(4)) { max-width: calc(2 * var(--tab-width)); }
 }
 @media (max-width: 360px) {
   .page-head nav.section-tabs .tab-group .work-tabs a:any-link { font-size: 13px; }
+}
+
+/* The breadcrumb identifies the strategy area; each destination is a single tap away. */
+.strategy-switcher {
+  display: flex;
+  align-items: stretch;
+  max-width: 100%;
+  padding: 3px;
+  gap: 2px;
+  background: #e7ecf2;
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+}
+.strategy-switcher a {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: 16px;
+  border-radius: 9px;
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.strategy-switcher a[aria-current] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .strategy-switcher a:hover:not([aria-current]) { background: var(--surface-hover); color: var(--text); }
+}
+.strategy-switcher a:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+@media (max-width: 540px) {
+  .strategy-switcher { width: 100%; gap: 0; }
+  .strategy-switcher a { flex: 1 0 auto; padding-inline: 4px; }
+}
+@media (max-width: 359px) {
+  .strategy-switcher a { padding-inline: 2px; font-size: 13px; }
+  .strategy-qualifier { display: none; }
 }
