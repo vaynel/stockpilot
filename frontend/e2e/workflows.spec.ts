@@ -648,7 +648,7 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   const titles: string[] = []
   const contents: number[] = []
   const tabTops: number[] = []
-  const tabWidths = new Set<number>()
+
   for (const route of [...details, ...plain, ...tabbed]) {
     await page.goto('/#/' + route)
     // The path starts at the left end of its line on every screen, a detail screen included.
@@ -658,13 +658,13 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
     const head = (await visible('.page-head').boundingBox())!
     if (tabbed.includes(route)) {
       // Pickers of the screen, such as the account, may follow the sub-menu on a phone, so the sub-menu is measured.
-      const menu = (await visible('.page-head .section-tabs').boundingBox())!
+      const menu = (await visible('.page-head .section-menu').boundingBox())!
       tabTops.push(Math.round(menu.y))
-      const section = visible('.page-head .section-tabs')
-      const equalWidthTabs = (await section.locator('.work-tabs').count()) > 0
+      const section = visible('.page-head .section-menu')
+      await expect(section.locator('.sp-tabs')).toHaveCount(1)
       for (const link of await section.getByRole('link').all()) {
         const box = (await link.boundingBox())!
-        if (equalWidthTabs) tabWidths.add(box.width)
+        expect(await link.evaluate(el => getComputedStyle(el).borderBottomWidth), route).toBe('2px')
         expect(box.width, route).toBeGreaterThanOrEqual(44)
         expect(box.height, route).toBe(44)
         expect(box.x, route).toBeGreaterThanOrEqual(menu.x - 1)
@@ -676,11 +676,11 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
     await expect(visible('.crumb-path')).not.toHaveText('')
     // The sub-menu comes after the title, never above it.
     if (tabbed.includes(route)) {
-      const tabs = (await visible('.page-head .section-tabs').boundingBox())!
+      const tabs = (await visible('.page-head .section-menu').boundingBox())!
       const title = (await visible('h1').boundingBox())!
       expect(tabs.y, route).toBeGreaterThanOrEqual(title.y + title.height - 8)
       expect(Math.abs(tabs.x - title.x), route).toBeLessThanOrEqual(12)
-      await expect(visible('.page-head .section-tabs [aria-current=page]')).toBeVisible()
+      await expect(visible('.page-head .section-menu [aria-current=page]')).toBeVisible()
     }
   }
   expect(new Set(lines).size, lines.join(' ')).toBe(1)
@@ -688,7 +688,6 @@ test('위치 표시 줄, 복귀 링크, 화면 제목, 본문의 시작은 모�
   expect(new Set(titles).size, titles.join(' ')).toBe(1)
   expect(new Set(contents).size, contents.join(' ')).toBe(1)
   expect(new Set(tabTops).size, tabTops.join(' ')).toBe(1)
-  expect(tabWidths.size).toBe(1)
   await page.goto('/#/compare?run=r-1')
   await expect(visible('.crumb-path').locator('li')).toHaveText(['로그', '회차 실행 이력', '회차 재생', '실전과 재생 비교'])
   // The return button sits just before the title and says where it leads.
@@ -717,9 +716,10 @@ test('좁은 화면의 목록은 한 줄에 값 두 개를 담아 스크롤이 �
   await page.goto('/#/monitor')
   const tabs = page.getByRole('navigation', { name: '전략', exact: true })
   const destinations = tabs.getByRole('link')
-  await expect(destinations).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '팩터', '백테스트'])
+  await expect(destinations).toHaveCount(5)
+  await expect(tabs.getByRole('link', { name: '전략 배정' })).toBeVisible()
   const viewport = page.viewportSize()!
-  const switcher = tabs.locator('.strategy-switcher')
+  const switcher = tabs
   for (const width of [320, viewport.width, 768]) {
     await page.setViewportSize({ width, height: viewport.height })
     expect(await switcher.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -871,7 +871,7 @@ test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴�
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).locator('[aria-current=page]')).toHaveText('포트폴리오')
   await expect(page.locator('.crumb-path').filter({ visible: true }).locator('li')).toHaveText(['포트폴리오', '관심종목'])
   await page.goto('/#/monitor')
-  await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '팩터', '백테스트'])
+  await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '팩터', '백테스트'], { useInnerText: true })
 })
 
 test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합만 전략이 된다', async ({ page }) => {

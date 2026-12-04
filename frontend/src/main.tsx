@@ -7,6 +7,7 @@ import { Dashboard } from './Dashboard'
 import { DailyJournal } from './DailyJournal'
 import { journalDate } from './journalData'
 import { sampleDate } from './orders'
+import { Tabs } from './workspace/Tabs'
 import { Crumb } from './workspace/Frame'
 import { backLink, logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
 import { MarketReport, ReportList, WeeklyReport } from './reports/Reports'
@@ -199,32 +200,17 @@ function App() {
           >
             StockPilot
           </a>
-          {path !== 'login' && !locked && <nav aria-label="주 메뉴">
-            {primaryMenu.map((item) => (
-              <a
-                key={item.path}
-                href={'#/' + item.path}
-                onClick={(event) => {
-                  if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-                    // Like the logo, the menu starts a screen from its top, not from the last calendar day.
-                    focusDay.current = false
-                    fromCalendar.current = false
-                    window.scrollTo(0, 0)
-                  }
-                }}
-                aria-current={
-                  page === item.path ||
-                  path === item.path ||
-                  item.children.includes(date ? 'journal' : path) ||
-                  (item.section && item.section === sectionOf(path))
-                    ? 'page'
-                    : undefined
-                }
-              >
-                {item.label}
-              </a>
-            ))}
-          </nav>}
+          {path !== 'login' && !locked && <Tabs label="주 메뉴" links={primaryMenu.map(item => ({
+            href: '#/' + item.path, label: item.label,
+            current: page === item.path || path === item.path || item.children.includes(date ? 'journal' : path)
+              || (item.section && item.section === sectionOf(path)) ? 'page' : undefined,
+          }))} onNavigate={event => {
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+              focusDay.current = false
+              fromCalendar.current = false
+              window.scrollTo(0, 0)
+            }
+          }} />}
           {path !== 'login' && !locked && (
             <div className="header-tools">
               {user?.role === 'viewer' && (

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ReportTabs } from '../workspace/Tabs'
 import { StockIndicators } from './StockIndicators'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
@@ -325,12 +326,7 @@ function StockSheet({ report }: { report: ReportDetail }) {
       <header className="stock-sheet-head">
         <div className="stock-sheet-toolbar">
           <h2>종합 판단</h2>
-          {hasArticle && (
-            <div role="group" aria-label="리포트 보기" className="stock-view-picker">
-              <button type="button" aria-pressed={detailed} onClick={() => setView('indicators')}>상세 지표</button>
-              <button type="button" aria-pressed={!detailed} onClick={() => setView('article')}>분석 본문</button>
-            </div>
-          )}
+          {hasArticle && <ReportTabs detailed={detailed} onChange={on => setView(on ? 'indicators' : 'article')} />}
         </div>
         <p className="stock-verdict">{String(report.body?.conclusion ?? report.title)}</p>
       </header>

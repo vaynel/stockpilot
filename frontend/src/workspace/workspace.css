@@ -3,10 +3,7 @@
 .header-tools a[aria-current=page] { color: var(--text); font-weight: 700; }
 .work-page { padding-bottom:32px; }
 .work-page h1:focus:not(:focus-visible) {outline:0}
-.work-tabs,.work-actions,.work-inline {display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
-.work-tabs {margin:0 0 16px; border-bottom:1px solid var(--border); }
-.work-tabs a {padding:8px 12px; text-decoration:none; border-bottom:2px solid transparent;}
-.work-tabs a[aria-current=page]{border-color:var(--text);font-weight:700;}
+.work-actions, .work-inline {display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
 .work-panels {grid-template-columns:minmax(0,584fr) minmax(0,592fr);}
 .work-panels.single {grid-template-columns:minmax(0,1fr);}
 .work-panels .card > * + * {margin-top:16px;}
@@ -34,15 +31,11 @@
 @media(max-width:850px){.work-panels {grid-template-columns:minmax(0,1fr);}.work-actions {row-gap:8px;}}
 @media(max-width:620px){
   .header-tools {grid-column:2;grid-row:1;gap:8px;}
-  .work-tabs {gap:0;}
-  .work-tabs a {padding:8px;}
   .work-table {margin-inline:-4px;}
 }
 
 @media(min-width:851px){[data-screen="audit"] .work-panels {grid-template-columns:minmax(0,736fr) minmax(0,440fr);}}
 
-.work-page > .work-tabs:first-child { margin-top: 24px; }
-.work-tabs a[aria-current="location"] { border-color: var(--text); font-weight: 700; }
 .work-parent { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--secondary); }
 .work-parent + .page-head { margin-top: 8px; }
 
@@ -56,28 +49,17 @@ h1[tabindex="-1"]:focus { outline: 0; }
 .header-tools a { display: inline-flex; align-items: center; height: 64px; border-bottom: 2px solid transparent; }
 .header-tools a[aria-current=page] { border-color: currentColor; }
 .header-tools a:hover:not([aria-current]) { border-color: var(--border); }
-.work-tabs a { color: var(--secondary); }
-.work-tabs a[aria-current] { color: var(--text); }
-.work-tabs a:hover { color: var(--text); text-decoration: none; }
-.work-tabs a:hover:not([aria-current]) { border-color: var(--border); }
 .work-parent { text-decoration-color: currentColor; border: 0; background: none; padding: 0; cursor: pointer; font: inherit; }
 button.work-parent { height: auto; text-decoration: underline; text-underline-offset: 3px; }
 .work-parent:hover { color: var(--text); }
 @media (max-width: 620px) {
   .header-tools { gap: 16px; }
   .header-tools a { height: 52px; min-width: 44px; justify-content: center; }
-  .work-tabs a { display: inline-flex; align-items: center; min-height: 44px; }
   .work-parent { min-height: 44px; }
 }
 
 
 /* Sub-menu of a top-level group. Groups carry a caption when the group has more than one area. */
-.section-tabs { display: flex; flex-wrap: wrap; align-items: flex-end; column-gap: 40px; row-gap: 8px; margin-top: 24px; border-bottom: 1px solid var(--border); }
-.section-tabs .work-tabs { margin: 0; border: 0; flex-wrap: nowrap; }
-.section-tabs .work-tabs a { margin-bottom: -1px; white-space: nowrap; }
-.tab-group-label { display: block; padding: 0 12px; font-size: 12px; font-weight: 500; color: var(--secondary); }
-.tab-group + .tab-group { padding-left: 40px; border-left: 1px solid var(--border); margin-left: -1px; }
-.section-tabs + .work-parent { margin-top: 12px; }
 .journal-back { margin-top: 20px; }
 .journal-back + .page-head { margin-top: 8px; }
 
@@ -119,10 +101,6 @@ dialog .work-actions { justify-content: flex-end; margin-top: 24px; }
 .strategy-card .work-actions { margin-top: auto; padding-top: 16px; }
 .section-head .scope-filters { flex: 1; }
 @media (max-width: 620px) {
-  .section-tabs { column-gap: 0; }
-  .tab-group { width: 100%; }
-  .tab-group + .tab-group { padding-left: 0; border-left: 0; margin-left: 0; padding-top: 8px; border-top: 1px solid var(--divider); }
-  .tab-group-label { padding-left: 8px; }
   .scope-filters label { min-width: 0; flex: 1 1 140px; }
   .section-head { flex-wrap: wrap; }
   .choice-row { flex-wrap: wrap; }
@@ -191,9 +169,6 @@ dialog h2 { font-size: 16px; line-height: 24px; }
 .data-table tr.row-diff { background-color: #fff7ed; }
 @media (max-width: 620px) {
   .work-page select, .work-page input, .work-page button:not(.small, .clear-search, .work-parent), .button-link, .work-actions a, .choice-row label { min-height: 44px; }
-  .tab-group { display: flex; align-items: center; }
-  .tab-group-label { width: 100px; flex-shrink: 0; white-space: nowrap; }
-  .section-tabs .work-tabs a { padding-inline: 8px; }
 }
 .data-table th, .data-table td { text-align: left; }
 .data-table th.numeric, .data-table td.numeric { text-align: right; }
@@ -218,12 +193,7 @@ html:has(dialog[open]) { overflow: hidden; }
 
 
 @media (max-width: 620px) {
-  .tab-group-label { width: auto; min-width: 76px; padding: 0 8px 0 0; margin-right: 4px; font-size: 11px; border-right: 1px solid var(--border); }
   .scope-filters label { flex: 1 1 100%; }
-}
-@media (max-width: 360px) {
-  .section-tabs .work-tabs a { padding-inline: 6px; font-size: 13px; }
-  .tab-group-label { min-width: 0; }
 }
 main button.work-parent { height: auto; min-height: 40px; padding: 0; border: 0; background: none; border-radius: 0; color: var(--secondary); }
 .dashboard h2 small { font-size: 12px; font-weight: 500; color: var(--secondary); margin-left: 4px; }
@@ -437,16 +407,11 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 
 /* One slot under the header. A menu screen shows its sub-menu there and a detail screen shows its return link,
    so the return link and the page title sit at the same height on every screen. */
-.section-tabs, .crumb { box-sizing: border-box; height: 44px; margin-top: 16px; }
+.crumb { box-sizing: border-box; height: 44px; margin-top: 16px; }
 .crumb { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--border); }
 .crumb .work-parent, main .crumb button.work-parent { min-height: 43px; margin: 0; }
 .crumb-area { font-size: 12px; font-weight: 500; color: var(--secondary); white-space: nowrap; }
-.section-tabs { flex-wrap: nowrap; align-items: stretch; row-gap: 0; }
-.tab-group { display: flex; align-items: center; }
-.tab-group-label { padding: 0 8px 0 0; white-space: nowrap; }
-.section-tabs .work-tabs { align-self: stretch; align-items: stretch; }
-.section-tabs .work-tabs a { display: inline-flex; align-items: center; min-height: 0; }
-.section-tabs + .page-head, .crumb + .page-head, .crumb + .leave-blocked { margin-top: 24px; }
+.crumb + .page-head, .crumb + .leave-blocked { margin-top: 24px; }
 .check-row { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; color: var(--text); cursor: pointer; }
 .check-row input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
 .choice-list { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; }
@@ -486,22 +451,16 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .state-grid:not(.plain) dd { white-space: nowrap; }
 @container (min-width: 520px) { .state-grid.quad { grid-template-columns: repeat(2, 1fr); } }
 @container (min-width: 640px) { .state-grid.quad { grid-template-columns: repeat(4, 1fr); } }
-.tab-group-label { padding: 2px 6px; margin-right: 4px; border-radius: 4px; background: var(--divider); font-size: 11px; }
 .dashboard { word-break: keep-all; }
 @media (max-width: 620px) {
-  .section-tabs, .crumb { margin-top: 8px; }
-  .section-tabs { overflow-x: auto; scrollbar-width: none; column-gap: 0; }
-  .tab-group { width: auto; flex-shrink: 0; }
-  .tab-group + .tab-group { padding: 0 0 0 6px; margin-left: 6px; border-top: 0; border-left: 0; background: linear-gradient(var(--border), var(--border)) left center / 1px 16px no-repeat; }
-  .tab-group-label { position: absolute; width: 1px; height: 1px; min-width: 0; padding: 0; margin: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
-  .section-tabs .work-tabs a { padding-inline: 7px; font-size: 13px; }
+  .crumb { margin-top: 8px; }
   .page-head, .dashboard .page-head { margin: 16px 0 12px; min-height: 0; }
   .link-list .text-link { min-height: 44px; }
   .date-nav { flex-wrap: nowrap; }
   .date-nav label { order: 0; flex: 1 1 0; }
   .date-nav > a, .date-nav > span { flex: 0 0 auto; padding-inline: 10px; }
   .dashboard td, .positions td { height: 44px; }
-  .section-tabs + .page-head, .crumb + .page-head, .crumb + .leave-blocked { margin-top: 16px; }
+  .crumb + .page-head, .crumb + .leave-blocked { margin-top: 16px; }
   .page-head h1 { font-size: 20px; line-height: 28px; }
   .work-page .card > * + * { margin-top: 12px; }
   .section-head { margin-bottom: 12px; }
@@ -518,7 +477,6 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 }
 
 /* Review of the report and setting unit */
-.section-tabs { overflow-x: auto; scrollbar-width: none; }
 .data-table-wrap { position: relative; }
 /* In a stacked row a value follows its own label, so it is not read with the label of the next value. */
 .data-table-wrap.stacked .data-table tr { column-gap: 24px; }
@@ -534,8 +492,6 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 .month-nav button:disabled { opacity: .6; }
 [data-screen="settings"] > .card, [data-screen="alerts"] > .card { max-width: 560px; }
 @media (max-width: 620px) {
-  .section-tabs .work-tabs a { padding-inline: 6px; }
-  .tab-group + .tab-group { padding-left: 4px; margin-left: 4px; }
   .date-nav > a, .date-nav > span { padding-inline: 8px; }
   .scope-filters { gap: 8px 16px; }
 }
@@ -579,7 +535,6 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 
 /* Location line: the first line under the header, at the same place and height on every screen. */
 .crumb { height: 36px; margin-top: 12px; border: 0; box-shadow: none; }
-.crumb + .section-tabs { margin-top: 0; }
 .crumb + .page-head, .crumb + .leave-blocked, .dashboard .crumb + .page-head { margin-top: 12px; }
 .crumb .work-parent, main .crumb button.work-parent { position: relative; min-height: 36px; }
 .crumb .work-parent::after { content: ""; position: absolute; inset: -4px 0; }
@@ -599,44 +554,25 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
    height on every screen. On a phone the sub-menu takes the line under the title. */
 .crumb-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-head { min-height: 40px; }
-.page-head .section-tabs { flex: 0 1 auto; min-width: 0; height: 40px; margin: 0; border: 0; column-gap: 24px; }
-.page-head .section-tabs .work-tabs { gap: 4px; }
-.page-head .section-tabs .work-tabs a { position: relative; margin: 0; padding: 0 12px; font-size: 14px; border-radius: 6px 6px 0 0; }
-.page-head .section-tabs .work-tabs a:hover:not([aria-current]) { background: rgb(15 23 42 / 4%); }
-.page-head .tab-group + .tab-group { padding-left: 24px; }
-.page-head .tab-group-label { margin-right: 4px; }
-.page-head .tab-group:last-child .work-tabs a:last-child { margin-right: -12px; }
 @media (max-width: 620px) {
-  .page-head:has(.section-tabs) { row-gap: 4px; }
-  .page-head .section-tabs { flex: 1 1 100%; height: 36px; column-gap: 0; box-shadow: inset 0 -1px var(--border); }
-  .page-head .section-tabs .work-tabs { gap: 0; }
-  .page-head .section-tabs .work-tabs a { padding: 0 6px; font-size: 13px; }
-  .page-head .tab-group:first-child .work-tabs a:first-child { margin-left: -6px; }
-  .page-head .tab-group:last-child .work-tabs a:last-child { margin-right: 0; }
-  .page-head .tab-group + .tab-group { padding-left: 4px; }
-  .page-head .section-tabs .work-tabs a::after { content: ""; position: absolute; inset: -4px 0; }
+  .page-head:has(.section-menu) { row-gap: 4px; }
 }
 /* Phone: the line under the title holds the sub-menu or the note, so the content starts at one height. */
 @media (max-width: 620px) {
   .page-head, .dashboard .page-head { min-height: 0; row-gap: 4px; align-items: center; }
   .page-head h1 { flex: 1 1 100%; min-height: 28px; }
   .page-head > small { flex: 1 1 100%; display: flex; align-items: center; gap: 4px; min-width: 0; height: 32px; overflow: hidden; white-space: nowrap; }
-  .page-head .section-tabs { height: 32px; }
 }
 .orders > .card[hidden] + .card { margin-top: 0 !important; }
 
 /* Sub-menu under the title, at the left: the usual place for the tabs of a page. */
-.page-head .section-tabs { flex: 1 1 100%; order: 2; box-shadow: inset 0 -1px var(--border); }
-.page-head:has(.section-tabs) { row-gap: 8px; }
-.page-head .tab-group:last-child .work-tabs a:last-child { margin-right: 0; }
-.page-head .tab-group:first-child:not(:has(.tab-group-label)) .work-tabs a:first-child { margin-left: -12px; }
+.page-head:has(.section-menu) { row-gap: 8px; }
 .crumb-note { display: none; }
 @media (max-width: 620px) {
   /* The line under the title is the sub-menu, so the note of the screen moves up to the location line. */
   .crumb-note { display: block; }
-  .page-head:has(.section-tabs) > small { display: none; }
-  .page-head:has(.section-tabs) { row-gap: 4px; }
-  .page-head .tab-group:first-child .work-tabs a:first-child, .page-head .tab-group:first-child:not(:has(.tab-group-label)) .work-tabs a:first-child { margin-left: -6px; }
+  .page-head:has(.section-menu) > small { display: none; }
+  .page-head:has(.section-menu) { row-gap: 4px; }
 }
 @media (min-width: 621px) { .page-head h1 { line-height: 40px; } }
 
@@ -653,12 +589,6 @@ a.calendar-day[aria-current=date].last-opened { border-color: var(--text); box-s
 }
 .crumb-path { overflow: hidden; } .crumb-path li { overflow: hidden; text-overflow: ellipsis; } .crumb-path li[aria-current] { flex-shrink: 0; }
 
-/* Group names in the strategy sub-menu: quiet caption text, clearly non-interactive beside real tabs. */
-@media (min-width: 621px) {
-  .page-head .tab-group-label { padding: 0; margin-right: 12px; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 16px; letter-spacing: 0.02em; }
-  .page-head .section-tabs { column-gap: 28px; }
-  .page-head .tab-group + .tab-group { padding-left: 28px; }
-}
 
 /* Portfolio: the account picker sits on the title row and the state of the account is one line in the asset card. */
 .page-head .head-scope { margin: 0 0 0 auto; }
@@ -777,7 +707,7 @@ button.switch:hover { background: none !important; }
 }
 /* Portfolio has a sub-menu, so its note stays on the location line on every width. */
 .portfolio .crumb-note { display: block !important; }
-.page-head:has(.section-tabs) .head-scope + small { display: none; }
+.page-head:has(.section-menu) .head-scope + small { display: none; }
 .data-table .cell small.grid-only { display: none; }
 
 /* Strategy as a pair of rules: entry and exit on a line each, and the rule pickers of a trial. */

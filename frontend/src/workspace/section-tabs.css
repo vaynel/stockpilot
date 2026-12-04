@@ -1,102 +1,61 @@
-/* Section navigation shares a target size across portfolio, activity, strategy and settings. */
-.page-head nav.section-tabs {
-  --tab-width: min(108px, calc((100vw - 32px) / 3));
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 10px 20px;
+.page-head .section-menu {
+  display: block;
+  flex: 1 1 100%;
+  order: 2;
+  min-width: 0;
+  margin: 0;
   height: auto;
   overflow: visible;
   box-shadow: none;
 }
-.page-head nav.section-tabs .tab-group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: start;
-  align-content: end;
-  gap: 4px;
-  width: auto;
-  max-width: 100%;
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-  border: 0;
-  background: none;
-}
-.page-head nav.section-tabs .work-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  width: max-content;
+.sp-tabs {
+  display: inline-flex;
+  align-items: center;
   max-width: 100%;
   gap: 0;
   box-shadow: inset 0 -1px var(--border);
+  overflow-x: auto;
 }
-.page-head nav.section-tabs .tab-group .work-tabs a:any-link {
+.sp-tabs > .sp-tab:is(a, button) {
+  box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  box-sizing: border-box;
-  flex: 0 0 var(--tab-width);
-  width: var(--tab-width);
+  flex: 0 1 108px;
+  width: 108px;
+  min-width: max-content;
   height: 44px;
-  margin: 0;
-  padding: 0 2px;
-  font-size: 14px;
-  line-height: 20px;
-  white-space: nowrap;
-  border-bottom: 2px solid transparent;
-}
-.page-head nav.section-tabs .tab-group .work-tabs a:any-link[aria-current] { border-bottom-color: var(--text); }
-.page-head nav.section-tabs .work-tabs a:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
-.page-head nav.section-tabs .work-tabs a::after { content: none; }
-.page-head nav.section-tabs .tab-group:first-child .work-tabs a:first-child { margin-inline-start: 0; }
-@media (max-width: 475px) {
-  .page-head nav.section-tabs .work-tabs:has(> a:nth-child(4)) { max-width: calc(2 * var(--tab-width)); }
-}
-@media (max-width: 360px) {
-  .page-head nav.section-tabs .tab-group .work-tabs a:any-link { font-size: 13px; }
-}
-
-/* The breadcrumb identifies the strategy area; each destination is a single tap away. */
-.strategy-switcher {
-  display: flex;
-  align-items: stretch;
-  max-width: 100%;
-  padding: 3px;
-  gap: 2px;
-  background: #e7ecf2;
-  border-radius: var(--radius-lg);
-  overflow-x: auto;
-}
-.strategy-switcher a {
-  display: grid;
-  place-items: center;
-  min-width: 44px;
   min-height: 44px;
-  padding-inline: 16px;
-  border-radius: 9px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
   color: var(--secondary);
+  font-family: inherit;
   font-size: 14px;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 20px;
   text-decoration: none;
   white-space: nowrap;
 }
-.strategy-switcher a[aria-current] {
-  background: var(--card);
+.sp-tabs > .sp-tab:is([aria-current], [aria-pressed="true"]) {
+  border-bottom-color: var(--text);
   color: var(--text);
-  box-shadow: var(--shadow-card);
   font-weight: 700;
 }
-@media (hover: hover) {
-  .strategy-switcher a:hover:not([aria-current]) { background: var(--surface-hover); color: var(--text); }
-}
-.strategy-switcher a:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
-@media (max-width: 540px) {
-  .strategy-switcher { width: 100%; gap: 0; }
-  .strategy-switcher a { flex: 1 0 auto; padding-inline: 4px; }
+.sp-tabs > .sp-tab:focus-visible { outline: 2px solid var(--text); outline-offset: -3px; }
+.sp-tabs > .sp-tab:hover { background: var(--surface-hover); color: var(--text); }
+.sp-tab-short { display: none; }
+.app-header .sp-tabs { box-shadow: none; }
+.app-header .sp-tabs > .sp-tab { width: 100%; min-width: 0; }
+@media (max-width: 620px) {
+  .sp-tabs > .sp-tab:is(a, button) { padding-inline: 5px; font-size: 13px; }
 }
 @media (max-width: 359px) {
-  .strategy-switcher a { padding-inline: 2px; font-size: 13px; }
-  .strategy-qualifier { display: none; }
+  .sp-tab-full { display: none; }
+  .sp-tab-short { display: inline; }
+  .sp-tabs > .sp-tab:is(a, button) { padding-inline: 2px; }
 }
