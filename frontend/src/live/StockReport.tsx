@@ -1,6 +1,5 @@
-import { ReportView } from './ReportView'
+import { useState, type ReactNode } from 'react'
 import { StockIndicators } from './StockIndicators'
-import type { ReactNode } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
@@ -103,14 +102,13 @@ function Stock({ report }: { report: ReportDetail }) {
   const values = price?.series.map((p, i) => ({ ...p, rsi: tech?.rsi?.series[i - price.series.length + tech.rsi.series.length]?.value ?? null, macd: tech?.macd?.series[i - price.series.length + tech.macd.series.length]?.macd ?? null })) ?? []
   const states = [f.stock.trading_status !== 'normal' && f.stock.trading_status, f.stock.is_managed, f.stock.caution].some(Boolean)
   return (
-    <article className="card sr">
+    <>
       <header className="sr-head">
         {states && (
           <p className="sr-states">
             <StockState stock={f.stock} all />
           </p>
         )}
-        <h2>{body.conclusion}</h2>
         <dl>
           {(
             [
@@ -314,6 +312,29 @@ function Stock({ report }: { report: ReportDetail }) {
           숫자는 서버가 계산했고 문장은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '와 서버의 규칙이'} 썼다. 사거나 팔라는 권유가 아니다. 작성 {stamp(report.finished_at)}.
         </p>
       </footer>
+    </>
+  )
+}
+
+function StockSheet({ report }: { report: ReportDetail }) {
+  const [view, setView] = useState<'indicators' | 'article'>('indicators')
+  const hasArticle = Boolean(report.body?.lines)
+  const detailed = view === 'indicators' || !hasArticle
+  return (
+    <article className={'card stock-sheet ' + (detailed ? 'pr-doc sr-doc' : 'sr')}>
+      <header className="stock-sheet-head">
+        <div className="stock-sheet-toolbar">
+          <h2>종합 판단</h2>
+          {hasArticle && (
+            <div role="group" aria-label="리포트 보기" className="stock-view-picker">
+              <button type="button" aria-pressed={detailed} onClick={() => setView('indicators')}>상세 지표</button>
+              <button type="button" aria-pressed={!detailed} onClick={() => setView('article')}>분석 본문</button>
+            </div>
+          )}
+        </div>
+        <p className="stock-verdict">{String(report.body?.conclusion ?? report.title)}</p>
+      </header>
+      {detailed ? <StockIndicators report={report} /> : <Stock report={report} />}
     </article>
   )
 }
@@ -326,7 +347,7 @@ export function StockReport({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="stockReport" title={report?.title ?? '종목 분석 리포트'} params={params} caption={caption}>
       <ReportState report={report} failed={failed} none={nothing} name="종목 리포트" />
-      {ready && <ReportView key={report.report_id} article={report.body?.lines ? <Stock report={report} /> : undefined} indicators={<StockIndicators report={report} />} />}
+      {ready && <StockSheet key={report.report_id} report={report} />}
     </Frame>
   )
 }

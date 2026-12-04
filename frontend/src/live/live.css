@@ -1043,3 +1043,32 @@ main[data-screen="stockReport"] { max-width: 960px; }
   .data-table[aria-label="계좌별 자동매매"] button.switch[aria-checked="true"] > span::after { transform: translateX(10px); }
   .data-table[aria-label="계좌별 자동매매"] td.title { width: 100%; max-width: 0; }
 }
+
+/* Keep the view controls in the same place when switching report layouts. */
+.work-page .stock-sheet { padding: clamp(16px, 3vw, 40px); }
+.stock-sheet-head { background: transparent; border: 0; }
+.stock-sheet-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.stock-sheet-toolbar h2 { margin: 0; font-size: 19px; line-height: 1.4; }
+.stock-view-picker { display: inline-flex; padding: 3px; background: var(--surface-selected); border-radius: 10px; }
+.work-page .stock-view-picker button {
+  min-height: 36px; height: auto; border: 0; border-radius: 7px; padding: 0 12px;
+  background: transparent; color: var(--secondary); font-size: 14px; font-weight: 500;
+}
+.work-page .stock-view-picker button[aria-pressed="true"] { background: var(--card); color: var(--text); font-weight: 700; box-shadow: var(--shadow-card); }
+.stock-view-picker button:focus-visible { outline-offset: -3px; }
+.stock-sheet .stock-verdict {
+  margin: 12px 0 18px; max-width: 64ch; color: var(--text);
+  font-size: 18px; line-height: 1.75; font-weight: 450; word-break: keep-all; overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .work-page .stock-view-picker button { min-height: 44px; }
+  .stock-sheet .stock-verdict { font-size: 16px; }
+}
+.stock-sheet .wk-kpi-strip small { white-space: normal; overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .stock-sheet-toolbar { gap: 6px; }
+  .work-page .stock-view-picker button { padding-inline: 8px; }
+}
+@media (pointer: coarse) {
+  .work-page .stock-view-picker button { min-height: 44px; }
+}

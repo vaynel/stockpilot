@@ -215,17 +215,13 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
   const hasRiskFilings = !!(f.disclosures?.risk && f.disclosures.risk.length > 0)
 
   return (
-    <article className="card pr-doc sr-doc">
-      {/* Executive 1-line conclusion, 5 KPIs, supporting vs caution signals, and 4-chapter TOC. */}
-      <header className="pr-doc-head" aria-labelledby="sr-conclusion">
+    <>
+      <div className="pr-doc-head">
         {states && (
           <p className="sr-states">
             <StockState stock={f.stock} all />
           </p>
         )}
-        <h2 id="sr-conclusion" className="pr-conclusion">
-          {body.conclusion}
-        </h2>
         {summaryText && <p className="pr-summary">{summaryText}</p>}
 
         <dl className="wk-kpi-strip">
@@ -311,7 +307,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
             4. 내 보유, 전략과 점검 조건
           </button>
         </nav>
-      </header>
+      </div>
 
       {/* Section 1: Price trend, period returns, hero visx chart, paired oscillators/relative flow. */}
       <StockSection
@@ -763,6 +759,6 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
           숫자는 서버가 계산했고 문장은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '와 서버의 규칙이'} 썼습니다. 사거나 팔라는 권유가 아닙니다. 작성 {stamp(report.finished_at)}.
         </p>
       </footer>
-    </article>
+    </>
   )
 }
