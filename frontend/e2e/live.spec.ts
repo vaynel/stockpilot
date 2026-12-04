@@ -953,6 +953,7 @@ test('a saved profit guard charts its next target before a gain and its trailing
   await expect(chart.getByLabel('예시 계좌 1단계 도달가 101,500원')).toBeVisible()
   await expect(chart.getByLabel('예시 계좌 1단계 도달 후 매도선 100,500원')).toBeVisible()
   await expect(chart.getByText('현재 보호 매도선', { exact: false })).toHaveCount(0)
+  await expect(chart.locator('svg text').filter({ hasText: '도달 후 매도 100,500원' })).toBeVisible()
   await chart.getByLabel('모든 단계 선 표시').check()
   await expect(chart.getByLabel('예시 계좌 고점 추적 도달가 110,000원')).toBeVisible()
   reached = true

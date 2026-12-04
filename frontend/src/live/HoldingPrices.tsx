@@ -65,6 +65,13 @@ export function HoldingPrices({ history, start, end, average, guards }: { guards
   const x = (date: string) => left + (right - left) * (dates.length === 1 ? .5 : (slots.get(date) ?? 0) / Math.max(1, dates.length - 1))
   const priceScale = scaleLinear<number>({ domain: [bottom, top], range: [156, 12], nice: true })
   const y = (price: Price) => priceScale(Number(price))
+  // Keep nearby thresholds at their exact prices. Offset only the labels and connect them to their lines.
+  const labels = !allLevels && plans.length === 1 ? guardLines.map(line => ({ ...line, labelY: y(line.price) }))
+    .sort((a, b) => a.labelY - b.labelY) : []
+  labels.forEach((l, i) => { l.labelY = Math.max(l.labelY, i ? labels[i - 1].labelY + 16 : 12) })
+  for (let i = labels.length - 1; i >= 0; i--) {
+    labels[i].labelY = Math.min(labels[i].labelY, i + 1 < labels.length ? labels[i + 1].labelY - 16 : 156)
+  }
   const selectedDay = slots.has(hoverDay) ? hoverDay : prices.at(-1)?.date
   const quote = prices.find(p => p.date === selectedDay)
   const latestBuy = history.buys?.filter(b => b.date <= end).at(-1)
@@ -106,6 +113,14 @@ export function HoldingPrices({ history, start, end, average, guards }: { guards
           <circle cx={x(b.date)} cy={y(b.price)} r={9} fill="transparent" />
           <circle cx={x(b.date)} cy={y(b.price)} r={b.id === active?.id ? 5 : 3.5} fill="#b45309" stroke="white" strokeWidth={1.5} />
         </g>)}
+        <g className="hp-direct-labels" aria-hidden="true" pointerEvents="none">
+          {labels.map(l => <g key={l.id} className={'hp-direct-' + l.kind}>
+            <path d={`M${left},${y(l.price)} l5,0 L${left + 12},${l.labelY} h4`} />
+            <text x={left + 19} y={l.labelY + 4}>
+              {l.kind === 'target' ? '도달가' : l.kind === 'planned' ? '도달 후 매도' : '매도선'} {amount(Math.round(l.price))}
+            </text>
+          </g>)}
+        </g>
         {dates.length > 0 && <text x={left} y={180}>{tradeDay(dates[0])}</text>}
         {dates.length > 1 && <text x={right} y={180} textAnchor="end">{tradeDay(dates[dates.length - 1])}</text>}
       </svg>}

@@ -41,3 +41,8 @@
 .hp-target-key { border-top: 2px dashed #42649a; }
 .hp-guard-planned { stroke: #a45a7c; stroke-width: 1.5; stroke-dasharray: 2 4; }
 .hp-planned-key { border-top: 2px dotted #a45a7c; }
+.hp-direct-floor { color: #803556; }
+.hp-direct-target { color: #35568a; }
+.hp-direct-planned { color: #8c4769; }
+.hp-direct-labels path { stroke: currentColor; fill: none; }
+.hp-direct-labels text { fill: currentColor; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; font-weight: 600; }
