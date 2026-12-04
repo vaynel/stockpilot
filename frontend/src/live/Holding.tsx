@@ -8,7 +8,7 @@ import { api, explain, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import { StockState } from './StockState'
-import { HoldingGuard } from './HoldingGuard'
+import { HoldingGuard, type GuardRecord } from './HoldingGuard'
 import { HoldingPrices, type PriceHistory } from './HoldingPrices'
 
 interface History extends PriceHistory {
@@ -26,6 +26,7 @@ const daysAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 8
 
 // One holding: what it is worth now, how its profit moved day by day, and which accounts hold it.
 export function Holding({ symbol, position, accounts, scope }: { symbol: string; position: Position | undefined; accounts: AccountDetail[]; scope: string }) {
+  const [guards, setGuards] = useState<GuardRecord[]>([])
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState('')
   const [period, setPeriod] = useState<TradingPeriod>()
@@ -107,6 +108,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       {!history && !error && <p role="status">시세를 불러오는 중입니다.</p>}
       {history && <>
         <HoldingPrices key={symbol + scope + active.start + active.end} history={history} start={active.start} end={active.end}
+          guards={active.end >= todayKst() ? guards.filter(g => accounts.some(a => a.account_id === g.account_id)) : []}
           average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />
         {visibleDays.length > 0
           ? <ProfitTrend holding={trend} start={period?.start ?? visibleDays[0].date}
@@ -126,7 +128,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
               cells: [account.account_alias, p.position_qty.toLocaleString('ko-KR') + '주', won(Math.round(Number(p.avg_price_krw))), won(Math.round(Number(p.value_krw))), <span className={profitClass(Number(p.valuation_pnl_krw))}>{signedWon(Math.round(Number(p.valuation_pnl_krw)))}</span>],
             }))}
           />
-          <HoldingGuard symbol={symbol} lots={lots} onChanged={() => setReload((n) => n + 1)} />
+          <HoldingGuard symbol={symbol} lots={lots} guards={guards} setGuards={setGuards} onChanged={() => setReload((n) => n + 1)} />
         </>
       )}
       <div className="work-actions">

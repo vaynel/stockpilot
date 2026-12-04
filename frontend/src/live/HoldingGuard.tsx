@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { Dispatch, FormEvent, SetStateAction } from 'react'
 import { won } from '../orders'
 import { Badge } from '../strategy/Table'
 import { api, explain } from './api'
@@ -22,7 +22,7 @@ interface GuardConfig {
   trail_done: boolean
 }
 
-interface GuardRecord {
+export interface GuardRecord {
   plan_id: string
   account_id: string
   account_alias: string
@@ -98,13 +98,14 @@ function previewShares(qty: number, sellPct: number): number {
 export function HoldingGuard({
   symbol,
   lots,
-  onChanged,
+  guards, setGuards, onChanged,
 }: {
   symbol: string
   lots: { account: AccountDetail; p: Position }[]
+  guards: GuardRecord[]
+  setGuards: Dispatch<SetStateAction<GuardRecord[]>>
   onChanged: () => void
 }) {
-  const [guards, setGuards] = useState<GuardRecord[]>([])
   const [selectedAccountId, setSelectedAccountId] = useState<string>(lots[0]?.account.account_id ?? '')
   const [steps, setSteps] = useState<StepDraft[]>(() => defaultDraft().steps.map((s) => ({ ...s })))
   const [trailAct, setTrailAct] = useState(defaultDraft().trailAct)
@@ -127,17 +128,25 @@ export function HoldingGuard({
   }, [lots, selectedAccountId])
 
   useEffect(() => {
+    if (busy) return
     let live = true
-    api<{ guards: GuardRecord[] }>('GET', '/trading/guards?symbol=' + encodeURIComponent(symbol)).then(
-      (res) => {
-        if (live) setGuards(res.guards)
-      },
-      () => undefined,
-    )
+    let timer: ReturnType<typeof setTimeout>
+    async function loadGuards() {
+      try {
+        const result = await api<{ guards: GuardRecord[] }>('GET', '/trading/guards?symbol=' + encodeURIComponent(symbol))
+        if (live) setGuards(result.guards)
+      } catch {
+        // Keep the last saved levels while the server is temporarily unavailable.
+      } finally {
+        if (live) timer = setTimeout(loadGuards, 60_000)
+      }
+    }
+    void loadGuards()
     return () => {
       live = false
+      clearTimeout(timer)
     }
-  }, [symbol])
+  }, [symbol, setGuards, busy])
 
   useEffect(() => {
     setError('')

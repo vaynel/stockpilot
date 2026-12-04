@@ -23,3 +23,21 @@
 .hp-fill select { min-width: 0; max-width: 100%; font: inherit; }
 .hp-fill p { margin: 6px 0 0; }
 .hp-fill strong { display: inline-block; margin-left: 6px; }
+
+.hp-protection { margin-top: 14px; }
+.hp-protection h4, .hp-plan p { margin: 0; }
+.hp-protection .hp-head { margin-bottom: 6px; }
+.hp-protection label, .hp-plan p { font-size: 13px; }
+.hp-protection label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.hp-protection input[type="checkbox"] { width: 16px; min-height: 0; height: 16px; margin: 0; }
+.hp-plan { padding: 8px 0; }
+.hp-plan .hp-key { margin: 6px 0; }
+.hp-plan table { min-width: 0; border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hp-plan td, .hp-plan th { height: 34px; padding: 5px 4px; text-align: right; border-bottom: 1px solid var(--divider); }
+.hp-plan th:first-child { text-align: left; }
+.hp-guard-floor { stroke: #943f67; stroke-width: 1.8; }
+.hp-floor-key { border-top: 2px solid #943f67; }
+.hp-guard-target { stroke: #42649a; stroke-width: 1.5; stroke-dasharray: 7 4; }
+.hp-target-key { border-top: 2px dashed #42649a; }
+.hp-guard-planned { stroke: #a45a7c; stroke-width: 1.5; stroke-dasharray: 2 4; }
+.hp-planned-key { border-top: 2px dotted #a45a7c; }

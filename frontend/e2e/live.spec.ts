@@ -921,6 +921,50 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(portfolio.locator('.asset-total')).toBeVisible()
 })
 
+test('a saved profit guard charts its next target before a gain and its trailing sell price after activation', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  let enabled = false
+  let reached = false
+  await page.route('**/api/trading/guards**', async route => {
+    const guard = { plan_id: '42', account_id: '1', account_alias: '예시 계좌', symbol: '005930',
+      state: 'holding', held_qty: 24, avg_entry_krw: 100000, highest_krw: reached ? 120000 : 100000,
+      auto_sell_enabled: true, orders_supported: true, active_floor_krw: reached ? 115200 : null,
+      next_trigger_krw: reached ? null : 101500, stop_pct: 0, profit_guard: {
+        steps: [{ trigger_pct: 1.5, floor_pct: 0.5, sell_pct: 100, done: reached }],
+        trail_activate_pct: 10, trail_pct: 4, trail_sell_pct: 100, trail_done: false,
+      } }
+    if (route.request().method() === 'DELETE') {
+      enabled = false
+      return route.fulfill({ status: 204 })
+    }
+    if (route.request().method() === 'PUT') {
+      enabled = true
+      return route.fulfill({ json: guard })
+    }
+    return route.fulfill({ json: { guards: enabled ? [guard] : [] } })
+  })
+  await page.goto('/#/portfolio')
+  await page.evaluate(() => fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account_alias: '예시 계좌', app_key: 'good-key', broker: 'kiwoom' }) }))
+  await page.goto('/#/portfolio?account=1&stock=005930')
+  await page.reload()
+  const chart = page.getByRole('region', { name: '주가 차트' })
+  await page.getByRole('button', { name: '계단식 수익 보전 켜기' }).click()
+  await expect(chart.getByLabel('예시 계좌 1단계 도달가 101,500원')).toBeVisible()
+  await expect(chart.getByLabel('예시 계좌 1단계 도달 후 매도선 100,500원')).toBeVisible()
+  await expect(chart.getByText('현재 보호 매도선', { exact: false })).toHaveCount(0)
+  await chart.getByLabel('모든 단계 선 표시').check()
+  await expect(chart.getByLabel('예시 계좌 고점 추적 도달가 110,000원')).toBeVisible()
+  reached = true
+  await page.reload()
+  await expect(chart.getByLabel('예시 계좌 고점 추적 매도선 115,200원')).toBeVisible()
+  await expect(chart.getByText('현재 보호 매도선 115,200원')).toBeVisible()
+  await expect(chart.getByRole('rowheader', { name: '1단계' })).toHaveCount(0)
+  expect(await chart.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await page.getByRole('button', { name: '수익 보전 끄기' }).click()
+  await expect(chart.getByRole('heading', { name: '수익 보전 기준가' })).toHaveCount(0)
+})
+
 test('review regressions: today opens its journal, an order opened from the dashboard returns to the list, the order search takes typing, and reset clears every condition', async ({ page }) => {
   const state = { user: 'investor', signupOpen: false, accounts: [] as Record<string, unknown>[] }
   await serve(page, state)
