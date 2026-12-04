@@ -1016,3 +1016,11 @@ main[data-screen="stockReport"] { max-width: 960px; }
   .guard-steps-table input { width: 72px; height: 38px; }
   .guard-actions button { flex: 1 1 auto; }
 }
+
+@media (max-width: 620px) {
+  .data-table[aria-label="계좌별 자동매매"] td button.switch { gap: 3px; font-size: 12px; }
+  .data-table[aria-label="계좌별 자동매매"] button.switch > span { width: 26px; height: 16px; }
+  .data-table[aria-label="계좌별 자동매매"] button.switch > span::after { width: 12px; height: 12px; }
+  .data-table[aria-label="계좌별 자동매매"] button.switch[aria-checked="true"] > span::after { transform: translateX(10px); }
+  .data-table[aria-label="계좌별 자동매매"] td.title { width: 100%; max-width: 0; }
+}
