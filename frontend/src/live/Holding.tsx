@@ -1,15 +1,14 @@
 import { useEffect, useState } from 'react'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
-import type { Holding as TrendHolding } from '../portfolioData'
-import { ProfitTrend } from '../ProfitTrend'
+import { ProfitHistory } from '../ProfitTrend'
 import { DataTable } from '../strategy/Table'
 import { api, explain, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import { StockState } from './StockState'
 import { HoldingGuard, type GuardRecord } from './HoldingGuard'
-import { HoldingPrices, type PriceHistory } from './HoldingPrices'
+import { HoldingPrices, type PriceHistory, type ChartLayer } from './HoldingPrices'
 
 interface History extends PriceHistory {
   symbol: string
@@ -30,6 +29,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState('')
   const [period, setPeriod] = useState<TradingPeriod>()
+  const [hidden, setHidden] = useState<ChartLayer[]>([])
   const [reload, setReload] = useState(0)
   const active = period ?? { start: daysAgo(91), end: todayKst() }
   useEffect(() => {
@@ -60,7 +60,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
   const profit = position ? Number(position.valuation_pnl_krw) : 0
   const paid = position ? Number(position.value_krw) - profit : 0
   const visibleDays = (history?.days ?? []).filter(d => d.date >= active.start && d.date <= active.end)
-  const trend = { name, trend: visibleDays.map((d) => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) })) } as TrendHolding
+  const profits = visibleDays.map(d => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) }))
   return (
     <section className="card portfolio-card holding-detail" aria-label={name + ' 보유 상세'}>
       <div className="stock-title">
@@ -107,12 +107,12 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       {error && <p role="alert">{error}</p>}
       {!history && !error && <p role="status">시세를 불러오는 중입니다.</p>}
       {history && <>
-        <HoldingPrices key={symbol + scope + active.start + active.end} history={history} start={active.start} end={active.end}
+        <HoldingPrices key={symbol + scope + active.start + active.end} history={history} profits={profits} start={active.start} end={active.end}
+          hidden={hidden} toggle={layer => setHidden(prev => prev.includes(layer) ? prev.filter(item => item !== layer) : [...prev, layer])}
           guards={active.end >= todayKst() ? guards.filter(g => accounts.some(a => a.account_id === g.account_id)) : []}
           average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />
         {visibleDays.length > 0
-          ? <ProfitTrend holding={trend} start={period?.start ?? visibleDays[0].date}
-              end={period?.end ?? visibleDays.at(-1)!.date} />
+          ? <ProfitHistory points={profits} name={name} />
           : <p className="muted">이 기간에 일별 평가손익 기록이 없습니다.</p>}
       </>}
       {lots.length > 0 && (

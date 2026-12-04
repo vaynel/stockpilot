@@ -1,7 +1,36 @@
-import { useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import './pagination.css'
 
 const pageSize = 10
+
+function PageNumbers({ page, pages, go }: { page: number; pages: number; go: (n: number) => void }) {
+  const rail = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const strip = rail.current
+    if (!strip) return
+    function reveal() {
+      const active = strip?.querySelector('[aria-current="page"]')
+      if (!strip || !active) return
+      const box = active.getBoundingClientRect()
+      const bounds = strip.getBoundingClientRect()
+      if (box.left < bounds.left || box.right > bounds.right)
+        strip.scrollLeft += (box.left + box.right - bounds.left - bounds.right) / 2
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(strip)
+    return () => observer.disconnect()
+  }, [page, pages])
+  const count = pages <= 7 ? pages : 5
+  const first = Math.max(1, Math.min(page - 2, pages - count + 1))
+  const numbers = Array.from(new Set([1, ...Array.from({ length: count }, (_, i) => first + i), pages]))
+  return <div className="pagination-numbers" ref={rail}>
+    {numbers.map((n, i) => <Fragment key={n}>
+      {i > 0 && n > numbers[i - 1] + 1 && <span aria-hidden="true">…</span>}
+      <button type="button" className={page === n ? 'primary' : undefined} aria-label={n + '페이지'} aria-current={page === n ? 'page' : undefined} onClick={() => go(n)}>{n}</button>
+    </Fragment>)}
+  </div>
+}
 
 export function usePagination<T>(rows: readonly T[], keyOf: (row: T, index: number) => string, label: string) {
   const keys = rows.map(keyOf)
@@ -18,14 +47,7 @@ export function usePagination<T>(rows: readonly T[], keyOf: (row: T, index: numb
       <span aria-live="polite">{offset + 1}–{Math.min(offset + pageSize, rows.length)} / {rows.length.toLocaleString('ko-KR')}건</span>
       <div className="pagination-controls">
         <button type="button" aria-label="이전 페이지" disabled={page === 1} onClick={() => go(page - 1)}>이전</button>
-        <span className="pagination-position">
-          {pages > 1 ? (
-            <select aria-label="페이지 선택" value={page} onChange={event => go(Number(event.target.value))}>
-              {Array.from({ length: pages }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-            </select>
-          ) : 1}
-          <span> / {pages}</span>
-        </span>
+        <PageNumbers page={page} pages={pages} go={go} />
         <button type="button" aria-label="다음 페이지" disabled={page === pages} onClick={() => go(page + 1)}>다음</button>
       </div>
     </nav>

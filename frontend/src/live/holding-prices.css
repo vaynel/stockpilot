@@ -46,3 +46,21 @@
 .hp-direct-planned { color: #8c4769; }
 .hp-direct-labels path { stroke: currentColor; fill: none; }
 .hp-direct-labels text { fill: currentColor; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; font-weight: 600; }
+.hp-chart > h3 { margin: 0 0 8px; }
+.hp-filters, .hp-readout, .hp-axis-titles { display: flex; align-items: center; flex-wrap: wrap; }
+.hp-filters { gap: 2px 14px; margin-bottom: 8px; }
+.hp-filters label { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-size: 13px; cursor: pointer; }
+.hp-filters input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: #334155; }
+.hp-filters .hp-exit-key { margin: 0; }
+.hp-profit-key { border-top: 2px dashed #7959a0; }
+.hp-profit path { stroke: #7959a0; stroke-width: 2; stroke-dasharray: 5 3; fill: none; }
+.hp-profit circle { fill: #7959a0; stroke: var(--card); stroke-width: 1; }
+.hp-readout { gap: 4px 16px; margin: 4px 0 14px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.hp-readout time, .hp-axis-titles { color: var(--secondary); }
+.hp-axis-titles { justify-content: space-between; font-size: 12px; }
+.hp-level-table { max-width: 100%; overflow-x: auto; }
+.hp-plan th { white-space: normal; word-break: keep-all; }
+.portfolio .holding-detail .dates-table { min-width: 0; }
+@media (max-width: 400px) {
+  .hp-plan th, .hp-plan td { font-size: 12px; padding-inline: 2px; }
+}

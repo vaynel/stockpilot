@@ -6,7 +6,6 @@ import type { Holding } from './portfolioData'
 
 export function ProfitTrend({ holding, start, end }: { holding: Holding; start: string; end: string }) {
   const points = holding.trend.filter((p) => p.date >= start && p.date <= end)
-  const { pageRows, pager } = usePagination(points, point => point.date, holding.name + ' 일별 손익 내역')
   const profits = points.map((p) => p.profit)
   const lo = Math.min(0, ...profits),
     hi = Math.max(0, ...profits)
@@ -60,30 +59,37 @@ export function ProfitTrend({ holding, start, end }: { holding: Holding; start: 
               {points.length > 1 && <span>{last.date}</span>}
             </div>
           </div>
-          <details>
-            <summary>일별 손익 내역 ({points.length}일)</summary>
-            <table className="dates-table" aria-label={holding.name + ' 일별 손익 내역'}>
-              <thead>
-                <tr>
-                  <th scope="col">거래일</th>
-                  <th scope="col">평가손익</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((p) => (
-                  <tr key={p.date}>
-                    <td>{p.date}</td>
-                    <td className={profitClass(p.profit)}>{signedWon(p.profit)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {pager}
-          </details>
+          <ProfitHistory points={points} name={holding.name} />
         </>
       ) : (
         <p className="empty">조회 기간에 평가 기록이 없습니다.</p>
       )}
     </section>
+  )
+}
+
+export function ProfitHistory({ points, name }: { points: Holding['trend']; name: string }) {
+  const { pageRows, pager } = usePagination(points, point => point.date, name + ' 일별 손익 내역')
+  return (
+    <details>
+      <summary>일별 손익 내역 ({points.length}일)</summary>
+      <table className="dates-table" aria-label={name + ' 일별 손익 내역'}>
+        <thead>
+          <tr>
+            <th scope="col">거래일</th>
+            <th scope="col">평가손익</th>
+          </tr>
+        </thead>
+        <tbody>
+          {pageRows.map((p) => (
+            <tr key={p.date}>
+              <td>{p.date}</td>
+              <td className={profitClass(p.profit)}>{signedWon(p.profit)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {pager}
+    </details>
   )
 }

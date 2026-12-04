@@ -204,7 +204,7 @@ UI Color Palette의 공식 엔진 1.12.2로 5개 색상군을 각각 OKLCH 명�
 | [데이터 그리드](wireframes/spec-data-grid.svg) · `DataGrid` | 열 정의, 행, 행 식별자, 선택적 그룹·정렬·상세 열기 | 한 레코드는 한 줄, 한 셀은 한 값이다. 날짜와 시간을 첫 열 한 줄에 표시한다. 너비가 부족하면 표를 가로로 스크롤한다. 상세 행은 키보드로도 연다. |
 | [매매 금액](wireframes/spec-trade-amount.svg) · `TradeAmount` | 매매 방향, 금액, 통화 | 데이터 그리드의 금액 셀. 미체결 사건은 금액 미발생을 표시하고 실제 0원과 구분한다. |
 | [상태 레이블](wireframes/spec-status-label.svg) · `StatusLabel` | 상태 코드, 표시 문구 | 주문 상태·검증 판정을 텍스트로 표시한다. 판정 대기, 미검증, 실패를 각각 구분한다. |
-| [페이지 이동](wireframes/spec-pagination.svg) · `Pagination` | 현재 페이지 또는 다음 커서, 다음 자료 유무, 이동 함수 | 화면 계약에 맞춰 페이지 이동 또는 ‘더 보기’를 제공한다. 조건 변경 시 첫 결과로 이동한다. |
+| [페이지 이동](wireframes/spec-pagination.svg) / `Pagination` | 현재 페이지 또는 다음 커서, 다음 자료 유무, 이동 함수 | 페이지를 아는 목록은 이전, 번호, 다음 버튼을 가로로 둔다. 현재 번호를 강조하고 좁은 화면에서는 번호 줄을 좌우로 민다. 다음 커서만 알 때는 ‘더 보기’를 제공한다. 조건 변경 시 첫 결과로 이동한다. |
 | [조회 상태](wireframes/spec-query-state.svg) · `QueryState` | 조회 상태, 결과 부품, 빈 결과 안내, 초기화·재시도 동작 | 로딩·정상·0건·오류 중 한 상태를 표시한다. 재시도는 같은 조건으로 요청한다. |
 | [상세 패널](wireframes/spec-detail-panel.svg) · `DetailPanel` | 제목, 선택 ID, 상세 본문, 돌아가기 동작 | 넓은 화면은 목록 옆, 태블릿은 본문 전체에 표시한다. 닫으면 선택 행으로 초점을 돌린다. |
 
