@@ -100,7 +100,7 @@ export function Portfolio({ route }: { route: string }) {
         </h1>
         {!code && <SectionTabs screen={listScreen} params={params} />}
       </div>
-      {data && code && <Holding key={code} symbol={code} position={positions.find((p) => p.symbol === code)} accounts={scope} scope={account?.account_id ?? ''} />}
+      {data && code && <Holding key={code + '/' + (account?.account_id ?? '')} symbol={code} asOf={account ? account.as_of : data.as_of} position={positions.find((p) => p.symbol === code)} accounts={scope} scope={account?.account_id ?? ''} />}
       {loadError && (
         <section className="card">
           <div className="empty-state">

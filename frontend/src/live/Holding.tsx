@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
-import { ProfitHistory } from '../ProfitTrend'
+import { Tabs } from '../workspace/Tabs'
+import { HoldingFills } from './HoldingFills'
 import { DataTable } from '../strategy/Table'
-import { api, explain, todayKst } from './api'
+import { api, explain, stamp, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import './holding-detail.css'
 import { StockState } from './StockState'
 import { HoldingGuard, type GuardRecord } from './HoldingGuard'
-import { HoldingPrices, type PriceHistory, type ChartLayer } from './HoldingPrices'
+import { HoldingPrices, type PriceHistory } from './HoldingPrices'
 
 interface History extends PriceHistory {
   symbol: string
@@ -25,27 +26,38 @@ interface History extends PriceHistory {
 const daysAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10)
 
 // One holding: what it is worth now, how its profit moved day by day, and which accounts hold it.
-export function Holding({ symbol, position, accounts, scope }: { symbol: string; position: Position | undefined; accounts: AccountDetail[]; scope: string }) {
+export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: string; position: Position | undefined; accounts: AccountDetail[]; scope: string; asOf: string | null }) {
   const [guards, setGuards] = useState<GuardRecord[]>([])
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState('')
   const [period, setPeriod] = useState<TradingPeriod>()
-  const [hidden, setHidden] = useState<ChartLayer[]>([])
+  const [tab, setTab] = useState('체결 내역')
+  const [loadedPeriod, setLoadedPeriod] = useState<TradingPeriod>()
+  const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
-  const active = period ?? { start: daysAgo(91), end: todayKst() }
+  const active = loadedPeriod ?? { start: daysAgo(91), end: todayKst() }
   useEffect(() => {
     let current = true
-    setHistory(null)
+    setLoading(true)
     setError('')
     const params = new URLSearchParams(period)
     if (scope) params.append('account_ids', scope)
     api<History>('GET', '/positions/' + encodeURIComponent(symbol) + '/history?' + params).then(
-      result => { if (current) setHistory(result) },
-      reason => { if (current) setError(explain(reason)) },
+      result => {
+        if (!current) return
+        setHistory(result)
+        setLoadedPeriod(period)
+        setLoading(false)
+      },
+      reason => {
+        if (!current) return
+        setError(explain(reason))
+        setLoading(false)
+      },
     )
     return () => { current = false }
   }, [symbol, scope, period, reload])
-  if (!period && history && !position && !history.first_date && !history.days.length && !history.buys?.length)
+  if (!loadedPeriod && history && !position && !history.first_date && !history.days.length && !history.buys?.length)
     return (
       <section className="card">
         <div className="empty-state">
@@ -58,10 +70,13 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
     )
   const lots = accounts.flatMap((a) => a.positions.filter((p) => p.symbol === symbol).map((p) => ({ account: a, p })))
   const accountGuards = guards.filter(g => accounts.some(a => a.account_id === g.account_id))
+  const ordersQuery = new URLSearchParams({ q: symbol, start: history?.first_date ?? daysAgo(180), end: todayKst() })
+  if (scope && accounts[0]) ordersQuery.set('account', accounts[0].account_alias)
   const name = position?.name ?? history?.name ?? symbol
   const profit = position ? Number(position.valuation_pnl_krw) : 0
   const paid = position ? Number(position.value_krw) - profit : 0
   const visibleDays = (history?.days ?? []).filter(d => d.date >= active.start && d.date <= active.end)
+  const views = ['체결 내역', '일별 손익', '계좌별 보유']
   const profits = visibleDays.map(d => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) }))
   return (
     <section className="card portfolio-card holding-detail" aria-label={name + ' 보유 상세'}>
@@ -72,6 +87,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
           {history?.market ? ' / ' + history.market : ''}
         </small>
         {history && <StockState stock={history} all />}
+        {asOf && <small className="hd-asof">잔고 기준 {stamp(asOf)}</small>}
       </div>
       {position ? (
         <dl className="metrics">
@@ -93,56 +109,55 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       ) : (
         <p className="muted">지금은 보유하지 않은 종목입니다. 아래는 보유했던 기간의 기록입니다.</p>
       )}
-      {error && <PricePeriod initial={active} onApply={setPeriod} />}
-      {error && <p role="alert">{error}</p>}
-      {!history && !error && <p role="status">시세를 불러오는 중입니다.</p>}
-      {history && <>
-        <HoldingPrices key={symbol + scope + active.start + active.end} onApplyPeriod={setPeriod} history={history} profits={profits} start={active.start} end={active.end}
-          hidden={hidden} toggle={layer => setHidden(prev => prev.includes(layer) ? prev.filter(item => item !== layer) : [...prev, layer])}
-          guards={active.end >= todayKst() ? accountGuards : []}
-          average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />
-        {visibleDays.length > 0
-          ? <ProfitHistory points={profits} name={name} />
-          : <p className="muted">이 기간에 일별 평가손익 기록이 없습니다.</p>}
-      </>}
-      {lots.length > 0 && (
-        <>
-          <details className="hd-disclosure">
-            <summary>계좌별 보유 내역 <small>{lots.length}개 계좌</small></summary>
-            {position && <dl className="hd-costs">
-              <div>
-                <dt>평가금액</dt>
-                <dd>{won(Math.round(Number(position.value_krw)))}</dd>
-              </div>
-              <div>
-                <dt>평균 매입가</dt>
-                <dd>{won(Math.round(Number(position.avg_price_krw)))}</dd>
-              </div>
-              <div>
-                <dt>보유분 매입금액</dt>
-                <dd>{won(Math.round(Number(position.avg_price_krw) * position.position_qty))}</dd>
-              </div>
-            </dl>}
-            <DataTable
-              compact
-              grid
-              label="계좌별 보유 내역"
-              columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true, detail: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
-              rows={lots.map(({ account, p }) => ({
-                key: account.account_id,
-                cells: [account.account_alias, p.position_qty.toLocaleString('ko-KR') + '주', won(Math.round(Number(p.avg_price_krw))), won(Math.round(Number(p.value_krw))), <span className={profitClass(Number(p.valuation_pnl_krw))}>{signedWon(Math.round(Number(p.valuation_pnl_krw)))}</span>],
-              }))}
-            />
-          </details>
-          <details className="hd-disclosure">
-            <summary>수익 보전 설정 {accountGuards.length > 0 && <small>감시 중 {accountGuards.length}개 계좌</small>}</summary>
-            <HoldingGuard symbol={symbol} lots={lots} guards={guards} setGuards={setGuards} onChanged={() => setReload((n) => n + 1)} />
-          </details>
-        </>
-      )}
-      <div className="work-actions">
-        <a href={'#/orders?' + new URLSearchParams({ q: symbol, start: history?.first_date ?? daysAgo(180), end: todayKst(), ...(scope && accounts[0] ? { account: accounts[0].account_alias } : {}) })}>이 종목의 체결</a>
+      <div className={'hd-overview' + (lots.length ? '' : ' chart-only')}>
+        <div className="hd-chart-column">
+          {error && <><p role="alert">{error}</p><PricePeriod initial={period ?? active} onApply={setPeriod} /></>}
+          {loading && <p role="status">시세를 불러오는 중입니다.</p>}
+          {history && <HoldingPrices onApplyPeriod={setPeriod} history={history} profits={profits} start={active.start} end={active.end}
+            defaultPeriod={!loadedPeriod} guards={active.end >= todayKst() ? accountGuards : []}
+            average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />}
+        </div>
+        {lots.length > 0 && <HoldingGuard symbol={symbol} lots={lots} guards={guards} setGuards={setGuards} onChanged={() => setReload(n => n + 1)} />}
       </div>
+      <section className="hd-records" aria-label="내역">
+        <h3>내역</h3>
+        <Tabs label="내역 보기" views={views.map(label => ({ label, selected: label === tab, select: () => setTab(label) }))} />
+        {tab === '체결 내역' && <>
+          <HoldingFills symbol={symbol} scope={scope} start={active.start} end={active.end} />
+          <a className="hd-orders-link" href={'#/orders?' + ordersQuery}>이 종목의 체결 전체 보기 <span aria-hidden="true">→</span></a>
+        </>}
+        {tab === '일별 손익' && (visibleDays.length ? <DataTable compact grid label={name + ' 일별 손익 내역'}
+          columns={[{ label: '날짜' }, { label: '잔고 기준가', numeric: true }, { label: '평가손익', numeric: true }]}
+          rows={visibleDays.slice().reverse().map(d => ({ key: d.date, cells: [d.date, d.close_price_krw > 0 ? won(Number(d.close_price_krw)) : '기록 없음',
+            <span className={profitClass(Number(d.valuation_pnl_krw))}>{signedWon(Math.round(d.valuation_pnl_krw))}</span>] }))}/>
+          : <p className="muted">{loading ? '기록을 불러오는 중입니다.' : error ? '일별 손익을 조회할 수 없습니다.' : '이 기간에 일별 평가손익 기록이 없습니다.'}</p>)}
+        {tab === '계좌별 보유' && (lots.length ? <>
+          {position && <dl className="hd-costs">
+            <div>
+              <dt>평가금액</dt>
+              <dd>{won(Math.round(Number(position.value_krw)))}</dd>
+            </div>
+            <div>
+              <dt>평균 매입가</dt>
+              <dd>{won(Math.round(Number(position.avg_price_krw)))}</dd>
+            </div>
+            <div>
+              <dt>보유분 매입금액</dt>
+              <dd>{won(Math.round(Number(position.avg_price_krw) * position.position_qty))}</dd>
+            </div>
+          </dl>}
+          <DataTable
+            compact
+            grid
+            label="계좌별 보유 내역"
+            columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true, detail: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
+            rows={lots.map(({ account, p }) => ({
+              key: account.account_id,
+              cells: [account.account_alias, p.position_qty.toLocaleString('ko-KR') + '주', won(Math.round(Number(p.avg_price_krw))), won(Math.round(Number(p.value_krw))), <span className={profitClass(Number(p.valuation_pnl_krw))}>{signedWon(Math.round(Number(p.valuation_pnl_krw)))}</span>],
+            }))}
+          />
+        </> : <p className="muted">현재 이 종목을 보유한 계좌가 없습니다.</p>)}
+      </section>
     </section>
   )
 }

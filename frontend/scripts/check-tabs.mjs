@@ -69,6 +69,11 @@ try {
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/sessions/current') return route.fulfill({ json: { user_id: '1', username: 'fixture', role: 'viewer' } })
+    if (path === '/api/portfolio') return route.fulfill({ json: {
+      accounts: [], positions: [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: 100, price_krw: 100, avg_price_krw: 100, valuation_pnl_krw: 0 }],
+    } })
+    if (path === '/api/positions/005930/history') return route.fulfill({ json: { name: '삼성전자', days: [], prices: [], buys: [] } })
+    if (path === '/api/fills') return route.fulfill({ json: { total: 0, buy_amount_krw: '0', sell_amount_krw: '0', fills: [], accounts: [] } })
     if (path === '/api/reports/1') return route.fulfill({ json: report })
     return route.fulfill({ status: 503, json: { code: 'fixture' } })
   })
@@ -89,6 +94,11 @@ try {
       }
     }
     if (process.env.VITE_DEMO !== '1') {
+      await page.goto(url + '/#/portfolio?stock=005930')
+      const holdingViews = page.getByRole('group', { name: '내역 보기' })
+      await checkStrip(holdingViews, width + ' 보유 종목 내역')
+      await holdingViews.getByRole('button', { name: '계좌별 보유' }).press('Enter')
+      await checkStrip(holdingViews, width + ' 계좌별 보유')
       await page.goto(url + '/#/stockReport?report=1')
       const picker = page.getByRole('group', { name: '리포트 보기' })
       await checkStrip(picker, width + ' 상세 지표')
