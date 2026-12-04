@@ -514,11 +514,11 @@ test('portfolio tabs show the combined balance, an individual account and the wa
   const accounts = ['키움 주계좌', '한국투자 연금계좌'].map((account_alias, i) => ({
     account_alias, account_id: String(i + 1), account_number_masked: '••••000' + i,
     connection_status: 'connected', last_successful_sync_at: '2026-11-30T03:00:00Z',
-    equity_krw: String(100000 * (i + 1)), cash_krw: '50000', buying_power_krw: '50000',
-    positions: i ? [] : [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: '50000', price_krw: '50000', valuation_pnl_krw: '0' }],
+    equity_krw: i ? '200000' : '79300000', cash_krw: i ? '50000' : '37200000', buying_power_krw: i ? '50000' : '36000000',
+    positions: i ? [] : [{ symbol: '005930', name: '삼성전자', position_qty: 100, value_krw: '42100000', price_krw: '421000', valuation_pnl_krw: '-7654321' }],
   }))
   await serve(page, { user: 'investor', signupOpen: false, accounts })
-  for (const width of [390, 768, 1024, 1440]) {
+  for (const width of [390, 768, 1024, 1200, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/#/portfolio?account=2')
     const summary = page.getByRole('region', { name: '계좌 자산 요약' })
@@ -527,12 +527,18 @@ test('portfolio tabs show the combined balance, an individual account and the wa
     await expect(tabs.getByRole('link', { name: '계좌별' })).toHaveAttribute('aria-current', 'page')
     await expect(summary.locator('.asset-total')).toHaveText('200,000원')
     await expect(summary.getByRole('combobox')).toHaveValue('2')
+    const layout = () => summary.locator('select, .tool-button, dt').evaluateAll(items => items.map(el => {
+      const { x, y } = el.getBoundingClientRect()
+      return [Math.round(x), Math.round(y)]
+    }))
+    const secondAccountLayout = await layout()
     await tabs.getByRole('link', { name: '전체' }).click()
-    await expect(summary.locator('.asset-total')).toHaveText('300,000원')
+    await expect(summary.locator('.asset-total')).toHaveText('79,500,000원')
     await expect(summary.getByRole('combobox')).toHaveCount(0)
     await expect(page.getByRole('table', { name: '보유 종목' })).toContainText('삼성전자')
     await tabs.getByRole('link', { name: '계좌별' }).click()
-    await expect(summary.locator('.asset-total')).toHaveText('100,000원')
+    await expect(summary.locator('.asset-total')).toHaveText('79,300,000원')
+    expect(await layout()).toEqual(secondAccountLayout)
     await summary.getByRole('combobox').selectOption('2')
     await page.reload()
     await expect(summary.locator('.asset-total')).toHaveText('200,000원')
