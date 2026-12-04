@@ -5,10 +5,10 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.2 |
-| 작성일 | 2026-12-03 |
-| 기준 커밋 | `44523e7` |
+| 작성일 | 2026-12-04 |
+| 기준 커밋 | `e2d96de` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 106개 |
+| 경로의 수 | 109개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -154,6 +154,9 @@
 | POST | [`/api/assignments`](#post-apiassignments) | 전략 버전을 계좌에 배정한다 |
 | PUT | [`/api/assignments/{assignment_id}`](#put-apiassignmentsassignment_id) | 배정의 예산, 동시 보유 수, 대상, 스위치를 바꾼다 |
 | DELETE | [`/api/assignments/{assignment_id}`](#delete-apiassignmentsassignment_id) | 배정을 지운다 |
+| GET | [`/api/trading/guards`](#get-apitradingguards) | 보유 종목에 켜 둔 계단식 수익 보전 목록이다 |
+| PUT | [`/api/trading/guards/{account_id}/{symbol}`](#put-apitradingguardsaccount_idsymbol) | 보유 종목에 계단식 수익 보전을 켜거나 단계와 매도 비중을 바꾼다 |
+| DELETE | [`/api/trading/guards/{account_id}/{symbol}`](#delete-apitradingguardsaccount_idsymbol) | 보유 종목의 계단식 수익 보전을 끈다 |
 | GET | [`/api/audit`](#get-apiaudit) | 감사 로그 관리자만 자신의 기록을 조회한다 |
 | GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 감사 로그 관리자가 기록 한 건을 조회한다 |
 | GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근 알림을 조회한다 |
@@ -1212,6 +1215,7 @@
 - **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`, `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
 - `max_order_applied_krw`는 지금 적용되는 주문 한 건의 최대 금액이다. `max_order_pct`가 있으면 `equity_krw`(마지막으로 읽은 평가액)에 그 비율을 곱한 값이고, 없으면 `max_order_krw`와 같다.
 - `plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.
+- `plans[].schedule`은 계획의 일정이다. 진입 대기면 넘어야 할 가격(`line_krw`)과 진입 시간대(`entry_from`, `entry_until`), 마지막 시세(`price_krw`, `price_at`)다. `entry_price_krw`는 매수가이고, 사기 전에는 돌파선이다. 그때 손절가와 본절, 2단계 가격은 돌파선에 샀다고 보고 계산하며 `estimated`가 참이다. 보유 중이면 손절가, 추적 가격, 본절 보호와 2단계 추적이 시작되는 가격, 늦어도 파는 날과 시각(`exit_day`, `exit_time`)이다. 값이 없으면 null이다.
 
 ### GET /api/trading/reconciliation
 
@@ -1338,6 +1342,55 @@
 - **응답** `204` (성공, 본문 없음): 본문 없음
 - **오류**: `409 assignment_busy`, `404 assignment_not_found`
 - 열려 있는 계획이 있으면 지울 수 없다 (`assignment_busy`).
+
+### GET /api/trading/guards
+
+보유 종목에 켜 둔 계단식 수익 보전 목록이다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 쿼리 | string | 선택 | |
+| `account_id` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `guards[]`: `plan_id`, `account_id`, `account_alias`, `orders_supported`, `symbol`, `name`, `state`, `held_qty`, `avg_entry_krw`, `highest_krw`, `stop_pct`, `profit_guard`, `active_floor_krw`, `active_sell_pct`, `next_trigger_krw`, `updated_at`
+- **오류**: `404 account_not_found`
+- `symbol`이나 `account_id`로 좁힐 수 있다.
+- 계좌에 없는 `account_id`는 `404 account_not_found`다.
+
+### PUT /api/trading/guards/{account_id}/{symbol}
+
+보유 종목에 계단식 수익 보전을 켜거나 단계와 매도 비중을 바꾼다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `symbol` | 경로 | string | 필수 | |
+| `steps` | 본문 | array | 필수 |  |
+| `trail_activate_pct` | 본문 | number | 선택 | 이상 0.0, 이하 200.0, 기본값 `10.0` |
+| `trail_pct` | 본문 | number | 선택 | 이상 0.0, 이하 50.0, 기본값 `4.0` |
+| `trail_sell_pct` | 본문 | number | 선택 | 이상 1.0, 이하 100.0, 기본값 `100` |
+| `stop_pct` | 본문 | number | 선택 | 이상 0.0, 이하 30.0, 기본값 `0.0` |
+
+- **응답** `200` (성공): 설정한 수익 보전 한 건
+- **오류**: `422 invalid_guard_steps`, `404 position_not_found`, `409 guard_exiting`, `404 account_not_found`
+- 최근 계좌 잔고에 보유 수량이 있는 종목에만 설정할 수 있다 (`404 position_not_found`).
+- 각 단계는 `trigger_pct > floor_pct >= 0`, `sell_pct`는 1~100(%)이며 도달 수익률이 중복되면 `422 invalid_guard_steps`다.
+- 단계별 `sell_pct`가 100 미만이면 해당 비중만큼 부분 매도하고 남은 수량은 다음 단계로 계속 감시한다.
+- 이미 매도 주문이 진행 중이면 바꿀 수 없다 (`409 guard_exiting`). 감사 로그에 남는다.
+
+### DELETE /api/trading/guards/{account_id}/{symbol}
+
+보유 종목의 계단식 수익 보전을 끈다. 주식은 팔지 않고 감시만 멈춘다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `symbol` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 guard_not_found`, `409 guard_exiting`, `404 account_not_found`
+- 켜 둔 수익 보전이 없으면 `404 guard_not_found`, 매도 주문이 진행 중이면 `409 guard_exiting`이다.
+- 감사 로그에 남는다.
 
 ## 알림과 기록
 

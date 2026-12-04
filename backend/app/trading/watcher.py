@@ -144,8 +144,8 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > ENTRY_WAIT and not intent.cancel_requested_at:
             executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
-        # A swing plan is kept until its last day. Before that only its stops (or a regime recovery exit) can sell it.
-        last_day = planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
+        # Holding protection plans (`profit_guard`) stay open across days without a forced time exit.
+        last_day = False if plan.profit_guard else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
         exit_slot = closing if last_day else SLOTS + 1
         if not last_day and plan.version_id and local.date() > plan.trade_date:
             early = _market_off_exit_slot(db, plan, feed_)
@@ -255,14 +255,22 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
     fresh = [s for s in range(last if start is None else start, last + 1) if day is not None and s >= 0 and not np.isnan(day.close[s])]
     # `known` is the price the decision saw. Without one the order is priced off the entry price, which nobody saw trade.
     reason, price, known = None, entry, None
+    exit_qty, guard_step = plan.held_qty, None
     highest = float(plan.highest_krw or entry)
-    fixed_stop = entry * (1 - float(plan.stop_pct) / 100)
+    stop_pct_val = float(plan.stop_pct or 0)
+    fixed_stop = entry * (1 - stop_pct_val / 100) if stop_pct_val > 0 else 0.0
+    guard = plan.profit_guard
     for slot in fresh:
-        if day.low[slot] <= fixed_stop:
-            reason = reason or "stop"
+        if fixed_stop > 0 and day.low[slot] <= fixed_stop:
+            if not reason:
+                reason, exit_qty, guard_step = "stop", plan.held_qty, None
+        elif guard:
+            hit = sb.profit_guard_signal(entry, highest, float(day.low[slot]), guard, plan.held_qty)
+            if hit and not reason:
+                reason, exit_qty, guard_step = "trail", hit[1], hit[2]
         else:
-            stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, float(plan.stop_pct), float(plan.trail_pct), be_act, s2_act, s2_trail)
-            if day.low[slot] <= stop_lvl:
+            stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
+            if stop_lvl > 0 and day.low[slot] <= stop_lvl:
                 reason = reason or stop_kind
         highest = max(highest, float(day.high[slot]))
     if fresh:
@@ -274,23 +282,35 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         seen_price = _balance_price(db, plan, moment)
         if seen_price:
             price = known = seen_price
-            if seen_price <= fixed_stop:
-                reason = "stop"
+            if fixed_stop > 0 and seen_price <= fixed_stop:
+                reason, exit_qty, guard_step = "stop", plan.held_qty, None
+            elif guard:
+                hit = sb.profit_guard_signal(entry, highest, seen_price, guard, plan.held_qty)
+                if hit:
+                    reason, exit_qty, guard_step = "trail", hit[1], hit[2]
             else:
-                stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, float(plan.stop_pct), float(plan.trail_pct), be_act, s2_act, s2_trail)
-                if seen_price <= stop_lvl:
+                stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
+                if stop_lvl > 0 and seen_price <= stop_lvl:
                     reason = stop_kind
             plan.highest_krw = max(highest, seen_price)
         else:
             _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")
     if last + 1 >= closing:
-        reason = "time"
+        reason, exit_qty, guard_step = "time", plan.held_qty, None
     if not reason:
         return
-    intent = executor.new_intent(db, plan, "exit", plan.held_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known)
+    intent = executor.new_intent(db, plan, "exit", exit_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known)
     if not intent:
         return
-    executor.event(db, plan, "exit_signal", reason=reason, price=price)
+    if guard and guard_step is not None:
+        updated = {**guard, "steps": [dict(s) for s in (guard.get("steps") or [])]}
+        if guard_step == -1:
+            updated["trail_done"] = True
+        elif 0 <= guard_step < len(updated["steps"]):
+            updated["steps"][guard_step]["done"] = True
+        plan.profit_guard = updated
+    detail = {"reason": reason, "price": price, "qty": exit_qty, **({"guard_step": guard_step} if guard_step is not None else {})}
+    executor.event(db, plan, "exit_signal", **detail)
     db.commit()
     executor.send(db, intent.intent_id)
 

@@ -8,6 +8,7 @@ import { api, explain, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import { StockState } from './StockState'
+import { HoldingGuard } from './HoldingGuard'
 import { HoldingPrices, type PriceHistory } from './HoldingPrices'
 
 interface History extends PriceHistory {
@@ -28,6 +29,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState('')
   const [period, setPeriod] = useState<TradingPeriod>()
+  const [reload, setReload] = useState(0)
   const active = period ?? { start: daysAgo(91), end: todayKst() }
   useEffect(() => {
     let current = true
@@ -40,7 +42,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       reason => { if (current) setError(explain(reason)) },
     )
     return () => { current = false }
-  }, [symbol, scope, period])
+  }, [symbol, scope, period, reload])
   if (!period && history && !position && !history.first_date && !history.days.length && !history.buys?.length)
     return (
       <section className="card">
@@ -124,6 +126,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
               cells: [account.account_alias, p.position_qty.toLocaleString('ko-KR') + '주', won(Math.round(Number(p.avg_price_krw))), won(Math.round(Number(p.value_krw))), <span className={profitClass(Number(p.valuation_pnl_krw))}>{signedWon(Math.round(Number(p.valuation_pnl_krw)))}</span>],
             }))}
           />
+          <HoldingGuard symbol={symbol} lots={lots} onChanged={() => setReload((n) => n + 1)} />
         </>
       )}
       <div className="work-actions">

@@ -46,6 +46,24 @@ def exit_lines(db: Session, symbol, aliases):
         if price > 0:
             result.append({"id": str(plan.plan_id), "account": aliases[plan.account_id], "strategy": name, "reason": reason,
                            "price": round(price, 6), "qty": plan.held_qty})
+    # Include active holding profit-guard plans (version_id is None, profit_guard is set).
+    guards = db.scalars(select(TradePlan).where(
+        TradePlan.account_id.in_(aliases), TradePlan.symbol == symbol, TradePlan.state == "holding",
+        TradePlan.held_qty > 0, TradePlan.avg_entry_krw > 0, TradePlan.profit_guard.is_not(None),
+    ).order_by(TradePlan.account_id, TradePlan.plan_id)).all()
+    for plan in guards:
+        entry = float(plan.avg_entry_krw)
+        peak = float(plan.highest_krw or entry)
+        floor_krw, _, _, _ = common.profit_guard_levels(entry, peak, plan.profit_guard)
+        fixed = entry * (1 - float(plan.stop_pct) / 100) if float(plan.stop_pct or 0) > 0 else 0.0
+        if floor_krw is not None and floor_krw >= fixed:
+            price, reason = floor_krw, "trail"
+        elif fixed > 0:
+            price, reason = fixed, "stop"
+        else:
+            continue
+        result.append({"id": str(plan.plan_id), "account": aliases[plan.account_id], "strategy": "계단식 수익 보전",
+                       "reason": reason, "price": round(price, 6), "qty": plan.held_qty})
     return result
 
 

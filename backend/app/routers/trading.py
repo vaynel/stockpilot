@@ -15,6 +15,7 @@ from ..errors import ApiError
 from ..backtest import service
 from ..market import bars
 from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, MarketDay, OrderIntent, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
+from ..strategy import common as sb
 from ..trading import executor, planner, screen, sizing
 from .accounts import owned
 
@@ -58,24 +59,30 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
     pct = lambda key: Decimal(str(params.get(key) or 0))  # noqa: E731
     be, step2, step2_trail = pct("be_activate_pct"), pct("step2_activate_pct"), pct("step2_trail_pct")
     highest = plan.highest_krw or entry
+    guard_floor, guard_next = None, None
+    if entry and plan.profit_guard:
+        gf, _, _, gn = sb.profit_guard_levels(float(entry), float(highest or entry), plan.profit_guard)
+        guard_floor = round(gf) if gf is not None else None
+        guard_next = round(gn) if gn is not None else None
     return {
         # Entering: the price to close above and the window of the strategy. A plan made by hand has neither.
         "line_krw": line, "entry_from": params.get("entry_from"), "entry_until": params.get("entry_until"),
         "price_krw": price[0] if price else None, "price_at": price[1] if price else None,
         "entry_price_krw": round(entry) if entry else None, "estimated": plan.avg_entry_krw is None,
         # Holding: the prices that sell it, and the day and time it is sold at the latest.
-        "stop_price_krw": round(entry * (1 - plan.stop_pct / 100)) if entry else None,
+        "stop_price_krw": round(entry * (1 - plan.stop_pct / 100)) if entry and plan.stop_pct > 0 else None,
         "trail_price_krw": round(highest * (1 - plan.trail_pct / 100)) if entry and plan.trail_pct > 0 else None,
         "breakeven_from_krw": round(entry * (1 + be / 100)) if entry and be > 0 else None,
         "step2_from_krw": round(entry * (1 + step2 / 100)) if entry and step2 > 0 else None, "step2_trail_pct": step2_trail if step2 > 0 else None,
-        "exit_day": last_day(db, plan.trade_date, plan.hold_days), "exit_time": plan.exit_time,
+        "guard_floor_krw": guard_floor, "guard_next_krw": guard_next,
+        "exit_day": None if plan.profit_guard else last_day(db, plan.trade_date, plan.hold_days), "exit_time": None if plan.profit_guard else plan.exit_time,
     }
 
 
 def plan_body(plan: TradePlan, db: Session | None = None, prices: dict | None = None) -> dict:
     return {**({"schedule": schedule(db, plan, (prices or {}).get(plan.symbol))} if db is not None else {}),"plan_id": str(plan.plan_id), "account_id": str(plan.account_id), "trade_date": plan.trade_date, "symbol": plan.symbol, "name": plan.name or plan.symbol,
             "state": plan.state, "close_reason": plan.close_reason, "held_qty": plan.held_qty, "avg_entry_krw": plan.avg_entry_krw, "bought_krw": plan.bought_krw, "sold_krw": plan.sold_krw,
-            "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days, "created_at": plan.created_at, "closed_at": plan.closed_at,
+            "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days, "profit_guard": plan.profit_guard, "created_at": plan.created_at, "closed_at": plan.closed_at,
             "orders": [{"intent_id": str(i.intent_id), "purpose": i.purpose, "side": i.side, "qty": i.qty, "limit_price_krw": i.limit_price_krw, "status": i.status,
                         "hold_reason": i.hold_reason, "reason": i.reason, "broker_order_no": i.broker_order_no, "filled_qty": i.applied_qty, "order_id": str(i.order_id) if i.order_id else None}
                        for i in plan.intents],
@@ -377,4 +384,206 @@ def remove_assignment(assignment_id: str, user: User = Depends(current_user), db
         executor.close(db, plan, "manual")
     audit.record(db, action="assignment.delete", outcome="succeeded", user_id=user.user_id, target_type="assignment", target_id=assignment_id, account_id=found.account_id)
     db.delete(found)
+    db.commit()
+
+
+class GuardStepInput(BaseModel):
+    trigger_pct: float = Field(gt=0, le=200, description="보호 바닥을 켜는 도달 수익률 (%)")
+    floor_pct: float = Field(ge=0, le=200, description="도달 후 내려오면 매도하는 안전선 수익률 (%)")
+    sell_pct: float = Field(default=100, ge=1, le=100, description="안전선 이탈 시 매도할 보유 수량 비중 (%, 1~100)")
+
+
+class GuardInput(BaseModel):
+    steps: list[GuardStepInput] = Field(min_length=1, max_length=5, description="계단식 수익 보전 단계 목록 (1~5단계)")
+    trail_activate_pct: float = Field(default=10.0, ge=0, le=200, description="고점 대비 추적 청산을 켜는 수익률 (%). 0이면 쓰지 않는다.")
+    trail_pct: float = Field(default=4.0, ge=0, le=50, description="추적 청산 발동 후 고점에서 허용하는 하락 폭 (%)")
+    trail_sell_pct: float = Field(default=100, ge=1, le=100, description="추적 청산 발동 시 매도할 비중 (%, 1~100)")
+    stop_pct: float = Field(default=0.0, ge=0, le=30, description="매입가 아래 고정 손절 폭 (%). 0이면 수익 보전만 쓰고 손절은 걸지 않는다.")
+
+
+class GuardStepOut(BaseModel):
+    trigger_pct: float
+    floor_pct: float
+    sell_pct: float
+    done: bool = False
+
+
+class GuardConfigOut(BaseModel):
+    steps: list[GuardStepOut]
+    trail_activate_pct: float
+    trail_pct: float
+    trail_sell_pct: float
+    trail_done: bool = False
+
+
+class GuardRecord(BaseModel):
+    plan_id: str
+    account_id: str
+    account_alias: str
+    orders_supported: bool
+    symbol: str
+    name: str
+    state: str
+    held_qty: int
+    avg_entry_krw: float
+    highest_krw: float
+    stop_pct: float
+    profit_guard: GuardConfigOut
+    active_floor_krw: float | None = Field(description="지금 활성화된 가장 높은 안전선 가격(원). 아직 도달 전이면 null")
+    active_sell_pct: float | None = Field(description="활성 안전선 이탈 시 매도 비중(%)")
+    next_trigger_krw: float | None = Field(description="다음 보호 단계가 켜지는 목표 가격(원)")
+    updated_at: datetime
+
+
+class GuardList(BaseModel):
+    guards: list[GuardRecord]
+
+
+def _guard_record(db: Session, plan: TradePlan) -> dict:
+    account = db.get(Account, plan.account_id)
+    entry = float(plan.avg_entry_krw or 0)
+    highest = float(plan.highest_krw or entry)
+    guard = plan.profit_guard or {"steps": [], "trail_activate_pct": 0, "trail_pct": 0, "trail_sell_pct": 100}
+    floor_krw, step_idx, sell_pct, next_krw = sb.profit_guard_levels(entry, highest, guard)
+    steps_out = [
+        {"trigger_pct": float(s["trigger_pct"]), "floor_pct": float(s["floor_pct"]), "sell_pct": float(s.get("sell_pct", 100)), "done": bool(s.get("done", False))}
+        for s in (guard.get("steps") or [])
+    ]
+    return {
+        "plan_id": str(plan.plan_id),
+        "account_id": str(plan.account_id),
+        "account_alias": account.account_alias if account else str(plan.account_id),
+        "orders_supported": bool(account and brokers.orders_blocked(account.broker) is None),
+        "symbol": plan.symbol,
+        "name": plan.name or plan.symbol,
+        "state": plan.state,
+        "held_qty": int(plan.held_qty),
+        "avg_entry_krw": entry,
+        "highest_krw": highest,
+        "stop_pct": float(plan.stop_pct or 0),
+        "profit_guard": {
+            "steps": steps_out,
+            "trail_activate_pct": float(guard.get("trail_activate_pct") or 0),
+            "trail_pct": float(guard.get("trail_pct") or 0),
+            "trail_sell_pct": float(guard.get("trail_sell_pct") or 100),
+            "trail_done": bool(guard.get("trail_done", False)),
+        },
+        "active_floor_krw": round(floor_krw, 2) if floor_krw is not None else None,
+        "active_sell_pct": sell_pct if step_idx is not None else None,
+        "next_trigger_krw": round(next_krw, 2) if next_krw is not None else None,
+        "updated_at": plan.watched_at or plan.created_at,
+    }
+
+
+def _open_guard(db: Session, account_id: int, symbol: str) -> TradePlan | None:
+    return db.scalar(select(TradePlan).where(
+        TradePlan.account_id == account_id, TradePlan.symbol == symbol,
+        TradePlan.state.in_(executor.OPEN_STATES), TradePlan.profit_guard.is_not(None),
+    ).order_by(TradePlan.plan_id.desc()).limit(1))
+
+
+@router.get("/trading/guards", response_model=GuardList)
+def list_guards(symbol: str | None = None, account_id: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    accounts = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
+    if account_id:
+        if not account_id.isdigit() or int(account_id) not in accounts:
+            raise ApiError(404, "account_not_found", "account_id")
+        accounts = [int(account_id)]
+    q = select(TradePlan).where(
+        TradePlan.account_id.in_(accounts or [0]),
+        TradePlan.state.in_(executor.OPEN_STATES),
+        TradePlan.profit_guard.is_not(None),
+    )
+    if symbol:
+        q = q.where(TradePlan.symbol == symbol.strip())
+    plans = db.scalars(q.order_by(TradePlan.account_id, TradePlan.symbol, TradePlan.plan_id.desc())).all()
+    return {"guards": [_guard_record(db, p) for p in plans]}
+
+
+@router.put("/trading/guards/{account_id}/{symbol}", response_model=GuardRecord)
+def set_guard(account_id: str, symbol: str, body: GuardInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = owned(db, user, account_id)
+    code = symbol.strip()
+    steps = sorted(body.steps, key=lambda s: s.trigger_pct)
+    for idx, step in enumerate(steps):
+        if step.floor_pct >= step.trigger_pct:
+            raise ApiError(422, "invalid_guard_steps", "steps")
+        if idx > 0 and step.trigger_pct <= steps[idx - 1].trigger_pct:
+            raise ApiError(422, "invalid_guard_steps", "steps")
+    if body.trail_activate_pct > 0 and body.trail_pct <= 0:
+        raise ApiError(422, "invalid_guard_steps", "trail_pct")
+
+    snapshot = sync.latest_snapshot(db, account.account_id)
+    pos = next((p for p in (snapshot.positions if snapshot else []) if p.symbol == code and p.position_qty > 0), None)
+    if not pos or not pos.avg_price_krw or pos.avg_price_krw <= 0:
+        raise ApiError(404, "position_not_found", "symbol")
+
+    guard_payload = {
+        "steps": [
+            {"trigger_pct": round(float(s.trigger_pct), 4), "floor_pct": round(float(s.floor_pct), 4), "sell_pct": round(float(s.sell_pct), 2), "done": False}
+            for s in steps
+        ],
+        "trail_activate_pct": round(float(body.trail_activate_pct), 4),
+        "trail_pct": round(float(body.trail_pct), 4),
+        "trail_sell_pct": round(float(body.trail_sell_pct), 2),
+        "trail_done": False,
+    }
+    entry_krw = Decimal(str(pos.avg_price_krw))
+    cur_krw = Decimal(str(pos.price_krw)) if pos.price_krw and pos.price_krw > 0 else entry_krw
+    qty = int(pos.position_qty)
+    cost_krw = entry_krw * qty
+
+    existing = _open_guard(db, account.account_id, code)
+    if existing:
+        if existing.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == existing.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
+            raise ApiError(409, "guard_exiting", "symbol")
+        before_guard = existing.profit_guard
+        existing.held_qty = qty
+        existing.avg_entry_krw = entry_krw
+        existing.highest_krw = max(existing.highest_krw or entry_krw, cur_krw, entry_krw)
+        existing.bought_krw = cost_krw
+        existing.budget_krw = cost_krw
+        existing.stop_pct = Decimal(str(body.stop_pct))
+        existing.profit_guard = guard_payload
+        executor.event(db, existing, "guard_updated", steps=len(steps), stop_pct=body.stop_pct)
+        audit.record(db, action="trading.guard_update", outcome="succeeded", user_id=user.user_id, target_type="trade_plan",
+                     target_id=str(existing.plan_id), account_id=account.account_id, changes={"profit_guard": [before_guard, guard_payload]})
+        plan = existing
+    else:
+        plan = TradePlan(
+            account_id=account.account_id,
+            trade_date=executor.today(),
+            symbol=code,
+            name=pos.name or code,
+            state="holding",
+            budget_krw=cost_krw,
+            stop_pct=Decimal(str(body.stop_pct)),
+            trail_pct=Decimal("0"),
+            hold_days=0,
+            held_qty=qty,
+            avg_entry_krw=entry_krw,
+            highest_krw=max(cur_krw, entry_krw),
+            bought_krw=cost_krw,
+            profit_guard=guard_payload,
+        )
+        db.add(plan)
+        db.flush()
+        executor.event(db, plan, "created", by="profit_guard", qty=qty, avg_entry_krw=str(entry_krw))
+        audit.record(db, action="trading.guard_create", outcome="succeeded", user_id=user.user_id, target_type="trade_plan",
+                     target_id=str(plan.plan_id), account_id=account.account_id, changes={"symbol": [None, code], "profit_guard": [None, guard_payload]})
+    db.commit()
+    return _guard_record(db, plan)
+
+
+@router.delete("/trading/guards/{account_id}/{symbol}", status_code=204)
+def remove_guard(account_id: str, symbol: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = owned(db, user, account_id)
+    plan = _open_guard(db, account.account_id, symbol.strip())
+    if not plan:
+        raise ApiError(404, "guard_not_found", "symbol")
+    if plan.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
+        raise ApiError(409, "guard_exiting", "symbol")
+    executor.close(db, plan, "manual")
+    audit.record(db, action="trading.guard_delete", outcome="succeeded", user_id=user.user_id, target_type="trade_plan",
+                 target_id=str(plan.plan_id), account_id=account.account_id, changes={"symbol": [plan.symbol, None]})
     db.commit()

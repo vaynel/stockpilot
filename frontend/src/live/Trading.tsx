@@ -69,8 +69,10 @@ interface PlanSchedule {
   breakeven_from_krw: string | null
   step2_from_krw: string | null
   step2_trail_pct: string | null
-  exit_day: string
-  exit_time: string
+  guard_floor_krw?: number | null
+  guard_next_krw?: number | null
+  exit_day: string | null
+  exit_time: string | null
 }
 const dotted = (day: string) => day.slice(5).replace('-', '.')
 // Prices in the plan table: the unit is said once beside the title, so four of them fit a phone.
@@ -88,7 +90,11 @@ function nextStep(p: Plan): string | null {
   const s = p.schedule
   if (!s) return null
   if (p.state === 'waiting') return s.entry_until ? s.entry_until + '까지 돌파 대기' : null
-  if (p.state === 'holding' || p.state === 'exiting') return dotted(s.exit_day) + ' ' + s.exit_time + ' 청산'
+  if (p.state === 'holding' || p.state === 'exiting') {
+    if (s.guard_floor_krw != null) return '안전선 ' + won(Number(s.guard_floor_krw))
+    if (s.guard_next_krw != null) return '목표 ' + won(Number(s.guard_next_krw)) + ' 대기'
+    return s.exit_day && s.exit_time ? dotted(s.exit_day) + ' ' + s.exit_time + ' 청산' : '보유 감시 중'
+  }
   if (p.state === 'entering') return '매수 주문 체결 대기'
   return null
 }
@@ -102,13 +108,15 @@ function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedul
     steps.push(['종료', (s.entry_until ?? '진입 마감') + '까지 신호가 없으면 다음 바퀴에 끝납니다. 기록은 남습니다'])
     if (s.stop_price_krw) steps.push(['손절가', won(Number(s.stop_price_krw)) + '. 돌파선에 샀다고 보고 계산한 값입니다'])
     if (lockFrom(s)) steps.push(['익절가', won(Number(lockFrom(s))) + '에 닿으면 이익을 잠그는 추적 청산이 시작됩니다. 정해진 값에 파는 익절은 없습니다'])
-    steps.push(['사면', dotted(s.exit_day) + ' ' + s.exit_time + '까지 보유하고, 그 전에 손절이나 추적 청산으로 팔 수 있습니다'])
+    if (s.exit_day && s.exit_time) steps.push(['사면', dotted(s.exit_day) + ' ' + s.exit_time + '까지 보유하고, 그 전에 손절이나 추적 청산으로 팔 수 있습니다'])
   } else if (plan.state === 'holding' || plan.state === 'exiting' || plan.state === 'entering') {
     if (s.stop_price_krw) steps.push(['손절', won(Number(s.stop_price_krw)) + ' 이하로 내리면 팝니다'])
     if (s.breakeven_from_krw) steps.push(['본절 보호', won(Number(s.breakeven_from_krw)) + '에 닿으면 손절선을 매수가 위로 올립니다'])
     if (s.trail_price_krw) steps.push(['추적 청산', '지금은 ' + won(Number(s.trail_price_krw)) + ' 이하로 내리면 팝니다. 고가가 오르면 함께 올라갑니다'])
     if (s.step2_from_krw) steps.push(['2단계 추적', won(Number(s.step2_from_krw)) + '에 닿으면 고가에서 ' + Number(s.step2_trail_pct) + '%로 좁힙니다'])
-    steps.push(['시간 청산', dotted(s.exit_day) + ' ' + s.exit_time + '에 남은 주식을 모두 팝니다'])
+    if (s.guard_floor_krw != null) steps.push(['계단식 안전선', won(Number(s.guard_floor_krw)) + ' 이하로 내리면 설정한 비중만큼 팝니다'])
+    if (s.guard_next_krw != null) steps.push(['다음 보전 단계', won(Number(s.guard_next_krw)) + '에 닿으면 안전선을 한 칸 올립니다'])
+    if (s.exit_day && s.exit_time) steps.push(['시간 청산', dotted(s.exit_day) + ' ' + s.exit_time + '에 남은 주식을 모두 팝니다'])
     if (s.price_krw != null) steps.push(['지금', won(Math.round(s.price_krw))])
   } else {
     steps.push(['종료', closeNames[plan.close_reason ?? ''] ?? '끝났습니다'])

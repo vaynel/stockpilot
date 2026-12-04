@@ -8,7 +8,10 @@ import talib
 
 from ..market.bars import DayBars
 
-__all__ = ["BE_BUFFER_PCT", "DayBars", "atr_pct", "clamp", "exit_stop_level", "next_traded", "quantity", "stop_pct", "trail_pct", "volume_baseline"]
+__all__ = [
+    "BE_BUFFER_PCT", "DayBars", "atr_pct", "clamp", "exit_stop_level", "next_traded",
+    "profit_guard_levels", "profit_guard_signal", "quantity", "stop_pct", "trail_pct", "volume_baseline",
+]
 
 # Breakeven stop sits slightly above entry to cover round-trip fee, slippage and sell tax (~0.33%).
 BE_BUFFER_PCT = 0.35
@@ -29,7 +32,7 @@ def trail_pct(atr_pct: float, p) -> float:
 def exit_stop_level(entry: float, highest: float, stop_pct: float, trail_pct: float,
                     be_activate_pct: float = 0.0, step2_activate_pct: float = 0.0, step2_trail_pct: float = 0.0) -> tuple[float, str]:
     """Active stop price and exit reason ('stop' or 'trail') from entry price and highest price seen before the current bar."""
-    level, reason = entry * (1 - stop_pct / 100), "stop"
+    level, reason = (entry * (1 - stop_pct / 100), "stop") if stop_pct > 0 else (0.0, "stop")
     if be_activate_pct > 0 and highest >= entry * (1 + be_activate_pct / 100):
         be_level = entry * (1 + BE_BUFFER_PCT / 100)
         if be_level > level:
@@ -43,6 +46,61 @@ def exit_stop_level(entry: float, highest: float, stop_pct: float, trail_pct: fl
         if s2_level > level:
             level, reason = s2_level, "trail"
     return level, reason
+
+
+def profit_guard_levels(entry: float, highest: float, guard: dict) -> tuple[float | None, int | None, float, float | None]:
+    """Current active stepped profit-guard floor from highest price seen before the bar.
+
+    Returns (active_floor_krw, active_step_idx, active_sell_pct, next_trigger_krw):
+      - active_step_idx >= 0: index into guard['steps']
+      - active_step_idx == -1: top trailing tier (trail_activate_pct / trail_pct / trail_sell_pct)
+      - None when no undone step has activated yet.
+    """
+    if entry <= 0 or not isinstance(guard, dict):
+        return None, None, 0.0, None
+    best_floor: float | None = None
+    best_idx: int | None = None
+    best_sell_pct = 0.0
+    next_trigger: float | None = None
+    for idx, step in enumerate(guard.get("steps") or []):
+        if step.get("done"):
+            continue
+        trig = float(step.get("trigger_pct") or 0.0)
+        flr = float(step.get("floor_pct") or 0.0)
+        sell_pct = float(step.get("sell_pct") or 100.0)
+        trig_px = entry * (1.0 + trig / 100.0)
+        if highest >= trig_px:
+            flr_px = entry * (1.0 + flr / 100.0)
+            if best_floor is None or flr_px > best_floor:
+                best_floor, best_idx, best_sell_pct = flr_px, idx, sell_pct
+        elif next_trigger is None or trig_px < next_trigger:
+            next_trigger = trig_px
+    t_act = float(guard.get("trail_activate_pct") or 0.0)
+    t_pct = float(guard.get("trail_pct") or 0.0)
+    t_sell = float(guard.get("trail_sell_pct") or 100.0)
+    if t_act > 0 and t_pct > 0 and not guard.get("trail_done"):
+        t_trig_px = entry * (1.0 + t_act / 100.0)
+        if highest >= t_trig_px:
+            t_flr = highest * (1.0 - t_pct / 100.0)
+            if best_floor is None or t_flr > best_floor:
+                best_floor, best_idx, best_sell_pct = t_flr, -1, t_sell
+        elif next_trigger is None or t_trig_px < next_trigger:
+            next_trigger = t_trig_px
+    return best_floor, best_idx, best_sell_pct, next_trigger
+
+
+def profit_guard_signal(entry: float, highest: float, low: float, guard: dict, held_qty: int) -> tuple[float, int, int] | None:
+    """When `low` touches the active profit-guard floor, returns (floor_krw, sell_qty, step_idx); else None."""
+    if held_qty <= 0 or low <= 0:
+        return None
+    floor_krw, step_idx, sell_pct, _ = profit_guard_levels(entry, highest, guard)
+    if floor_krw is None or step_idx is None or low > floor_krw:
+        return None
+    if sell_pct >= 100.0 or held_qty <= 1:
+        sell_qty = held_qty
+    else:
+        sell_qty = min(held_qty, max(1, int(held_qty * sell_pct // 100)))
+    return floor_krw, sell_qty, step_idx
 
 
 def atr_pct(history: list[DayBars], days: int) -> float | None:

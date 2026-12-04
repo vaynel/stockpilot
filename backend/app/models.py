@@ -624,6 +624,8 @@ class TradePlan(Base):
     exit_time: Mapped[str] = mapped_column(Text, server_default="15:20")  # HH:MM
     # Trading days the position may be kept after trade_date. 0: sold the same day. The closing time applies on the last day.
     hold_days: Mapped[int] = mapped_column(server_default="0")
+    # Optional stepped profit-preservation config for holding protection plans (steps with trigger_pct, floor_pct, sell_pct).
+    profit_guard: Mapped[dict | None] = mapped_column(JSONB)
     # What the plan holds now and what it paid for it on average. Both come from fills, never from the intention.
     held_qty: Mapped[int] = mapped_column(BigInteger, server_default="0")
     avg_entry_krw: Mapped[Decimal | None] = mapped_column(Numeric)
