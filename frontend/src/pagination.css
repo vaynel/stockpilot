@@ -12,10 +12,15 @@
   font-variant-numeric: tabular-nums;
 }
 .grid-pagination > :first-child { margin-right: auto; }
-.grid-pagination button, .grid-pagination select { min-height: 40px; }
-.grid-pagination button { padding-inline: 12px; }
-.grid-pagination select { width: auto; padding-inline: 8px; }
-.grid-pagination button:disabled { opacity: .45; }
-@media (pointer: coarse) {
-  .grid-pagination button, .grid-pagination select { min-height: 44px; }
+.pagination-controls, .pagination-position { display: inline-flex; align-items: center; gap: 6px; }
+.pagination-controls { max-width: 100%; flex-wrap: wrap; justify-content: flex-end; }
+.pagination-position { white-space: nowrap; }
+.grid-pagination button, .grid-pagination select { min-height: 44px; margin: 0; }
+.grid-pagination button { min-width: 44px; padding-inline: 12px; }
+.grid-pagination select {
+  width: auto;
+  min-width: 4rem;
+  padding-inline: 10px 32px;
+  font-variant-numeric: tabular-nums;
 }
+.grid-pagination button:disabled { opacity: .45; }

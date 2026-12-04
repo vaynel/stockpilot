@@ -2856,7 +2856,7 @@ test('written notes: a round and a day are explained on request, the journal get
 test('rounds: candidates that got no plan are listed under the rounds with their reason, narrowed by reason, and read a page at a time', async ({ page }) => {
   const skip = (id: number, symbol: string, name: string, reason: string, extra: Record<string, unknown> = {}) => ({ skip_id: String(id), trade_date: '2026-11-30', account_id: '7', account_alias: '한투 계좌', assignment_id: '1', symbol, name,
     strategy_name: '예시 추세', version_no: 10, reason, line_krw: null, limit: null, noted_at: '2026-11-30T00:05:00Z', ...extra })
-  const far = Array.from({ length: 60 }, (_, n) => skip(100 + n, String(100000 + n), '후보' + (n + 1), 'not_near', { line_krw: 12300 + n }))
+  const far = Array.from({ length: 100 }, (_, n) => skip(100 + n, String(100000 + n), '후보' + (n + 1), 'not_near', { line_krw: 12300 + n }))
   const state: { [key: string]: unknown } = { user: 'investor', signupOpen: false, accounts: [], skips: [
     skip(1, '023440', '제이스코홀딩스', 'restricted'), skip(2, '035420', 'NAVER', 'no_history'), skip(3, '000660', 'SK하이닉스', 'held'), skip(4, '005380', '현대차', 'over_limit', { limit: 30 }), ...far] }
   await serve(page, state)
@@ -2865,7 +2865,7 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   // The rounds stay as they were, and the stocks that got no round are a list of their own under them.
   await expect(main.getByRole('table', { name: '회차 실행 이력' }).locator('tbody tr')).toHaveCount(2)
   const card = main.getByRole('region', { name: '계획이 되지 않은 후보' })
-  await expect(card.locator('.list-head > small')).toHaveText('64종목')
+  await expect(card.locator('.list-head > small')).toHaveText('104종목')
   const table = card.getByRole('table', { name: '계획이 되지 않은 후보' })
   await expect(table.locator('tbody tr')).toHaveCount(10)
   // The list asks for the same days as the rounds.
@@ -2881,29 +2881,39 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-skips-' + test.info().project.name + '.png', fullPage: true })
   const pager = card.getByRole('navigation', { name: '계획이 되지 않은 후보 페이지 이동' })
   await expect(pager.getByRole('button', { name: '이전 페이지' })).toBeDisabled()
-  for (let pageNumber = 2; pageNumber <= 7; pageNumber++) {
+  for (let pageNumber = 2; pageNumber <= 10; pageNumber++) {
     await pager.getByRole('button', { name: '다음 페이지' }).click()
     await expect(pager.getByRole('combobox', { name: '페이지 선택' })).toHaveValue(String(pageNumber))
   }
+  const selector = pager.getByRole('combobox', { name: '페이지 선택' })
+  await selector.focus()
+  await selector.press('End')
+  await expect(selector).toHaveValue('11')
+  const box = (await selector.boundingBox())!
+  const previous = (await pager.getByRole('button', { name: '이전 페이지' }).boundingBox())!
+  expect(box.y).toBeCloseTo(previous.y, 0)
+  expect(box.height).toBe(previous.height)
+  // The shared 15px arrow sits 10px from the right edge of the field.
+  expect(await selector.evaluate(el => parseFloat(getComputedStyle(el).paddingRight))).toBeGreaterThanOrEqual(28)
   await expect(table.locator('tbody tr')).toHaveCount(4)
   await expect(pager.getByRole('button', { name: '다음 페이지' })).toBeDisabled()
   await pager.getByRole('button', { name: '이전 페이지' }).click()
-  await expect(pager).toContainText('51–60 / 64건')
+  await expect(pager).toContainText('91–100 / 104건')
   // A reason narrows the rows when it is applied and says what it means.
   const filter = card.getByRole('form', { name: '후보 조회' })
   const narrow = async (reason: string) => {
     await filter.getByLabel('사유').selectOption({ label: reason })
     await filter.getByRole('button', { name: '조회' }).click()
   }
-  await expect(filter.locator('option')).toHaveText(['전체 64종목', '거래 제한 종목 1종목', '일봉 부족 1종목', '이미 보유 중 1종목', '감시 한도 초과 1종목', '선 근처에 오지 않음 60종목'])
+  await expect(filter.locator('option')).toHaveText(['전체 104종목', '거래 제한 종목 1종목', '일봉 부족 1종목', '이미 보유 중 1종목', '감시 한도 초과 1종목', '선 근처에 오지 않음 100종목'])
   await narrow('이미 보유 중 1종목')
   await expect(table.locator('tbody tr')).toHaveCount(1)
   await expect(card.locator('.list-head > small')).toHaveText('1종목')
   await expect(card).toContainText('계좌의 열린 회차가 이미 그 종목을 갖고 있어 두 번째 회차를 만들지 않았습니다.')
-  await narrow('선 근처에 오지 않음 60종목')
+  await narrow('선 근처에 오지 않음 100종목')
   await expect(table.locator('tbody tr')).toHaveCount(10)
-  await expect(pager).toContainText('1–10 / 60건')
-  await narrow('전체 64종목')
+  await expect(pager).toContainText('1–10 / 100건')
+  await narrow('전체 104종목')
   await expect(table.locator('tbody tr')).toHaveCount(10)
   // The period of the search bar applies to both lists. A day without candidates says so.
   await main.getByLabel('시작일').fill('2026-11-30')

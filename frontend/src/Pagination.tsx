@@ -16,13 +16,18 @@ export function usePagination<T>(rows: readonly T[], keyOf: (row: T, index: numb
   const pager = rows.length >= pageSize && (
     <nav className="grid-pagination" aria-label={label + ' 페이지 이동'}>
       <span aria-live="polite">{offset + 1}–{Math.min(offset + pageSize, rows.length)} / {rows.length.toLocaleString('ko-KR')}건</span>
-      <button type="button" aria-label="이전 페이지" disabled={page === 1} onClick={() => go(page - 1)}>이전</button>
-      {pages > 1 ? <label>
-        <select aria-label="페이지 선택" value={page} onChange={event => go(Number(event.target.value))}>
-          {Array.from({ length: pages }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-        </select> / {pages}
-      </label> : <span>1 / 1</span>}
-      <button type="button" aria-label="다음 페이지" disabled={page === pages} onClick={() => go(page + 1)}>다음</button>
+      <div className="pagination-controls">
+        <button type="button" aria-label="이전 페이지" disabled={page === 1} onClick={() => go(page - 1)}>이전</button>
+        <span className="pagination-position">
+          {pages > 1 ? (
+            <select aria-label="페이지 선택" value={page} onChange={event => go(Number(event.target.value))}>
+              {Array.from({ length: pages }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+            </select>
+          ) : 1}
+          <span> / {pages}</span>
+        </span>
+        <button type="button" aria-label="다음 페이지" disabled={page === pages} onClick={() => go(page + 1)}>다음</button>
+      </div>
     </nav>
   )
   return { pageRows: rows.slice(offset, offset + pageSize), offset, pager }
