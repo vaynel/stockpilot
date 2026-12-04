@@ -1,7 +1,4 @@
 .hp-chart { min-width: 0; margin-block: 18px 28px; }
-.hp-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 12px; }
-.hp-chart .hp-head h3 { margin: 0; }
-.hp-head span { color: var(--secondary); font-variant-numeric: tabular-nums; }
 .hp-cross { stroke: #94a3b8; stroke-dasharray: 2 4; }
 .hp-plot { min-width: 0; }
 .hp-plot svg { display: block; overflow: visible; touch-action: pan-y; }
@@ -24,10 +21,7 @@
 
 .hp-protection { margin-top: 14px; }
 .hp-protection h4, .hp-plan p { margin: 0; }
-.hp-protection .hp-head { margin-bottom: 6px; }
-.hp-protection label, .hp-plan p { font-size: 13px; }
-.hp-protection label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
-.hp-protection input[type="checkbox"] { width: 16px; min-height: 0; height: 16px; margin: 0; }
+.hp-plan p { font-size: 13px; }
 .hp-plan { padding: 8px 0; }
 .hp-plan table { min-width: 0; border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
 .hp-plan td, .hp-plan th { height: 34px; padding: 5px 4px; text-align: right; border-bottom: 1px solid var(--divider); }
@@ -48,7 +42,6 @@
   .hp-level-prices > div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
   .hp-level-prices dd { margin: 0; font-size: 14px; }
 }
-.hp-chart > h3 { margin: 0 0 8px; }
 .hp-filters, .hp-readout, .hp-axis-titles { display: flex; align-items: center; flex-wrap: wrap; }
 .hp-filters { gap: 2px 14px; margin-bottom: 8px; }
 .hp-filters label { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; font-size: 13px; cursor: pointer; }

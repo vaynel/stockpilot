@@ -1,5 +1,5 @@
 import { chartValue } from '../ChartTooltip'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { scaleLinear } from '@visx/scale'
 import { LinePath } from '@visx/shape'
 import { won } from '../orders'
@@ -8,6 +8,7 @@ import { stamp } from './api'
 import { useChartWidth } from './useChartWidth'
 import type { GuardRecord } from './HoldingGuard'
 import { guardLevels } from './guardChart'
+import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import './holding-prices.css'
 
 type Price = string | number
@@ -61,9 +62,13 @@ interface Props {
   end: string
   average: number
   hidden: ChartLayer[]
+  onApplyPeriod: (range: TradingPeriod) => void
   toggle: (layer: ChartLayer) => void
 }
-export function HoldingPrices({ history, profits, start, end, average, guards, hidden, toggle }: Props) {
+export function HoldingPrices({ history, profits, start, end, average, guards, hidden, toggle, onApplyPeriod }: Props) {
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const settingsId = useId()
+  const fillsRef = useRef<HTMLDetailsElement>(null)
   const [ref, width] = useChartWidth()
   const [hoverDay, setHoverDay] = useState('')
   const [picked, setPicked] = useState('')
@@ -138,6 +143,10 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
   const quote = prices.find(p => p.date === selectedDay)
   const dailyProfit = profitByDate.get(selectedDay ?? '')
   const latestBuy = history.buys?.filter(b => b.date <= end).at(-1)
+  function showBuy(id: string) {
+    setPicked(id)
+    if (fillsRef.current) fillsRef.current.open = true
+  }
   function pickDay(event: React.PointerEvent<SVGSVGElement>) {
     if (!dates.length) return
     const px = event.clientX - event.currentTarget.getBoundingClientRect().left
@@ -145,16 +154,23 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
     setHoverDay(dates[Math.min(dates.length - 1, Math.max(0, index))])
   }
   return <section className="hp-chart" aria-label="주가 차트">
-    <h3>주가와 평가손익</h3>
-    <div className="hp-filters" role="group" aria-label="차트 표시 항목">
-      {(Object.keys(series) as ChartLayer[]).filter(layer => available[layer]).map(layer =>
-        <label key={layer}><input type="checkbox" checked={shown(layer)} onChange={() => toggle(layer)} />
-          <i aria-hidden="true" className={series[layer][1]} />{series[layer][0]}</label>)}
+    <div className="hd-chart-head">
+      <h3>주가와 평가손익</h3>
+      <button type="button" aria-expanded={settingsOpen} aria-controls={settingsId} onClick={() => setSettingsOpen(!settingsOpen)}>차트 설정</button>
+    </div>
+    <div id={settingsId} hidden={!settingsOpen} className="hd-chart-settings">
+      <PricePeriod initial={{ start, end }} onApply={onApplyPeriod} />
+      <div className="hp-filters" role="group" aria-label="차트 표시 항목">
+        {(Object.keys(series) as ChartLayer[]).filter(layer => available[layer]).map(layer =>
+          <label key={layer}><input type="checkbox" checked={shown(layer)} onChange={() => toggle(layer)} />
+            <i aria-hidden="true" className={series[layer][1]} />{series[layer][0]}</label>)}
+      </div>
+      {plans.length > 0 && <label className="hd-all-levels"><input type="checkbox" checked={allLevels} onChange={e => setAllLevels(e.target.checked)} /> 모든 단계 선 표시</label>}
     </div>
     {selectedDay && axes.length > 0 && <div className="hp-readout" aria-live="polite">
       <time>{tradeDay(selectedDay)}</time>
-      {shown('close') && <span>{quote?.source === 'balance' ? '잔고 기준가' : '종가'} <b>{quote ? amount(quote.close) : '기록 없음'}</b></span>}
-      {shown('profit') && <span>평가손익 <b>{dailyProfit === undefined ? '기록 없음' : signedWon(dailyProfit)}</b></span>}
+      {shown('close') && <span><i aria-hidden="true" className="hp-close-key" />{quote?.source === 'balance' ? '잔고 기준가' : '종가'} <b>{quote ? amount(quote.close) : '기록 없음'}</b></span>}
+      {shown('profit') && <span><i aria-hidden="true" className="hp-profit-key" />평가손익 <b>{dailyProfit === undefined ? '기록 없음' : signedWon(dailyProfit)}</b></span>}
     </div>}
     <div ref={ref} className="hp-plot">
       {axes.length > 0 && <>
@@ -185,7 +201,12 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
           <LinePath data={dates} defined={date => profitByDate.has(date)} x={x} y={date => profitScale(profitByDate.get(date)!)} />
           {profits.map(p => <circle key={p.date} cx={x(p.date)} cy={profitScale(p.profit)} r={p.date === selectedDay ? 4 : 2.5} />)}
         </g>}
-        {shown('buys') && buys.map(b => <g key={b.id} {...chartValue(tradeDay(b.date) + ' 매수 ' + amount(b.price) + ' / ' + b.qty + '주 / ' + amount(b.amount))} onClick={() => setPicked(b.id)} className="hp-marker">
+        {shown('buys') && buys.map(b => <g key={b.id} {...chartValue(tradeDay(b.date) + ' 매수 ' + amount(b.price) + ' / ' + b.qty + '주 / ' + amount(b.amount))} role="button" onClick={() => showBuy(b.id)} onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            showBuy(b.id)
+          }
+        }} className="hp-marker">
           <circle cx={x(b.date)} cy={y(b.price)} r={9} fill="transparent" />
           <circle cx={x(b.date)} cy={y(b.price)} r={b.id === active?.id ? 5 : 3.5} fill="#b45309" stroke="white" strokeWidth={1.5} />
         </g>)}
@@ -195,9 +216,7 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
     </div>
     {!axes.length && <p className="muted">{Object.values(available).some(Boolean) ? '표시할 항목을 선택하세요.' : '이 기간에 표시할 기록이 없습니다.'}</p>}
     {plans.length > 0 && <div className="hp-protection">
-      <div className="hp-head"><h4>수익 보전 기준가</h4>
-        <label><input type="checkbox" checked={allLevels} onChange={e => setAllLevels(e.target.checked)} /> 모든 단계 선 표시</label>
-      </div>
+      <h4>수익 보전 기준가</h4>
       {plans.map(({ guard, levels, nextLevels }) => <div key={guard.plan_id} className="hp-plan">
         <p><strong>{guard.account_alias}</strong>{!guard.auto_sell_enabled || !guard.orders_supported ? ' / 자동매도 꺼짐' : guard.state === 'exiting' ? ' / 매도 주문 처리 중' : ''}</p>
         <dl className="hp-level-prices">
@@ -205,20 +224,25 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
           {guard.next_trigger_krw !== null && <div><dt><i className="hp-target-key" />다음 도달가</dt><dd>{amount(Math.round(guard.next_trigger_krw))}</dd></div>}
           {nextLevels.map(l => <div key={l.label}><dt><i className="hp-planned-key" />{l.label} 도달 후 매도선</dt><dd>{amount(Math.round(l.floor))}</dd></div>)}
         </dl>
-        <div className="hp-level-table"><table aria-label={guard.account_alias + ' 수익 보전 단계'}><thead><tr><th>단계</th><th>도달가</th><th>매도 기준가</th><th>매도 비중</th></tr></thead>
+        <details className="hd-levels"><summary>단계별 기준가</summary>
+          <div className="hp-level-table"><table aria-label={guard.account_alias + ' 수익 보전 단계'}><thead><tr><th>단계</th><th>도달가</th><th>매도 기준가</th><th>매도 비중</th></tr></thead>
           <tbody>{levels.map(l => <tr key={l.label}><th scope="row">{l.label}</th>
             <td>{l.trigger === null ? '항상 적용' : amount(Math.round(l.trigger))}</td>
             <td>{amount(Math.round(l.floor))}</td><td>{l.sellPct}%</td></tr>)}</tbody>
-        </table></div>
+          </table></div>
+        </details>
       </div>)}
     </div>}
     {lines.map(l => <p className="hp-strategy" key={l.id}><i className="hp-exit-key" />{l.strategy} / {l.account} / {l.qty.toLocaleString('ko-KR')}주<br />
       <strong>현재 {l.reason === 'trail' ? '추적 매도선' : '손절선'} {amount(l.price)}</strong></p>)}
-    {active ? <div className="hp-fill">
-      <label>매수 체결 <select aria-label="매수 체결 선택" value={active.id} onChange={e => setPicked(e.target.value)}>
-        {[...buys].reverse().map(b => <option key={b.id} value={b.id}>{stamp(b.at)} / {b.account} / {b.qty.toLocaleString('ko-KR')}주</option>)}
-      </select></label>
-      <p>{active.granularity === 'order_total' ? '주문 평균 체결가' : '체결가'} {amount(active.price)} × {active.qty.toLocaleString('ko-KR')}주 <strong>매수금액 {amount(active.amount)}</strong></p>
-    </div> : dates.length > 0 && <p className="muted">이 기간에 확인된 매수 체결이 없습니다.{latestBuy && <> 최근 매수는 {tradeDay(latestBuy.date)}, {amount(latestBuy.amount)}입니다.</>}</p>}
+    {(active || dates.length > 0) && <details className="hd-disclosure" ref={fillsRef}>
+      <summary>매수 체결 내역 <small>{buys.length}건</small></summary>
+      {active ? <div className="hp-fill">
+        <label>매수 체결 <select aria-label="매수 체결 선택" value={active.id} onChange={e => setPicked(e.target.value)}>
+          {[...buys].reverse().map(b => <option key={b.id} value={b.id}>{stamp(b.at)} / {b.account} / {b.qty.toLocaleString('ko-KR')}주</option>)}
+        </select></label>
+        <p>{active.granularity === 'order_total' ? '주문 평균 체결가' : '체결가'} {amount(active.price)} × {active.qty.toLocaleString('ko-KR')}주 <strong>매수금액 {amount(active.amount)}</strong></p>
+      </div> : <p className="muted">이 기간에 확인된 매수 체결이 없습니다.{latestBuy && <> 최근 매수는 {tradeDay(latestBuy.date)}, {amount(latestBuy.amount)}입니다.</>}</p>}
+    </details>}
   </section>
 }

@@ -389,7 +389,7 @@ export function HoldingGuard({
                     <td>
                       {idx + 1}단계{done ? ' (완료)' : ''}
                     </td>
-                    <td>
+                    <td data-label="도달 수익률 (%)">
                       <input
                         type="text"
                         inputMode="decimal"
@@ -399,7 +399,7 @@ export function HoldingGuard({
                         onChange={(e) => updateStep(idx, 'trigger', e.target.value)}
                       />
                     </td>
-                    <td>
+                    <td data-label="안전선 바닥 (%)">
                       <input
                         type="text"
                         inputMode="decimal"
@@ -409,7 +409,7 @@ export function HoldingGuard({
                         onChange={(e) => updateStep(idx, 'floor', e.target.value)}
                       />
                     </td>
-                    <td>
+                    <td data-label="매도 비중 (%)">
                       <input
                         type="text"
                         inputMode="decimal"
@@ -419,7 +419,7 @@ export function HoldingGuard({
                         onChange={(e) => updateStep(idx, 'sellPct', e.target.value)}
                       />
                     </td>
-                    <td className="guard-preview">
+                    <td className="guard-preview" data-label="예상 안전선과 수량">
                       {floorPx > 0 ? `${won(floorPx)} (${qtyEst.toLocaleString('ko-KR')}주)` : '-'}
                     </td>
                     <td>

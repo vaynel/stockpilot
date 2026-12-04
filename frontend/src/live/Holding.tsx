@@ -6,6 +6,7 @@ import { DataTable } from '../strategy/Table'
 import { api, explain, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
+import './holding-detail.css'
 import { StockState } from './StockState'
 import { HoldingGuard, type GuardRecord } from './HoldingGuard'
 import { HoldingPrices, type PriceHistory, type ChartLayer } from './HoldingPrices'
@@ -56,6 +57,7 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       </section>
     )
   const lots = accounts.flatMap((a) => a.positions.filter((p) => p.symbol === symbol).map((p) => ({ account: a, p })))
+  const accountGuards = guards.filter(g => accounts.some(a => a.account_id === g.account_id))
   const name = position?.name ?? history?.name ?? symbol
   const profit = position ? Number(position.valuation_pnl_krw) : 0
   const paid = position ? Number(position.value_krw) - profit : 0
@@ -80,20 +82,8 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
             </dd>
           </div>
           <div>
-            <dt>평가금액</dt>
-            <dd>{won(Math.round(Number(position.value_krw)))}</dd>
-          </div>
-          <div>
             <dt>현재가</dt>
             <dd>{won(Number(position.price_krw))}</dd>
-          </div>
-          <div>
-            <dt>평균 매입가</dt>
-            <dd>{won(Math.round(Number(position.avg_price_krw)))}</dd>
-          </div>
-          <div>
-            <dt>보유분 매입금액</dt>
-            <dd>{won(Math.round(Number(position.avg_price_krw) * position.position_qty))}</dd>
           </div>
           <div>
             <dt>보유 수량</dt>
@@ -103,13 +93,13 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       ) : (
         <p className="muted">지금은 보유하지 않은 종목입니다. 아래는 보유했던 기간의 기록입니다.</p>
       )}
-      <PricePeriod initial={active} onApply={setPeriod} />
+      {error && <PricePeriod initial={active} onApply={setPeriod} />}
       {error && <p role="alert">{error}</p>}
       {!history && !error && <p role="status">시세를 불러오는 중입니다.</p>}
       {history && <>
-        <HoldingPrices key={symbol + scope + active.start + active.end} history={history} profits={profits} start={active.start} end={active.end}
+        <HoldingPrices key={symbol + scope + active.start + active.end} onApplyPeriod={setPeriod} history={history} profits={profits} start={active.start} end={active.end}
           hidden={hidden} toggle={layer => setHidden(prev => prev.includes(layer) ? prev.filter(item => item !== layer) : [...prev, layer])}
-          guards={active.end >= todayKst() ? guards.filter(g => accounts.some(a => a.account_id === g.account_id)) : []}
+          guards={active.end >= todayKst() ? accountGuards : []}
           average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />
         {visibleDays.length > 0
           ? <ProfitHistory points={profits} name={name} />
@@ -117,18 +107,37 @@ export function Holding({ symbol, position, accounts, scope }: { symbol: string;
       </>}
       {lots.length > 0 && (
         <>
-          <h3>계좌별 보유 내역</h3>
-          <DataTable
-            compact
-            grid
-            label="계좌별 보유 내역"
-            columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true, detail: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
-            rows={lots.map(({ account, p }) => ({
-              key: account.account_id,
-              cells: [account.account_alias, p.position_qty.toLocaleString('ko-KR') + '주', won(Math.round(Number(p.avg_price_krw))), won(Math.round(Number(p.value_krw))), <span className={profitClass(Number(p.valuation_pnl_krw))}>{signedWon(Math.round(Number(p.valuation_pnl_krw)))}</span>],
-            }))}
-          />
-          <HoldingGuard symbol={symbol} lots={lots} guards={guards} setGuards={setGuards} onChanged={() => setReload((n) => n + 1)} />
+          <details className="hd-disclosure">
+            <summary>계좌별 보유 내역 <small>{lots.length}개 계좌</small></summary>
+            {position && <dl className="hd-costs">
+              <div>
+                <dt>평가금액</dt>
+                <dd>{won(Math.round(Number(position.value_krw)))}</dd>
+              </div>
+              <div>
+                <dt>평균 매입가</dt>
+                <dd>{won(Math.round(Number(position.avg_price_krw)))}</dd>
+              </div>
+              <div>
+                <dt>보유분 매입금액</dt>
+                <dd>{won(Math.round(Number(position.avg_price_krw) * position.position_qty))}</dd>
+              </div>
+            </dl>}
+            <DataTable
+              compact
+              grid
+              label="계좌별 보유 내역"
+              columns={[{ label: '계좌' }, { label: '수량', numeric: true }, { label: '평균 매입가', numeric: true, detail: true }, { label: '평가금액', numeric: true }, { label: '평가손익', numeric: true }]}
+              rows={lots.map(({ account, p }) => ({
+                key: account.account_id,
+                cells: [account.account_alias, p.position_qty.toLocaleString('ko-KR') + '주', won(Math.round(Number(p.avg_price_krw))), won(Math.round(Number(p.value_krw))), <span className={profitClass(Number(p.valuation_pnl_krw))}>{signedWon(Math.round(Number(p.valuation_pnl_krw)))}</span>],
+              }))}
+            />
+          </details>
+          <details className="hd-disclosure">
+            <summary>수익 보전 설정 {accountGuards.length > 0 && <small>감시 중 {accountGuards.length}개 계좌</small>}</summary>
+            <HoldingGuard symbol={symbol} lots={lots} guards={guards} setGuards={setGuards} onChanged={() => setReload((n) => n + 1)} />
+          </details>
         </>
       )}
       <div className="work-actions">
