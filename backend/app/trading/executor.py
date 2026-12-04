@@ -132,7 +132,9 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
             return "drop", "assignment_off"
     if control(db).halted:
         return "hold", "halted"
-    setting = db.get(AccountTradingSetting, account.account_id)
+    if not entry and intent.reason != "manual" and not account.auto_sell_enabled:
+        return "hold", "auto_sell_off"
+    setting = db.get(AccountTradingSetting, account.account_id, populate_existing=True)
     if entry and not (setting and setting.auto_enabled):
         return "hold", "account_off"
     if entry and open_stop(db, account.account_id):
@@ -220,7 +222,7 @@ def send(db: Session, intent_id: int) -> str:
         db.commit()
         return intent.status if intent else "missing"
     plan = db.get(TradePlan, intent.plan_id, populate_existing=True)
-    account = db.get(Account, intent.account_id)
+    account = db.get(Account, intent.account_id, populate_existing=True, with_for_update=True)
     verdict = gate(db, intent, plan, account)
     if verdict:
         action, reason = verdict

@@ -5,6 +5,7 @@ import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { ApiError, api, explain, kst } from './api'
 import { grouped, ungrouped } from './number'
+import { readOnly } from './session'
 import { Icon } from './icons'
 
 interface TradingAccount {
@@ -13,6 +14,7 @@ interface TradingAccount {
   broker: string
   connection_status: string
   orders_supported: boolean
+  auto_sell_enabled: boolean
   auto_enabled: boolean
   max_order_krw: string | null
   daily_loss_limit_krw: string | null
@@ -190,7 +192,8 @@ export const closeNames: Record<string, string> = { expired: '신호 없이 마�
 // Why an order was held back or refused, in the investor's words.
 const holdNames: Record<string, string> = {
   halted: '전체 정지 중',
-  account_off: '계좌의 자동매매가 꺼짐',
+  account_off: '계좌의 자동매수가 꺼짐',
+  auto_sell_off: '계좌의 자동매도가 꺼짐',
   account_stopped: '계좌가 자동 중지됨',
   account_disconnected: '계좌 연결이 끊김',
   broker_orders_unsupported: '이 증권사는 주문을 지원하지 않음',
@@ -427,7 +430,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
             </>
           ) : (
             <div className="empty-state">
-              <p>오늘 만든 매매 계획이 없습니다. 전체 정지가 풀려 있고, 자동매매를 켠 계좌에 켜진 배정이 있어야 계획이 생깁니다.</p>
+              <p>오늘 만든 매매 계획이 없습니다. 전체 정지가 풀려 있고, 자동매수를 켠 계좌에 켜진 배정이 있어야 계획이 생깁니다.</p>
             </div>
           )}
         </section>
@@ -605,6 +608,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
   const accountDialog = useRef<HTMLDialogElement>(null)
   const assignDialog = useRef<HTMLDialogElement>(null)
   const removeDialog = useRef<HTMLDialogElement>(null)
+  const [savingSell, setSavingSell] = useState<string | null>(null)
   const [editing, setEditing] = useState<TradingAccount | null>(null)
   const [setting, setSetting] = useState({ on: false, order: '', orderPct: '', loss: '' })
   const [draft, setDraft] = useState({ id: '', account: '', version: '', group: '', budget: '', budgetPct: '', positions: '2', enabled: true })
@@ -640,15 +644,27 @@ export function Assign({ params }: { params: URLSearchParams }) {
   async function setHalt(halted: boolean) {
     try {
       await api('PUT', '/trading/control', { halted })
-      setMessage(halted ? '전체 정지를 켰습니다. 자동 주문이 나가지 않습니다.' : '전체 정지를 풀었습니다. 자동매매를 켠 계좌에서 주문이 나갈 수 있습니다.')
+      setMessage(halted ? '전체 정지를 켰습니다. 자동 주문이 나가지 않습니다.' : '전체 정지를 풀었습니다. 계좌별 매수와 매도 설정에 따라 주문이 나갈 수 있습니다.')
       await load()
     } catch (reason) {
       setMessage(explain(reason))
     }
   }
-  function openAccount(account: TradingAccount) {
+  async function toggleSell(account: TradingAccount) {
+    setSavingSell(account.account_id)
+    try {
+      const saved = await api<{ auto_sell_enabled: boolean }>('PUT', '/accounts/' + account.account_id + '/trading/auto-sell', { auto_sell_enabled: !account.auto_sell_enabled })
+      setMessage(account.account_alias + ' 자동매도 ' + (saved.auto_sell_enabled ? '켜짐' : '꺼짐'))
+      await load()
+    } catch (reason) {
+      setMessage(explain(reason))
+    } finally {
+      setSavingSell(null)
+    }
+  }
+  function openAccount(account: TradingAccount, on = account.auto_enabled) {
     setEditing(account)
-    setSetting({ on: account.auto_enabled, order: account.max_order_krw ? String(Number(account.max_order_krw)) : '', orderPct: account.max_order_pct ? String(Number(account.max_order_pct)) : '', loss: account.daily_loss_limit_krw ? String(Number(account.daily_loss_limit_krw)) : '' })
+    setSetting({ on, order: account.max_order_krw ? String(Number(account.max_order_krw)) : '', orderPct: account.max_order_pct ? String(Number(account.max_order_pct)) : '', loss: account.daily_loss_limit_krw ? String(Number(account.daily_loss_limit_krw)) : '' })
     setFormError(null)
     accountDialog.current?.showModal()
   }
@@ -661,7 +677,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
     try {
       await api('PUT', '/accounts/' + editing.account_id + '/trading', { auto_enabled: setting.on, max_order_krw: Number(setting.order), max_order_pct: shareOf(setting.orderPct), daily_loss_limit_krw: setting.loss ? Number(setting.loss) : null })
       accountDialog.current?.close()
-      setMessage(editing.account_alias + ' 계좌의 자동매매 설정을 저장했습니다. 자동매매 ' + (setting.on ? '켜짐' : '꺼짐') + '.')
+      setMessage(editing.account_alias + ' 계좌의 자동매매 설정을 저장했습니다. 자동매수 ' + (setting.on ? '켜짐' : '꺼짐') + '.')
       await load()
     } catch (reason) {
       setFormError({ field: 'form', text: explain(reason) })
@@ -743,7 +759,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
               )}
             </div>
             <p className="muted">
-              {state.halted ? '어떤 계좌에서도 자동 주문이 나가지 않습니다. 보유 중인 계획의 청산 주문도 멈춥니다.' : '자동매매를 켠 계좌에서 진입과 청산 주문이 나갑니다. 전체 정지를 누르면 바로 멈춥니다.'}
+              {state.halted ? '어떤 계좌에서도 자동 주문이 나가지 않습니다. 보유 중인 계획의 청산 주문도 멈춥니다.' : '자동매수는 신규 진입을, 자동매도는 수익 보전과 전략 청산을 허용합니다. 전체 정지는 양쪽 주문을 멈춥니다.'}
             </p>
             {message && <p role="status">{message}</p>}
           </section>
@@ -753,19 +769,25 @@ export function Assign({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="계좌별 자동매매"
-                columns={[{ label: '계좌' }, { label: '자동매매' }, { label: '주문 한 건 최대', numeric: true, detail: true }, { label: '하루 손실 한도', numeric: true, detail: true }, { label: '자동 중지' }, { label: '관리', end: true }]}
+                columns={[{ label: '계좌' }, { label: '자동매수' }, { label: '자동매도' }, { label: '주문 한 건 최대', numeric: true, detail: true }, { label: '하루 손실 한도', numeric: true, detail: true }, { label: '자동 중지' }, { label: '관리', end: true }]}
                 rows={state.accounts.map((a) => ({
                   key: a.account_id,
                   cells: [
                     a.account_alias,
                     a.orders_supported ? (
-                      <button type="button" role="switch" aria-checked={a.auto_enabled} aria-label={a.account_alias + ' 자동매매'} className="switch" onClick={() => openAccount(a)}>
+                      <button type="button" role="switch" aria-checked={a.auto_enabled} aria-label={a.account_alias + ' 자동매수'} disabled={readOnly()} className="switch" onClick={() => openAccount(a, !a.auto_enabled)}>
                         <span aria-hidden="true" />
                         {a.auto_enabled ? '켜짐' : '꺼짐'}
                       </button>
                     ) : (
                       <span className="muted">{a.broker === 'kiwoom' ? '키움 주문 꺼 둠' : '주문 미지원'}</span>
                     ),
+                    a.orders_supported ? (
+                      <button type="button" role="switch" aria-checked={a.auto_sell_enabled} aria-label={a.account_alias + ' 자동매도'} disabled={readOnly() || savingSell !== null} className="switch" onClick={() => toggleSell(a)}>
+                        <span aria-hidden="true" />
+                        {a.auto_sell_enabled ? '켜짐' : '꺼짐'}
+                      </button>
+                    ) : none,
                     a.max_order_krw ? withShare(a.max_order_applied_krw ?? a.max_order_krw, a.max_order_pct) : none,
                     a.daily_loss_limit_krw ? won(Number(a.daily_loss_limit_krw)) : none,
                     a.stop ? (
@@ -791,7 +813,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                       none
                     ),
                     a.orders_supported ? (
-                      <button type="button" className="icon-button" aria-label={'자동매매 설정 ' + a.account_alias} title="자동매매 설정" onClick={() => openAccount(a)}>
+                      <button type="button" className="icon-button" aria-label={'자동매매 설정 ' + a.account_alias} title="자동매매 설정" disabled={readOnly()} onClick={() => openAccount(a)}>
                         <Icon name="gear" />
                       </button>
                     ) : (
@@ -866,7 +888,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
       )}
       <dialog ref={resume} aria-labelledby="resume-title">
         <h2 id="resume-title">전체 정지 풀기</h2>
-        <p>전체 정지를 풀면 자동매매를 켠 계좌에서 실제 주문이 나갈 수 있습니다. 지금 자동매매를 켠 계좌는 {state?.accounts.filter((a) => a.auto_enabled).length ?? 0}개입니다.</p>
+        <p>전체 정지를 풀면 실제 주문이 나갈 수 있습니다. 자동매수가 켜진 계좌는 {tradable.filter((a) => a.auto_enabled).length}개, 자동매도가 켜진 계좌는 {tradable.filter((a) => a.auto_sell_enabled).length}개입니다.</p>
         <div className="work-actions">
           <button type="button" autoFocus onClick={() => resume.current?.close()}>
             취소
@@ -881,9 +903,9 @@ export function Assign({ params }: { params: URLSearchParams }) {
         <form className="work-form" noValidate onSubmit={saveAccount}>
           <label className="check-line">
             <input type="checkbox" checked={setting.on} onChange={(event) => setSetting({ ...setting, on: event.target.checked })} />
-            이 계좌에서 자동매매를 켭니다
+            이 계좌에서 자동매수를 켭니다
           </label>
-          {setting.on && <p className="notice warn">켜면 이 계좌의 배정이 실제 주문을 냅니다. 전체 정지가 풀려 있어야 주문이 나갑니다.</p>}
+          {setting.on && <p className="notice warn">켜면 이 계좌의 배정이 실제 매수 주문을 냅니다. 전체 정지가 풀려 있어야 주문이 나갑니다.</p>}
           <label>
             주문 한 건의 최대 금액 (원)
             <input name="order" type="text" inputMode="numeric" value={grouped(setting.order)} onChange={(event) => (setSetting({ ...setting, order: ungrouped(event.target.value) }), setFormError(null))} {...invalid('order')} />

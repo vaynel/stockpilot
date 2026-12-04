@@ -297,7 +297,7 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
             _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")
     if last + 1 >= closing:
         reason, exit_qty, guard_step = "time", plan.held_qty, None
-    if not reason:
+    if not reason or not db.scalar(select(Account.auto_sell_enabled).where(Account.account_id == plan.account_id)):
         return
     intent = executor.new_intent(db, plan, "exit", exit_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known)
     if not intent:

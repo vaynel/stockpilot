@@ -437,7 +437,7 @@ MyFin 데이터베이스에서 한 사용자의 기록을 가져온다. 주소�
 
 ## 주문 실행부
 
-주문을 내는 코드는 `app/trading`에 있다. **새 서버는 전체 정지가 켜져 있고 모든 계좌의 자동매매가 꺼져 있다.** 이 상태에서는 어떤 주문도 나가지 않는다.
+주문을 내는 코드는 `app/trading`에 있다. **새 서버는 전체 정지가 켜져 있고 모든 계좌의 자동매수가 꺼져 있다. 자동매도 기본값은 켜짐이다.** 이 상태에서는 어떤 주문도 나가지 않는다.
 
 | 파일 | 일 |
 | --- | --- |
@@ -465,7 +465,8 @@ MyFin 데이터베이스에서 한 사용자의 기록을 가져온다. 주소�
 | `entry_expired` 계획의 거래일이 지남 | 진입 | close |
 | `assignment_off` 배정을 끔 | 진입 | drop |
 | `halted` 전체 정지 | 진입, 청산 | hold |
-| `account_off` 계좌의 자동매매가 꺼짐 | 진입 | hold |
+| `account_off` 자동매수가 꺼짐 | 진입 | hold |
+| `auto_sell_off` 자동매도가 꺼짐 | 미전송 자동 청산 | hold |
 | `account_stopped` 자동 중지 (하루 손실 한도, 주문 거절 3회 연속) | 진입 | hold |
 | `account_disconnected`, `broker_orders_unsupported` | 진입, 청산 | hold |
 | `kiwoom_orders_disabled` 키움 계좌이고 서버의 키움 주문 스위치가 꺼짐 | 진입, 청산 | hold |
@@ -477,7 +478,7 @@ MyFin 데이터베이스에서 한 사용자의 기록을 가져온다. 주소�
 
 청산 수량이 계획의 보유 수량이나 매도 가능 수량보다 많으면 가능한 만큼으로 줄여 보낸다. 자동 중지된 계좌도 보유한 계획의 청산 주문은 보낸다. 전체 정지는 청산도 막는다.
 
-스위치는 API로 바꾼다. `GET /api/trading`(상태), `PUT /api/trading/control`(전체 정지), `PUT /api/accounts/{id}/trading`(계좌 스위치와 한도), `POST /api/accounts/{id}/trading/stops/{stop_id}/resolution`(자동 중지 해제). 바꾼 기록은 감사 로그에 남는다. 화면은 아직 없다.
+스위치는 API로 바꾼다. `GET /api/trading`(상태), `PUT /api/trading/control`(전체 정지), `PUT /api/accounts/{id}/trading`(자동매수와 매수 한도), `PUT /api/accounts/{id}/trading/auto-sell`(자동매도), `POST /api/accounts/{id}/trading/stops/{stop_id}/resolution`(자동 중지 해제). 계좌별 자동매매 화면에서 두 스위치를 따로 바꿀 수 있다. 자동매도를 끄면 새 매도 신호로 주문을 만들지 않는다. 이미 접수된 주문은 체결될 수 있고, 전송 보류 중이던 주문은 다시 켜면 재시도한다. 바꾼 기록은 감사 로그에 남는다.
 
 ```bash
 ./run.sh python -m app.trading status                                         # 전체 정지 여부와 오늘의 계획

@@ -28,6 +28,7 @@ def account_body(db: Session, account: Account) -> dict:
     return {"account_id": str(account.account_id), "account_alias": account.account_alias, "broker": account.broker, "connection_status": account.connection_status,
             # False for a Kiwoom account while the server's Kiwoom order switch is off.
             "orders_supported": brokers.orders_blocked(account.broker) is None,
+            "auto_sell_enabled": account.auto_sell_enabled,
             "auto_enabled": bool(setting and setting.auto_enabled), "max_order_krw": setting.max_order_krw if setting else None,
             "daily_loss_limit_krw": setting.daily_loss_limit_krw if setting else None,
             # The share of the account that one order may be, what the account was worth at its last reading, and the amount in force.
@@ -200,15 +201,21 @@ def store_share(db: Session, model, key, column: str, pct: Decimal | None) -> De
     return before
 
 
+def require_order_support(account: Account, field: str) -> None:
+    blocked = brokers.orders_blocked(account.broker)
+    if blocked == "broker_orders_unsupported":
+        raise ApiError(422, "broker_orders_unsupported", field)
+    if blocked == "kiwoom_orders_disabled":
+        raise ApiError(422, "kiwoom_orders_disabled", field)
+    if account.connection_status != "connected":
+        raise ApiError(409, "account_disconnected", "account_id")
+
+
 @router.put("/accounts/{account_id}/trading")
 def set_account_trading(account_id: str, body: SettingInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     account = owned(db, user, account_id)
-    if body.auto_enabled and brokers.orders_blocked(account.broker) == "broker_orders_unsupported":
-        raise ApiError(422, "broker_orders_unsupported", "auto_enabled")
-    if body.auto_enabled and brokers.orders_blocked(account.broker) == "kiwoom_orders_disabled":
-        raise ApiError(422, "kiwoom_orders_disabled", "auto_enabled")
-    if body.auto_enabled and account.connection_status != "connected":
-        raise ApiError(409, "account_disconnected", "account_id")
+    if body.auto_enabled:
+        require_order_support(account, "auto_enabled")
     setting = db.get(AccountTradingSetting, account.account_id)
     before = {"auto_enabled": bool(setting and setting.auto_enabled), "max_order_krw": str(setting.max_order_krw) if setting else None,
               "daily_loss_limit_krw": str(setting.daily_loss_limit_krw) if setting and setting.daily_loss_limit_krw is not None else None}
@@ -227,6 +234,25 @@ def set_account_trading(account_id: str, body: SettingInput, user: User = Depend
                           "daily_loss_limit_krw": [before["daily_loss_limit_krw"], str(body.daily_loss_limit_krw) if body.daily_loss_limit_krw is not None else None]})
     db.commit()
     return account_body(db, account)
+
+
+class SellSetting(BaseModel):
+    auto_sell_enabled: bool = Field(description="보유 종목의 자동매도 주문 허용")
+
+
+@router.put("/accounts/{account_id}/trading/auto-sell", response_model=SellSetting)
+def set_auto_sell(account_id: str, body: SellSetting, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = owned(db, user, account_id)
+    db.refresh(account, with_for_update=True)
+    if body.auto_sell_enabled:
+        require_order_support(account, "auto_sell_enabled")
+    if account.auto_sell_enabled != body.auto_sell_enabled:
+        audit.record(db, action="trading.auto_sell", outcome="succeeded", user_id=user.user_id, account_id=account.account_id,
+                     target_type="account", target_id=str(account.account_id),
+                     changes={"auto_sell_enabled": [account.auto_sell_enabled, body.auto_sell_enabled]})
+        account.auto_sell_enabled = body.auto_sell_enabled
+    db.commit()
+    return body
 
 
 @router.post("/accounts/{account_id}/trading/stops/{stop_id}/resolution")
@@ -421,6 +447,7 @@ class GuardRecord(BaseModel):
     account_id: str
     account_alias: str
     orders_supported: bool
+    auto_sell_enabled: bool
     symbol: str
     name: str
     state: str
@@ -453,6 +480,7 @@ def _guard_record(db: Session, plan: TradePlan) -> dict:
         "plan_id": str(plan.plan_id),
         "account_id": str(plan.account_id),
         "account_alias": account.account_alias if account else str(plan.account_id),
+        "auto_sell_enabled": bool(account and account.auto_sell_enabled),
         "orders_supported": bool(account and brokers.orders_blocked(account.broker) is None),
         "symbol": plan.symbol,
         "name": plan.name or plan.symbol,

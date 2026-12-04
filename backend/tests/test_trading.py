@@ -74,6 +74,30 @@ def test_a_new_server_sends_nothing(signed_in, fake):
         del account
 
 
+def test_sell_switch_is_independent_of_buy_limits(signed_in):
+    account_id = signed_in.post("/api/accounts", json=KIS).json()["account_id"]
+    path = f"/api/accounts/{account_id}/trading"
+    for sell in (False, True):
+        response = signed_in.put(path + "/auto-sell", json={"auto_sell_enabled": sell})
+        assert response.status_code == 200
+        account = signed_in.get("/api/trading").json()["accounts"][0]
+        assert (account["auto_enabled"], account["auto_sell_enabled"], account["max_order_krw"]) == (False, sell, None)
+
+
+def test_sell_switch_blocks_pending_exit_until_reenabled(desk, signed_in, fake):
+    db, account = desk
+    path = f"/api/accounts/{account.account_id}/trading/auto-sell"
+    plan = plan_of(db, account, state="holding", held_qty=2, avg_entry_krw=82_750)
+    intent = executor.new_intent(db, plan, "exit", 2, 84_000, reason="trail")
+    db.commit()
+    assert signed_in.put(path, json={"auto_sell_enabled": False}).is_success
+    assert executor.send(db, intent.intent_id) == "held" and intent.hold_reason == "auto_sell_off"
+    assert fake.placed == []
+    assert signed_in.put(path, json={"auto_sell_enabled": True}).is_success
+    assert executor.send(db, intent.intent_id) == "accepted"
+    assert len(fake.placed) == 1
+
+
 def test_entry_is_sent_once_and_the_plan_follows_the_fills(desk, fake):
     db, account = desk
     plan = plan_of(db, account)

@@ -33,8 +33,9 @@ const groupNames: Record<string, string> = { trading: '자동매매 스위치와
 const actionNames: Record<string, string> = {
   'trading.halt': '전체 정지',
   'trading.resume': '전체 정지 풀기',
-  'trading.account_on': '계좌 자동매매 켜기',
-  'trading.account_off': '계좌 자동매매 끄기',
+  'trading.account_on': '계좌 자동매수 켜기',
+  'trading.auto_sell': '계좌 자동매도 설정',
+  'trading.account_off': '계좌 자동매수 끄기',
   'trading.stop_resolved': '자동 중지 풀기',
   'assignment.create': '배정 추가',
   'assignment.change': '배정 수정',
@@ -72,7 +73,8 @@ const actionNames: Record<string, string> = {
 }
 const fieldNames: Record<string, string> = {
   halted: '전체 정지',
-  auto_enabled: '자동매매',
+  auto_enabled: '자동매수',
+  auto_sell_enabled: '자동매도',
   max_order_krw: '주문 한 건의 최대 금액',
   daily_loss_limit_krw: '하루 손실 한도',
   flow_date: '날짜',

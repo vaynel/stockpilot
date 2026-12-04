@@ -79,6 +79,8 @@ class Account(Base):
     account_number_masked: Mapped[str] = mapped_column(Text)  # added: last four digits for the screen
     account_alias: Mapped[str] = mapped_column(Text)
     connection_status: Mapped[str] = mapped_column(Text)  # connected | disconnected | check_failed
+    # Existing holding plans could exit even without an account buy setting.
+    auto_sell_enabled: Mapped[bool] = mapped_column(server_default="true")
     # added: outcome of the last balance sync, so the screen can tell "never", "ok" and "failed" apart.
     sync_status: Mapped[str] = mapped_column(Text, server_default="never")  # never | succeeded | failed
     sync_error: Mapped[str | None] = mapped_column(Text)

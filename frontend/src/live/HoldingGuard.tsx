@@ -26,6 +26,7 @@ interface GuardRecord {
   plan_id: string
   account_id: string
   account_alias: string
+  auto_sell_enabled: boolean
   orders_supported: boolean
   symbol: string
   name: string
@@ -335,6 +336,11 @@ export function HoldingGuard({
         </dl>
       )}
 
+      {currentGuard && currentGuard.orders_supported && !currentGuard.auto_sell_enabled && (
+        <p className="guard-warn" role="note">
+          이 계좌의 자동매도가 꺼져 있습니다. <a href="#/assign">계좌별 자동매매 설정</a>
+        </p>
+      )}
       {currentGuard && !currentGuard.orders_supported && (
         <p className="guard-warn" role="note">
           이 계좌({currentGuard.account_alias})는 자동 주문 전송이 꺼져 있어 안전선 도달 시 주문 보류와 알림만 기록됩니다.

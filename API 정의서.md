@@ -6,9 +6,9 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-04 |
-| 기준 커밋 | `e2d96de` |
+| 기준 커밋 | `afc3d95` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 109개 |
+| 경로의 수 | 110개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -148,7 +148,8 @@
 | GET | [`/api/trading`](#get-apitrading) | 자동매매의 상태다 |
 | GET | [`/api/trading/reconciliation`](#get-apitradingreconciliation) | 열려 있는 매매 계획이 보유한다고 적은 수량을 증권사 잔고와 견준다 |
 | PUT | [`/api/trading/control`](#put-apitradingcontrol) | 모든 자동 주문을 멈추거나, 멈춤을 푼다 |
-| PUT | [`/api/accounts/{account_id}/trading`](#put-apiaccountsaccount_idtrading) | 계좌의 자동매매 스위치와 한도를 정한다 |
+| PUT | [`/api/accounts/{account_id}/trading`](#put-apiaccountsaccount_idtrading) | 계좌의 자동매수 스위치와 매수 한도를 정한다 |
+| PUT | [`/api/accounts/{account_id}/trading/auto-sell`](#put-apiaccountsaccount_idtradingauto-sell) | 계좌의 자동매도를 켜거나 끈다 |
 | POST | [`/api/accounts/{account_id}/trading/stops/{stop_id}/resolution`](#post-apiaccountsaccount_idtradingstopsstop_idresolution) | 사용자가 자동 중지를 확인하고 계좌가 다시 매매하게 한다 |
 | GET | [`/api/assignments`](#get-apiassignments) | 전략 배정의 목록이다 |
 | POST | [`/api/assignments`](#post-apiassignments) | 전략 버전을 계좌에 배정한다 |
@@ -1212,7 +1213,7 @@
 | --- | --- | --- | --- | --- |
 | `day` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`, `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
+- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`(자동매수), `auto_sell_enabled`(자동매도), `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
 - `max_order_applied_krw`는 지금 적용되는 주문 한 건의 최대 금액이다. `max_order_pct`가 있으면 `equity_krw`(마지막으로 읽은 평가액)에 그 비율을 곱한 값이고, 없으면 `max_order_krw`와 같다.
 - `plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.
 - `plans[].schedule`은 계획의 일정이다. 진입 대기면 넘어야 할 가격(`line_krw`)과 진입 시간대(`entry_from`, `entry_until`), 마지막 시세(`price_krw`, `price_at`)다. `entry_price_krw`는 매수가이고, 사기 전에는 돌파선이다. 그때 손절가와 본절, 2단계 가격은 돌파선에 샀다고 보고 계산하며 `estimated`가 참이다. 보유 중이면 손절가, 추적 가격, 본절 보호와 2단계 추적이 시작되는 가격, 늦어도 파는 날과 시각(`exit_day`, `exit_time`)이다. 값이 없으면 null이다.
@@ -1248,7 +1249,7 @@
 
 ### PUT /api/accounts/{account_id}/trading
 
-계좌의 자동매매 스위치와 한도를 정한다.
+계좌의 자동매수 스위치와 매수 한도를 정한다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
@@ -1265,6 +1266,19 @@
 - 감사 로그에 전후 값이 남는다.
 - `max_order_pct`를 보내면 주문 한 건의 최대 금액이 계좌 평가액의 그 비율이 된다. 평가액 1,000만 원에 30이면 300만 원이다. 보내지 않으면 비율을 지우고 `max_order_krw`를 쓴다.
 - 비율은 0보다 크고 100 이하다. 벗어나면 `422`이고 저장된 설정은 그대로다. 계좌의 잔고를 아직 읽지 못했으면 `max_order_krw`가 적용된다.
+
+### PUT /api/accounts/{account_id}/trading/auto-sell
+
+계좌의 자동매도를 켜거나 끈다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `auto_sell_enabled` | 본문 | boolean | 필수 |  |
+
+- **응답** `200` (성공): `auto_sell_enabled`
+- **오류**: `422 broker_orders_unsupported`, `422 kiwoom_orders_disabled`, `409 account_disconnected`, `404 account_not_found`
+- 매수 한도 없이 설정할 수 있다. 수익 보전과 전략 청산에 적용한다. 이미 접수된 주문은 유지한다.
 
 ### POST /api/accounts/{account_id}/trading/stops/{stop_id}/resolution
 
@@ -1352,7 +1366,7 @@
 | `symbol` | 쿼리 | string | 선택 | |
 | `account_id` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `guards[]`: `plan_id`, `account_id`, `account_alias`, `orders_supported`, `symbol`, `name`, `state`, `held_qty`, `avg_entry_krw`, `highest_krw`, `stop_pct`, `profit_guard`, `active_floor_krw`, `active_sell_pct`, `next_trigger_krw`, `updated_at`
+- **응답** `200` (성공): `guards[]`: `plan_id`, `account_id`, `account_alias`, `orders_supported`, `auto_sell_enabled`, `symbol`, `name`, `state`, `held_qty`, `avg_entry_krw`, `highest_krw`, `stop_pct`, `profit_guard`, `active_floor_krw`, `active_sell_pct`, `next_trigger_krw`, `updated_at`
 - **오류**: `404 account_not_found`
 - `symbol`이나 `account_id`로 좁힐 수 있다.
 - 계좌에 없는 `account_id`는 `404 account_not_found`다.

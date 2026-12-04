@@ -23,7 +23,7 @@ from .reports import writer
 MAX_LINE = 140
 STATES = {"waiting": "진입 대기", "entering": "진입 주문 중", "holding": "보유", "exiting": "청산 주문 중", "closed": "종료"}
 CLOSES = {"expired": "신호 없이 마감", "unfilled": "진입 미체결", "stop": "손절", "trail": "추적 청산", "time": "시간 청산", "manual": "직접 종료", "refused": "주문 불가"}
-HOLDS = {"halted": "전체 정지", "account_off": "계좌의 자동매매가 꺼짐", "account_stopped": "계좌의 자동 중지", "account_disconnected": "계좌 연결 끊김",
+HOLDS = {"halted": "전체 정지", "account_off": "계좌의 자동매수가 꺼짐", "auto_sell_off": "계좌의 자동매도가 꺼짐", "account_stopped": "계좌의 자동 중지", "account_disconnected": "계좌 연결 끊김",
          "broker_orders_unsupported": "주문을 지원하지 않는 증권사", "awaiting_reconcile": "접수를 확인 중인 주문", "stock_restricted": "거래정지나 관리종목",
          "duplicate_plan": "같은 종목의 다른 계획", "over_max_order": "주문 한 건의 최대 금액 초과", "no_buying_power": "매수 가능액 부족", "over_budget": "배정 예산 초과",
          "max_positions": "동시 보유 수 한도", "nothing_sellable": "팔 수 있는 수량 없음", "not_found_at_broker": "증권사에서 주문을 찾지 못함"}

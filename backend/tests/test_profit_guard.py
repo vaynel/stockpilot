@@ -73,7 +73,16 @@ def test_watcher_executes_stepped_partial_sell_and_keeps_remaining_shares(desk, 
     # 1) Pulls back to 10,140 -> triggers step 1 (50% = 5 shares), marks step 1 done.
     day = flat_day(MONDAY.date(), price=10_200)
     day.low[20], day.close[20] = 10_140, 10_145
+    # Pausing exits still observes prices, without consuming a tier or queueing a sell.
+    account.auto_sell_enabled = False
+    db.commit()
     watcher.advance(db, plan, Bars(day), at("09:21"))
+    assert db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == plan.plan_id)) is None
+    assert plan.profit_guard["steps"][1]["done"] is False
+    account.auto_sell_enabled = True
+    db.commit()
+    day.low[21], day.close[21] = 10_140, 10_145
+    watcher.advance(db, plan, Bars(day), at("09:22"))
     out1 = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit"))
     assert plan.state == "exiting" and out1 is not None and out1.qty == 5 and out1.reason == "trail"
     assert plan.profit_guard["steps"][1]["done"] is True and plan.profit_guard["steps"][0]["done"] is False
