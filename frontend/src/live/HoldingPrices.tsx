@@ -28,6 +28,31 @@ const series = {
   exits: ['전략 매도선', 'hp-exit-key'], floors: ['보호 매도선', 'hp-floor-key'], targets: ['도달가', 'hp-target-key'],
 } as const
 export type ChartLayer = keyof typeof series
+type GuardMark = { id: string; label: string; price: number; kind: 'target' | 'floor' | 'planned' }
+
+function GuardGuides({ marks, left, right, y }: { marks: GuardMark[]; left: number; right: number; y: (price: number) => number }) {
+  const groups: GuardMark[][] = []
+  // Within one hit target, show the actual price interval and expose every threshold in one tooltip.
+  for (const mark of [...marks].sort((a, b) => b.price - a.price)) {
+    const group = groups.at(-1)
+    if (group && y(mark.price) - y(group[0].price) <= 6) group.push(mark)
+    else groups.push([mark])
+  }
+  return groups.map(group => {
+    const first = group[0]
+    const top = y(first.price)
+    const bottom = y(group[group.length - 1].price)
+    const text = group.map(mark => mark.label + ' ' + amount(Math.round(mark.price))).join('\n')
+    return <g key={first.id} {...chartValue(text)}>
+      <rect x={left} y={top - 3} width={right - left} height={bottom - top + 6} fill="transparent" />
+      {group.length === 1
+        ? <line className={'hp-guard-' + first.kind} x1={left} x2={right} y1={top} y2={top} />
+        : <line className="hp-guard-band" x1={left} x2={right} y1={(top + bottom) / 2} y2={(top + bottom) / 2}
+            strokeWidth={Math.max(1, bottom - top)} />}
+    </g>
+  })
+}
+
 interface Props {
   guards: GuardRecord[]
   history: PriceHistory
@@ -58,7 +83,7 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
     const next = nextLevels.includes(level)
     const current = !pending && (level.trigger === null || (guard.active_floor_krw !== null && Math.abs(level.floor - guard.active_floor_krw) < 0.006))
     const key = guard.plan_id + '-' + level.label
-    const marks: { id: string; label: string; price: number; kind: string }[] = []
+    const marks: GuardMark[] = []
     if (current || next || allLevels) {
       marks.push({ id: key + '-floor', label: guard.account_alias + ' ' + level.label + (pending ? ' 도달 후 매도선' : ' 매도선'),
         price: level.floor, kind: pending ? 'planned' : 'floor' })
@@ -109,13 +134,6 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
   const right = Math.max(left + 2, width - (labeledAxes[1]?.margin ?? 10))
   const x = (date: string) => left + (right - left) * (dates.length === 1 ? .5 : (slots.get(date) ?? 0) / Math.max(1, dates.length - 1))
   const y = (price: Price) => priceScale(Number(price))
-  // Keep nearby thresholds at their exact prices. Offset only the labels and connect them to their lines.
-  const labels = !allLevels && plans.length === 1 && (width >= 520 || !shown('profit')) ? visibleGuards.map(line => ({ ...line, labelY: y(line.price) }))
-    .sort((a, b) => a.labelY - b.labelY) : []
-  labels.forEach((l, i) => { l.labelY = Math.max(l.labelY, i ? labels[i - 1].labelY + 16 : 12) })
-  for (let i = labels.length - 1; i >= 0; i--) {
-    labels[i].labelY = Math.min(labels[i].labelY, i + 1 < labels.length ? labels[i + 1].labelY - 16 : 156)
-  }
   const selectedDay = slots.has(hoverDay) ? hoverDay : dates.at(-1)
   const quote = prices.find(p => p.date === selectedDay)
   const dailyProfit = profitByDate.get(selectedDay ?? '')
@@ -160,10 +178,7 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
         {hoverDay && slots.has(hoverDay) && <line className="hp-cross" x1={x(hoverDay)} x2={x(hoverDay)} y1={10} y2={156} />}
         {shown('average') && <line {...chartValue('평균 매수가 ' + amount(average))} className="hp-avg" x1={left} x2={right} y1={y(average)} y2={y(average)} />}
         {shown('exits') && lines.map(l => <line {...chartValue(l.account + ' ' + l.strategy + '\n매도 기준가 ' + amount(l.price) + ' / ' + l.qty + '주')} className="hp-exit" key={l.id} x1={left} x2={right} y1={y(l.price)} y2={y(l.price)} />)}
-        {visibleGuards.map(l => <g key={l.id} {...chartValue(l.label + ' ' + amount(Math.round(l.price)))}>
-          <rect x={left} y={y(l.price) - 3} width={right - left} height={6} fill="transparent" />
-          <line className={'hp-guard-' + l.kind} x1={left} x2={right} y1={y(l.price)} y2={y(l.price)} />
-        </g>)}
+        <GuardGuides marks={visibleGuards} left={left} right={right} y={y} />
         {shown('close') && <LinePath data={prices} x={p => x(p.date)} y={p => y(p.close)} fill="none" stroke="#0d9488" strokeWidth={2} />}
         {shown('close') && prices.length === 1 && <circle cx={x(prices[0].date)} cy={y(prices[0].close)} r={3} fill="#0d9488" />}
         {shown('profit') && <g className="hp-profit">
@@ -174,14 +189,6 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
           <circle cx={x(b.date)} cy={y(b.price)} r={9} fill="transparent" />
           <circle cx={x(b.date)} cy={y(b.price)} r={b.id === active?.id ? 5 : 3.5} fill="#b45309" stroke="white" strokeWidth={1.5} />
         </g>)}
-        <g className="hp-direct-labels" aria-hidden="true" pointerEvents="none">
-          {labels.map(l => <g key={l.id} className={'hp-direct-' + l.kind}>
-            <path d={`M${left},${y(l.price)} l5,0 L${left + 12},${l.labelY} h4`} />
-            <text x={left + 19} y={l.labelY + 4}>
-              {l.kind === 'target' ? '도달가' : l.kind === 'planned' ? '도달 후 매도' : '매도선'} {amount(Math.round(l.price))}
-            </text>
-          </g>)}
-        </g>
         {dates.length > 0 && <text x={left} y={180}>{tradeDay(dates[0])}</text>}
         {dates.length > 1 && <text x={right} y={180} textAnchor="end">{tradeDay(dates[dates.length - 1])}</text>}
       </svg></>}
@@ -193,11 +200,11 @@ export function HoldingPrices({ history, profits, start, end, average, guards, h
       </div>
       {plans.map(({ guard, levels, nextLevels }) => <div key={guard.plan_id} className="hp-plan">
         <p><strong>{guard.account_alias}</strong>{!guard.auto_sell_enabled || !guard.orders_supported ? ' / 자동매도 꺼짐' : guard.state === 'exiting' ? ' / 매도 주문 처리 중' : ''}</p>
-        <div className="hp-key">
-          {guard.active_floor_krw !== null && <span><i className="hp-floor-key" />현재 보호 매도선 {amount(Math.round(guard.active_floor_krw))}</span>}
-          {guard.next_trigger_krw !== null && <span><i className="hp-target-key" />다음 도달가 {amount(Math.round(guard.next_trigger_krw))}</span>}
-          {nextLevels.map(l => <span key={l.label}><i className="hp-planned-key" />{l.label} 도달 후 매도선 {amount(Math.round(l.floor))}</span>)}
-        </div>
+        <dl className="hp-level-prices">
+          {guard.active_floor_krw !== null && <div><dt><i className="hp-floor-key" />현재 보호 매도선</dt><dd>{amount(Math.round(guard.active_floor_krw))}</dd></div>}
+          {guard.next_trigger_krw !== null && <div><dt><i className="hp-target-key" />다음 도달가</dt><dd>{amount(Math.round(guard.next_trigger_krw))}</dd></div>}
+          {nextLevels.map(l => <div key={l.label}><dt><i className="hp-planned-key" />{l.label} 도달 후 매도선</dt><dd>{amount(Math.round(l.floor))}</dd></div>)}
+        </dl>
         <div className="hp-level-table"><table aria-label={guard.account_alias + ' 수익 보전 단계'}><thead><tr><th>단계</th><th>도달가</th><th>매도 기준가</th><th>매도 비중</th></tr></thead>
           <tbody>{levels.map(l => <tr key={l.label}><th scope="row">{l.label}</th>
             <td>{l.trigger === null ? '항상 적용' : amount(Math.round(l.trigger))}</td>
