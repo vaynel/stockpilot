@@ -894,14 +894,28 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
 })
 
 test('paper stop shows the selected account and the remaining simulated sale', async ({ page }, testInfo) => {
-  const state = { user: 'investor', signupOpen: false, accounts: [] as Record<string, unknown>[] }
+  const state = { user: 'investor', viewer: false, signupOpen: false, accounts: [] as Record<string, unknown>[] }
   await serve(page, state)
+  let ratio = 100
+  let failOnce = true
+  await page.route('**/api/positions/005930/paper-stop/ratio', async route => {
+    expect(route.request().method()).toBe('PUT')
+    expect(route.request().postDataJSON()).toEqual({ account_id: '1', sell_pct: 40 })
+    if (failOnce) {
+      failOnce = false
+      return route.abort()
+    }
+    ratio = 40
+    await route.fulfill({ json: { account_id: '1', sell_pct: ratio } })
+  })
   await page.route('**/api/positions/005930/paper-stop*', async route => {
     expect(new URL(route.request().url()).searchParams.get('account_ids')).toBe('1')
     expect(route.request().method()).toBe('GET')
     await route.fulfill({ json: { start: '2026-11-20', loss_pct: '10', accounts: [{
-      account_id: '1', alias: '예시 계좌', as_of: '2026-11-27', basis: '10000', threshold: '9000', mark: '8900', shadow_qty: 0,
-      events: [{ signal_date: '2026-11-26', signal_qty: 8, remaining: 0, threshold: '9000', mark: '8900',
+      account_id: '1', alias: '예시 계좌', as_of: '2026-11-27', basis: '10000', threshold: '9000', mark: '8900', shadow_qty: 10, sell_pct: ratio,
+      events: [{ signal_date: '2026-11-27', base_qty: 10, sell_pct: ratio, signal_qty: ratio / 10,
+        remaining: ratio / 10, threshold: '9000', mark: '8900', status: 'pending', qty: 0, price: null, filled_at: null },
+        { base_qty: 8, sell_pct: 100, signal_date: '2026-11-26', signal_qty: 8, remaining: 0, threshold: '9000', mark: '8900',
         status: 'filled', qty: 6, price: '8700', filled_at: '2026-11-27T09:00:00+09:00' }],
     }] } })
   })
@@ -912,6 +926,24 @@ test('paper stop shows the selected account and the remaining simulated sale', a
   await page.reload()
   await page.getByRole('button', { name: '손절 모의운용' }).click()
   const panel = page.getByRole('region', { name: '손절 모의운용 현황' })
+  const input = panel.getByRole('textbox', { name: '모의 매도 비율 (%)' })
+  const save = panel.getByRole('button', { name: '저장', exact: true })
+  await expect(input).toHaveValue('100')
+  await input.fill('101')
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(save).toBeDisabled()
+  await input.fill('40')
+  await expect(panel).toContainText('신호 당시 10주 기준 대상 4주')
+  await input.press('Enter')
+  await expect(panel.getByRole('status')).not.toBeEmpty()
+  await expect(input).toHaveValue('40')
+  await input.press('Enter')
+  await expect(panel).toContainText('40%로 저장했습니다.')
+  await expect(panel).toContainText('모의 매도할 수량 4주')
+  await page.reload()
+  await page.getByRole('button', { name: '손절 모의운용' }).click()
+  await expect(input).toHaveValue('40')
+  await panel.getByText('이전 신호 1건').click()
   await expect(panel).toContainText('모의 매도 완료')
   await expect(panel).toContainText('6주 / 주당 8,700원')
   const widths = testInfo.project.name === 'live-mobile' ? [390] : [768, 1440]
@@ -919,10 +951,18 @@ test('paper stop shows the selected account and the remaining simulated sale', a
     await page.setViewportSize({ width, height: 960 })
     await panel.scrollIntoViewIfNeeded()
     expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    const [bounds, field] = await Promise.all([panel.boundingBox(), input.boundingBox()])
+    expect(field!.x).toBeGreaterThanOrEqual(bounds!.x)
+    expect(field!.x + field!.width).toBeLessThanOrEqual(bounds!.x + bounds!.width)
     await panel.screenshot({ path: testInfo.outputPath('paper-' + width + '.png') })
   }
   await page.getByRole('button', { name: '계좌별 보유' }).click()
   await expect(panel).toHaveCount(0)
+  state.viewer = true
+  await page.reload()
+  await page.getByRole('button', { name: '손절 모의운용' }).click()
+  await expect(panel.getByText('모의 매도 비율 40%')).toBeVisible()
+  await expect(input).toHaveCount(0)
 })
 
 test('a holding opens its detail with the profit trend and returns to the same account', async ({ page }) => {

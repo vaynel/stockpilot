@@ -19,7 +19,7 @@ from ..errors import ApiError
 from ..brokers import BrokerError
 from ..market import bars, feed
 from ..market.watch_trends import watch_trends
-from ..models import Account, Fill, JournalDay, JournalReview, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
+from ..models import Account, Fill, JournalDay, JournalReview, PaperStopRatio, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
 from .accounts import owned
 from .history import day_start, fill_row, realized_by_order, user_accounts
 
@@ -354,3 +354,27 @@ def position_paper_stop(symbol: str, account_ids: list[str] = Query(default=[]),
                         user: User = Depends(current_user), db: Session = Depends(get_db)):
     accounts = [owned(db, user, a) for a in account_ids] if account_ids else user_accounts(db, user, [])
     return paper_stop.report(db, [a for a in accounts if a.environment == "real"], symbol, now())
+
+
+class PaperRatioInput(BaseModel):
+    account_id: str = Field(pattern=r"^[0-9]{1,18}$", description="설정할 계좌 ID")
+    sell_pct: int = Field(strict=True, ge=1, le=100, description="신호 당시 모의 보유 수량 중 매도할 비율 (%)")
+
+
+@router.put("/positions/{symbol}/paper-stop/ratio", response_model=PaperRatioInput)
+def set_paper_ratio(symbol: str, body: PaperRatioInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = owned(db, user, body.account_id)
+    if account.environment != "real":
+        raise ApiError(422, "invalid_input", "account_id")
+    if not re.fullmatch(r"[A-Z0-9]{6}", symbol):
+        raise ApiError(422, "invalid_input", "symbol")
+    db.execute(select(Account.account_id).where(Account.account_id == account.account_id).with_for_update())
+    latest = db.scalar(select(PaperStopRatio).where(PaperStopRatio.account_id == account.account_id,
+        PaperStopRatio.symbol == symbol).order_by(PaperStopRatio.effective_at.desc()).limit(1))
+    if body.sell_pct != (latest.sell_pct if latest else 100):
+        at = now()
+        if latest and at <= latest.effective_at:
+            at = latest.effective_at + timedelta(microseconds=1)
+        db.add(PaperStopRatio(account_id=account.account_id, symbol=symbol, sell_pct=body.sell_pct, effective_at=at))
+    db.commit()
+    return body

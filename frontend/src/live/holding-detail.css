@@ -98,3 +98,9 @@
 .hd-paper ul { list-style: none; margin: 0; padding: 0; }
 .hd-paper li { display: flex; gap: 4px 16px; flex-wrap: wrap; align-items: baseline; margin: 8px 0; }
 .hd-paper summary { cursor: pointer; padding: 10px 0; }
+.hd-paper-ratio { display: grid; gap: 6px; margin: 16px 0; justify-items: start; }
+.hd-paper-ratio label { font-weight: 600; }
+.hd-paper-ratio-controls { display: flex; align-items: center; gap: 8px; }
+.hd-paper-ratio-controls input { width: 6rem; min-height: 44px; padding-inline: 10px; }
+.hd-paper-ratio-controls button { min-height: 44px; padding-inline: 16px; }
+.hd-paper-ratio [role="status"]:empty { display: none; }

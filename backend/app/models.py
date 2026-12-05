@@ -90,6 +90,15 @@ class Account(Base):
     credential: Mapped["AccountCredential | None"] = relationship(cascade="all, delete-orphan", uselist=False)
 
 
+class PaperStopRatio(Base):
+    __tablename__ = "paper_stop_ratios"
+    __table_args__ = (CheckConstraint("sell_pct BETWEEN 1 AND 100", name="paper_stop_ratio_range"),)
+    account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    effective_at: Mapped[datetime] = mapped_column(Time, primary_key=True)
+    sell_pct: Mapped[int]
+
+
 class AccountCredential(Base):
     __tablename__ = "account_credentials"
     account_id: Mapped[int] = mapped_column(ForeignKey("accounts.account_id", ondelete="CASCADE"), primary_key=True)

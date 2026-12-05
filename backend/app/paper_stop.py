@@ -1,4 +1,5 @@
 """Reconstruct the paper-only exit ledger from stored account closes, trades and regular-session bars."""
+from bisect import bisect_right
 from calendar import monthrange
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from .brokers.base import KST
 from .config import settings
 from .market import bars
-from .models import AccountDaily, DailyBar, Fill, MarketDay, PositionDaily
+from .models import Account, AccountDaily, AccountSnapshot, DailyBar, Fill, MarketDay, PaperStopRatio, PositionDaily, PositionSnapshot
 
 
 class PaperExit(BaseModel):
@@ -21,9 +22,11 @@ class PaperExit(BaseModel):
     basis: Decimal
     mark: Decimal
     threshold: Decimal
+    base_qty: int
+    sell_pct: int = 100
     signal_qty: int
     remaining: int
-    status: Literal["pending", "filled", "sold", "missing"] = "pending"
+    status: Literal["pending", "filled", "sold", "missing", "skipped"] = "pending"
     filled_at: datetime | None = None
     qty: int = 0
     price: Decimal | None = None
@@ -36,6 +39,7 @@ class PaperAccount(BaseModel):
     basis: Decimal | None = None
     mark: Decimal | None = None
     threshold: Decimal | None = None
+    sell_pct: int = 100
     shadow_qty: int = 0
     events: list[PaperExit] = Field(default_factory=list)
 
@@ -46,20 +50,35 @@ class PaperStops(BaseModel):
     accounts: list[PaperAccount]
 
 
-def replay(account, days, closes, fills, opening, loss_pct):
+def replay(account, days, closes, fills, opening, loss_pct, ratios=(), moment=None):
     """Track the difference between actually held and already sold on paper, in time order."""
     result = PaperAccount(account_id=str(account.account_id), alias=account.account_alias)
+    times = [r.effective_at for r in ratios]
+
+    def ratio_at(at):
+        index = bisect_right(times, at) if at is not None else len(times)
+        return ratios[index - 1].sell_pct if index else 100
+
+    result.sell_pct = ratio_at(moment)
     gap = 0
+    credited = 0
+    partial_episode = False
     pending = None
     expected_live = None
 
-    def real_sale(qty):
-        nonlocal gap, pending
+    def size_pending(at):
+        pending.sell_pct = ratio_at(at)
+        pending.signal_qty = pending.base_qty * pending.sell_pct // 100
+        pending.remaining = max(0, pending.signal_qty - credited)
+
+    def real_sale(qty, when):
+        nonlocal gap, pending, credited
         offset = min(gap, qty)
         gap -= offset
         if pending:
-            pending.remaining = max(0, pending.remaining - (qty - offset))
-            if pending.remaining == 0:
+            credited += qty - offset
+            if credited >= pending.base_qty:
+                size_pending(when)
                 pending.status = "sold"
                 pending = None
 
@@ -73,39 +92,47 @@ def replay(account, days, closes, fills, opening, loss_pct):
             if missing:
                 for when, qty in actual:
                     if when.time() < time(9):
-                        real_sale(qty)
+                        real_sale(qty, when)
                 if pending:
+                    size_pending(datetime.combine(day, time(9), KST))
                     pending.status = "missing"
                     break  # Retrying with the missing tape resumes this same event.
             for when, qty in actual:
                 if missing and when.time() < time(9):
                     continue
                 if at is None or when.replace(second=0, microsecond=0) <= at:
-                    real_sale(qty)
+                    real_sale(qty, when)
             if pending and at is not None:
-                pending.filled_at = at
-                pending.qty = pending.remaining
-                pending.price = price
-                pending.status = "filled"
+                size_pending(at)
+                partial_episode = pending.sell_pct < 100
+                if pending.remaining:
+                    pending.filled_at = at
+                    pending.qty = pending.remaining
+                    pending.price = price
+                    pending.status = "filled"
+                else:
+                    pending.status = "sold" if pending.signal_qty else "skipped"
                 gap += pending.qty
                 pending.remaining = 0
                 pending = None
             for when, qty in actual:
                 if at is not None and when.replace(second=0, microsecond=0) > at:
-                    real_sale(qty)
+                    real_sale(qty, when)
         else:
-            for _, qty in actual:
-                real_sale(qty)
+            for when, qty in actual:
+                real_sale(qty, when)
 
         if day not in closes:
             continue
         row = closes[day]
         observed_qty = row.position_qty if row else 0
+        close_at = datetime.combine(day, time(20), KST)
         if expected_live is not None and expected_live > observed_qty:
-            real_sale(expected_live - observed_qty)
+            real_sale(expected_live - observed_qty, close_at)
         expected_live = observed_qty
         if row is None or row.position_qty <= 0:
             gap = 0
+            partial_episode = False
             if pending:
                 pending.status = "sold"
                 pending.remaining = 0
@@ -118,18 +145,19 @@ def replay(account, days, closes, fills, opening, loss_pct):
         gap = min(gap, qty)
         result.as_of = day
         result.shadow_qty = qty - gap
-        if pending:
-            pending.remaining = min(pending.remaining, result.shadow_qty)
-            if not pending.remaining:
-                pending.status = "sold"
-                pending = None
         result.mark = row.value_krw / qty if row.value_krw > 0 else None
         result.basis = row.avg_price_krw if row.avg_price_krw > 0 else None
         result.threshold = result.basis * (1 - loss_pct / 100) if result.basis else None
-        if not pending and result.mark and result.threshold and result.mark <= result.threshold and result.shadow_qty:
+        if result.mark and result.threshold and result.mark > result.threshold:
+            partial_episode = False
+        if not partial_episode and not pending and result.mark and result.threshold and result.mark <= result.threshold and result.shadow_qty:
             pending = PaperExit(signal_date=day, basis=result.basis, mark=result.mark, threshold=result.threshold,
-                                signal_qty=result.shadow_qty, remaining=result.shadow_qty)
+                                base_qty=result.shadow_qty, signal_qty=0, remaining=0)
+            credited = 0
+            size_pending(close_at)
             result.events.append(pending)
+    if pending and pending.status == "pending":
+        size_pending(moment)
     result.events.reverse()
     return result
 
@@ -209,8 +237,19 @@ def report(db, accounts, symbol, moment):
                                  (quote is None and day < today and day in confirmed_days))
         return None, None, missing
 
+    ratios = defaultdict(list)
+    for setting in db.scalars(select(PaperStopRatio).where(PaperStopRatio.account_id.in_(ids),
+            PaperStopRatio.symbol == symbol, PaperStopRatio.effective_at <= moment).order_by(PaperStopRatio.effective_at)):
+        ratios[setting.account_id].append(setting)
+    # Newly bought holdings can be configured before their first settled close.
+    latest_snapshot = (select(AccountSnapshot.snapshot_id)
+                       .where(AccountSnapshot.account_id == Account.account_id, AccountSnapshot.as_of <= moment)
+                       .order_by(AccountSnapshot.as_of.desc()).limit(1).scalar_subquery())
+    held = set(db.scalars(select(Account.account_id).join(PositionSnapshot, PositionSnapshot.snapshot_id == latest_snapshot)
+                         .where(Account.account_id.in_(ids), PositionSnapshot.symbol == symbol, PositionSnapshot.position_qty > 0)))
     for account in accounts:
         account_rows = positions[account.account_id]
-        if any(r is not None for r in account_rows.values()):
-            result.accounts.append(replay(account, days, account_rows, trades[account.account_id], opening, pct))
+        if account.account_id in held or any(r is not None for r in account_rows.values()):
+            result.accounts.append(replay(account, days, account_rows, trades[account.account_id], opening, pct,
+                                          ratios[account.account_id], moment))
     return result

@@ -6,9 +6,9 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-05 |
-| 기준 커밋 | `1851ef2` |
+| 기준 커밋 | `ca7684f` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 111개 |
+| 경로의 수 | 112개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -89,6 +89,7 @@
 | GET | [`/api/portfolio`](#get-apiportfolio) | 고른 계좌들의 보유 종목을 종목별로 합친다 |
 | GET | [`/api/positions/{symbol}/history`](#get-apipositionssymbolhistory) | 선택한 계좌에서 한 종목의 보유와 평가손익, 주가, 매수 체결과 현재 전략 매도선을 조회한다 |
 | GET | [`/api/positions/{symbol}/paper-stop`](#get-apipositionssymbolpaper-stop) | 계좌별 마감 평가가로 손절 신호와 모의 매도 결과를 조회한다 |
+| PUT | [`/api/positions/{symbol}/paper-stop/ratio`](#put-apipositionssymbolpaper-stopratio) | 이 계좌와 종목의 손절 모의 매도 비율을 저장한다 |
 | GET | [`/api/fills`](#get-apifills) | 기간의 체결이다 |
 | GET | [`/api/orders/{order_id}`](#get-apiordersorder_id) | 주문 한 건과 그 체결, 실현손익이다 |
 | GET | [`/api/dashboard`](#get-apidashboard) | 대시보드를 한 번에 준다 |
@@ -403,6 +404,20 @@
 - **응답** `200` (성공): 모의운용 시작일과 손절률, 계좌별 평단과 평가가, 신호 수량과 모의 체결 기록
 - **오류**: `404 account_not_found`
 - 신호 후 다음 정규장부터 거래 가능한 분봉의 시가를 사용한다. 실제 매도 체결을 먼저 차감한다.
+
+### PUT /api/positions/{symbol}/paper-stop/ratio
+
+이 계좌와 종목의 손절 모의 매도 비율을 저장한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 경로 | string | 필수 | |
+| `account_id` | 본문 | string | 필수 |  |
+| `sell_pct` | 본문 | integer | 필수 | 이상 1.0, 이하 100.0 |
+
+- **응답** `200` (성공): 계좌 ID와 저장한 매도 비율
+- **오류**: `422 invalid_input`, `404 account_not_found`
+- 1~100 사이의 정수를 받는다. 미설정 시 100%다. 모의 체결 시점의 비율로 계산하며 1주 미만은 버린다. 실제 주문은 전송하지 않는다.
 
 ## 주문과 체결 기록
 

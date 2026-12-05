@@ -57,6 +57,10 @@ def test_scoped_paper_report_uses_settled_exchange_dates(signed_in, monkeypatch)
     spec = signed_in.get("/api/openapi.json").json()
     assert "PaperStops" in spec["paths"]["/api/positions/{symbol}/paper-stop"]["get"]["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
 
+    ratio_path = path + "/ratio"
+    for value in (0, 101, 12.5, True, "20"):
+        assert signed_in.put(ratio_path, json={"account_id": str(a), "sell_pct": value}).status_code == 422
+    assert signed_in.put(ratio_path, json={"account_id": "999999", "sell_pct": 20}).status_code == 404
     monday = d + timedelta(days=3)
     slots = np.full(391, np.nan)
     slots[1] = 870
@@ -68,4 +72,72 @@ def test_scoped_paper_report_uses_settled_exchange_dates(signed_in, monkeypatch)
     filled = signed_in.get(path).json()["accounts"][0]["events"][0]
     assert (filled["status"], filled["qty"], Decimal(filled["price"])) == ("filled", 1, 870)
     assert filled["filled_at"].endswith("09:01:00+09:00")
-    assert signed_in.get(path).json()["accounts"][0]["events"] == [filled]
+    payload = {"account_id": str(a), "sell_pct": 30}
+    for _ in range(2):
+        assert signed_in.put(ratio_path, json=payload).json() == payload
+    account = signed_in.get(path).json()["accounts"][0]
+    assert account["sell_pct"] == 30 and account["events"] == [filled]
+    assert signed_in.get("/api/positions/000660/paper-stop").json()["accounts"] == []
+
+
+def test_partial_exit_uses_opening_ratio_and_waits_for_recovery():
+    days = [date(2026, 11, 9) + timedelta(days=i) for i in range(5)]
+    def at(day, hour):
+        return datetime.combine(day, time(hour), KST)
+    account = SimpleNamespace(account_id=1, account_alias="예시")
+    def position(q, price):
+        return SimpleNamespace(position_qty=q, value_krw=Decimal(q * price), avg_price_krw=Decimal(100))
+    closes = {day: position(q, mark) for day, q, mark in zip(days, [11, 9, 9, 9, 9], [85, 84, 84, 95, 86])}
+    sales = {days[1]: [(at(days[1], 9), 2, "sell")]}
+    ratios = [SimpleNamespace(effective_at=at(days[1], 8), sell_pct=50),
+              SimpleNamespace(effective_at=at(days[1], 10), sell_pct=25)]
+    def run(sessions, changes):
+        return paper_stop.replay(account, sessions, closes, sales, lambda d: (at(d, 9), Decimal(84), False),
+                                 Decimal(10), changes)
+    pending, = run(days[:1], ratios[:1]).events
+    assert (pending.base_qty, pending.sell_pct, pending.remaining) == (11, 50, 5)
+    result = run(days, ratios)
+    new, filled = result.events
+    assert (filled.sell_pct, filled.signal_qty, filled.qty) == (50, 5, 3)
+    assert (new.signal_date, new.base_qty, new.sell_pct, new.remaining) == (days[-1], 6, 25, 1)
+    tiny = [SimpleNamespace(effective_at=at(days[0], 8), sell_pct=1)]
+    skipped, = run(days[:3], tiny).events
+    assert (skipped.status, skipped.qty, skipped.signal_qty) == ("skipped", 0, 0)
+    covered = [SimpleNamespace(effective_at=at(days[0], 8), sell_pct=20)]
+    sold, = run(days[:3], covered).events
+    assert (sold.status, sold.qty, sold.signal_qty) == ("sold", 0, 2)
+
+
+def test_ratio_before_first_close_only_affects_selected_holding(signed_in, monkeypatch):
+    from sqlalchemy import select
+    from app.models import Account, AccountSnapshot, PaperStopRatio, PositionSnapshot
+
+    day = date(2026, 11, 9)
+    moment = datetime.combine(day, time(10), KST)
+    monkeypatch.setattr("app.routers.records.now", lambda: moment)
+    monkeypatch.setattr(paper_stop.settings(), "paper_stop_start", day)
+    monkeypatch.setattr(paper_stop.settings(), "paper_stop_loss_pct", Decimal(10))
+    ids = []
+    with session_factory()() as db:
+        for idx in range(2):
+            account = Account(user_id=1, broker="kiwoom", environment="real", account_alias="예시",
+                              broker_account_key=str(idx), account_number_masked="예시", connection_status="connected")
+            db.add(account)
+            db.flush()
+            ids.append(str(account.account_id))
+            snapshot = AccountSnapshot(account_id=account.account_id, as_of=moment, equity_krw=10000, cash_krw=0)
+            for symbol in ("005930", "000660"):
+                snapshot.positions.append(PositionSnapshot(symbol=symbol, name="예시", position_qty=5, sellable_qty=5,
+                    avg_price_krw=1000, price_krw=1000, value_krw=5000, valuation_pnl_krw=0))
+            db.add(snapshot)
+        db.commit()
+    endpoint = "/api/positions/005930/paper-stop"
+    payload = {"account_id": ids[0], "sell_pct": 60}
+    for _ in range(2):
+        assert signed_in.put(endpoint + "/ratio", json=payload).json() == payload
+    accounts = signed_in.get(endpoint).json()["accounts"]
+    assert all(a["as_of"] is None and a["events"] == [] for a in accounts)
+    assert {a["account_id"]: a["sell_pct"] for a in accounts} == {ids[0]: 60, ids[1]: 100}
+    assert [a["sell_pct"] for a in signed_in.get(endpoint.replace("005930", "000660")).json()["accounts"]] == [100, 100]
+    with session_factory()() as db:
+        assert len(db.scalars(select(PaperStopRatio)).all()) == 1
