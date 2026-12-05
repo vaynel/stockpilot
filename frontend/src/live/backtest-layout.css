@@ -1,0 +1,44 @@
+.bt-history-heading, .bt-compare-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bt-history-heading h2 { margin: 0; }
+.bt-history-heading small { font-size: 13px; font-weight: 500; color: var(--secondary); }
+.bt-compare-actions { border-top: 1px solid var(--divider); margin-top: 12px; padding-block: 8px; }
+.bt-compare-actions span { font-size: 13px; }
+.bt-compare-actions button { flex-shrink: 0; }
+.bt-run-sheet .backtest-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.bt-run-sheet .backtest-form label { min-width: 0; }
+.bt-run-sheet .backtest-form input:not([type="checkbox"]), .bt-run-sheet .backtest-form select { width: 100%; min-width: 0; box-sizing: border-box; }
+.bt-run-sheet .backtest-form > label.check { grid-column: auto; align-self: center; }
+.bt-account-limits { grid-column: 1 / -1; border-block: 1px solid var(--divider); }
+.bt-account-limits summary { cursor: pointer; padding-block: 12px; font-weight: 600; }
+.bt-account-limits summary small { margin-left: 8px; color: var(--secondary); font-weight: 400; }
+.bt-limits-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding-bottom: 12px; }
+.bt-period { margin-block: 8px; color: var(--secondary); font-size: 13px; }
+.backtest-result .backtest-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 12px; border-top: 1px solid var(--divider); padding-top: 12px; }
+.backtest-result .backtest-metrics dd { font-variant-numeric: tabular-nums; }
+.bt-method > summary { padding-block: 8px; }
+
+
+.bt-run-sheet .backtest-form label.check { display: grid; grid-template-columns: 18px 1fr; align-content: center; gap: 2px 8px; }
+.bt-run-sheet label.check small { grid-column: 2; }
+.bt-run-sheet .backtest-form label.check input { min-height: 0; }
+.bt-history .text-link { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; white-space: nowrap; }
+.bt-history .text-link span { overflow: hidden; text-overflow: ellipsis; }
+.bt-history .bt-run-number { flex: none; color: var(--secondary); font-weight: 400; font-size: 12px; margin-right: 2px; }
+.bt-history .data-table .cell { white-space: nowrap; }
+@container (max-width: 960px) {
+  .bt-history .data-table .col-detail { display: none; }
+}
+@container (520px < width <= 960px) {
+  .bt-history .data-table tr > :nth-child(3) { display: table-cell; }
+}
+@container (max-width: 400px) {
+  /* At phone widths the result includes the drawdown and the list gives the strategy name more room. */
+  .bt-history .data-table tr > :nth-last-child(3) { display: none; }
+}
+@media (max-width: 620px) {
+  .bt-run-sheet .backtest-form .with-action, .bt-run-sheet .backtest-form > label:has(select[name="group"], select[name="purpose"]), .bt-run-sheet .backtest-form > label.check { grid-column: 1 / -1; }
+  .bt-run-sheet .backtest-form { gap: 10px; }
+  .bt-limits-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bt-run-sheet .backtest-submit button { width: 100%; }
+  .backtest-result .backtest-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

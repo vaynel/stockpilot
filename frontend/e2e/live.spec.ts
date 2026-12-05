@@ -1183,6 +1183,22 @@ test('backtest: a wrong period is refused beside the button, a run shows its pro
   const main = page.locator('main[data-screen="backtests"]')
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(main.getByText('아직 실행한 백테스트가 없습니다.')).toBeVisible()
+  const newRun = main.getByRole('button', { name: '새 백테스트' })
+  await newRun.click()
+  const sheet = main.getByRole('dialog', { name: '새 백테스트' })
+  await sheet.press('Escape')
+  await expect(newRun).toBeFocused()
+  await newRun.click()
+  const initialViewport = page.viewportSize()!
+  for (const width of test.info().project.name === 'live-mobile' ? [390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    const body = sheet.locator('.sheet-body')
+    await expect(sheet.getByRole('button', { name: '백테스트 실행' })).toBeInViewport({ ratio: 1 })
+    expect(await body.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    if (process.env.SHOTS) await sheet.screenshot({ path: process.env.SHOTS + '/설정-' + width + '.png' })
+  }
+  await page.setViewportSize(initialViewport)
+  await sheet.locator('summary').filter({ hasText: '자금과 보유 한도' }).click()
   await expect(main.locator('select[name="version"]')).toHaveValue('1')
   await expect(main.getByLabel('대상 종목')).toHaveValue('1')
   // Beside the watch groups stand two wide lists: every watched stock, and every stock that has minute bars.
@@ -1192,6 +1208,12 @@ test('backtest: a wrong period is refused beside the button, a run shows its pro
   // The fields of one row share one height.
   const heights = await main.locator('.backtest-form').locator('select, input[type="text"], input[type="date"]').evaluateAll((list) => list.map((el) => el.getBoundingClientRect().height))
   expect(new Set(heights).size).toBe(1)
+  const budget = sheet.getByLabel('예산 (원)')
+  await budget.fill('0')
+  await sheet.locator('summary').filter({ hasText: '자금과 보유 한도' }).click()
+  await sheet.getByRole('button', { name: '백테스트 실행' }).click()
+  await expect(budget).toBeFocused()
+  await budget.fill('1000000')
   await main.getByLabel('시작일').fill('2026-11-20')
   await main.getByLabel('종료일').fill('2026-11-10')
   await main.getByRole('button', { name: '백테스트 실행' }).click()
@@ -1208,9 +1230,11 @@ test('backtest: a wrong period is refused beside the button, a run shows its pro
   await expect(result.getByRole('status')).toContainText('40%')
   await expect(result.locator('.badge')).toHaveText('미달', { timeout: 10_000 })
   await expect(result.locator('.backtest-metrics')).toContainText('수익률-1.25%')
+  await expect(result.locator('.backtest-metrics')).toContainText('평균 손실-20,500원')
   // The profit factor and the average payoff are shown beside the return.
   await expect(result.locator('.backtest-metrics')).toContainText('손익비0.40')
   await expect(result.locator('.backtest-metrics')).toContainText('평균 손익비0.39')
+  if (process.env.SHOTS) await result.screenshot({ path: process.env.SHOTS + '/결과-' + test.info().project.name + '.png' })
   await expect(result).toContainText('추격 상한 초과 3건')
   const criteria = main.getByRole('table', { name: '자동매매 기준과 측정값' })
   await expect(criteria.getByRole('row').filter({ hasText: '거래 건수' })).toContainText('30건 이상')
@@ -1229,8 +1253,14 @@ test('backtest: a wrong period is refused beside the button, a run shows its pro
 
 test('a new version: it starts from the chosen one, refuses unchanged and wrong numbers, and is chosen for the next backtest', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
-  await page.goto('/#/backtests')
+  await page.goto('/#/backtests?version=9')
   const main = page.locator('main[data-screen="backtests"]')
+  await expect(main.getByRole('dialog', { name: '새 백테스트' })).toBeVisible()
+  await expect(main.locator('select[name="version"]')).toHaveValue('9')
+  await main.getByRole('button', { name: '닫기', exact: true }).click()
+  await expect(page).toHaveURL(/#\/backtests$/)
+  await main.getByRole('button', { name: '새 백테스트' }).click()
+  await main.locator('select[name="version"]').selectOption('1')
   // The button acts on the chosen version, so it sits in its row at its height.
   await expect(main.locator('select[name="version"]')).toHaveValue('1')
   const picker = await main.locator('select[name="version"]').boundingBox()
@@ -1267,7 +1297,7 @@ test('a new version: it starts from the chosen one, refuses unchanged and wrong 
   // The result of a run shows the numbers of the version it used.
   await main.getByRole('button', { name: '백테스트 실행' }).click()
   const result = main.getByRole('region', { name: /예시 시초 돌파 v2/ })
-  await result.getByText('이 버전의 값').click()
+  await result.getByText('실행 조건과 버전의 값').click()
   await expect(result.locator('.version-values')).toContainText('추적 폭의 ATR 배수1.5')
   await expect(result.locator('.version-values')).toContainText('거래량 기준돌파한 분봉예시 배수')
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/version-result-' + test.info().project.name + '.png', fullPage: true })
@@ -2793,6 +2823,8 @@ test('number inputs: a number is shown with commas while it is typed, and sent w
   const sent: Record<string, unknown>[] = []
   page.on('request', (r) => r.method() !== 'GET' && r.postData() && sent.push(r.postDataJSON()))
   await page.goto('/#/backtests')
+  await page.getByRole('button', { name: '새 백테스트' }).click()
+  await page.locator('summary').filter({ hasText: '자금과 보유 한도' }).click()
   const budget = page.locator('main').getByLabel('예산 (원)')
   await budget.fill('')
   await budget.pressSequentially('25000000')
@@ -2876,6 +2908,20 @@ test('backtest comparison: two finished runs are ticked in the list, laid side b
   await page.goto('/#/backtests')
   const main = page.locator('main[data-screen="backtests"]')
   const list = main.getByRole('table', { name: '백테스트 실행 기록' })
+  const initialSize = page.viewportSize()!
+  for (const width of test.info().project.name === 'live-mobile' ? [390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await expect(list).toBeVisible()
+    const firstRow = await list.locator('tbody tr').first().boundingBox()
+    const wrap = list.locator('..')
+    expect(await wrap.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    if (process.env.SHOTS) {
+      console.info('실행 기록 첫 행', width, Math.round(firstRow!.y))
+      await page.screenshot({ path: process.env.SHOTS + '/기록-' + width + '.png' })
+    }
+    expect.soft(firstRow!.y + firstRow!.height).toBeLessThan(page.viewportSize()!.height)
+  }
+  await page.setViewportSize(initialSize)
   const compareButton = main.getByRole('button', { name: '두 실행 비교' })
   await expect(list.locator('tbody tr')).toHaveCount(4)
   // Nothing is compared until two runs are ticked. A run that has not ended has no tick.

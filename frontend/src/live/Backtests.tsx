@@ -7,6 +7,7 @@ import { FilterBar } from './FilterBar'
 import { Icon } from './icons'
 import { ApiError, api, explain, stamp, todayKst } from './api'
 import { grouped, ungrouped } from './number'
+import './backtest-layout.css'
 
 export interface Version {
   version_id: string
@@ -212,6 +213,9 @@ export function Backtests({ params }: { params: URLSearchParams }) {
   const [error, setError] = useState<{ field: string; text: string } | null>(null)
   const [sending, setSending] = useState(false)
   const firstInvalid = useRef<HTMLFormElement>(null)
+  const runDialog = useRef<HTMLDialogElement>(null)
+  const accountLimits = useRef<HTMLDetailsElement>(null)
+  const newRunButton = useRef<HTMLButtonElement>(null)
   const versionDialog = useRef<HTMLDialogElement>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
@@ -223,6 +227,24 @@ export function Backtests({ params }: { params: URLSearchParams }) {
   const runId = params.get('run')
   // Two finished runs are compared side by side. The address holds their numbers, so the comparison can be opened again.
   const compare = params.get('compare')
+  const requestedVersion = params.get('version')
+  const versionAvailable = !!catalog?.strategies.some(strategy => strategy.versions.some(version => version.version_id === requestedVersion))
+  function openRunDialog() {
+    runDialog.current?.showModal()
+    firstInvalid.current?.querySelector<HTMLSelectElement>('[name="version"]')?.focus()
+  }
+  useEffect(() => {
+    if (versionAvailable && requestedVersion && !compare && !runId) {
+      setForm(current => ({ ...current, version: requestedVersion }))
+      openRunDialog()
+    }
+  }, [versionAvailable, requestedVersion, compare, runId])
+  function closeRunDialog() {
+    if (sending) return
+    runDialog.current?.close()
+    if (requestedVersion) location.replace('#/backtests')
+    newRunButton.current?.focus()
+  }
   // The runs ticked for a comparison. A result screen sends its own run here as the first of the two.
   const [picked, setPicked] = useState<string[]>([])
   const sentPick = params.get('pick')
@@ -279,7 +301,13 @@ export function Backtests({ params }: { params: URLSearchParams }) {
   const setNumber = (name: keyof typeof form) => (event: { target: { value: string } }) => (setForm({ ...form, [name]: ungrouped(event.target.value) }), setError(null))
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const fail = (field: string, text: string) => (setError({ field, text }), (firstInvalid.current?.elements.namedItem(field) as HTMLElement | null)?.focus())
+    if (sending || active) return
+    const fail = (field: string, text: string) => {
+      const input = firstInvalid.current?.elements.namedItem(field) as HTMLElement | null
+      if (input && accountLimits.current?.contains(input)) accountLimits.current.open = true
+      setError({ field, text })
+      input?.focus()
+    }
     if (!form.group) return fail('group', '대상 종목을 고르세요. 종목이 있는 그룹이어야 합니다.')
     if (!form.start || !form.end || form.start > form.end) return fail('start', '시작일이 종료일보다 늦을 수 없습니다.')
     if (form.end > todayKst()) return fail('end', '종료일은 오늘까지 고를 수 있습니다.')
@@ -399,117 +427,126 @@ export function Backtests({ params }: { params: URLSearchParams }) {
       {catalog && !runId && compare && <RunCompare ids={compare.split(',')} />}
       {catalog && !runId && !compare && (
         <>
-          <section className="card" aria-labelledby="backtest-new">
-            <h2 id="backtest-new">새 백테스트</h2>
-            <form ref={firstInvalid} className="backtest-form" onSubmit={submit} noValidate>
-              {/* A new version starts from the chosen one, so its button sits beside the choice. */}
-              <div className="with-action">
+          <dialog ref={runDialog} className="sheet bt-run-sheet" aria-labelledby="backtest-new"
+            onCancel={event => { event.preventDefault(); closeRunDialog() }}>
+            <div className="sheet-head"><h2 id="backtest-new">새 백테스트</h2>
+              <button type="button" disabled={sending} onClick={closeRunDialog}>닫기</button>
+            </div>
+            <div className="sheet-body">
+              <form ref={firstInvalid} className="backtest-form" onSubmit={submit} noValidate>
+                {/* A new version starts from the chosen one, so its button sits beside the choice. */}
+                <div className="with-action">
+                  <label>
+                    전략 버전
+                    <select name="version" value={form.version} onChange={(event) => (set('version')(event), setMade(''))}>
+                      {versions.map((v) => (
+                        <option key={v.version_id} value={v.version_id}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button type="button" className="icon-button" aria-label="새 버전" title="새 버전" onClick={openVersion}>
+                    <Icon name="plus" />
+                  </button>
+                </div>
                 <label>
-                  전략 버전
-                  <select name="version" value={form.version} onChange={(event) => (set('version')(event), setMade(''))}>
-                    {versions.map((v) => (
-                      <option key={v.version_id} value={v.version_id}>
-                        {v.label}
+                  대상 종목
+                  <select name="group" value={form.group} onChange={set('group')} {...invalid('group')}>
+                    {!form.group && <option value="">그룹 없음</option>}
+                    {/* Two wide lists the server makes: every stock of the watch groups, and every stock that has minute bars. */}
+                    <optgroup label="넓은 대상">
+                      <option value="bars_all" disabled={!catalog?.bar_symbol_count}>
+                        분봉이 있는 전체 종목 ({(catalog?.bar_symbol_count ?? 0).toLocaleString('ko-KR')}종목)
                       </option>
-                    ))}
+                      <option value="watch_all" disabled={!watched}>
+                        관심종목 전체 ({watched}종목)
+                      </option>
+                    </optgroup>
+                    <optgroup label="관심 그룹">
+                      {groups.map((g) => (
+                        <option key={g.group_id} value={g.group_id} disabled={!g.items.length}>
+                          {g.name} ({g.items.length}종목)
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </label>
-                <button type="button" className="icon-button" aria-label="새 버전" title="새 버전" onClick={openVersion}>
-                  <Icon name="plus" />
-                </button>
-              </div>
-              <label>
-                대상 종목
-                <select name="group" value={form.group} onChange={set('group')} {...invalid('group')}>
-                  {!form.group && <option value="">그룹 없음</option>}
-                  {/* Two wide lists the server makes: every stock of the watch groups, and every stock that has minute bars. */}
-                  <optgroup label="넓은 대상">
-                    <option value="bars_all" disabled={!catalog?.bar_symbol_count}>
-                      분봉이 있는 전체 종목 ({(catalog?.bar_symbol_count ?? 0).toLocaleString('ko-KR')}종목)
-                    </option>
-                    <option value="watch_all" disabled={!watched}>
-                      관심종목 전체 ({watched}종목)
-                    </option>
-                  </optgroup>
-                  <optgroup label="관심 그룹">
-                    {groups.map((g) => (
-                      <option key={g.group_id} value={g.group_id} disabled={!g.items.length}>
-                        {g.name} ({g.items.length}종목)
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </label>
-              <label>
-                시작일
-                <input name="start" type="date" value={form.start} max={form.end || undefined} onChange={set('start')} {...invalid('start')} />
-              </label>
-              <label>
-                종료일
-                <input name="end" type="date" value={form.end} max={todayKst()} onChange={set('end')} {...invalid('end')} />
-              </label>
-              <label>
-                예산 (원)
-                <input name="budget" type="text" inputMode="numeric" value={grouped(form.budget)} onChange={setNumber('budget')} {...invalid('budget')} />
-              </label>
-              <label>
-                주문 한 건의 최대 금액 (원)
-                <input name="order" type="text" inputMode="numeric" value={grouped(form.order)} onChange={setNumber('order')} {...invalid('order')} />
-              </label>
-              <label>
-                동시 보유 종목 수
-                <input name="positions" type="text" inputMode="numeric" value={grouped(form.positions)} onChange={setNumber('positions')} {...invalid('positions')} />
-              </label>
-              <label>
-                용도
-                <select name="purpose" value={form.purpose} onChange={set('purpose')}>
-                  <option value="research">연구 (판정만 확인)</option>
-                  <option value="formal">정식 검증 (판정을 버전에 기록)</option>
-                </select>
-              </label>
-              <label className="check">
-                <input type="checkbox" checked={form.supply} onChange={(event) => setForm({ ...form, supply: event.target.checked })} />
-                외국인과 기관이 모두 산 날의 종목만
-                {catalog.supply_filter_from && (
-                  <small>
-                    기록이 있는 기간: {catalog.supply_filter_from.replaceAll('-', '.')}부터 {catalog.supply_filter_to?.replaceAll('-', '.')}까지
-                  </small>
+                <label>
+                  시작일
+                  <input name="start" type="date" value={form.start} max={form.end || undefined} onChange={set('start')} {...invalid('start')} />
+                </label>
+                <label>
+                  종료일
+                  <input name="end" type="date" value={form.end} max={todayKst()} onChange={set('end')} {...invalid('end')} />
+                </label>
+                <label>
+                  용도
+                  <select name="purpose" value={form.purpose} onChange={set('purpose')}>
+                    <option value="research">연구 (판정만 확인)</option>
+                    <option value="formal">정식 검증 (판정을 버전에 기록)</option>
+                  </select>
+                </label>
+                <label className="check">
+                  <input type="checkbox" checked={form.supply} onChange={(event) => setForm({ ...form, supply: event.target.checked })} />
+                  <span>외국인과 기관이 모두 산 날의 종목만</span>
+                  {catalog.supply_filter_from && (
+                    <small>
+                      수급 기록 {catalog.supply_filter_from.replaceAll('-', '.')}부터 {catalog.supply_filter_to?.replaceAll('-', '.')}까지
+                    </small>
+                  )}
+                </label>
+                <details ref={accountLimits} className="bt-account-limits">
+                  <summary>자금과 보유 한도 <small>예산 {won(Number(form.budget))}</small></summary>
+                  <div className="bt-limits-fields">
+                    <label>
+                      예산 (원)
+                      <input name="budget" type="text" inputMode="numeric" value={grouped(form.budget)} onChange={setNumber('budget')} {...invalid('budget')} />
+                    </label>
+                    <label>
+                      주문 한 건의 최대 금액 (원)
+                      <input name="order" type="text" inputMode="numeric" value={grouped(form.order)} onChange={setNumber('order')} {...invalid('order')} />
+                    </label>
+                    <label>
+                      동시 보유 종목 수
+                      <input name="positions" type="text" inputMode="numeric" value={grouped(form.positions)} onChange={setNumber('positions')} {...invalid('positions')} />
+                    </label>
+                  </div>
+                </details>
+                {made && (
+                  <p className="backtest-made" role="status">
+                    {made}
+                  </p>
                 )}
-              </label>
-              {made && (
-                <p className="backtest-made" role="status">
-                  {made}
-                </p>
-              )}
-              <div className="backtest-submit">
-                {problem('group', 'start', 'end', 'budget', 'order', 'positions', 'form', 'universe', 'account', 'end_date', 'version_id')}
-                <button type="submit" className="primary" disabled={sending || !!active}>
-                  {active ? '실행 중인 백테스트가 있습니다' : '백테스트 실행'}
-                </button>
-              </div>
-            </form>
-          </section>
-          <section className="card" aria-labelledby="backtest-runs">
+                <div className="backtest-submit">
+                  {problem('group', 'start', 'end', 'budget', 'order', 'positions', 'form', 'universe', 'account', 'end_date', 'version_id')}
+                  <button type="submit" className="primary" disabled={sending || !!active}>
+                    {sending ? '실행 요청 중' : active ? '실행 중인 백테스트가 있습니다' : '백테스트 실행'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </dialog>
+          <section className="card bt-history" aria-labelledby="backtest-runs">
             {/* Ticking rows narrows nothing and fetches nothing, so the count and its action sit on the list itself. The action is the last of its row. */}
-            <div className="list-head">
-              <h2 id="backtest-runs">실행 기록</h2>
-              {!!runs?.length && (
+            <div className="bt-history-heading">
+              <h2 id="backtest-runs">실행 기록 <small>{runs?.length ?? 0}건</small></h2>
+              <button type="button" className="primary" ref={newRunButton} aria-haspopup="dialog" onClick={openRunDialog}>새 백테스트</button>
+            </div>
+            {!!runs?.length && <div className="bt-compare-actions">
                 <span className="muted" aria-live="polite">
                   {picked.length === 2 ? '비교할 실행 2건을 골랐습니다.' : picked.length === 1 ? '비교할 실행을 1건 더 고르세요.' : '끝난 실행 2건을 골라 비교합니다.'}
                 </span>
-              )}
-              {!!runs?.length && (
-                <button type="button" className="primary" disabled={picked.length !== 2} onClick={() => (location.hash = '#/backtests?compare=' + [...picked].sort((a, b) => Number(a) - Number(b)).join(','))}>
+                <button type="button" disabled={picked.length !== 2} onClick={() => (location.hash = '#/backtests?compare=' + [...picked].sort((a, b) => Number(a) - Number(b)).join(','))}>
                   두 실행 비교
                 </button>
-              )}
-            </div>
+            </div>}
             {runs?.length ? (
               <DataTable
                 grid
                 title={1}
                 label="백테스트 실행 기록"
-                columns={[{ label: '비교' }, { label: '실행' }, { label: '대상', detail: true }, { label: '기간', detail: true }, { label: '거래', numeric: true }, { label: '수익률', numeric: true }, { label: '손익비', numeric: true, detail: true }, { label: '판정', end: true }]}
+                columns={[{ label: '비교' }, { label: '실행' }, { label: '실행일', detail: true }, { label: '대상', detail: true }, { label: '기간', detail: true }, { label: '거래', numeric: true, detail: true }, { label: '수익률', numeric: true }, { label: '최대 낙폭', numeric: true }, { label: '손익비', numeric: true, detail: true }, { label: '판정', end: true }]}
                 rows={runs.map((run) => {
                   const href = '#/backtests?run=' + run.run_id
                   const on = picked.includes(run.run_id)
@@ -528,14 +565,16 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                       ),
                       <>
                         <a className="text-link" href={href} aria-label={'백테스트 ' + run.run_id + '번 결과'}>
-                          {run.strategy_name} v{run.version_no}
+                          <span className="bt-run-number">{run.run_id}번</span><span>{run.strategy_name}</span> v{run.version_no}
                         </a>{' '}
                         <small>{purposeNames[run.purpose]}</small>
                       </>,
+                      stamp(run.created_at).slice(0, 10),
                       universeName(run),
                       run.start_date.replaceAll('-', '.') + ' ~ ' + run.end_date.replaceAll('-', '.'),
                       run.metrics ? run.metrics.trades.toLocaleString('ko-KR') + '건' : none,
                       run.metrics?.return_pct == null ? none : <span className={tone(run.metrics.return_pct)}>{percent(run.metrics.return_pct)}</span>,
+                      run.metrics?.trades && run.metrics.max_drawdown_pct != null ? run.metrics.max_drawdown_pct + '%' : none,
                       run.metrics?.trades ? factorText(run.metrics.profit_factor, run.metrics.net_pnl_krw) : none,
                       verdictBadge(run),
                     ],
@@ -645,10 +684,7 @@ function RunDetail({ run }: { run: Run }) {
             </a>
           )}
         </div>
-        <p className="muted">
-          {universeName(run)}, {run.start_date.replaceAll('-', '.')}부터 {run.end_date.replaceAll('-', '.')}까지, 예산 {won(run.account.budget_krw)}, 주문 한 건 최대 {won(run.account.max_order_krw)}, 동시 보유 {run.account.max_positions}종목
-          {run.supply_filter ? ', 외국인과 기관이 모두 산 날의 종목만' : ''}
-        </p>
+        <p className="bt-period">{universeName(run)} / {dotted(run.start_date)} ~ {dotted(run.end_date)}</p>
         {run.status === 'failed' && <p role="alert">백테스트를 끝내지 못했습니다. {run.error}</p>}
         {(run.status === 'queued' || run.status === 'running') && <p role="status">분봉을 읽어 계산하는 중입니다. {run.progress_pct}%</p>}
         {m && m.trades > 0 && (
@@ -657,9 +693,11 @@ function RunDetail({ run }: { run: Run }) {
               <dt>수익률</dt>
               <dd className={tone(m.return_pct)}>{percent(m.return_pct)}</dd>
             </div>
+            <div><dt>최대 낙폭</dt><dd>{m.max_drawdown_pct == null ? none : m.max_drawdown_pct + '%'}</dd></div>
+            <div><dt>평균 손실</dt><dd title="손실 거래 한 건당 평균 손실">{m.avg_loss_krw == null ? none : won(Math.round(m.avg_loss_krw))}</dd></div>
             <div>
               <dt>순손익</dt>
-              <dd className={tone(m.net_pnl_krw)}>{((m.net_pnl_krw ?? 0) > 0 ? '+' : '') + won(m.net_pnl_krw ?? 0)}</dd>
+              <dd className={tone(m.net_pnl_krw)}>{m.net_pnl_krw == null ? none : (m.net_pnl_krw > 0 ? '+' : '') + won(m.net_pnl_krw)}</dd>
             </div>
             <div>
               <dt>거래</dt>
@@ -667,11 +705,7 @@ function RunDetail({ run }: { run: Run }) {
             </div>
             <div>
               <dt>승률</dt>
-              <dd>{m.win_rate_pct}%</dd>
-            </div>
-            <div>
-              <dt>최대 낙폭</dt>
-              <dd>{m.max_drawdown_pct}%</dd>
+              <dd>{m.win_rate_pct == null ? none : m.win_rate_pct + '%'}</dd>
             </div>
             <div>
               <dt>손익비</dt>
@@ -684,19 +718,20 @@ function RunDetail({ run }: { run: Run }) {
           </dl>
         )}
         {m && m.trades === 0 && <p>이 기간에 조건을 충족한 거래가 없습니다.</p>}
-        {run.params && (
-          <details className="version-values">
-            <summary>이 버전의 값</summary>
-            <dl>
-              {groupsOf(run.strategy_key).flatMap((g) => g.fields).map((f) => (
-                  <div key={f.key}>
-                    <dt>{f.label}</dt>
-                    <dd>{paramText(f.key, run.params![f.key])}</dd>
-                  </div>
-                ))}
-            </dl>
-          </details>
-        )}
+        <details className="version-values bt-method">
+          <summary>실행 조건과 버전의 값</summary>
+          {run.created_at && <p>실행일 {stamp(run.created_at)}</p>}
+          <p>예산 {won(run.account.budget_krw)} / 주문 한 건 최대 {won(run.account.max_order_krw)} / 동시 보유 {run.account.max_positions}종목</p>
+          <p>수급 조건 {run.supply_filter ? '외국인과 기관이 모두 산 날만' : '쓰지 않음'}</p>
+          <dl>
+            {groupsOf(run.strategy_key).flatMap((g) => g.fields).filter(f => run.params?.[f.key] != null).map((f) => (
+                <div key={f.key}>
+                  <dt>{f.label}</dt>
+                  <dd>{paramText(f.key, run.params![f.key])}</dd>
+                </div>
+              ))}
+          </dl>
+        </details>
         {skipped.length > 0 && <p className="muted">신호가 났지만 거래하지 않은 경우: {skipped.map(([reason, count]) => (skipNames[reason] ?? reason) + ' ' + count + '건').join(', ')}</p>}
       </section>
       {run.verdict_detail && (
@@ -779,11 +814,12 @@ function compareRows(a: Run, b: Run): { metrics: CompareRow[]; settings: Compare
   const metrics = [
     textRow('', '판정', verdict(a), verdict(b)),
     numberRow('', '수익률', ma?.return_pct, mb?.return_pct, percent, 2, '%p'),
+    numberRow('', '최대 낙폭', ma?.max_drawdown_pct, mb?.max_drawdown_pct, (v) => v + '%', 2, '%p'),
+    numberRow('', '평균 손실', ma?.avg_loss_krw, mb?.avg_loss_krw, v => won(Math.round(v)), 0, '원'),
     numberRow('', '순손익', ma?.net_pnl_krw, mb?.net_pnl_krw, (v) => won(Math.round(v)), 0, '원'),
     numberRow('', '거래', ma?.trades, mb?.trades, (v) => v + '건', 0, '건'),
     numberRow('', '승률', ma?.win_rate_pct, mb?.win_rate_pct, (v) => v + '%', 2, '%p'),
     numberRow('', '손익비', ma?.profit_factor, mb?.profit_factor, (v) => v.toFixed(2), 2, ''),
-    numberRow('', '최대 낙폭', ma?.max_drawdown_pct, mb?.max_drawdown_pct, (v) => v + '%', 2, '%p'),
   ]
   const settings = [
     textRow('실행 조건', '전략', a.strategy_name, b.strategy_name),
