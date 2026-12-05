@@ -1052,6 +1052,25 @@ test('수치를 바꾸면 새 버전이 생기고 모의 배정은 한도를 쓰
   await expect(page.getByText('주간 손실 한도 400,000원, 1회 거래 손실 한도 2%, 동시 보유 4종목까지')).toBeVisible()
 })
 
+test('팩터 목록 하단에서 설명문과 겹치지 않는 버튼으로 페이지를 이동한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const factors = Array.from({ length: 45 }, (_, index) => ({
+      key: 'example.' + index, name: '예시 팩터 ' + index, kind: '계산식', group: '가격', period: '일봉',
+    }))
+    localStorage.setItem('stockpilot:demo:factors:v1', JSON.stringify(factors))
+  })
+  await page.goto('/#/factors')
+  const pager = page.getByRole('navigation', { name: '팩터 목록 페이지 이동' })
+  const caption = page.getByText(/^정보계수는 팩터 값의 순위/)
+  const next = pager.getByRole('button', { name: '다음 페이지' })
+  await next.scrollIntoViewIfNeeded()
+  const [controls, text] = await Promise.all([pager.boundingBox(), caption.boundingBox()])
+  expect(text!.y - controls!.y - controls!.height).toBeGreaterThanOrEqual(16)
+  await next.click()
+  await expect(pager.getByRole('button', { name: '2페이지' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('table', { name: '팩터 목록' }).getByRole('row').nth(1)).toContainText('예시 팩터 2')
+})
+
 test('팩터를 진단하고 그 팩터의 조건으로 전략을 만들어 백테스트 기록까지 간다', async ({ page }) => {
   await page.goto('/#/factors')
   const factors = page.getByRole('table', { name: '팩터 목록' })
