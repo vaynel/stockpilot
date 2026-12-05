@@ -380,20 +380,16 @@ export function Monitor({ params }: { params: URLSearchParams }) {
           </div>
           {state.plans.length ? (
             <>
-              <dl className="backtest-metrics plan-summary">
+              <dl className="summary plan-summary" aria-label="매매 계획 현황">
                 <div>
                   <dt>진행 중</dt>
-                  <dd>{open.length}건</dd>
-                </div>
-                <div>
-                  <dt>보유 중</dt>
-                  <dd>{open.filter((p) => p.held_qty > 0).length}건</dd>
+                  <dd><strong>{open.length.toLocaleString('ko-KR')}건</strong> <small>(보유 {open.filter(p => p.held_qty > 0).length.toLocaleString('ko-KR')}건 포함)</small></dd>
                 </div>
                 <div>
                   <dt>종료</dt>
-                  <dd>{state.plans.length - open.length}건</dd>
+                  <dd><strong>{(state.plans.length - open.length).toLocaleString('ko-KR')}건</strong></dd>
                 </div>
-                <div>
+                <div className="plan-pnl">
                   <dt>오늘 손익</dt>
                   <dd className={tone(total)}>{signedWon(total)}</dd>
                 </div>

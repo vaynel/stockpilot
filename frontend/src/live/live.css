@@ -140,7 +140,17 @@ dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: a
 .version-values dd { margin: 0; font-weight: 500; text-align: right; }
 
 /* Automatic trading: the switches and the plans of the day. */
-.plan-summary { margin: 0 0 16px; }
+.summary.plan-summary { gap: 6px 16px; margin: 0 0 12px; }
+.plan-summary > div { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
+.plan-summary dt { font-size: 13px; }
+.plan-summary dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.plan-summary dd small { white-space: nowrap; }
+.plan-summary .plan-pnl { margin-inline-start: auto; }
+.plan-summary .plan-pnl dd { font-weight: 600; }
+@media (max-width: 620px) {
+  .summary.plan-summary { column-gap: 12px; }
+  .plan-summary .plan-pnl { margin-inline-start: 0; }
+}
 .row-tools { display: inline-flex; gap: 8px; }
 .check-line { display: flex !important; align-items: center; gap: 8px; font-weight: 500; }
 .check-line input { width: 16px; height: 16px; margin: 0; min-height: 0 !important; }

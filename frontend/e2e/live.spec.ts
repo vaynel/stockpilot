@@ -1377,6 +1377,9 @@ test('today: the holdings of the plans are shown next to the broker balance, wit
         { symbol: '005380', name: '현대차', plan_qty: 0, broker_qty: 4, sellable_qty: 4, diff_qty: 4, status: 'outside', plan_ids: [] }] }] } }
   await serve(page, state)
   await page.goto('/#/monitor')
+  const summary = page.getByLabel('매매 계획 현황')
+  await expect(summary.locator('dt')).toHaveText(['진행 중', '종료', '오늘 손익'])
+  await expect(summary.locator('dd')).toHaveText(['1건 (보유 1건 포함)', '0건', '0원'])
   const check = page.locator('main[data-screen="monitor"]').getByRole('region', { name: '증권사 잔고 대조' })
   await expect(check.getByText('차이 1종목')).toBeVisible()
   const rows = check.getByRole('table').locator('tbody tr')
@@ -1396,11 +1399,12 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   const plan = { plan_id: '5', account_id: '7', symbol: '005930', name: '삼성전자', state: 'waiting', close_reason: null, held_qty: 0, avg_entry_krw: null, bought_krw: '0', sold_krw: '0', stop_pct: '4.000', trail_pct: '3.000', exit_time: '15:20',
     orders: [{ intent_id: '1', purpose: 'entry', qty: 3, limit_price_krw: '84500', status: 'held', hold_reason: 'halted', reason: null, broker_order_no: null, filled_qty: 0, order_id: null }],
     events: [{ at: '2026-11-30T00:00:10Z', kind: 'created', detail: { by: 'assignment' } }, { at: '2026-11-30T00:22:05Z', kind: 'signal', detail: { minute: '09:21', qty: 3 } }, { at: '2026-11-30T00:22:06Z', kind: 'order_held', detail: { purpose: 'entry', reason: 'halted' } }] }
+  const selling = { ...plan, plan_id: '6', symbol: '035420', name: 'NAVER', state: 'exiting', held_qty: 2, avg_entry_krw: '200000', bought_krw: '400000', orders: [], events: [] }
   const done = { ...plan, plan_id: '4', symbol: '000660', name: 'SK하이닉스', state: 'closed', close_reason: 'trail', bought_krw: '490000', sold_krw: '503000', orders: [], events: [] }
   // The schedule of the waiting plan: the line it buys above, the window and the last price.
   Object.assign(plan, { schedule: { line_krw: '85000', entry_from: '09:05', entry_until: '14:30', price_krw: 84500, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 85000, estimated: true, stop_price_krw: '80750', trail_price_krw: null,
     breakeven_from_krw: '87550', step2_from_krw: '93500', step2_trail_pct: '4', exit_day: '2026-12-14', exit_time: '15:20' } })
-  const state = { user: 'investor', signupOpen: false, accounts: [], trading: { halted: true, watcher_seen_at: '2026-11-30T02:50:00Z', plans: [plan, done], assignments: [],
+  const state = { user: 'investor', signupOpen: false, accounts: [], trading: { halted: true, watcher_seen_at: '2026-11-30T02:50:00Z', plans: [plan, selling, done], assignments: [],
     account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } }
   await serve(page, state)
   await page.goto('/#/monitor')
@@ -1413,7 +1417,18 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('전체 정지 중')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('추적 청산')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('13,000원')
-  await expect(main.locator('.plan-summary')).toContainText('진행 중1건')
+  const summary = main.getByLabel('매매 계획 현황')
+  await expect(summary.locator('dd')).toHaveText(['2건 (보유 1건 포함)', '1건', '+13,000원'])
+  const viewport = page.viewportSize()!
+  for (const width of test.info().project.name === 'live-mobile' ? [320, 390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: viewport.height })
+    expect(await summary.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const [summaryBox, tableBox] = await Promise.all([summary.boundingBox(), table.locator('..').boundingBox()])
+    expect(Math.abs(summaryBox!.x - tableBox!.x)).toBeLessThan(2)
+    expect(Math.abs(summaryBox!.width - tableBox!.width)).toBeLessThan(2)
+    if (process.env.SHOTS) await main.getByRole('region', { name: /오늘의 매매 계획/ }).screenshot({ path: process.env.SHOTS + '/현황-' + width + '.png' })
+  }
+  await page.setViewportSize(viewport)
   // The price now, the price it buys at and the price it stops at are in the row, on a phone too.
   const samsung = table.getByRole('row').filter({ hasText: '삼성전자' })
   for (const shown of ['84,500', '85,000', '80,750', '93,500']) await expect(samsung).toContainText(shown)
