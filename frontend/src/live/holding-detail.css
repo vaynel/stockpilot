@@ -105,3 +105,15 @@
 .hd-paper-ratio-controls button { min-height: 44px; padding-inline: 16px; }
 .hd-paper-ratio [role="status"]:empty { display: none; }
 .hd-close-stop .hd-paper-ratio > input { width: 8rem; min-height: 44px; padding-inline: 10px; }
+.hd-auto-account { margin: 4px 0 12px; color: var(--secondary); }
+select.hd-auto-account { min-height: 44px; max-width: 100%; }
+.hd-rule-list { margin: 0; }
+.hd-rule-list > div { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 5px 12px; border-top: 1px solid var(--divider); padding: 12px 0; }
+.hd-rule-list dt { font-weight: 650; }
+.hd-rule-list dd { margin: 0; font-size: 13px; }
+.hd-rule-terms { grid-column: 1 / -1; line-height: 1.5; }
+.hd-rule-terms small { display: block; margin-top: 4px; color: var(--secondary); }
+.hd-stop-note { margin: 4px 0; font-size: 13px; font-weight: 600; }
+.hd-rule-context { margin: 0 0 8px; font-weight: 600; }
+.hd-rule-editor { margin: 0; padding: 0; border: 0; min-width: 0; }
+.hd-rule-picker { min-width: 0; border: 0; margin: 0 0 16px; padding: 0; }

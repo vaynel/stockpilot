@@ -47,6 +47,8 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       state.accounts.push(detail(body.account_alias, String(state.accounts.length + 1)))
       return json(201, state.accounts.at(-1))
     }
+    if (path.startsWith('/trading/close-stops/') && method === 'GET') return json(200, { enabled: false, loss_pct: null, sell_pct: null,
+      auto_sell_enabled: true, connected: true, orders_supported: true, halted: false, signal_date: null, target_qty: null, filled_qty: 0, order_status: null })
     if (path === '/portfolio') {
       const accounts = state.accounts as ReturnType<typeof detail>[]
       return json(200, {
@@ -987,7 +989,7 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(fills).toContainText('▲ 매수')
   await expect(fills).toContainText('▼ 매도')
   await expect(records.getByRole('link', { name: '이 종목의 체결 전체 보기' })).toHaveAttribute('href', /#\/orders\?q=005930&start=2026-11-02/)
-  const guard = detail.getByRole('region', { name: '수익 보전', exact: true })
+  const guard = detail.getByRole('region', { name: '자동매도', exact: true })
   await expect(guard).toContainText('미설정')
   const guardBox = (await guard.boundingBox())!
   const chartBox = (await prices.boundingBox())!
@@ -1075,9 +1077,9 @@ test('a saved profit guard charts its next target before a gain and its trailing
   await page.goto('/#/portfolio?account=1&stock=005930')
   await page.reload()
   const chart = page.getByRole('region', { name: '주가 차트' })
-  const guard = page.getByRole('region', { name: '수익 보전', exact: true })
-  const guardSettings = guard.getByRole('button', { name: '설정 보기' })
-  const editor = page.getByRole('dialog', { name: '수익 보전 설정' })
+  const guard = page.getByRole('region', { name: '자동매도', exact: true })
+  const guardSettings = guard.getByRole('button', { name: '설정', exact: true })
+  const editor = page.getByRole('dialog', { name: '자동매도 설정' })
   const controls = chart.getByRole('button', { name: '기간 및 표시' })
   const settings = page.getByRole('dialog', { name: '기간 및 표시' })
   await guardSettings.press('Enter')
@@ -1122,7 +1124,7 @@ test('a saved profit guard charts its next target before a gain and its trailing
   await settings.getByLabel('보호 매도선').check()
   await settings.getByRole('button', { name: '조회' }).click()
   await expect(chart.getByLabel('예시 계좌 고점 추적 매도선 115,200원')).toBeVisible()
-  await expect(guard.getByText('현재 보호 매도선', { exact: true }).locator('..')).toContainText('115,200원')
+  await expect(guard.getByRole('definition').filter({ hasText: '장중' })).toContainText('115,200원')
   await guard.getByText('단계별 기준가', { exact: true }).click()
   await expect(guard.getByRole('rowheader', { name: '1단계' })).toHaveCount(0)
   expect(await chart.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -3362,8 +3364,14 @@ test('live close stop is opt-in per holding and shows the actual sale fraction',
     body: JSON.stringify({ account_alias: '예시 계좌', app_key: 'good-key', app_secret: 's', broker: 'kiwoom' }) }))
   await page.goto('/#/portfolio?account=1&stock=005930')
   await page.reload()
-  const tab = page.getByRole('button', { name: '손절 실주문', exact: true })
-  await tab.click()
+  const summary = page.getByRole('region', { name: '자동매도', exact: true })
+  const settings = summary.getByRole('button', { name: '설정', exact: true })
+  const dialog = page.getByRole('dialog', { name: '자동매도 설정' })
+  const openStop = async () => {
+    await settings.click()
+    await dialog.getByRole('button', { name: '마감 손절', exact: true }).click()
+  }
+  await openStop()
   const panel = page.getByRole('region', { name: '예시 계좌 마감 손절 실주문' })
   const start = panel.getByRole('button', { name: '마감 손절 실주문 켜기' })
   await panel.getByLabel('마감 손절 하락률 (%)').fill('8')
@@ -3376,7 +3384,7 @@ test('live close stop is opt-in per holding and shows the actual sale fraction',
   await start.press('Enter')
   await expect(panel.getByRole('status')).toHaveText('실주문 설정을 저장했습니다.')
   await page.reload()
-  await tab.click()
+  await openStop()
   await expect(share).toHaveValue('40')
   await expect(panel).toContainText('실주문 켜짐')
   for (const width of testInfo.project.name === 'live-mobile' ? [390] : [768, 1440]) {
@@ -3392,8 +3400,87 @@ test('live close stop is opt-in per holding and shows the actual sale fraction',
   await expect(panel).toContainText('실주문 꺼짐')
   state.viewer = true
   await page.reload()
-  await tab.click()
+  await openStop()
   await expect(panel).toContainText('실주문 꺼짐')
   await expect(share).toHaveCount(0)
   expect(writes).toEqual([true, false])
+})
+
+test('automatic sell summary scopes both rules to one account and saves each rule independently', async ({ page }, testInfo) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  const writes: string[] = []
+  const guard = {
+    plan_id: '7', symbol: '005930', account_id: '1', account_alias: '첫 계좌', state: 'holding', held_qty: 24,
+    avg_entry_krw: 80000, highest_krw: 86000, stop_pct: 3, auto_sell_enabled: true, orders_supported: true,
+    active_floor_krw: 83000, active_sell_pct: 30, next_trigger_krw: 88000,
+    profit_guard: { steps: [{ trigger_pct: 10, floor_pct: 5, sell_pct: 30, done: false }],
+      trail_activate_pct: 0, trail_pct: 0, trail_sell_pct: 100, trail_done: false },
+  }
+  let fraction = 40
+  await page.route('**/api/trading/guards**', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { guards: [guard] } })
+    writes.push(route.request().url())
+    await route.fulfill({ json: guard })
+  })
+  await page.route('**/api/trading/close-stops/*/005930', async route => {
+    const first = route.request().url().endsWith('/1/005930')
+    if (route.request().method() === 'PUT') {
+      writes.push(new URL(route.request().url()).pathname)
+      fraction = route.request().postDataJSON().sell_pct
+    }
+    await route.fulfill({ json: { enabled: first, loss_pct: first ? '8' : null, sell_pct: first ? fraction : null,
+      auto_sell_enabled: true, connected: true, orders_supported: true, halted: false, signal_date: null, filled_qty: 0, order_status: null } })
+  })
+  await page.goto('/#/portfolio')
+  await page.evaluate(async () => {
+    for (const alias of ['첫 계좌', '둘째 계좌']) await fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ account_alias: alias, app_key: 'good-key', broker: 'kiwoom' }) })
+  })
+  await page.goto('/#/portfolio?stock=005930')
+  await page.reload()
+  const summary = page.getByRole('region', { name: '자동매도', exact: true })
+  const chooser = summary.getByRole('combobox', { name: '자동매도 계좌' })
+  const button = summary.getByRole('button', { name: '설정' })
+  const editor = page.getByRole('dialog', { name: '자동매도 설정' })
+  const ruleTabs = editor.getByRole('group', { name: '자동매도 규칙' })
+  await expect(summary).toContainText('83,000원 이하에서 30% 매도')
+  await expect(summary).toContainText('8% 이상 하락한 채 마감하면 다음 정규장에 40% 매도')
+  await expect(summary).toContainText('감시 수량 전량 매도')
+  for (const width of testInfo.project.name === 'live-mobile' ? [390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: 960 })
+    const chart = page.getByRole('region', { name: '주가 차트' })
+    const [side, plot, records] = await Promise.all([summary.boundingBox(), chart.boundingBox(), page.locator('.hd-records').boundingBox()])
+    expect(Math.abs(plot!.x - records!.x)).toBeLessThan(2)
+    expect(Math.abs(side!.x + side!.width - records!.x - records!.width)).toBeLessThan(2)
+    if (width >= 1024) {
+      expect(side!.x).toBeGreaterThanOrEqual(plot!.x + plot!.width)
+      expect(Math.abs(side!.y - plot!.y)).toBeLessThan(2)
+    } else {
+      expect(side!.y).toBeGreaterThanOrEqual(plot!.y + plot!.height)
+      expect(Math.abs(side!.x - plot!.x)).toBeLessThan(2)
+      expect(Math.abs(side!.width - plot!.width)).toBeLessThan(2)
+    }
+    await page.locator('.hd-overview').screenshot({ path: testInfo.outputPath('자동매도-' + width + '.png') })
+  }
+  await chooser.selectOption('2')
+  await expect(summary).toContainText('미설정')
+  await expect(summary).not.toContainText('전량 매도')
+  await expect(summary).toContainText('꺼짐')
+  await chooser.selectOption('1')
+  await button.press('Enter')
+  await expect(editor).toContainText('첫 계좌 / 삼성전자')
+  await editor.getByLabel('1단계 도달 수익률').fill('12')
+  await ruleTabs.getByRole('button', { name: '마감 손절' }).click()
+  await editor.getByLabel('보유 수량 중 매도 비율 (%)').fill('25')
+  await expect(editor).toContainText('현재 24주 기준 6주')
+  await editor.getByRole('button', { name: '실주문 설정 저장' }).click()
+  await expect(editor.getByRole('status')).toHaveText('실주문 설정을 저장했습니다.')
+  await ruleTabs.getByRole('button', { name: '수익 보전' }).click()
+  await expect(editor.getByLabel('1단계 도달 수익률')).toHaveValue('12')
+  await editor.press('Escape')
+  await expect(button).toBeFocused()
+  await expect(summary).toContainText('다음 정규장에 25% 매도')
+  await button.click()
+  await expect(editor.getByLabel('1단계 도달 수익률')).toHaveValue('10')
+  expect(writes).toEqual(['/api/trading/close-stops/1/005930'])
 })

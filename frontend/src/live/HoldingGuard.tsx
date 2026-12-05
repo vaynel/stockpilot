@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { Dispatch, FormEvent, SetStateAction } from 'react'
+import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge } from '../strategy/Table'
 import { api, explain } from './api'
-import type { AccountDetail, Position } from './api'
+import type { Position } from './api'
 import { grouped, ungrouped } from './number'
-import { HoldingDialog } from './HoldingDialog'
-import { guardLevels } from './guardChart'
 import { readOnly } from './session'
 
 interface GuardStep {
@@ -44,7 +42,7 @@ export interface GuardRecord {
   updated_at: string
 }
 
-function guardStatus(guard?: GuardRecord | null) {
+export function guardStatus(guard?: GuardRecord | null) {
   if (!guard) return '미설정'
   if (guard.state === 'exiting') return '매도 주문 처리 중'
   if (!guard.orders_supported) return '주문 전송 꺼짐'
@@ -104,70 +102,22 @@ function previewShares(qty: number, sellPct: number): number {
   return Math.min(qty, Math.max(1, Math.floor((qty * sellPct) / 100)))
 }
 
-export function HoldingGuard({
-  symbol,
-  lots,
-  guards, setGuards, onChanged,
-}: {
-  symbol: string
-  lots: { account: AccountDetail; p: Position }[]
-  guards: GuardRecord[]
-  setGuards: Dispatch<SetStateAction<GuardRecord[]>>
-  onChanged: () => void
+export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, onSaved, busy, setBusy }: {
+  symbol: string; activeAccountId: string; position: Position; currentGuard: GuardRecord | null
+  onSaved: (guard: GuardRecord | null) => void; busy: boolean; setBusy: (value: boolean) => void
 }) {
-  const [editing, setEditing] = useState(false)
-  const [loaded, setLoaded] = useState(false)
-  const [loadError, setLoadError] = useState('')
-  const [retry, setRetry] = useState(0)
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(lots[0]?.account.account_id ?? '')
   const [steps, setSteps] = useState<StepDraft[]>(() => defaultDraft().steps.map((s) => ({ ...s })))
   const [trailAct, setTrailAct] = useState(defaultDraft().trailAct)
   const [trailPct, setTrailPct] = useState(defaultDraft().trailPct)
   const [trailSell, setTrailSell] = useState(defaultDraft().trailSell)
   const [stopPct, setStopPct] = useState('0')
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  const lot = lots.find((item) => item.account.account_id === selectedAccountId) ?? lots[0]
-  const activeAccountId = lot?.account.account_id ?? ''
-  const currentGuard = guards.find((g) => g.account_id === activeAccountId) ?? null
   const viewer = readOnly()
 
   useEffect(() => {
-    if (lots.length && !lots.some((item) => item.account.account_id === selectedAccountId)) {
-      setSelectedAccountId(lots[0].account.account_id)
-    }
-  }, [lots, selectedAccountId])
-
-  useEffect(() => {
-    if (busy) return
-    let live = true
-    let timer: ReturnType<typeof setTimeout>
-    async function loadGuards() {
-      try {
-        const result = await api<{ guards: GuardRecord[] }>('GET', '/trading/guards?symbol=' + encodeURIComponent(symbol))
-        if (live) {
-          setGuards(result.guards)
-          setLoaded(true)
-          setLoadError('')
-        }
-      } catch (reason) {
-        if (live) setLoadError(explain(reason))
-      } finally {
-        if (live) timer = setTimeout(loadGuards, 60_000)
-      }
-    }
-    void loadGuards()
-    return () => {
-      live = false
-      clearTimeout(timer)
-    }
-  }, [symbol, setGuards, busy, retry])
-
-  useEffect(() => {
     setError('')
-    setNotice('')
     if (currentGuard) {
       setSteps(
         currentGuard.profit_guard.steps.map((s) => ({
@@ -188,12 +138,10 @@ export function HoldingGuard({
       setTrailSell(preset.trailSell)
       setStopPct('0')
     }
-  }, [activeAccountId, currentGuard?.plan_id, editing])
+  }, [activeAccountId, currentGuard?.plan_id])
 
-  if (!lot) return null
-
-  const avgEntry = Number(lot.p.avg_price_krw)
-  const heldQty = lot.p.position_qty
+  const avgEntry = Number(position.avg_price_krw)
+  const heldQty = position.position_qty
 
   function applyPreset(key: string) {
     const found = PRESETS.find((p) => p.key === key)
@@ -277,9 +225,8 @@ export function HoldingGuard({
         trail_sell_pct: checked.tSell,
         stop_pct: checked.sPct,
       })
-      setGuards((prev) => [...prev.filter((g) => g.account_id !== activeAccountId), saved])
+      onSaved(saved)
       setNotice('계단식 수익 보전을 저장했습니다. 감시기가 1분마다 안전선을 확인합니다.')
-      onChanged()
     } catch (reason) {
       setError(explain(reason))
     } finally {
@@ -294,9 +241,8 @@ export function HoldingGuard({
     setNotice('')
     try {
       await api<void>('DELETE', `/trading/guards/${activeAccountId}/${encodeURIComponent(symbol)}`)
-      setGuards((prev) => prev.filter((g) => g.account_id !== activeAccountId))
+      onSaved(null)
       setNotice('수익 보전 감시를 껐습니다. 보유 주식은 그대로 유지됩니다.')
-      onChanged()
     } catch (reason) {
       setError(explain(reason))
     } finally {
@@ -311,35 +257,6 @@ export function HoldingGuard({
   }, 100)
 
   return (
-    <section className="hd-guard" aria-label="수익 보전">
-      <div className="hd-chart-head">
-        <h3>수익 보전</h3>
-        <button type="button" disabled={!loaded} aria-haspopup="dialog" onClick={() => setEditing(true)}>설정 보기</button>
-      </div>
-      {loadError && <div role="alert">{loadError} <button type="button" onClick={() => setRetry(n => n + 1)}>다시 조회</button></div>}
-      {!loaded && !loadError && <p role="status">수익 보전 상태를 불러오는 중입니다.</p>}
-      {loaded && lots.map(({ account }) => {
-        const guard = guards.find(g => g.account_id === account.account_id)
-        const status = guardStatus(guard)
-        const levels = guard ? guardLevels(guard) : []
-        return <div key={account.account_id} className="hp-plan">
-          <p className="hd-status">{account.account_alias} <span data-watching={status === '감시 중'}>{status}</span></p>
-          {guard && <dl className="hp-level-prices">
-            <div><dt>현재 보호 매도선</dt><dd>{guard.active_floor_krw === null ? '도달 대기' : won(Math.round(guard.active_floor_krw))}</dd></div>
-            <div><dt>다음 도달가</dt><dd>{guard.next_trigger_krw === null ? '없음' : won(Math.round(guard.next_trigger_krw))}</dd></div>
-          </dl>}
-          {levels.length > 0 && <details className="hd-levels"><summary>단계별 기준가</summary>
-            <div className="hp-level-table"><table aria-label={account.account_alias + ' 수익 보전 단계'}>
-              <thead><tr><th>단계</th><th>도달가</th><th>매도 기준가</th><th>매도 비중</th></tr></thead>
-              <tbody>{levels.map(level => <tr key={level.label}><th scope="row">{level.label}</th>
-                <td>{level.trigger === null ? '항상 적용' : won(Math.round(level.trigger))}</td>
-                <td>{won(Math.round(level.floor))}</td><td>{level.sellPct}%</td>
-              </tr>)}</tbody>
-            </table></div>
-          </details>}
-        </div>
-      })}
-      {editing && <HoldingDialog title="수익 보전 설정" busy={busy} onClose={() => setEditing(false)}>
       <section className="guard-panel" aria-labelledby="holding-guard-title">
       <div className="guard-head">
         <div>
@@ -348,24 +265,6 @@ export function HoldingGuard({
         </div>
         <Badge tone={guardStatus(currentGuard) === '감시 중' ? 'ok' : 'none'}>{guardStatus(currentGuard)}</Badge>
       </div>
-
-      {lots.length > 1 && (
-        <div className="guard-accounts" role="group" aria-label="수익 보전 계좌 선택">
-          {lots.map(({ account }) => (
-            <button
-              key={account.account_id}
-              type="button"
-              className="guard-chip"
-              aria-pressed={account.account_id === activeAccountId}
-              disabled={busy}
-              onClick={() => setSelectedAccountId(account.account_id)}
-            >
-              {account.account_alias}
-              {' (' + guardStatus(guards.find(g => g.account_id === account.account_id)) + ')'}
-            </button>
-          ))}
-        </div>
-      )}
 
       {currentGuard && (
         <dl className="guard-summary">
@@ -565,7 +464,6 @@ export function HoldingGuard({
         </div>
       </form>
       </section>
-      </HoldingDialog>}
-    </section>
+
   )
 }

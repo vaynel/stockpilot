@@ -70,9 +70,13 @@ try {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/sessions/current') return route.fulfill({ json: { user_id: '1', username: 'fixture', role: 'viewer' } })
     if (path === '/api/portfolio') return route.fulfill({ json: {
-      accounts: [], positions: [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: 100, price_krw: 100, avg_price_krw: 100, valuation_pnl_krw: 0 }],
+      accounts: [{ account_id: '1', account_alias: '예시 계좌', environment: 'real', connection_status: 'connected',
+        positions: [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: 100, price_krw: 100, avg_price_krw: 100, valuation_pnl_krw: 0 }] }],
+      positions: [{ symbol: '005930', name: '삼성전자', position_qty: 1, value_krw: 100, price_krw: 100, avg_price_krw: 100, valuation_pnl_krw: 0 }],
     } })
     if (path === '/api/positions/005930/history') return route.fulfill({ json: { name: '삼성전자', days: [], prices: [], buys: [] } })
+    if (path === '/api/trading/guards') return route.fulfill({ json: { guards: [] } })
+    if (path.startsWith('/api/trading/close-stops/')) return route.fulfill({ json: { enabled: false, auto_sell_enabled: true, orders_supported: true, connected: true } })
     if (path === '/api/fills') return route.fulfill({ json: { total: 0, buy_amount_krw: '0', sell_amount_krw: '0', fills: [], accounts: [] } })
     if (path === '/api/reports/1') return route.fulfill({ json: report })
     return route.fulfill({ status: 503, json: { code: 'fixture' } })
@@ -99,6 +103,12 @@ try {
       await checkStrip(holdingViews, width + ' 보유 종목 내역')
       await holdingViews.getByRole('button', { name: '계좌별 보유' }).press('Enter')
       await checkStrip(holdingViews, width + ' 계좌별 보유')
+      await page.getByRole('region', { name: '자동매도', exact: true }).getByRole('button', { name: '설정' }).click()
+      const ruleViews = page.getByRole('group', { name: '자동매도 규칙' })
+      await checkStrip(ruleViews, width + ' 자동매도 설정')
+      await ruleViews.getByRole('button', { name: '마감 손절' }).press('Enter')
+      await checkStrip(ruleViews, width + ' 마감 손절 설정')
+      await page.getByRole('dialog').press('Escape')
       await page.goto(url + '/#/stockReport?report=1')
       const picker = page.getByRole('group', { name: '리포트 보기' })
       await checkStrip(picker, width + ' 상세 지표')

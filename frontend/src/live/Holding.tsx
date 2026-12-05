@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { Tabs } from '../workspace/Tabs'
-import { HoldingCloseStop } from './HoldingCloseStop'
+import { useHoldingCloseStops } from './useHoldingCloseStops'
+import { HoldingAutoSell } from './HoldingAutoSell'
 import { HoldingPaperStop } from './HoldingPaperStop'
 import { HoldingFills } from './HoldingFills'
 import { DataTable } from '../strategy/Table'
@@ -11,7 +12,7 @@ import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import './holding-detail.css'
 import { StockState } from './StockState'
-import { HoldingGuard, type GuardRecord } from './HoldingGuard'
+import type { GuardRecord } from './HoldingGuard'
 import { HoldingPrices, type PriceHistory } from './HoldingPrices'
 
 interface History extends PriceHistory {
@@ -29,6 +30,8 @@ const daysAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 8
 
 // One holding: what it is worth now, how its profit moved day by day, and which accounts hold it.
 export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: string; position: Position | undefined; accounts: AccountDetail[]; scope: string; asOf: string | null }) {
+  const stops = useHoldingCloseStops(symbol, accounts)
+  const [sellAccountId, selectSellAccount] = useState('')
   const [guards, setGuards] = useState<GuardRecord[]>([])
   const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState('')
@@ -71,6 +74,8 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
       </section>
     )
   const lots = accounts.flatMap((a) => a.positions.filter((p) => p.symbol === symbol).map((p) => ({ account: a, p })))
+  const sellAccounts = accounts.filter(a => lots.some(lot => lot.account === a) || stops.readings[a.account_id]?.rule?.enabled || stops.readings[a.account_id]?.error)
+  const sellAccount = sellAccounts.find(a => a.account_id === sellAccountId) ?? lots[0]?.account ?? sellAccounts[0]
   const accountGuards = guards.filter(g => accounts.some(a => a.account_id === g.account_id))
   const ordersQuery = new URLSearchParams({ q: symbol, start: history?.first_date ?? daysAgo(180), end: todayKst() })
   if (scope && accounts[0]) ordersQuery.set('account', accounts[0].account_alias)
@@ -78,7 +83,7 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
   const profit = position ? Number(position.valuation_pnl_krw) : 0
   const paid = position ? Number(position.value_krw) - profit : 0
   const visibleDays = (history?.days ?? []).filter(d => d.date >= active.start && d.date <= active.end)
-  const views = ['체결 내역', '일별 손익', '계좌별 보유', '손절 실주문', '손절 모의운용']
+  const views = ['체결 내역', '일별 손익', '계좌별 보유', '손절 모의운용']
   const profits = visibleDays.map(d => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) }))
   return (
     <section className="card portfolio-card holding-detail" aria-label={name + ' 보유 상세'}>
@@ -111,7 +116,7 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
       ) : (
         <p className="muted">지금은 보유하지 않은 종목입니다. 아래는 보유했던 기간의 기록입니다.</p>
       )}
-      <div className={'hd-overview' + (lots.length ? '' : ' chart-only')}>
+      <div className={'hd-overview' + (sellAccount ? '' : ' chart-only')}>
         <div className="hd-chart-column">
           {error && <><p role="alert">{error}</p><PricePeriod initial={period ?? active} onApply={setPeriod} /></>}
           {loading && <p role="status">시세를 불러오는 중입니다.</p>}
@@ -119,19 +124,14 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
             defaultPeriod={!loadedPeriod} guards={active.end >= todayKst() ? accountGuards : []}
             average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />}
         </div>
-        {lots.length > 0 && <HoldingGuard symbol={symbol} lots={lots} guards={guards} setGuards={setGuards} onChanged={() => setReload(n => n + 1)} />}
+        {sellAccount && <HoldingAutoSell key={sellAccount.account_id} symbol={symbol} account={sellAccount} accounts={sellAccounts}
+          selectAccount={selectSellAccount} position={lots.find(lot => lot.account === sellAccount)?.p}
+          stop={stops.readings[sellAccount.account_id]} retryStop={stops.retry} saveStop={rule => stops.saved(sellAccount.account_id, rule)}
+          guards={guards} setGuards={setGuards} onChanged={() => setReload(n => n + 1)} />}
       </div>
       <section className="hd-records" aria-label="내역">
         <h3>내역</h3>
         <Tabs label="내역 보기" views={views.map(label => ({ label, selected: label === tab, select: () => setTab(label) }))} />
-        {tab === '손절 실주문' && <>
-          {!lots.some(lot => lot.account.environment === 'real') && <p>현재 이 종목을 보유한 실계좌가 없습니다.</p>}
-          {accounts.filter(a => a.environment === 'real').map(account => {
-            const lot = lots.find(item => item.account.account_id === account.account_id)
-            return <HoldingCloseStop key={account.account_id + ':' + symbol} accountId={account.account_id}
-              alias={account.account_alias} symbol={symbol} qty={lot?.p.position_qty ?? 0} basis={Number(lot?.p.avg_price_krw ?? 0)} />
-          })}
-        </>}
         {tab === '손절 모의운용' && <HoldingPaperStop symbol={symbol} scope={scope} />}
         {tab === '체결 내역' && <>
           <HoldingFills symbol={symbol} scope={scope} start={active.start} end={active.end} />
