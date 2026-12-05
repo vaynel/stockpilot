@@ -3484,3 +3484,52 @@ test('automatic sell summary scopes both rules to one account and saves each rul
   await expect(editor.getByLabel('1단계 도달 수익률')).toHaveValue('10')
   expect(writes).toEqual(['/api/trading/close-stops/1/005930'])
 })
+
+test('자동매도 기본 설정은 스크롤 없이 매도 비율과 저장 버튼을 함께 보여준다', async ({ page }, info) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  await page.goto('/#/portfolio')
+  await page.evaluate(() => fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account_alias: '예시 계좌', app_key: 'good-key', broker: 'kiwoom' }) }))
+  await page.goto('/#/portfolio?account=1&stock=005930')
+  await page.reload()
+  const dialog = page.getByRole('dialog', { name: '자동매도 설정' })
+  const open = page.getByRole('region', { name: '자동매도', exact: true }).getByRole('button', { name: '설정' })
+  for (const width of info.project.name === 'live-mobile' ? [390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await open.click()
+    for (const name of ['수익 보전', '마감 손절']) {
+      await dialog.getByRole('button', { name, exact: true }).click()
+      const save = dialog.getByRole('button', { name: name === '수익 보전' ? '계단식 수익 보전 켜기' : '마감 손절 실주문 켜기' })
+      await expect(save).toBeVisible()
+      const body = dialog.locator('.sheet-body')
+      const [overflow, buttonBox, bodyBox] = await Promise.all([
+        body.evaluate(el => ({ y: el.scrollHeight - el.clientHeight, x: el.scrollWidth - el.clientWidth })),
+        save.boundingBox(), body.boundingBox(),
+      ])
+      await dialog.screenshot({ path: info.outputPath(name + '-' + width + '.png') })
+      expect.soft(overflow.x).toBeLessThanOrEqual(1)
+      expect.soft(overflow.y).toBeLessThanOrEqual(1)
+      expect.soft(buttonBox!.y + buttonBox!.height).toBeLessThanOrEqual(bodyBox!.y + bodyBox!.height + 1)
+      if (name === '수익 보전') {
+        const stages = dialog.locator('.guard-steps-wrap')
+        expect(await stages.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+        await dialog.getByLabel('수익 보전 프리셋 적용').selectOption('tight')
+        await expect(dialog.getByLabel('1단계 도달 수익률')).toHaveValue('1')
+        const extras = dialog.locator('summary').filter({ hasText: '고점 추적 및 장중 고정 손절' })
+        await extras.press('Enter')
+        await dialog.getByLabel('매입가 아래 손절').fill('3')
+        await extras.press('Enter')
+        await expect(extras).toContainText('감시 수량 전량 매도')
+      } else {
+        await dialog.getByLabel('마감 손절 하락률 (%)').fill('8')
+        await dialog.getByLabel('보유 수량 중 매도 비율 (%)').fill('25')
+        await expect(dialog.getByText('현재 24주 기준 6주', { exact: false })).toBeVisible()
+        const details = dialog.locator('summary').filter({ hasText: '주문 수량과 다음 신호 기준' })
+        await details.press('Enter')
+        await expect(dialog.getByText('신호 후 매도한 수량', { exact: false })).toBeVisible()
+      }
+    }
+    await dialog.press('Escape')
+    await expect(open).toBeFocused()
+  }
+})

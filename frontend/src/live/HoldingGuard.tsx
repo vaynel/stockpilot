@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge } from '../strategy/Table'
@@ -114,6 +114,7 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
+  const extraSettings = useRef<HTMLDetailsElement>(null)
   const viewer = readOnly()
 
   useEffect(() => {
@@ -211,6 +212,7 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
     if (viewer || busy) return
     const checked = validate()
     if (typeof checked === 'string') {
+      if (/^(고점|고정)/.test(checked) && extraSettings.current) extraSettings.current.open = true
       setError(checked)
       return
     }
@@ -250,46 +252,25 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
     }
   }
 
-  const lowestSellPct = steps.reduce<number>((acc, s, idx) => {
-    const trig = Number(s.trigger)
-    const minTrig = Math.min(...steps.map((x) => (Number.isFinite(Number(x.trigger)) ? Number(x.trigger) : Infinity)))
-    return trig === minTrig || idx === 0 ? Number(s.sellPct) : acc
-  }, 100)
-
   return (
-      <section className="guard-panel" aria-labelledby="holding-guard-title">
-      <div className="guard-head">
-        <div>
-          <h3 id="holding-guard-title">계단식 수익 보전</h3>
-          <p className="muted">수익이 오를 때마다 안전선 바닥을 위로 올리고, 내려와 닿으면 정한 비중(%)만큼 자동 매도합니다.</p>
-        </div>
+    <section className="guard-panel" aria-label="계단식 수익 보전">
+      <div className="guard-toolbar">
         <Badge tone={guardStatus(currentGuard) === '감시 중' ? 'ok' : 'none'}>{guardStatus(currentGuard)}</Badge>
+        {!viewer && <select aria-label="수익 보전 프리셋 적용" value="" disabled={busy} onChange={e => applyPreset(e.target.value)}>
+          <option value="" disabled>프리셋 적용</option>
+          {PRESETS.map(preset => <option key={preset.key} value={preset.key}>{preset.label}</option>)}
+        </select>}
       </div>
-
-      {currentGuard && (
+      <p className="guard-instruction">도달 수익률에 이른 뒤 안전선까지 내리면 해당 비중을 매도합니다.</p>
+      {currentGuard && <details className="guard-disclosure">
+        <summary>감시 현황 <small>{currentGuard.held_qty.toLocaleString('ko-KR')}주</small></summary>
         <dl className="guard-summary">
-          <div>
-            <dt>현재 안전선</dt>
-            <dd>
-              {currentGuard.active_floor_krw !== null
-                ? `${won(Math.round(currentGuard.active_floor_krw))} (${currentGuard.active_sell_pct ?? 100}% 매도)`
-                : '도달 대기'}
-            </dd>
-          </div>
-          <div>
-            <dt>다음 단계 목표가</dt>
-            <dd>{currentGuard.next_trigger_krw !== null ? won(Math.round(currentGuard.next_trigger_krw)) : '최고 단계 활성'}</dd>
-          </div>
-          <div>
-            <dt>관측 최고가</dt>
-            <dd>{won(Math.round(currentGuard.highest_krw))}</dd>
-          </div>
-          <div>
-            <dt>감시 수량</dt>
-            <dd>{currentGuard.held_qty.toLocaleString('ko-KR')}주</dd>
-          </div>
+          <div><dt>현재 안전선</dt><dd>{currentGuard.active_floor_krw === null ? '도달 대기' : won(Math.round(currentGuard.active_floor_krw))}
+            {currentGuard.active_sell_pct != null && ` (${currentGuard.active_sell_pct}% 매도)`}</dd></div>
+          <div><dt>다음 단계 목표가</dt><dd>{currentGuard.next_trigger_krw === null ? '최고 단계 활성' : won(Math.round(currentGuard.next_trigger_krw))}</dd></div>
+          <div><dt>관측 최고가</dt><dd>{won(Math.round(currentGuard.highest_krw))}</dd></div>
         </dl>
-      )}
+      </details>}
 
       {currentGuard && currentGuard.orders_supported && !currentGuard.auto_sell_enabled && (
         <p className="guard-warn" role="note">
@@ -302,24 +283,16 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
         </p>
       )}
 
-      <div className="guard-presets" role="group" aria-label="수익 보전 프리셋">
-        {PRESETS.map((preset) => (
-          <button key={preset.key} type="button" className="guard-chip" disabled={viewer || busy} onClick={() => applyPreset(preset.key)}>
-            {preset.label}
-          </button>
-        ))}
-      </div>
-
       <form className="guard-form" onSubmit={save}>
         <div className="guard-steps-wrap">
           <table className="guard-steps-table">
             <thead>
               <tr>
                 <th>단계</th>
-                <th>도달 수익률 (%)</th>
-                <th>안전선 바닥 (%)</th>
-                <th>매도 비중 (%)</th>
-                <th>예상 안전선과 수량</th>
+                <th>도달 (%)</th>
+                <th>안전선 (%)</th>
+                <th>매도 (%)</th>
+                <th className="guard-estimate-head">예상 안전선 / 수량</th>
                 <th aria-label="삭제" />
               </tr>
             </thead>
@@ -333,7 +306,7 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
                 return (
                   <tr key={idx}>
                     <td>
-                      {idx + 1}단계{done ? ' (완료)' : ''}
+                      {idx + 1}{done ? ' (완료)' : ''}
                     </td>
                     <td data-label="도달 수익률 (%)">
                       <input
@@ -372,6 +345,7 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
                       <button
                         type="button"
                         className="guard-remove"
+                        aria-label={`${idx + 1}단계 삭제`}
                         disabled={viewer || busy || steps.length <= 1}
                         onClick={() => removeStep(idx)}
                       >
@@ -389,57 +363,59 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
           <button type="button" className="guard-chip" disabled={viewer || busy || steps.length >= 5} onClick={addStep}>
             + 단계 추가 (최대 5단계)
           </button>
-          {Number.isFinite(lowestSellPct) && lowestSellPct < 100 && (
-            <small className="muted">가장 낮은 단계의 매도 비중을 100%로 두면 남은 물량까지 손실 전환을 막을 수 있습니다.</small>
-          )}
         </div>
 
-        <div className="guard-extras">
-          <label>
-            고점 추적 시작 (%)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={grouped(trailAct)}
-              disabled={viewer || busy}
-              onChange={(e) => setTrailAct(ungrouped(e.target.value))}
-            />
-            <small className="muted">0이면 쓰지 않습니다.</small>
-          </label>
-          <label>
-            고점 대비 하락폭 (%)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={grouped(trailPct)}
-              disabled={viewer || busy}
-              onChange={(e) => setTrailPct(ungrouped(e.target.value))}
-            />
-            <small className="muted">최고가에서 이만큼 내리면 매도합니다.</small>
-          </label>
-          <label>
-            추적 매도 비중 (%)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={grouped(trailSell)}
-              disabled={viewer || busy}
-              onChange={(e) => setTrailSell(ungrouped(e.target.value))}
-            />
-            <small className="muted">1%에서 100% 사이로 정합니다.</small>
-          </label>
-          <label>
-            매입가 아래 손절 (%)
-            <input
-              type="text"
-              inputMode="decimal"
-              value={grouped(stopPct)}
-              disabled={viewer || busy}
-              onChange={(e) => setStopPct(ungrouped(e.target.value))}
-            />
-            <small className="muted">0이면 손실 구간에서는 팔지 않습니다.</small>
-          </label>
-        </div>
+        <details ref={extraSettings} className="guard-disclosure">
+          <summary>고점 추적 및 장중 고정 손절
+            <small>{Number(trailAct) > 0 ? `추적 시작 +${trailAct}%` : '추적 꺼짐'} / {Number(stopPct) > 0 ? `매입가 대비 -${stopPct}%에 감시 수량 전량 매도` : '고정 손절 꺼짐'}</small>
+          </summary>
+          <div className="guard-extras">
+            <label>
+              고점 추적 시작 (%)
+              <input
+                type="text"
+                inputMode="decimal"
+                value={grouped(trailAct)}
+                disabled={viewer || busy}
+                onChange={(e) => setTrailAct(ungrouped(e.target.value))}
+              />
+              <small className="muted">0이면 쓰지 않습니다.</small>
+            </label>
+            <label>
+              고점 대비 하락폭 (%)
+              <input
+                type="text"
+                inputMode="decimal"
+                value={grouped(trailPct)}
+                disabled={viewer || busy}
+                onChange={(e) => setTrailPct(ungrouped(e.target.value))}
+              />
+              <small className="muted">최고가에서 이만큼 내리면 매도합니다.</small>
+            </label>
+            <label>
+              추적 매도 비중 (%)
+              <input
+                type="text"
+                inputMode="decimal"
+                value={grouped(trailSell)}
+                disabled={viewer || busy}
+                onChange={(e) => setTrailSell(ungrouped(e.target.value))}
+              />
+              <small className="muted">1%에서 100% 사이로 정합니다.</small>
+            </label>
+            <label>
+              매입가 아래 손절 (%)
+              <input
+                type="text"
+                inputMode="decimal"
+                value={grouped(stopPct)}
+                disabled={viewer || busy}
+                onChange={(e) => setStopPct(ungrouped(e.target.value))}
+              />
+              <small className="muted">설정한 폭만큼 하락하면 감시 수량 전량을 매도합니다. 0이면 꺼집니다.</small>
+            </label>
+          </div>
+        </details>
 
         {error && (
           <p className="field-error" role="alert">
@@ -463,7 +439,6 @@ export function HoldingGuard({ symbol, activeAccountId, position, currentGuard, 
           )}
         </div>
       </form>
-      </section>
-
+    </section>
   )
 }
