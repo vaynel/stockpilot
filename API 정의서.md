@@ -5,10 +5,10 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.2 |
-| 작성일 | 2026-12-04 |
-| 기준 커밋 | `afc3d95` |
+| 작성일 | 2026-12-05 |
+| 기준 커밋 | `1851ef2` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 110개 |
+| 경로의 수 | 111개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -88,6 +88,7 @@
 | POST | [`/api/accounts/{account_id}/sync-runs`](#post-apiaccountsaccount_idsync-runs) | 잔고를 다시 읽는다 |
 | GET | [`/api/portfolio`](#get-apiportfolio) | 고른 계좌들의 보유 종목을 종목별로 합친다 |
 | GET | [`/api/positions/{symbol}/history`](#get-apipositionssymbolhistory) | 선택한 계좌에서 한 종목의 보유와 평가손익, 주가, 매수 체결과 현재 전략 매도선을 조회한다 |
+| GET | [`/api/positions/{symbol}/paper-stop`](#get-apipositionssymbolpaper-stop) | 계좌별 마감 평가가로 손절 신호와 모의 매도 결과를 조회한다 |
 | GET | [`/api/fills`](#get-apifills) | 기간의 체결이다 |
 | GET | [`/api/orders/{order_id}`](#get-apiordersorder_id) | 주문 한 건과 그 체결, 실현손익이다 |
 | GET | [`/api/dashboard`](#get-apidashboard) | 대시보드를 한 번에 준다 |
@@ -389,6 +390,19 @@
 - **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가)
 - **오류**: `404 account_not_found`
 - 가격은 원 단위다. 수집된 일봉을 우선하고 없는 날에는 잔고의 기준가를 쓴다. 과거 종료일을 지정하면 현재 매도선은 반환하지 않는다.
+
+### GET /api/positions/{symbol}/paper-stop
+
+계좌별 마감 평가가로 손절 신호와 모의 매도 결과를 조회한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 경로 | string | 필수 | |
+| `account_ids` | 쿼리 | array | 선택 | |
+
+- **응답** `200` (성공): 모의운용 시작일과 손절률, 계좌별 평단과 평가가, 신호 수량과 모의 체결 기록
+- **오류**: `404 account_not_found`
+- 신호 후 다음 정규장부터 거래 가능한 분봉의 시가를 사용한다. 실제 매도 체결을 먼저 차감한다.
 
 ## 주문과 체결 기록
 

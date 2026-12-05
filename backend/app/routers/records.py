@@ -11,7 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
-from .. import holding_prices, sync
+from .. import holding_prices, paper_stop, sync
 from ..auth import current_user, now
 from ..brokers.base import KST
 from ..db import get_db
@@ -347,3 +347,10 @@ def position_history(symbol: str, account_ids: list[str] = Query(default=[]), st
     stock = db.get(Stock, symbol)
     return {**holding_prices.annotations(db, symbol, accounts, start, end, first, rows), "symbol": symbol, "name": (stock.name if stock else None) or (rows[-1][5] if rows else symbol), "market": stock.market if stock else None, **sync.stock_states(db, [symbol])[symbol], "first_date": first, "last_date": last,
             "days": [{"date": d, "position_qty": qty, "value_krw": value, "valuation_pnl_krw": pnl, "close_price_krw": price} for d, qty, value, pnl, price, _ in rows]}
+
+
+@router.get("/positions/{symbol}/paper-stop", response_model=paper_stop.PaperStops)
+def position_paper_stop(symbol: str, account_ids: list[str] = Query(default=[]),
+                        user: User = Depends(current_user), db: Session = Depends(get_db)):
+    accounts = [owned(db, user, a) for a in account_ids] if account_ids else user_accounts(db, user, [])
+    return paper_stop.report(db, [a for a in accounts if a.environment == "real"], symbol, now())

@@ -893,6 +893,38 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   await expect(main.getByRole('status')).toHaveText('2차전지 그룹을 삭제했습니다.')
 })
 
+test('paper stop shows the selected account and the remaining simulated sale', async ({ page }, testInfo) => {
+  const state = { user: 'investor', signupOpen: false, accounts: [] as Record<string, unknown>[] }
+  await serve(page, state)
+  await page.route('**/api/positions/005930/paper-stop*', async route => {
+    expect(new URL(route.request().url()).searchParams.get('account_ids')).toBe('1')
+    expect(route.request().method()).toBe('GET')
+    await route.fulfill({ json: { start: '2026-11-20', loss_pct: '10', accounts: [{
+      account_id: '1', alias: '예시 계좌', as_of: '2026-11-27', basis: '10000', threshold: '9000', mark: '8900', shadow_qty: 0,
+      events: [{ signal_date: '2026-11-26', signal_qty: 8, remaining: 0, threshold: '9000', mark: '8900',
+        status: 'filled', qty: 6, price: '8700', filled_at: '2026-11-27T09:00:00+09:00' }],
+    }] } })
+  })
+  await page.goto('/#/portfolio')
+  await page.evaluate(() => fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account_alias: '예시 계좌', app_key: 'good-key', app_secret: 's', broker: 'kiwoom' }) }))
+  await page.goto('/#/portfolio?account=1&stock=005930')
+  await page.reload()
+  await page.getByRole('button', { name: '손절 모의운용' }).click()
+  const panel = page.getByRole('region', { name: '손절 모의운용 현황' })
+  await expect(panel).toContainText('모의 매도 완료')
+  await expect(panel).toContainText('6주 / 주당 8,700원')
+  const widths = testInfo.project.name === 'live-mobile' ? [390] : [768, 1440]
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 960 })
+    await panel.scrollIntoViewIfNeeded()
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    await panel.screenshot({ path: testInfo.outputPath('paper-' + width + '.png') })
+  }
+  await page.getByRole('button', { name: '계좌별 보유' }).click()
+  await expect(panel).toHaveCount(0)
+})
+
 test('a holding opens its detail with the profit trend and returns to the same account', async ({ page }) => {
   const state = { user: 'investor', signupOpen: false, accounts: [] as Record<string, unknown>[] }
   await serve(page, state)

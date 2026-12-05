@@ -1,4 +1,8 @@
+from datetime import date
+from decimal import Decimal
 from functools import lru_cache
+
+from pydantic import Field
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -24,6 +28,8 @@ class Settings(BaseSettings):
     leading_theme_min_krw: int = 50_000_000_000
     # Orders to Kiwoom leave the server only when this is true (KIWOOM_ORDERS_ENABLED=true). Off, no order or cancel is sent to Kiwoom.
     kiwoom_orders_enabled: bool = False
+    paper_stop_start: date | None = None
+    paper_stop_loss_pct: Decimal | None = Field(default=None, gt=0, lt=100)
 
 
 @lru_cache
