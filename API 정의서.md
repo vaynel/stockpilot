@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-05 |
-| 기준 커밋 | `8ad2bae` |
+| 기준 커밋 | `3fd80a1` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 114개 |
 | 서버 | FastAPI |
@@ -1247,6 +1247,7 @@
 - **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`(자동매수), `auto_sell_enabled`(자동매도), `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
 - `max_order_applied_krw`는 지금 적용되는 주문 한 건의 최대 금액이다. `max_order_pct`가 있으면 `equity_krw`(마지막으로 읽은 평가액)에 그 비율을 곱한 값이고, 없으면 `max_order_krw`와 같다.
 - `plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.
+- `plans[].strategy_name`과 `version_no`는 계획에 저장된 전략의 이름과 버전 번호다. 전략 버전 없이 만든 계획은 둘 다 null이다.
 - `plans[].schedule`은 계획의 일정이다. 진입 대기면 넘어야 할 가격(`line_krw`)과 진입 시간대(`entry_from`, `entry_until`), 마지막 시세(`price_krw`, `price_at`)다. `entry_price_krw`는 매수가이고, 사기 전에는 돌파선이다. 그때 손절가와 본절, 2단계 가격은 돌파선에 샀다고 보고 계산하며 `estimated`가 참이다. 보유 중이면 손절가, 추적 가격, 본절 보호와 2단계 추적이 시작되는 가격, 늦어도 파는 날과 시각(`exit_day`, `exit_time`)이다. 값이 없으면 null이다.
 
 ### GET /api/trading/reconciliation

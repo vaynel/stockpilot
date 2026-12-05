@@ -37,6 +37,9 @@ interface PlanOrder {
   order_id: string | null
 }
 interface Plan {
+  strategy_name?: string | null
+  version_no?: number | null
+  profit_guard?: object | null
   plan_id: string
   account_id: string
   symbol: string
@@ -222,6 +225,13 @@ export const eventNames: Record<string, string> = {
   order_found: '증권사에서 주문 확인', order_not_found: '증권사에 주문 없음', filled: '체결', cancel_requested: '잔량 취소 요청', cancel_failed: '취소 실패', exit_signal: '청산 신호', exit_reduced: '매도 수량 줄임', closed: '계획 종료', reopened: '늦은 체결로 다시 감시',
 }
 const stopNames = { daily_loss: '하루 손실 한도 도달', order_failures: '주문 거절 3회 연속' } as const
+function planStrategy(plan: Plan) {
+  if (plan.strategy_name) return plan.strategy_name + (plan.version_no != null ? ' v' + plan.version_no : '')
+  if (plan.profit_guard && plan.close_stop_sell_pct) return '수익 보전 / 마감 손절'
+  if (plan.profit_guard) return '수익 보전'
+  if (plan.close_stop_sell_pct) return '마감 손절'
+  return plan.strategy_name === null ? '직접 만든 계획' : '전략 정보 없음'
+}
 const clock = (iso: string) => kst(iso).time.slice(0, 5)
 const pnlOf = (plan: Plan) => Number(plan.sold_krw) - Number(plan.bought_krw) + Number(plan.avg_entry_krw ?? 0) * plan.held_qty
 const signedWon = (value: number) => (Math.round(value) > 0 ? '+' : '') + won(Math.round(value))
@@ -397,8 +407,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="오늘의 매매 계획"
-                columns={[{ label: '종목' }, { label: '계좌', detail: true }, { label: '상태', detail: true }, { label: '다음 일', detail: true }, { label: '현재가', numeric: true }, { label: '진입가', numeric: true }, { label: '손절가', numeric: true }, { label: '익절가', numeric: true }, { label: '보유', numeric: true, detail: true }, { label: '손익', numeric: true, detail: true }, { label: '보류 사유', detail: true }]}
+                columns={[{ label: '종목' }, { label: '전략' }, { label: '계좌', detail: true }, { label: '상태', detail: true }, { label: '다음 일', detail: true }, { label: '현재가', numeric: true }, { label: '진입가', numeric: true }, { label: '손절가', numeric: true }, { label: '익절가', numeric: true }, { label: '보유', numeric: true, detail: true }, { label: '손익', numeric: true, detail: true }, { label: '보류 사유', detail: true }]}
                 rows={state.plans.map((p) => {
+                  const strategy = planStrategy(p)
                   const href = '#/monitor?plan=' + p.plan_id
                   const held = p.orders.find((o) => o.status === 'held')
                   const profit = pnlOf(p)
@@ -412,6 +423,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                         </a>{' '}
                         <small>{p.symbol}</small>
                       </>,
+                      <span className="plan-strategy-name" title={strategy}>{strategy}</span>,
                       alias(p.account_id),
                       p.state === 'closed' ? <Badge tone="none">{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge> : <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>,
                       nextStep(p) ?? none,
@@ -448,6 +460,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               <Badge tone={plan.state === 'closed' ? 'none' : 'ok'}>{plan.state === 'closed' ? closeNames[plan.close_reason ?? ''] ?? '종료' : stateNames[plan.state]}</Badge>
             </div>
             <dl className="backtest-metrics">
+              <div><dt>전략</dt><dd>{planStrategy(plan)}</dd></div>
               <div>
                 <dt>보유</dt>
                 <dd>{plan.held_qty}주</dd>

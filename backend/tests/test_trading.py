@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app import sync
 from app.db import session_factory
-from app.models import Account, AccountStop, AccountTradingSetting, Order, OrderIntent, Stock, StrategyAssignment, StrategyVersion, TradePlan
+from app.models import Account, AccountStop, AccountTradingSetting, Order, OrderIntent, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan
 from app.backtest import service
 from app.trading import executor
 from tests.test_accounts import KIS
@@ -246,6 +246,24 @@ def test_daily_loss_stops_new_entries_but_not_exits(desk, fake):
     db.commit()
     assert executor.send(db, again.intent_id) == "held" and db.get(OrderIntent, again.intent_id).hold_reason == "halted"
     del lost
+
+
+def test_monitor_uses_the_plans_saved_strategy_version(desk, signed_in):
+    db, account = desk
+    service.ensure_strategies(db)
+    strategy = db.scalar(select(Strategy).where(Strategy.key == "example_high"))
+    version = strategy.versions[0]
+    assigned = plan_of(db, account, version_id=version.version_id, state="closed")
+    manual = plan_of(db, account)
+    db.commit()
+    response = signed_in.get("/api/trading", params={"day": MONDAY.date().isoformat()})
+    assert response.status_code == 200
+    plans = {p["plan_id"]: (p["strategy_name"], p["version_no"]) for p in response.json()["plans"]}
+    assert plans[str(assigned.plan_id)] == (strategy.name, version.version_no)
+    assert plans[str(manual.plan_id)] == (None, None)
+    assert signed_in.get("/api/docs").status_code == 200
+    spec = signed_in.get("/api/openapi.json").json()
+    assert "plans[].strategy_name" in spec["paths"]["/api/trading"]["get"]["description"]
 
 
 def test_switches_over_the_api(signed_in, fake):

@@ -98,12 +98,20 @@ def read_trading(day: date | None = None, user: User = Depends(current_user), db
     db.commit()
     accounts = db.scalars(select(Account).where(Account.user_id == user.user_id).order_by(Account.account_id)).all()
     shown = day or executor.today()
-    plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_([a.account_id for a in accounts] or [0]), 
-                                                # Plans of the day, and swing plans of earlier days that are still open.
-                                                (TradePlan.trade_date == shown) | ((TradePlan.trade_date < shown) & TradePlan.state.in_(executor.OPEN_STATES))).order_by(TradePlan.plan_id.desc())).all()
-    # The last price of the stocks still in play, so the screen can say how far each is from its line or its stop.
-    prices = bars.last_closes(sorted({p.symbol for p in plans if p.state != "closed"}), shown)
-    return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at, "accounts": [account_body(db, a) for a in accounts], "plans": [plan_body(p, db, prices) for p in plans]}
+    # Keep the plan's original version even when its assignment changes or is removed.
+    rows = db.execute(
+        select(TradePlan, StrategyVersion, Strategy.name)
+        .outerjoin(StrategyVersion, TradePlan.version_id == StrategyVersion.version_id)
+        .outerjoin(Strategy, StrategyVersion.strategy_id == Strategy.strategy_id)
+        .where(TradePlan.account_id.in_([a.account_id for a in accounts]),
+               (TradePlan.trade_date == shown) | ((TradePlan.trade_date < shown) & TradePlan.state.in_(executor.OPEN_STATES)))
+        .order_by(TradePlan.plan_id.desc())
+    ).all()
+    prices = bars.last_closes(sorted({plan.symbol for plan, _, _ in rows if plan.state != "closed"}), shown)
+    plans = [{**plan_body(plan, db, prices), "strategy_name": name, "version_no": version.version_no if version else None}
+             for plan, version, name in rows]
+    return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at,
+            "accounts": [account_body(db, a) for a in accounts], "plans": plans}
 
 
 class HoldingCheck(BaseModel):

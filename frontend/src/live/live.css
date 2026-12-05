@@ -141,6 +141,17 @@ dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: a
 
 /* Automatic trading: the switches and the plans of the day. */
 .summary.plan-summary { gap: 6px 16px; margin: 0 0 12px; }
+[aria-labelledby="plans-today"] .data-table .cell { white-space: nowrap; }
+[aria-labelledby="plans-today"] td.title .cell { display: inline-flex; gap: 6px; align-items: baseline; }
+[aria-labelledby="plans-today"] td.title small { white-space: nowrap; }
+@container (min-width: 521px) {
+  [aria-labelledby="plans-today"] .data-table :is(th, td) { padding-inline: 6px; }
+}
+.plan-strategy-name { display: block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 720px) {
+  [aria-labelledby="plans-today"] .data-table-wrap.grid .data-table { table-layout: auto; }
+  .plan-strategy-name { max-width: 9rem; }
+}
 .plan-summary > div { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
 .plan-summary dt { font-size: 13px; }
 .plan-summary dd { margin: 0; font-size: 14px; font-variant-numeric: tabular-nums; }
