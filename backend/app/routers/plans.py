@@ -82,6 +82,7 @@ class PlanRecord(PlanRow):
     trail_pct: float
     exit_time: str
     hold_days: int
+    close_stop_sell_pct: int | None = Field(default=None, description="마감 손절 실주문의 매도 비율 (%)")
     avg_entry_krw: float | None
     avg_exit_krw: float | None
     signal_price_krw: float | None = Field(description="신호가 난 분의 종가")
@@ -137,6 +138,7 @@ def record(db: Session, plan: TradePlan) -> dict:
     line = db.scalar(select(TradeCandidate.line_krw).where(TradeCandidate.assignment_id == plan.assignment_id, TradeCandidate.trade_date == plan.trade_date, TradeCandidate.symbol == plan.symbol)) if plan.assignment_id else None
     return {**row(db, plan), "budget_krw": plan.budget_krw, "line_price_krw": plan.line_price_krw, "candidate_line_krw": line, "chase_limit_krw": plan.chase_limit_krw,
             "atr_pct": (created or {}).get("atr_pct"), "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days,
+            "close_stop_sell_pct": (plan.close_stop or {}).get("sell_pct"),
             "avg_entry_krw": plan.avg_entry_krw, "avg_exit_krw": plan.sold_krw / sold if sold else None,
             "signal_price_krw": (signal or skipped or {}).get("price"), "skip_reason": (skipped or {}).get("reason"), "created_at": plan.created_at,
             "events": [{"at": e.at, "kind": e.kind, "detail": e.detail} for e in plan.events],

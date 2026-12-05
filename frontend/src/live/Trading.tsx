@@ -50,6 +50,7 @@ interface Plan {
   stop_pct: string
   trail_pct: string
   exit_time: string
+  close_stop_sell_pct?: number | null
   hold_days?: number
   trade_date?: string
   // When it buys, sells and ends. Missing from a server that does not send it yet.
@@ -95,6 +96,7 @@ function nextStep(p: Plan): string | null {
   if (p.state === 'holding' || p.state === 'exiting') {
     if (s.guard_floor_krw != null) return '안전선 ' + won(Number(s.guard_floor_krw))
     if (s.guard_next_krw != null) return '목표 ' + won(Number(s.guard_next_krw)) + ' 대기'
+    if (p.close_stop_sell_pct) return '마감 손절 ' + p.close_stop_sell_pct + '% 매도 감시'
     return s.exit_day && s.exit_time ? dotted(s.exit_day) + ' ' + s.exit_time + ' 청산' : '보유 감시 중'
   }
   if (p.state === 'entering') return '매수 주문 체결 대기'
@@ -116,6 +118,7 @@ function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedul
     if (s.breakeven_from_krw) steps.push(['본절 보호', won(Number(s.breakeven_from_krw)) + '에 닿으면 손절선을 매수가 위로 올립니다'])
     if (s.trail_price_krw) steps.push(['추적 청산', '지금은 ' + won(Number(s.trail_price_krw)) + ' 이하로 내리면 팝니다. 고가가 오르면 함께 올라갑니다'])
     if (s.step2_from_krw) steps.push(['2단계 추적', won(Number(s.step2_from_krw)) + '에 닿으면 고가에서 ' + Number(s.step2_trail_pct) + '%로 좁힙니다'])
+    if (plan.close_stop_sell_pct) steps.push(['마감 손절', '마감 기준가 이탈 시 다음 정규장에 보유 수량의 ' + plan.close_stop_sell_pct + '% 매도'])
     if (s.guard_floor_krw != null) steps.push(['계단식 안전선', won(Number(s.guard_floor_krw)) + ' 이하로 내리면 설정한 비중만큼 팝니다'])
     if (s.guard_next_krw != null) steps.push(['다음 보전 단계', won(Number(s.guard_next_krw)) + '에 닿으면 안전선을 한 칸 올립니다'])
     if (s.exit_day && s.exit_time) steps.push(['시간 청산', dotted(s.exit_day) + ' ' + s.exit_time + '에 남은 주식을 모두 팝니다'])
@@ -471,7 +474,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               </div>
               <div>
                 <dt>시간 청산</dt>
-                <dd>{plan.hold_days ? '진입 ' + plan.hold_days + '거래일 뒤 ' + plan.exit_time : plan.exit_time}</dd>
+                <dd>{plan.close_stop_sell_pct ? '시간 청산 없음' : plan.hold_days ? '진입 ' + plan.hold_days + '거래일 뒤 ' + plan.exit_time : plan.exit_time}</dd>
               </div>
               <div>
                 <dt>진입일</dt>

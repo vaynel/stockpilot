@@ -37,6 +37,10 @@ def test_live_stop_sells_once_then_rearms_after_recovery(desk, signed_in, fake, 
     assert signed_in.put(path, json=payload).status_code == 200
     close(db, account, friday.replace(hour=18), 11, 9000)
     plan = db.scalar(select(TradePlan).where(TradePlan.account_id == account.account_id))
+    from app.routers.trading import schedule
+    assert schedule(db, plan, None)["exit_day"] is None
+    record = signed_in.get(f"/api/trading/plans/{plan.plan_id}")
+    assert record.status_code == 200 and record.json()["close_stop_sell_pct"] == 50
     bars = Bars(flat_day(MONDAY.date(), price=9000))
     account.auto_sell_enabled = False
     db.commit()

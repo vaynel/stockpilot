@@ -35,6 +35,7 @@ interface PlanRecord extends PlanRow {
   stop_pct: number
   trail_pct: number
   exit_time: string
+  close_stop_sell_pct?: number | null
   hold_days: number
   avg_entry_krw: number | null
   avg_exit_krw: number | null
@@ -563,7 +564,7 @@ export function PlanDecision({ params }: { params: URLSearchParams }) {
               ['건너뛴 까닭', plan.skip_reason ? reasonName(plan.skip_reason) : none],
               ['ATR 비율', plan.atr_pct === null ? none : Number(plan.atr_pct).toFixed(2) + '%'],
               ['손절 폭과 추적 폭', Number(plan.stop_pct).toFixed(2) + '%, ' + Number(plan.trail_pct).toFixed(2) + '%'],
-              ['청산 시각', plan.hold_days ? plan.hold_days + '거래일 뒤 ' + plan.exit_time : '당일 ' + plan.exit_time],
+              ['청산 시각', plan.close_stop_sell_pct ? '마감 손절 신호 후 다음 정규장' : plan.hold_days ? plan.hold_days + '거래일 뒤 ' + plan.exit_time : '당일 ' + plan.exit_time],
               ['배정 예산', money(plan.budget_krw)],
             ]}
           />

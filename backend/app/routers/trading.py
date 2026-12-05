@@ -78,14 +78,14 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
         "breakeven_from_krw": round(entry * (1 + be / 100)) if entry and be > 0 else None,
         "step2_from_krw": round(entry * (1 + step2 / 100)) if entry and step2 > 0 else None, "step2_trail_pct": step2_trail if step2 > 0 else None,
         "guard_floor_krw": guard_floor, "guard_next_krw": guard_next,
-        "exit_day": None if plan.profit_guard else last_day(db, plan.trade_date, plan.hold_days), "exit_time": None if plan.profit_guard else plan.exit_time,
+        "exit_day": None if plan.profit_guard or plan.close_stop else last_day(db, plan.trade_date, plan.hold_days), "exit_time": None if plan.profit_guard or plan.close_stop else plan.exit_time,
     }
 
 
 def plan_body(plan: TradePlan, db: Session | None = None, prices: dict | None = None) -> dict:
     return {**({"schedule": schedule(db, plan, (prices or {}).get(plan.symbol))} if db is not None else {}),"plan_id": str(plan.plan_id), "account_id": str(plan.account_id), "trade_date": plan.trade_date, "symbol": plan.symbol, "name": plan.name or plan.symbol,
             "state": plan.state, "close_reason": plan.close_reason, "held_qty": plan.held_qty, "avg_entry_krw": plan.avg_entry_krw, "bought_krw": plan.bought_krw, "sold_krw": plan.sold_krw,
-            "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days, "profit_guard": plan.profit_guard, "created_at": plan.created_at, "closed_at": plan.closed_at,
+            "stop_pct": plan.stop_pct, "trail_pct": plan.trail_pct, "exit_time": plan.exit_time, "hold_days": plan.hold_days, "close_stop_sell_pct": (plan.close_stop or {}).get("sell_pct"), "profit_guard": plan.profit_guard, "created_at": plan.created_at, "closed_at": plan.closed_at,
             "orders": [{"intent_id": str(i.intent_id), "purpose": i.purpose, "side": i.side, "qty": i.qty, "limit_price_krw": i.limit_price_krw, "status": i.status,
                         "hold_reason": i.hold_reason, "reason": i.reason, "broker_order_no": i.broker_order_no, "filled_qty": i.applied_qty, "order_id": str(i.order_id) if i.order_id else None}
                        for i in plan.intents],
