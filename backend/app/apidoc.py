@@ -118,6 +118,8 @@ R = {
                                      "마지막 읽기가 실패했으면 `sync_error`에 오류가 있고, 차이는 마지막으로 성공한 잔고를 기준으로 그대로 보인다.",
                                      "`account_id`로 계좌 하나만 본다. 현금은 견주지 않는다. 계획은 현금을 따로 적지 않는다."]),
     "PUT /trading/control": ("모든 자동 주문을 멈추거나, 멈춤을 푼다.", "`GET /trading`과 같다", ["멈춤을 풀어도 그것만으로는 주문이 나가지 않는다. 계좌마다 스위치가 따로 있다.", "감사 로그에 남는다."]),
+    "GET /trading/close-stops/{account_id}/{symbol}": ("보유 종목의 마감 손절 실주문 설정을 조회한다.", "사용 여부, 손절 하락률, 매도 비율, 주문 가능 상태와 최근 신호", []),
+    "PUT /trading/close-stops/{account_id}/{symbol}": ("보유 종목의 마감 손절 실주문을 켜거나 끈다.", "저장한 설정과 최근 주문 상태", ["활성화 후의 마감 잔고를 사용한다. 다음 정규장에서 매도 비율을 적용하며 1주 미만은 버린다."]),
     "GET /trading/guards": ("보유 종목에 켜 둔 계단식 수익 보전 목록이다.", "`guards[]`: `plan_id`, `account_id`, `account_alias`, `orders_supported`, `auto_sell_enabled`, `symbol`, `name`, `state`, `held_qty`, `avg_entry_krw`, `highest_krw`, `stop_pct`, `profit_guard`, `active_floor_krw`, `active_sell_pct`, `next_trigger_krw`, `updated_at`",
                             ["`symbol`이나 `account_id`로 좁힐 수 있다.", "계좌에 없는 `account_id`는 `404 account_not_found`다."]),
     "PUT /trading/guards/{account_id}/{symbol}": ("보유 종목에 계단식 수익 보전을 켜거나 단계와 매도 비중을 바꾼다.", "설정한 수익 보전 한 건",

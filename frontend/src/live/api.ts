@@ -89,6 +89,8 @@ const messages: Record<string, string> = {
   assignment_not_found: '배정을 찾을 수 없습니다.',
   position_not_found: '이 계좌의 최신 잔고에서 보유 종목을 찾지 못했습니다. 잔고를 새로 확인한 뒤 다시 시도하세요.',
   invalid_guard_steps: '단계 설정을 다시 확인하세요. 도달 수익률은 안전선보다 커야 하고, 단계마다 서로 달라야 합니다.',
+  close_stop_conflict: '이 계좌의 같은 종목을 다른 매매 계획이 관리하고 있습니다. 자동매매 운용에서 진행 중인 계획을 확인하세요.',
+  close_stop_exiting: '접수 중인 매도 주문이 끝난 뒤 설정을 변경할 수 있습니다.',
   guard_exiting: '이미 매도 주문이 진행 중이라 수익 보전 설정을 바꿀 수 없습니다.',
   guard_not_found: '켜 둔 수익 보전 설정이 없습니다.',
   broker_orders_unsupported: '이 증권사 계좌는 아직 자동 주문을 지원하지 않습니다.',

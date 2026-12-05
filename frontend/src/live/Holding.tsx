@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { Tabs } from '../workspace/Tabs'
+import { HoldingCloseStop } from './HoldingCloseStop'
 import { HoldingPaperStop } from './HoldingPaperStop'
 import { HoldingFills } from './HoldingFills'
 import { DataTable } from '../strategy/Table'
@@ -77,7 +78,7 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
   const profit = position ? Number(position.valuation_pnl_krw) : 0
   const paid = position ? Number(position.value_krw) - profit : 0
   const visibleDays = (history?.days ?? []).filter(d => d.date >= active.start && d.date <= active.end)
-  const views = ['체결 내역', '일별 손익', '계좌별 보유', '손절 모의운용']
+  const views = ['체결 내역', '일별 손익', '계좌별 보유', '손절 실주문', '손절 모의운용']
   const profits = visibleDays.map(d => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) }))
   return (
     <section className="card portfolio-card holding-detail" aria-label={name + ' 보유 상세'}>
@@ -123,6 +124,14 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
       <section className="hd-records" aria-label="내역">
         <h3>내역</h3>
         <Tabs label="내역 보기" views={views.map(label => ({ label, selected: label === tab, select: () => setTab(label) }))} />
+        {tab === '손절 실주문' && <>
+          {!lots.some(lot => lot.account.environment === 'real') && <p>현재 이 종목을 보유한 실계좌가 없습니다.</p>}
+          {accounts.filter(a => a.environment === 'real').map(account => {
+            const lot = lots.find(item => item.account.account_id === account.account_id)
+            return <HoldingCloseStop key={account.account_id + ':' + symbol} accountId={account.account_id}
+              alias={account.account_alias} symbol={symbol} qty={lot?.p.position_qty ?? 0} basis={Number(lot?.p.avg_price_krw ?? 0)} />
+          })}
+        </>}
         {tab === '손절 모의운용' && <HoldingPaperStop symbol={symbol} scope={scope} />}
         {tab === '체결 내역' && <>
           <HoldingFills symbol={symbol} scope={scope} start={active.start} end={active.end} />

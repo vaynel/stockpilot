@@ -23,7 +23,7 @@ from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..models import Account, AccountStop, AccountTradingSetting, Fill, Order, OrderIntent, Stock, StrategyAssignment, TradePlan, TradePlanEvent, TradingControl
 from ..security import decrypt_json
-from . import sizing
+from . import close_stop, sizing
 
 OPEN_STATES = ("waiting", "entering", "holding", "exiting")
 # An intent still `sending` after this long was cut off mid-call. It is treated as unknown.
@@ -130,6 +130,10 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
             return "drop", "entry_expired"
         if plan.assignment_id and not db.get(StrategyAssignment, plan.assignment_id, populate_existing=True).enabled:
             return "drop", "assignment_off"
+    if intent.reason == close_stop.REASON:
+        verdict = close_stop.send_check(db, plan, intent, now())
+        if verdict:
+            return verdict
     if control(db).halted:
         return "hold", "halted"
     if not entry and intent.reason != "manual" and not account.auto_sell_enabled:
@@ -229,6 +233,9 @@ def send(db: Session, intent_id: int) -> str:
         if intent.hold_reason != reason:
             event(db, plan, "order_held", purpose=intent.purpose, reason=reason)
         intent.status, intent.hold_reason = ("held", reason) if action == "hold" else ("cancelled", reason)
+        if (reason == "close_stop_expired" and plan.close_stop and plan.state == "holding"
+                and plan.close_stop.get("order_day") == today().isoformat()):
+            plan.close_stop = {**plan.close_stop, "pending": True}
         if action == "close":
             close(db, plan, "refused")
         db.commit()
@@ -337,7 +344,7 @@ def reconcile(db: Session, account: Account) -> None:
             event(db, plan, "order_not_found", purpose=intent.purpose)
             if intent.purpose == "entry" and plan.state == "waiting":
                 close(db, plan, "expired")
-        elif intent.purpose == "exit" and intent.sent_at < now() - UNKNOWN_TIMEOUT and intent.absent_count >= ABSENT_READINGS:
+        elif intent.purpose == "exit" and intent.reason != close_stop.REASON and intent.sent_at < now() - UNKNOWN_TIMEOUT and intent.absent_count >= ABSENT_READINGS:
             intent.status, intent.hold_reason, intent.sent_at, intent.absent_count = "held", "not_found_at_broker", None, 0
             event(db, plan, "order_not_found", purpose=intent.purpose)
     db.commit()
@@ -384,6 +391,11 @@ def apply_fills(db: Session, account: Account) -> None:
             # Part of the entry filled. The plan holds that much and the rest is withdrawn.
             cancel(db, intent)
         if finished:
+            if (intent.reason == close_stop.REASON and plan.close_stop and order.status != "expired"
+                    and intent.cancel_requested_at and order.filled_qty < order.order_qty
+                    and plan.close_stop.get("order_day") == today().isoformat()):
+                # A confirmed cancellation releases the unfilled part. Size it again from actual fills.
+                plan.close_stop = {**plan.close_stop, "pending": True, "retry_left": intent.qty - intent.applied_qty}
             intent.status = "done"
             if intent.purpose == "entry" and plan.state == "entering" and plan.held_qty == 0:
                 close(db, plan, "unfilled")

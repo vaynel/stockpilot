@@ -30,7 +30,7 @@ from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import common as sb
-from . import executor, planner, sizing
+from . import close_stop, executor, planner, sizing
 from .ticks import floor_price
 
 # The watcher works from just before the open to just after the close. The collector covers the rest of the day.
@@ -145,13 +145,19 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
             executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
         # Holding protection plans (`profit_guard`) stay open across days without a forced time exit.
-        last_day = False if plan.profit_guard else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
+        last_day = False if plan.profit_guard or plan.close_stop else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
         exit_slot = closing if last_day else SLOTS + 1
         if not last_day and plan.version_id and local.date() > plan.trade_date:
             early = _market_off_exit_slot(db, plan, feed_)
             if early is not None:
                 exit_slot = early
-        _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
+        if plan.profit_guard or not plan.close_stop:
+            _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
+        if plan.close_stop and tradable:
+            executor._lock(db, plan.account_id)
+            db.refresh(plan)
+            if plan.state == "holding" and plan.close_stop and not has_active(db, plan, "exit"):
+                close_stop.advance(db, plan, day, last, moment, EXIT_DISCOUNT)
         if last_day and not tradable:
             _warn(db, plan, f"left_over:{local.date()}", "마감 뒤에도 팔지 못한 주식이 남았습니다. 증권사 앱에서 직접 확인하세요.")
     elif plan.state == "exiting":

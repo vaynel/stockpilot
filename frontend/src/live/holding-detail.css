@@ -104,3 +104,4 @@
 .hd-paper-ratio-controls input { width: 6rem; min-height: 44px; padding-inline: 10px; }
 .hd-paper-ratio-controls button { min-height: 44px; padding-inline: 16px; }
 .hd-paper-ratio [role="status"]:empty { display: none; }
+.hd-close-stop .hd-paper-ratio > input { width: 8rem; min-height: 44px; padding-inline: 10px; }

@@ -6,9 +6,9 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-05 |
-| 기준 커밋 | `ca7684f` |
+| 기준 커밋 | `8ad2bae` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 112개 |
+| 경로의 수 | 114개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -160,6 +160,8 @@
 | GET | [`/api/trading/guards`](#get-apitradingguards) | 보유 종목에 켜 둔 계단식 수익 보전 목록이다 |
 | PUT | [`/api/trading/guards/{account_id}/{symbol}`](#put-apitradingguardsaccount_idsymbol) | 보유 종목에 계단식 수익 보전을 켜거나 단계와 매도 비중을 바꾼다 |
 | DELETE | [`/api/trading/guards/{account_id}/{symbol}`](#delete-apitradingguardsaccount_idsymbol) | 보유 종목의 계단식 수익 보전을 끈다 |
+| GET | [`/api/trading/close-stops/{account_id}/{symbol}`](#get-apitradingclose-stopsaccount_idsymbol) | 보유 종목의 마감 손절 실주문 설정을 조회한다 |
+| PUT | [`/api/trading/close-stops/{account_id}/{symbol}`](#put-apitradingclose-stopsaccount_idsymbol) | 보유 종목의 마감 손절 실주문을 켜거나 끈다 |
 | GET | [`/api/audit`](#get-apiaudit) | 감사 로그 관리자만 자신의 기록을 조회한다 |
 | GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 감사 로그 관리자가 기록 한 건을 조회한다 |
 | GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근 알림을 조회한다 |
@@ -1434,6 +1436,34 @@
 - **오류**: `404 guard_not_found`, `409 guard_exiting`, `404 account_not_found`
 - 켜 둔 수익 보전이 없으면 `404 guard_not_found`, 매도 주문이 진행 중이면 `409 guard_exiting`이다.
 - 감사 로그에 남는다.
+
+### GET /api/trading/close-stops/{account_id}/{symbol}
+
+보유 종목의 마감 손절 실주문 설정을 조회한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `symbol` | 경로 | string | 필수 | |
+
+- **응답** `200` (성공): 사용 여부, 손절 하락률, 매도 비율, 주문 가능 상태와 최근 신호
+- **오류**: `404 account_not_found`
+
+### PUT /api/trading/close-stops/{account_id}/{symbol}
+
+보유 종목의 마감 손절 실주문을 켜거나 끈다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `account_id` | 경로 | string | 필수 | |
+| `symbol` | 경로 | string | 필수 | |
+| `enabled` | 본문 | boolean | 필수 |  |
+| `loss_pct` | 본문 | number, string | 선택 |  |
+| `sell_pct` | 본문 | integer | 선택 |  |
+
+- **응답** `200` (성공): 저장한 설정과 최근 주문 상태
+- **오류**: `422 invalid_input`, `404 position_not_found`, `409 close_stop_conflict`, `409 close_stop_exiting`, `404 account_not_found`
+- 활성화 후의 마감 잔고를 사용한다. 다음 정규장에서 매도 비율을 적용하며 1주 미만은 버린다.
 
 ## 알림과 기록
 

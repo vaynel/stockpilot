@@ -188,7 +188,7 @@ interface Version {
 }
 
 export const stateNames = { waiting: '진입 대기', entering: '진입 주문 중', holding: '보유', exiting: '청산 주문 중', closed: '종료' } as const
-export const closeNames: Record<string, string> = { expired: '신호 없이 마감', unfilled: '진입 미체결', stop: '손절', trail: '추적 청산', time: '시간 청산', manual: '직접 종료', refused: '주문 불가', chase: '추격 상한 초과', size: '한 주도 못 삼' }
+export const closeNames: Record<string, string> = { close_stop: '마감 손절', expired: '신호 없이 마감', unfilled: '진입 미체결', stop: '손절', trail: '추적 청산', time: '시간 청산', manual: '직접 종료', refused: '주문 불가', chase: '추격 상한 초과', size: '한 주도 못 삼' }
 // Why an order was held back or refused, in the investor's words.
 const holdNames: Record<string, string> = {
   halted: '전체 정지 중',

@@ -5,11 +5,13 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, null, select
 from sqlalchemy.orm import Session
 
 from .. import audit, brokers, sync
 from ..auth import current_user, now
+from ..brokers.base import KST
+from ..config import settings
 from ..db import get_db
 from ..errors import ApiError
 from ..backtest import service
@@ -561,7 +563,8 @@ def set_guard(account_id: str, symbol: str, body: GuardInput, user: User = Depen
     qty = int(pos.position_qty)
     cost_krw = entry_krw * qty
 
-    existing = _open_guard(db, account.account_id, code)
+    executor._lock(db, account.account_id)
+    existing = _open_guard(db, account.account_id, code) or _live_stop_plan(db, account.account_id, code)
     if existing:
         if existing.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == existing.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
             raise ApiError(409, "guard_exiting", "symbol")
@@ -606,12 +609,117 @@ def set_guard(account_id: str, symbol: str, body: GuardInput, user: User = Depen
 @router.delete("/trading/guards/{account_id}/{symbol}", status_code=204)
 def remove_guard(account_id: str, symbol: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     account = owned(db, user, account_id)
+    executor._lock(db, account.account_id)
     plan = _open_guard(db, account.account_id, symbol.strip())
     if not plan:
         raise ApiError(404, "guard_not_found", "symbol")
     if plan.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
         raise ApiError(409, "guard_exiting", "symbol")
-    executor.close(db, plan, "manual")
+    if plan.close_stop:
+        plan.profit_guard = null()
+        plan.stop_pct = 0
+    else:
+        executor.close(db, plan, "manual")
     audit.record(db, action="trading.guard_delete", outcome="succeeded", user_id=user.user_id, target_type="trade_plan",
                  target_id=str(plan.plan_id), account_id=account.account_id, changes={"symbol": [plan.symbol, None]})
     db.commit()
+
+
+class CloseStopInput(BaseModel):
+    enabled: bool = Field(strict=True, description="이 계좌와 종목의 마감 손절 실주문을 사용한다")
+    loss_pct: Decimal | None = Field(default=None, gt=0, lt=100, decimal_places=2, description="마감 평단 대비 하락률 (%)")
+    sell_pct: int | None = Field(default=None, strict=True, ge=1, le=100, description="신호 수량 중 매도할 비율 (%)")
+
+
+class CloseStopView(BaseModel):
+    enabled: bool
+    loss_pct: Decimal | None
+    sell_pct: int | None
+    auto_sell_enabled: bool
+    connected: bool
+    orders_supported: bool
+    halted: bool
+    signal_date: date | None
+    target_qty: int | None
+    order_status: str | None
+    filled_qty: int
+
+
+def _live_stop_plan(db, account_id, symbol):
+    return db.scalar(select(TradePlan).where(TradePlan.account_id == account_id, TradePlan.symbol == symbol,
+        TradePlan.state.in_(executor.OPEN_STATES), TradePlan.close_stop.is_not(None)))
+
+
+def _close_stop_view(db, account, plan):
+    rule = plan.close_stop if plan and plan.close_stop else {}
+    attempts = []
+    status = None
+    if rule.get("signal_date"):
+        attempts = db.scalars(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id,
+            OrderIntent.reason == "close_stop", OrderIntent.created_at > datetime.fromisoformat(rule["snapshot_at"]))
+            .order_by(OrderIntent.intent_id)).all()
+        status = "pending" if rule.get("pending") else "skipped"
+        if attempts and not rule.get("pending"):
+            status = attempts[-1].status
+    return CloseStopView(enabled=bool(rule), loss_pct=rule.get("loss_pct", settings().paper_stop_loss_pct), sell_pct=rule.get("sell_pct"),
+        auto_sell_enabled=account.auto_sell_enabled, connected=account.connection_status == "connected",
+        orders_supported=brokers.orders_blocked(account.broker) is None,
+        halted=executor.control(db).halted, signal_date=rule.get("signal_date"), target_qty=rule.get("target_qty"),
+        order_status=status,
+        filled_qty=sum(a.applied_qty for a in attempts))
+
+
+@router.get("/trading/close-stops/{account_id}/{symbol}", response_model=CloseStopView)
+def get_close_stop(account_id: str, symbol: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = owned(db, user, account_id)
+    return _close_stop_view(db, account, _live_stop_plan(db, account.account_id, symbol))
+
+
+@router.put("/trading/close-stops/{account_id}/{symbol}", response_model=CloseStopView)
+def set_close_stop(account_id: str, symbol: str, body: CloseStopInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    account = owned(db, user, account_id)
+    executor._lock(db, account.account_id)
+    plan = _live_stop_plan(db, account.account_id, symbol)
+    before = plan.close_stop if plan else None
+    if body.enabled:
+        if account.environment != "real" or body.loss_pct is None or body.sell_pct is None:
+            raise ApiError(422, "invalid_input")
+        if before and Decimal(before["loss_pct"]) == body.loss_pct and before["sell_pct"] == body.sell_pct:
+            return _close_stop_view(db, account, plan)
+        snapshot = sync.latest_snapshot(db, account.account_id)
+        pos = next((p for p in snapshot.positions if p.symbol == symbol and p.position_qty > 0), None) if snapshot else None
+        if not pos or pos.avg_price_krw <= 0:
+            raise ApiError(404, "position_not_found", "symbol")
+        plans = db.scalars(select(TradePlan).where(TradePlan.account_id == account.account_id,
+            TradePlan.symbol == symbol, TradePlan.state.in_(executor.OPEN_STATES))).all()
+        if any(p is not plan and not p.profit_guard for p in plans) or len(plans) > 1:
+            raise ApiError(409, "close_stop_conflict", "symbol")
+        plan = plan or next(iter(plans), None)
+        if not plan:
+            cost = pos.avg_price_krw * pos.position_qty
+            plan = TradePlan(account_id=account.account_id, trade_date=executor.today(), symbol=symbol, name=pos.name,
+                            state="holding", budget_krw=cost, bought_krw=cost, held_qty=pos.position_qty,
+                            avg_entry_krw=pos.avg_price_krw, highest_krw=max(pos.avg_price_krw, pos.price_krw),
+                            stop_pct=0, trail_pct=0)
+            db.add(plan)
+            db.flush()
+    if plan:
+        active = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id,
+            OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)))
+        if active and (active.reason != "close_stop" or active.status not in executor.UNSENT):
+            raise ApiError(409, "close_stop_exiting", "symbol")
+        if active:
+            active.status = "cancelled"
+        if body.enabled:
+            rule = {**(before or {}), "enabled_at": now().isoformat(), "loss_pct": str(body.loss_pct),
+                    "sell_pct": body.sell_pct, "pending": False}
+            plan.close_stop = rule
+        else:
+            plan.close_stop = None
+            if not plan.profit_guard:
+                executor.close(db, plan, "manual")
+        audit.record(db, action="trading.close_stop", outcome="succeeded", user_id=user.user_id,
+                     target_type="trade_plan", target_id=str(plan.plan_id), account_id=account.account_id,
+                     changes={"close_stop": [before, plan.close_stop]})
+        db.commit()
+    return _close_stop_view(db, account, plan)

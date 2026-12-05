@@ -3341,3 +3341,59 @@ test('관심종목의 최근 추이와 오늘 및 1주 등락률을 같은 행�
   await page.getByRole('combobox', { name: '관심 그룹' }).selectOption('1')
   await expect(page.getByRole('table', { name: '반도체 종목' }).getByText('-12.00%', { exact: true })).toBeVisible()
 })
+
+test('live close stop is opt-in per holding and shows the actual sale fraction', async ({ page }, testInfo) => {
+  const state = { user: 'investor', viewer: false, signupOpen: false, accounts: [] as Record<string, unknown>[] }
+  await serve(page, state)
+  let enabled = false
+  const writes: boolean[] = []
+  await page.route('**/api/trading/close-stops/1/005930', async route => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON()
+      enabled = body.enabled
+      writes.push(enabled)
+      expect(body).toEqual(enabled ? { enabled: true, loss_pct: '8', sell_pct: 40 } : { enabled: false })
+    }
+    await route.fulfill({ json: { enabled, loss_pct: enabled ? '8' : null, sell_pct: enabled ? 40 : null,
+      auto_sell_enabled: true, connected: true, orders_supported: true, halted: false, signal_date: null, target_qty: null, filled_qty: 0, order_status: null } })
+  })
+  await page.goto('/#/portfolio')
+  await page.evaluate(() => fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ account_alias: '예시 계좌', app_key: 'good-key', app_secret: 's', broker: 'kiwoom' }) }))
+  await page.goto('/#/portfolio?account=1&stock=005930')
+  await page.reload()
+  const tab = page.getByRole('button', { name: '손절 실주문', exact: true })
+  await tab.click()
+  const panel = page.getByRole('region', { name: '예시 계좌 마감 손절 실주문' })
+  const start = panel.getByRole('button', { name: '마감 손절 실주문 켜기' })
+  await panel.getByLabel('마감 손절 하락률 (%)').fill('8')
+  const share = panel.getByLabel('보유 수량 중 매도 비율 (%)')
+  await share.fill('101')
+  await expect(start).toBeDisabled()
+  await share.fill('40')
+  await expect(start).toBeEnabled()
+  expect(writes).toEqual([])
+  await start.press('Enter')
+  await expect(panel.getByRole('status')).toHaveText('실주문 설정을 저장했습니다.')
+  await page.reload()
+  await tab.click()
+  await expect(share).toHaveValue('40')
+  await expect(panel).toContainText('실주문 켜짐')
+  for (const width of testInfo.project.name === 'live-mobile' ? [390] : [768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    await panel.scrollIntoViewIfNeeded()
+    const bounds = await panel.boundingBox()
+    expect(bounds!.x).toBeGreaterThanOrEqual(0)
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+    expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBeTruthy()
+    await panel.screenshot({ path: testInfo.outputPath('실주문-' + width + '.png') })
+  }
+  await panel.getByRole('button', { name: '실주문 끄기' }).click()
+  await expect(panel).toContainText('실주문 꺼짐')
+  state.viewer = true
+  await page.reload()
+  await tab.click()
+  await expect(panel).toContainText('실주문 꺼짐')
+  await expect(share).toHaveCount(0)
+  expect(writes).toEqual([true, false])
+})
