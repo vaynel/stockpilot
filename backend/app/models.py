@@ -780,11 +780,32 @@ class SupplySnapshot(Base):
     taken_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
+class IntradayEstimate(Base):
+    """One stock's net buying by foreigners and institutions during one day, as the exchange's running estimate gave it.
+
+    Read from Korea Investment's per-stock estimate (HHPTJ04160200), the same numbers its supply ranking shows. It is
+    published five times a day and given for today only, so a day is read on that day. Shares, cumulative from the open.
+    """
+
+    __tablename__ = "intraday_estimates"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The time the estimate is published for, HHMM: 0930, 1000, 1120, 1320, 1430.
+    at: Mapped[str] = mapped_column(Text, primary_key=True)
+    foreign_qty: Mapped[int] = mapped_column(BigInteger)
+    institution_qty: Mapped[int] = mapped_column(BigInteger)
+    read_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class IntradayInvestor(Base):
     """One stock's net buying by kind of investor during one day, as Kiwoom's intraday chart (ka10064) gave it.
 
     Kiwoom gives the day only while it lasts and until the next one begins: a day that was not read then can not be
     read later. The numbers are the broker's running estimates in million won, cumulative from the open.
+
+    Only the parts of the institutions are used. Its institutions agree with the exchange's estimate, but its
+    foreigners do not: on 2026-12-08 they had the opposite sign of the estimate and of the close for Samsung Electronics
+    and SK hynix. They are kept as read and not shown.
     """
 
     __tablename__ = "intraday_investors"

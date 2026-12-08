@@ -39,6 +39,8 @@ class FakeBrokers:
         self.kiwoom_bars: dict[str, list[tuple]] = {}
         self.prices: dict[str, tuple[int, int]] = {}
         # Kiwoom ka10064 rows by symbol: (HHMMSS, foreign, institution) in million won.
+        # KIS per-stock estimates by symbol: (code of the time 1..5, foreign shares, institution shares).
+        self.estimates: dict[str, list[tuple[str, int, int]]] = {}
         self.intraday_investors: dict[str, list[tuple[str, int, int]]] = {}
         self.calls: list[tuple[str, str]] = []
         self.good_keys = {"good-key": "good-secret"}
@@ -179,6 +181,11 @@ class FakeBrokers:
             self.issued += 1
             return httpx.Response(200, json={"access_token": f"token-{self.issued}", "access_token_token_expired": "2099-12-31 23:59:59", "token_type": "Bearer", "expires_in": 86400})
         self.calls.append(("kis", request.headers.get("tr_id")))
+        if request.headers.get("tr_id") == "HHPTJ04160200" and self._token_ok(request):
+            # The per-stock estimate. `self.estimates[symbol]` holds (code of the time 1..5, foreign shares, institution shares).
+            rows = [{"bsop_hour_gb": code, "frgn_fake_ntby_qty": f"{f:018d}", "orgn_fake_ntby_qty": f"{o:018d}", "sum_fake_ntby_qty": f"{f + o:018d}"}
+                    for code, f, o in reversed(self.estimates.get(request.url.params["MKSC_SHRN_ISCD"], []))]
+            return httpx.Response(200, json={"rt_cd": "0", "msg_cd": "MCA00000", "output2": rows})
         if request.headers.get("tr_id") == "FHPTJ04400000" and self._token_ok(request):
             key = (request.url.params["FID_INPUT_ISCD"], request.url.params["FID_ETC_CLS_CODE"])
             return httpx.Response(200, json={"rt_cd": "0", "output": self.supply.get(key, [])})

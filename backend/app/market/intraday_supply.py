@@ -1,6 +1,14 @@
-"""Who bought a stock during the day: Kiwoom's intraday investor chart (ka10064), kept before it is gone.
+"""Who bought a stock during the day, kept before the brokers stop giving it.
 
-Kiwoom answers with today only, also after the close, until the next day begins. So a day is secured on that day:
+Two readings of the day, both given for today only:
+
+- The exchange's running estimate of foreigners and institutions, from Korea Investment (HHPTJ04160200, five times a
+  day, shares). It is the same estimate as the supply ranking and its direction agrees with the close. This is the
+  reading the screens use.
+- Kiwoom's intraday chart (ka10064), for the parts of the institutions: trusts, pension funds and the others, in
+  million won. Its institutions agree with the estimate. Its foreigners do not, and are not shown.
+
+A day is secured on that day:
 
 1. After the close (from 15:45), the collector reads every stock the investor follows: held, watched, planned, and the
    stocks of the day's supply ranking. A stock that failed is read again at the next run, until 20:10.
@@ -24,8 +32,9 @@ from ..auth import now
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import Account, IntradayInvestor, MarketDay, OrderIntent, PositionSnapshot, AccountSnapshot, SupplySnapshot, TradePlan, WatchItem
+from ..models import Account, AccountSnapshot, IntradayEstimate, IntradayInvestor, MarketDay, OrderIntent, PositionSnapshot, SupplySnapshot, TradePlan, WatchItem
 from ..security import decrypt_json
+from . import feed
 
 log = logging.getLogger(__name__)
 # The last estimate of the day comes at about 14:30. A reading after this time holds the whole day.
@@ -33,13 +42,21 @@ FINAL_FROM = time(15, 40)
 SECURE_FROM, SECURE_UNTIL = time(15, 45), time(20, 10)
 # During the market a stock read this recently is not read again for a screen.
 FRESH = timedelta(minutes=10)
-# Stocks one run of the collector reads at most. Kiwoom takes about four calls a second.
+# Stocks one run of the collector reads at most. Each stock is two calls, one to each broker.
 PER_RUN = 150
 AMOUNTS = tuple(brokers.BROKERS["kiwoom"].INVESTORS.values())
 
 
-def _api(db: Session):
-    """The client and token of the first connected Kiwoom account, or None: only Kiwoom has this chart."""
+class Readers:
+    """The two clients with their tokens, found once for a run. Either may be missing."""
+
+    def __init__(self, db: Session):
+        self.estimate = feed.quote_api(db, "investor_estimate")
+        self.parts = _kiwoom(db)
+
+
+def _kiwoom(db: Session):
+    """The client and token of the first connected Kiwoom account, or None: only Kiwoom has the intraday chart."""
     account = db.scalar(select(Account).where(Account.broker == "kiwoom", Account.connection_status == "connected").order_by(Account.account_id))
     if not account or not account.credential:
         return None
@@ -50,17 +67,21 @@ def _api(db: Session):
     return api, sync._token(db, account, secret, api)
 
 
-def store(db: Session, day: date, symbol: str, rows: list[dict]) -> int:
+def _upsert(db: Session, model, columns: tuple[str, ...], day: date, symbol: str, rows: list[dict]) -> int:
     if not rows:
         return 0
     # The time of the reading is the app's clock, so that "read after the last estimate" means the same everywhere.
-    statement = insert(IntradayInvestor).values([{"trade_date": day, "symbol": symbol, "read_at": now(), **row} for row in rows])
-    db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "symbol", "at"], set_={c: statement.excluded[c] for c in (*AMOUNTS, "read_at")}))
+    statement = insert(model).values([{"trade_date": day, "symbol": symbol, "read_at": now(), **row} for row in rows])
+    db.execute(statement.on_conflict_do_update(index_elements=["trade_date", "symbol", "at"], set_={c: statement.excluded[c] for c in (*columns, "read_at")}))
     db.commit()
     return len(rows)
 
 
-def series(db: Session, symbol: str, day: date) -> list[IntradayInvestor]:
+def estimates(db: Session, symbol: str, day: date) -> list[IntradayEstimate]:
+    return list(db.scalars(select(IntradayEstimate).where(IntradayEstimate.trade_date == day, IntradayEstimate.symbol == symbol).order_by(IntradayEstimate.at)))
+
+
+def parts(db: Session, symbol: str, day: date) -> list[IntradayInvestor]:
     return list(db.scalars(select(IntradayInvestor).where(IntradayInvestor.trade_date == day, IntradayInvestor.symbol == symbol).order_by(IntradayInvestor.at)))
 
 
@@ -69,29 +90,40 @@ def final(moment: datetime) -> bool:
 
 
 def secured(db: Session, day: date) -> set[str]:
-    """Stocks of the day read after the last estimate: nothing more will come for them."""
+    """Stocks of the day whose estimate was read after the last one was published: nothing more will come for them."""
     after = datetime.combine(day, FINAL_FROM, KST)
-    return set(db.scalars(select(IntradayInvestor.symbol).where(IntradayInvestor.trade_date == day, IntradayInvestor.read_at >= after).distinct()))
+    return set(db.scalars(select(IntradayEstimate.symbol).where(IntradayEstimate.trade_date == day, IntradayEstimate.read_at >= after).distinct()))
 
 
-def read_one(db: Session, symbol: str, day: date, api=None) -> int:
-    """Reads one stock of today and stores it. 0 when Kiwoom is not connected or had nothing."""
-    pair = api or _api(db)
-    if not pair:
-        return 0
-    client, token = pair
-    return store(db, day, symbol, client.intraday_investors(token, symbol))
+def read_one(db: Session, symbol: str, day: date, readers: Readers | None = None) -> int:
+    """Reads one stock of today from both brokers and stores it. Returns the number of estimates stored.
+
+    The parts from Kiwoom are an extra: a failure there is logged and the estimate is kept.
+    """
+    readers = readers or Readers(db)
+    stored = 0
+    if readers.estimate:
+        client, token = readers.estimate
+        stored = _upsert(db, IntradayEstimate, ("foreign_qty", "institution_qty"), day, symbol, client.investor_estimate(token, symbol))
+    if readers.parts:
+        client, token = readers.parts
+        try:
+            _upsert(db, IntradayInvestor, AMOUNTS, day, symbol, client.intraday_investors(token, symbol))
+        except BrokerError as error:
+            db.rollback()
+            log.warning("parts of the institutions of %s were not read: %s", symbol, error.code)
+    return stored
 
 
 def ensure(db: Session, symbol: str, day: date, moment: datetime | None = None) -> dict:
     """The day of one stock, read now if it is today and what is stored may be missing a later estimate.
 
-    Returns {"rows", "source", "complete"}: source is kiwoom when there are rows, none otherwise. complete is true
-    when the rows hold the whole day. A failure to read leaves what is stored.
+    Returns {"estimates", "parts", "complete"}. complete is true when the estimates hold the whole day. A failure to
+    read leaves what is stored.
     """
     moment = moment or now()
     today = moment.astimezone(KST).date()
-    rows = series(db, symbol, day)
+    rows = estimates(db, symbol, day)
     if day == today:
         last = max((r.read_at for r in rows), default=None)
         stale = not rows or (final(moment) and last < datetime.combine(day, FINAL_FROM, KST)) or (not final(moment) and last < moment - FRESH)
@@ -100,10 +132,10 @@ def ensure(db: Session, symbol: str, day: date, moment: datetime | None = None) 
                 read_one(db, symbol, day)
             except BrokerError as error:
                 db.rollback()
-                log.warning("intraday investors of %s were not read: %s", symbol, error.code)
-            rows = series(db, symbol, day)
+                log.warning("the estimate of %s was not read: %s", symbol, error.code)
+            rows = estimates(db, symbol, day)
     complete = bool(rows) and (day < today or max(r.read_at for r in rows) >= datetime.combine(day, FINAL_FROM, KST))
-    return {"rows": rows, "source": "kiwoom" if rows else "none", "complete": complete}
+    return {"estimates": rows, "parts": parts(db, symbol, day), "complete": complete}
 
 
 def targets(db: Session, day: date) -> list[str]:
@@ -124,12 +156,14 @@ def secure(db: Session, day: date, symbols: list[str], limit: int = PER_RUN) -> 
     """Reads the stocks of the day not yet read after the last estimate, at most `limit` of them."""
     count = {"read": 0, "failed": 0, "left": 0}
     todo = [s for s in symbols if s not in secured(db, day)]
-    pair = _api(db) if todo else None
-    if todo and not pair:
-        return {**count, "left": len(todo), "no_kiwoom": 1}
+    if not todo:
+        return count
+    readers = Readers(db)
+    if not readers.estimate:
+        return {**count, "left": len(todo), "no_broker": 1}
     for symbol in todo[:limit]:
         try:
-            read_one(db, symbol, day, pair)
+            read_one(db, symbol, day, readers)
             count["read"] += 1
         except BrokerError:
             db.rollback()
@@ -145,7 +179,7 @@ def collect_due(db: Session, moment: datetime) -> dict[str, int] | None:
     if local.weekday() >= 5 or (known and not known.is_open) or not SECURE_FROM <= local.time() <= SECURE_UNTIL:
         return None
     done = secure(db, local.date(), targets(db, local.date()))
-    return done if done["read"] or done["failed"] or done.get("no_kiwoom") else None
+    return done if done["read"] or done["failed"] or done.get("no_broker") else None
 
 
 def main() -> None:
@@ -155,7 +189,7 @@ def main() -> None:
     with session_factory()() as db:
         day = now().astimezone(KST).date()
         if args.symbol:
-            print(args.symbol, read_one(db, args.symbol, day), "readings")
+            print(args.symbol, read_one(db, args.symbol, day), "estimates")
         else:
             print(secure(db, day, targets(db, day), limit=10_000))
 

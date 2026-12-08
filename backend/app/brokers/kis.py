@@ -334,6 +334,20 @@ class Kis:
                  "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn")}
                 for r in self._quote(token, "foreign-institution-total", "FHPTJ04400000", params).get("output") or [] if str(r.get("mksc_shrn_iscd", "")).strip()]
 
+    # The five times of day of the estimate, by the code the broker gives them.
+    ESTIMATE_TIMES = {"1": "0930", "2": "1000", "3": "1120", "4": "1320", "5": "1430"}
+
+    def investor_estimate(self, token: str, symbol: str) -> list[dict]:
+        """What foreigners and institutions had bought of one stock today at each time the estimate was published (HHPTJ04160200).
+
+        Shares, cumulative from the open. The same estimate as `supply_ranking`, for any stock. Today only: there is no day to ask for.
+        """
+        number = lambda row, key: int(float(str(row.get(key) or "0").strip() or 0))  # noqa: E731
+        rows = self._quote(token, "investor-trend-estimate", "HHPTJ04160200", {"MKSC_SHRN_ISCD": symbol}).get("output2") or []
+        found = [{"at": self.ESTIMATE_TIMES[str(r.get("bsop_hour_gb", "")).strip()], "foreign_qty": number(r, "frgn_fake_ntby_qty"), "institution_qty": number(r, "orgn_fake_ntby_qty")}
+                 for r in rows if str(r.get("bsop_hour_gb", "")).strip() in self.ESTIMATE_TIMES]
+        return sorted(found, key=lambda r: r["at"])
+
     def investor_daily(self, token: str, symbol: str, until: date) -> list[dict]:
         """Net buying of foreigners and institutions in one stock by day: the 30 trading days up to `until`, newest first. Amounts are in million won."""
         params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol, "FID_INPUT_DATE_1": until.strftime("%Y%m%d"), "FID_ORG_ADJ_PRC": "", "FID_ETC_CLS_CODE": ""}
