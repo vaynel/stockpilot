@@ -1,19 +1,20 @@
-"""Standalone asyncio daemon for real-time WebSocket ETF ORB daytrading.
+"""Standalone asyncio daemon for multi-strategy real-time WebSocket daytrading.
 
 Runs as `stockpilot-daytrader.service`:
     ./run.sh python -m app.realtime.runner
 
-Reads `daytrade_configs` every 5 seconds. Outside market hours (08:55..15:35 KST) it refreshes
-baseline watchlist previews and stays `idle`. During market hours when `enabled = True`, it
-connects to KIS WebSocket (`H0STCNT0`), evaluates every tick in `OrBreakoutEngine`, writes
-heartbeats and per-symbol states into `daytrade_sessions`, logs signals and measured slippage
-into `daytrade_events`, and in `live` mode routes orders through `executor.py`.
+Reads the master switch (`daytrade_configs`) AND all enabled `ws_daytrade` rows in
+`strategy_assignments` every 5 seconds. Each active daytrade assignment runs its own
+in-memory strategy engine over the deduplicated KIS WebSocket tick stream (up to 40 symbols).
+In `shadow` mode, fills are simulated at live ask1/bid1 and recorded with real measured
+slippage (bp) and latency (ms). In `live` mode, orders go through `executor.py` guardrails.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import time
+from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta
 from decimal import Decimal
 
@@ -35,14 +36,14 @@ from ..models import (
     DaytradeSession,
     Stock,
     Strategy,
+    StrategyAssignment,
     StrategyVersion,
     TradePlan,
-    WatchGroup,
     WatchItem,
 )
 from ..security import decrypt_json
 from ..strategy import common as sb
-from ..trading import executor, planner
+from ..trading import executor, planner, sizing
 from ..trading.ticks import floor_price
 from .engine import OrBreakoutEngine, SignalEvent, SymbolBaseline
 from .kis_ws import MAX_SYMBOLS, KisWebSocketClient
@@ -55,7 +56,22 @@ FLUSH_INTERVAL = 2.0
 POLL_INTERVAL = 5.0
 
 
+@dataclass
+class ActiveAssignmentSpec:
+    assignment_id: int | None
+    account_id: int
+    version_id: int
+    strategy_name: str
+    version_no: int
+    params: dict
+    budget_krw: float
+    max_positions: int
+    symbols: list[str]
+
+
 def load_baselines(db: Session, symbols: list[str], params: dict, today: date) -> list[SymbolBaseline]:
+    if not symbols:
+        return []
     names = dict(db.execute(select(Stock.symbol, Stock.name).where(Stock.symbol.in_(symbols))).all())
     min_price = float(params.get("min_price_krw", 10000))
     min_tv = float(params.get("min_turnover_eok", 10.0))
@@ -132,6 +148,7 @@ def _save_session(
 
 def _record_and_dispatch(
     config: DaytradeConfig,
+    spec: ActiveAssignmentSpec,
     engine: OrBreakoutEngine,
     ev: SignalEvent,
     trade_date: date,
@@ -145,19 +162,20 @@ def _record_and_dispatch(
 
     fill_px = ev.quoted_price if ev.kind in ("entry", "exit") else None
     with session_factory()() as db:
-        if mode == "live" and ev.kind in ("entry", "exit") and config.account_id and config.version_id:
+        if mode == "live" and ev.kind in ("entry", "exit"):
             st = engine.states.get(ev.symbol)
             if ev.kind == "entry":
                 plan = TradePlan(
-                    account_id=config.account_id,
-                    version_id=config.version_id,
+                    account_id=spec.account_id,
+                    assignment_id=spec.assignment_id,
+                    version_id=spec.version_id,
                     trade_date=trade_date,
                     symbol=ev.symbol,
                     name=ev.name,
-                    budget_krw=Decimal(str(round(float(config.budget_krw) / max(1, config.max_positions)))),
+                    budget_krw=Decimal(str(round(spec.budget_krw / max(1, spec.max_positions)))),
                     stop_pct=Decimal(str(round(ev.stop_pct, 3))),
                     trail_pct=Decimal(str(round(ev.trail_pct, 3))),
-                    exit_time="15:20",
+                    exit_time=str(spec.params.get("exit_time", "15:20")),
                     hold_days=0,
                     line_price_krw=Decimal(str(ev.trigger_price)),
                     chase_limit_krw=Decimal(str(floor_price(ev.trigger_price * (1.0 + engine.chase_pct / 100.0)))),
@@ -202,64 +220,158 @@ def _record_and_dispatch(
         db.commit()
 
 
-def _load_active_setup() -> tuple[DaytradeConfig | None, Account | None, dict | None, list[str]]:
+def _load_active_setup() -> tuple[DaytradeConfig | None, Account | None, list[ActiveAssignmentSpec]]:
+    """Loads the user's master daytrade config, connected KIS account, and all enabled ws_daytrade assignments."""
     with session_factory()() as db:
         cfg = db.scalar(select(DaytradeConfig).order_by(DaytradeConfig.config_id).limit(1))
         if not cfg:
-            return None, None, None, []
-        account = db.get(Account, cfg.account_id) if cfg.account_id else None
-        if account:
-            _ = account.credential
-        version = db.get(StrategyVersion, cfg.version_id) if cfg.version_id else None
-        symbols: list[str] = []
-        if cfg.watch_group_id:
-            symbols = list(db.scalars(select(WatchItem.symbol).where(WatchItem.group_id == cfg.watch_group_id).order_by(WatchItem.symbol)))
+            return None, None, []
+
+        # Collect all enabled ws_daytrade assignments belonging to this owner.
+        rows = db.execute(
+            select(StrategyAssignment, StrategyVersion, Strategy, Account)
+            .join(StrategyVersion, StrategyAssignment.version_id == StrategyVersion.version_id)
+            .join(Strategy, StrategyVersion.strategy_id == Strategy.strategy_id)
+            .join(Account, StrategyAssignment.account_id == Account.account_id)
+            .where(Account.user_id == cfg.user_id, StrategyAssignment.enabled.is_(True))
+            .order_by(StrategyAssignment.assignment_id)
+        ).all()
+
+        specs: list[ActiveAssignmentSpec] = []
+        ws_account: Account | None = None
+        for assign, ver, strat, acct in rows:
+            mod = bt_service.STRATEGIES.get(strat.key)
+            if not mod or getattr(mod, "EXECUTION_MODE", "") != "ws_daytrade":
+                continue
+            if not assign.watch_group_id:
+                continue
+            syms = list(db.scalars(select(WatchItem.symbol).where(WatchItem.group_id == assign.watch_group_id).order_by(WatchItem.symbol)))
+            if not syms:
+                continue
+            if ws_account is None and acct.broker == "kis" and acct.connection_status == "connected" and acct.credential:
+                _ = acct.credential
+                ws_account = acct
+            specs.append(
+                ActiveAssignmentSpec(
+                    assignment_id=assign.assignment_id,
+                    account_id=assign.account_id,
+                    version_id=ver.version_id,
+                    strategy_name=strat.name,
+                    version_no=ver.version_no,
+                    params=dict(ver.params or {}),
+                    budget_krw=float(sizing.budget(db, assign)),
+                    max_positions=assign.max_positions,
+                    symbols=syms[:MAX_SYMBOLS],
+                )
+            )
+
+        # Fallback to single legacy DaytradeConfig fields only if no ws_daytrade assignment exists yet.
+        if not specs and cfg.account_id and cfg.version_id and cfg.watch_group_id:
+            ver = db.get(StrategyVersion, cfg.version_id)
+            strat = db.get(Strategy, ver.strategy_id) if ver else None
+            acct = db.get(Account, cfg.account_id)
+            syms = list(db.scalars(select(WatchItem.symbol).where(WatchItem.group_id == cfg.watch_group_id).order_by(WatchItem.symbol)))
+            if ver and strat and acct and syms:
+                if acct.broker == "kis" and acct.connection_status == "connected" and acct.credential:
+                    _ = acct.credential
+                    ws_account = acct
+                specs.append(
+                    ActiveAssignmentSpec(
+                        assignment_id=None,
+                        account_id=acct.account_id,
+                        version_id=ver.version_id,
+                        strategy_name=strat.name,
+                        version_no=ver.version_no,
+                        params=dict(ver.params or {}),
+                        budget_krw=float(cfg.budget_krw),
+                        max_positions=cfg.max_positions,
+                        symbols=syms[:MAX_SYMBOLS],
+                    )
+                )
+
+        if ws_account is None:
+            acct = db.scalar(
+                select(Account)
+                .where(Account.user_id == cfg.user_id, Account.broker == "kis", Account.connection_status == "connected")
+                .order_by(Account.account_id)
+                .limit(1)
+            )
+            if acct and acct.credential:
+                _ = acct.credential
+                ws_account = acct
+
         db.expunge_all()
-        return cfg, account, (dict(version.params) if version else None), symbols[:MAX_SYMBOLS]
+        return cfg, ws_account, specs
+
+
+def _combined_snapshot(pairs: list[tuple[ActiveAssignmentSpec, OrBreakoutEngine]]) -> list[dict]:
+    out: list[dict] = []
+    for _, eng in pairs:
+        out.extend(eng.snapshot())
+    return out
 
 
 async def run_forever() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    log.info("stockpilot-daytrader starting")
+    log.info("stockpilot-daytrader starting (multi-strategy)")
     cached_sig: tuple | None = None
-    engine: OrBreakoutEngine | None = None
+    engines: list[tuple[ActiveAssignmentSpec, OrBreakoutEngine]] = []
     backoff = 2.0
 
     while True:
         local = now().astimezone(KST)
         today = local.date()
-        cfg, account, params, symbols = _load_active_setup()
+        cfg, account, specs = _load_active_setup()
         if not cfg:
             await asyncio.sleep(POLL_INTERVAL)
             continue
 
-        sig = (today, cfg.version_id, cfg.watch_group_id, float(cfg.budget_krw), cfg.max_positions, tuple(symbols))
-        if params and symbols and sig != cached_sig:
+        sig = (
+            today,
+            tuple(
+                (s.assignment_id, s.version_id, s.budget_krw, s.max_positions, tuple(s.symbols))
+                for s in specs
+            ),
+        )
+        if sig != cached_sig:
+            new_engines: list[tuple[ActiveAssignmentSpec, OrBreakoutEngine]] = []
             with session_factory()() as db:
-                baselines = load_baselines(db, symbols, params, today)
-            engine = OrBreakoutEngine(params, float(cfg.budget_krw), cfg.max_positions, baselines)
+                for sp in specs:
+                    baselines = load_baselines(db, sp.symbols, sp.params, today)
+                    eng = OrBreakoutEngine(
+                        sp.params,
+                        sp.budget_krw,
+                        sp.max_positions,
+                        baselines,
+                        assignment_id=sp.assignment_id,
+                        strategy_name=sp.strategy_name,
+                        version_no=sp.version_no,
+                    )
+                    new_engines.append((sp, eng))
+            engines = new_engines
             cached_sig = sig
 
+        all_symbols = sorted({sym for sp, _ in engines for sym in sp.symbols})[:MAX_SYMBOLS]
         in_hours = MARKET_START <= local.time() <= MARKET_END
         with session_factory()() as db:
             is_open = planner.market_open(db, today) if in_hours else False
 
-        if not cfg.enabled or not in_hours or not is_open:
+        if not cfg.enabled or not engines or not in_hours or not is_open:
             _save_session(
                 cfg.config_id,
                 status="stopped" if not cfg.enabled else "idle",
                 ws_connected=False,
-                subscribed_count=len(symbols) if engine else 0,
+                subscribed_count=len(all_symbols),
                 tick_count=0,
                 last_tick_at=None,
                 active_mode=cfg.mode,
                 last_error=None,
-                watchlist_state=engine.snapshot() if engine else [],
+                watchlist_state=_combined_snapshot(engines),
             )
             await asyncio.sleep(POLL_INTERVAL)
             continue
 
-        if not account or account.broker != "kis" or account.connection_status != "connected" or not account.credential or not engine:
+        if not account or account.broker != "kis" or account.connection_status != "connected" or not account.credential:
             _save_session(
                 cfg.config_id,
                 status="error",
@@ -268,8 +380,8 @@ async def run_forever() -> None:
                 tick_count=0,
                 last_tick_at=None,
                 active_mode=cfg.mode,
-                last_error="연결된 한국투자증권 계좌 또는 전략 설정을 확인하세요.",
-                watchlist_state=engine.snapshot() if engine else [],
+                last_error="연결된 한국투자증권 계좌가 필요합니다.",
+                watchlist_state=_combined_snapshot(engines),
             )
             await asyncio.sleep(POLL_INTERVAL)
             continue
@@ -291,10 +403,10 @@ async def run_forever() -> None:
                 last_tick_at=None,
                 active_mode=cfg.mode,
                 last_error=None,
-                watchlist_state=engine.snapshot(),
+                watchlist_state=_combined_snapshot(engines),
             )
             await client.connect()
-            subscribed = await client.subscribe(symbols)
+            subscribed = await client.subscribe(all_symbols)
             backoff = 2.0
             _save_session(
                 cfg.config_id,
@@ -305,7 +417,7 @@ async def run_forever() -> None:
                 last_tick_at=None,
                 active_mode=cfg.mode,
                 last_error=None,
-                watchlist_state=engine.snapshot(),
+                watchlist_state=_combined_snapshot(engines),
             )
 
             async for tick in client.ticks():
@@ -313,14 +425,18 @@ async def run_forever() -> None:
                 ts_now = now()
                 last_tick_at = ts_now
                 local_now = ts_now.astimezone(KST)
-                events = engine.on_tick(tick, local_now.strftime("%H:%M:%S"))
-                for ev in events:
-                    lat_ms = int((time.monotonic() - tick.recv_monotonic) * 1000)
-                    _record_and_dispatch(cfg, engine, ev, today, lat_ms)
+                at_text = local_now.strftime("%H:%M:%S")
+                for sp, eng in engines:
+                    if tick.symbol not in eng.states:
+                        continue
+                    for ev in eng.on_tick(tick, at_text):
+                        lat_ms = int((time.monotonic() - tick.recv_monotonic) * 1000)
+                        _record_and_dispatch(cfg, sp, eng, ev, today, lat_ms)
 
                 if local_now.time() >= EOD_FORCE_TIME:
-                    for ev in engine.force_eod_exits(local_now.strftime("%H:%M:%S")):
-                        _record_and_dispatch(cfg, engine, ev, today, 0)
+                    for sp, eng in engines:
+                        for ev in eng.force_eod_exits(at_text):
+                            _record_and_dispatch(cfg, sp, eng, ev, today, 0)
 
                 mono = time.monotonic()
                 if mono - last_flush >= FLUSH_INTERVAL:
@@ -333,19 +449,21 @@ async def run_forever() -> None:
                         last_tick_at=last_tick_at,
                         active_mode=cfg.mode,
                         last_error=None,
-                        watchlist_state=engine.snapshot(),
+                        watchlist_state=_combined_snapshot(engines),
                     )
                     last_flush = mono
 
                 if mono - last_cfg_check >= POLL_INTERVAL:
                     last_cfg_check = mono
-                    fresh_cfg, _, _, fresh_syms = _load_active_setup()
-                    if (
-                        not fresh_cfg
-                        or not fresh_cfg.enabled
-                        or local_now.time() > MARKET_END
-                        or (today, fresh_cfg.version_id, fresh_cfg.watch_group_id, float(fresh_cfg.budget_krw), fresh_cfg.max_positions, tuple(fresh_syms)) != cached_sig
-                    ):
+                    fresh_cfg, _, fresh_specs = _load_active_setup()
+                    fresh_sig = (
+                        today,
+                        tuple(
+                            (s.assignment_id, s.version_id, s.budget_krw, s.max_positions, tuple(s.symbols))
+                            for s in fresh_specs
+                        ),
+                    )
+                    if not fresh_cfg or not fresh_cfg.enabled or local_now.time() > MARKET_END or fresh_sig != cached_sig:
                         break
                     cfg = fresh_cfg
 
@@ -360,7 +478,7 @@ async def run_forever() -> None:
                 last_tick_at=last_tick_at,
                 active_mode=cfg.mode,
                 last_error=f"{type(exc).__name__}: {exc}"[:240],
-                watchlist_state=engine.snapshot(),
+                watchlist_state=_combined_snapshot(engines),
             )
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2.0, 30.0)

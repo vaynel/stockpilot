@@ -431,20 +431,24 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
     if (path === '/daytrade' && method === 'GET') {
       state.daytrade ??= {
         today: '2026-12-09',
-        config: { config_id: '1', enabled: false, mode: 'shadow', account_id: '3', version_id: '19', watch_group_id: '38', budget_krw: '1000000', max_positions: 3, updated_at: '2026-12-09T00:00:00Z' },
+        config: { config_id: '1', enabled: true, mode: 'shadow', account_id: '3', version_id: '19', watch_group_id: '38', budget_krw: '1000000', max_positions: 3, updated_at: '2026-12-09T00:00:00Z' },
         session: {
           status: 'connected', ws_connected: true, subscribed_count: 10, tick_count: 1420,
           last_tick_at: '2026-12-09T00:35:00Z', heartbeat_at: '2026-12-09T00:35:02Z', active_mode: 'shadow', last_error: null,
           watchlist_state: [
-            { symbol: '091160', name: 'KODEX 반도체', prev_close_krw: 91920, price_krw: 92450, ask1_krw: 92455, bid1_krw: 92450, or_high_krw: 92300, or_low_krw: 91800, gap_pct: 0.2, distance_pct: 0.16, state: 'holding', skip_reason: null, entry_price_krw: 92305, qty: 10, stop_krw: 90920, trail_krw: null, pnl_pct: 0.16, updated_at: '09:35:00' },
+            { assignment_id: '15', strategy_name: '비과세 ETF 실시간 ORB 단타', version_no: 3, symbol: '091160', name: 'KODEX 반도체', prev_close_krw: 91920, price_krw: 92450, ask1_krw: 92455, bid1_krw: 92450, line_label: 'OR 30분 고점', line_krw: 92300, or_high_krw: 92300, or_low_krw: 91800, gap_pct: 0.2, distance_pct: 0.16, state: 'holding', actionable: true, skip_reason: null, entry_price_krw: 92305, qty: 10, stop_krw: 90920, trail_krw: null, pnl_pct: 0.16, updated_at: '09:35:00' },
+            { assignment_id: '15', strategy_name: '비과세 ETF 실시간 ORB 단타', version_no: 3, symbol: '466920', name: 'SOL 조선TOP3플러스', prev_close_krw: 18580, price_krw: 19200, ask1_krw: 19205, bid1_krw: 19200, line_label: 'OR 30분 고점', line_krw: 19100, or_high_krw: 19100, or_low_krw: 18900, gap_pct: 3.1, distance_pct: 0.52, state: 'skipped', actionable: false, skip_reason: 'gap_out_of_range', entry_price_krw: null, qty: 0, stop_krw: null, trail_krw: null, pnl_pct: null, updated_at: '09:35:00' },
           ],
         },
-        summary: { trade_date: '2026-12-09', entries: 1, exits: 0, skips: 0, avg_slippage_bps: 1.6, avg_latency_ms: 12, net_pnl_krw: '0' },
+        summary: { trade_date: '2026-12-09', entries: 1, exits: 0, skips: 1, avg_slippage_bps: 0.54, avg_latency_ms: 12, net_pnl_krw: '0' },
         events: [
           { event_id: '10', trade_date: '2026-12-09', symbol: '091160', name: 'KODEX 반도체', mode: 'shadow', event_type: 'entry', reason: 'or_breakout', trigger_price_krw: '92300', quoted_price_krw: '92305', fill_price_krw: '92305', slippage_bps: '0.54', qty: 10, pnl_krw: null, return_pct: null, latency_ms: 12, created_at: '2026-12-09T00:31:02Z' },
         ],
+        assignments: [
+          { assignment_id: '15', account_id: '3', account_alias: '한국투자 실전', version_id: '19', strategy_key: 'etf_ws_orb', strategy_name: '비과세 ETF 실시간 ORB 단타', version_no: 3, version_status: 'passed', watch_group_id: '38', watch_group_name: 'ETF 단타 1X 고변동 10종', symbol_count: 10, budget_krw: '1000000', max_positions: 3, enabled: true, params: { or_minutes: 30 }, backtest_run_id: '89', backtest_return_pct: 29.69, backtest_profit_factor: 1.4, backtest_mdd_pct: 8.6 },
+        ],
         accounts: [{ account_id: '3', account_alias: '한국투자 실전', broker: 'kis', environment: 'real', connection_status: 'connected' }],
-        versions: [{ version_id: '19', strategy_id: '11', strategy_key: 'etf_ws_orb', strategy_name: '비과세 ETF 실시간 ORB 단타', version_no: 3, status: 'passed', note: '1X', params: { or_minutes: 30, gap_min_pct: -1, gap_max_pct: 2, entry_until: '11:00', stop_min: 1.5, trail_atr_mult: 0, exit_time: '15:20' }, backtest_run_id: '89', backtest_return_pct: 29.69, backtest_profit_factor: 1.4, backtest_mdd_pct: 8.6 }],
+        versions: [{ version_id: '19', strategy_id: '11', strategy_key: 'etf_ws_orb', strategy_name: '비과세 ETF 실시간 ORB 단타', version_no: 3, status: 'passed', note: '1X', params: { or_minutes: 30 }, backtest_run_id: '89', backtest_return_pct: 29.69, backtest_profit_factor: 1.4, backtest_mdd_pct: 8.6 }],
         groups: [{ group_id: '38', name: 'ETF 단타 1X 고변동 10종', symbol_count: 10 }],
       }
       const m = new URL(request.url()).searchParams.get('mode')
@@ -3681,21 +3685,25 @@ test('자동매도 기본 설정은 스크롤 없이 매도 비율과 저장 버
   }
 })
 
-test('실시간 단타 화면은 연결 상태와 ORB 감시 표를 한 줄로 보여주고 설정을 저장한다', async ({ page }) => {
+test('실시간 단타 화면은 유효 감시 종목을 우선 보여주고 제외 종목과 모드를 전환한다', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
   await page.goto('/#/daytrade')
   await expect(page.getByRole('heading', { name: '실시간 단타' })).toBeVisible()
   await expect(page.getByText('WebSocket 연결됨')).toBeVisible()
+  // Default filter is 유효 감시: actionable KODEX 반도체 visible, skipped SOL 조선TOP3플러스 hidden.
   await expect(page.getByText('KODEX 반도체').first()).toBeVisible()
-  await page.getByRole('button', { name: '설정 변경' }).click()
-  const dialog = page.getByRole('dialog', { name: '실시간 단타 설정' })
+  await expect(page.getByText('SOL 조선TOP3플러스')).toHaveCount(0)
+  // Switching to 제외 shows the dynamically skipped item with its reason.
+  await page.getByRole('group', { name: '감시 상태 필터' }).getByRole('button', { name: /제외/ }).click()
+  await expect(page.getByText('SOL 조선TOP3플러스')).toBeVisible()
+  await expect(page.getByText('시가 갭 이탈')).toBeVisible()
+  // Switching execution mode via dialog.
+  await page.getByRole('button', { name: '실행 모드' }).click()
+  const dialog = page.getByRole('dialog', { name: '실시간 단타 실행 모드' })
   await expect(dialog).toBeVisible()
-  const budget = dialog.getByLabel('단타 예산 (원)')
-  await expect(budget).toHaveValue('1,000,000')
-  await budget.fill('2000000')
-  await expect(budget).toHaveValue('2,000,000')
+  await dialog.getByLabel('실행 모드').selectOption('live')
   await dialog.getByRole('button', { name: '저장' }).click()
-  await expect(page.getByRole('status')).toContainText('저장했습니다')
+  await expect(page.getByRole('status')).toContainText('적용했습니다')
   await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '실전' }).click()
   await expect(page.getByText('선택한 날짜에 기록된 단타 신호나 체결이 없습니다.')).toBeVisible()
 })

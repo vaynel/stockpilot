@@ -74,10 +74,24 @@ class SignalEvent:
 
 
 class OrBreakoutEngine:
-    """Evaluates ticks for up to 40 ETFs in memory."""
+    """Evaluates ticks for up to 40 ETFs in memory for one daytrade assignment."""
 
-    def __init__(self, params: dict, budget_krw: float, max_positions: int, baselines: list[SymbolBaseline]):
+    def __init__(
+        self,
+        params: dict,
+        budget_krw: float,
+        max_positions: int,
+        baselines: list[SymbolBaseline],
+        *,
+        assignment_id: int | None = None,
+        strategy_name: str = "비과세 ETF 실시간 ORB 단타",
+        version_no: int = 1,
+    ):
+        self.assignment_id = assignment_id
+        self.strategy_name = strategy_name
+        self.version_no = version_no
         self.or_minutes = int(params.get("or_minutes", 30))
+        self.line_label = f"OR {self.or_minutes}분 고점"
         self.gap_min_pct = float(params.get("gap_min_pct", -1.0))
         self.gap_max_pct = float(params.get("gap_max_pct", 2.0))
         self.chase_pct = float(params.get("chase_pct", 0.6))
@@ -332,17 +346,23 @@ class OrBreakoutEngine:
                 pnl_pct = round((st.last_price / st.entry_price - 1.0) * 100.0, 2)
             rows.append(
                 {
+                    "assignment_id": str(self.assignment_id) if self.assignment_id is not None else None,
+                    "strategy_name": self.strategy_name,
+                    "version_no": self.version_no,
                     "symbol": st.symbol,
                     "name": st.name,
                     "prev_close_krw": round(st.prev_close) if st.prev_close else None,
                     "price_krw": round(st.last_price) if st.last_price else None,
                     "ask1_krw": round(st.ask1) if st.ask1 else None,
                     "bid1_krw": round(st.bid1) if st.bid1 else None,
+                    "line_label": self.line_label,
+                    "line_krw": round(st.or_high) if st.or_high else None,
                     "or_high_krw": round(st.or_high) if st.or_high else None,
                     "or_low_krw": round(st.or_low) if st.or_low else None,
                     "gap_pct": st.gap_pct,
                     "distance_pct": gap_to_or,
                     "state": st.state,
+                    "actionable": st.state in ("holding", "watching", "warming"),
                     "skip_reason": st.skip_reason or None,
                     "entry_price_krw": round(st.entry_price) if st.entry_price else None,
                     "qty": st.qty,

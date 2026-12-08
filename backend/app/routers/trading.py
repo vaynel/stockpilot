@@ -304,8 +304,12 @@ def assignment_body(db: Session, a: StrategyAssignment) -> dict:
     wide = a.universe == "bars_all"
     candidates = db.scalar(select(func.count()).select_from(TradeCandidate).where(TradeCandidate.assignment_id == a.assignment_id, TradeCandidate.trade_date == executor.today())) if wide else None
     today = [p.state for p in db.scalars(select(TradePlan).where(TradePlan.assignment_id == a.assignment_id, TradePlan.trade_date == executor.today()))]
+    mod = service.STRATEGIES.get(strategy.key)
+    hold_days = int((version.params or {}).get("hold_days", 1) or 0)
+    exec_mode = "daytrade" if (getattr(mod, "EXECUTION_MODE", "") == "ws_daytrade" or hold_days == 0) else "swing"
     return {"assignment_id": str(a.assignment_id), "account_id": str(a.account_id), "account_alias": account.account_alias, "version_id": str(version.version_id),
-            "strategy_name": strategy.name, "version_no": version.version_no, "version_status": version.status,
+            "strategy_key": strategy.key, "strategy_name": strategy.name, "version_no": version.version_no, "version_status": version.status,
+            "hold_days": hold_days, "execution_mode": exec_mode,
             "universe": a.universe, "watch_group_id": str(group.group_id) if group else None, "watch_group_name": group.name if group else None,
             # A wide assignment counts every stock with minute bars. Its candidates are the stocks today's daily bars let through.
             "symbol_count": len(bars.symbols(date.today())) if wide else len(group.items) if group else 0, "candidates_today": candidates,

@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-09 |
-| 기준 커밋 | `f3869ba` |
+| 기준 커밋 | `9e69637` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 118개 |
 | 서버 | FastAPI |
@@ -163,7 +163,7 @@
 | DELETE | [`/api/trading/guards/{account_id}/{symbol}`](#delete-apitradingguardsaccount_idsymbol) | 보유 종목의 계단식 수익 보전을 끈다 |
 | GET | [`/api/trading/close-stops/{account_id}/{symbol}`](#get-apitradingclose-stopsaccount_idsymbol) | 보유 종목의 마감 손절 실주문 설정을 조회한다 |
 | PUT | [`/api/trading/close-stops/{account_id}/{symbol}`](#put-apitradingclose-stopsaccount_idsymbol) | 보유 종목의 마감 손절 실주문을 켜거나 끈다 |
-| GET | [`/api/daytrade`](#get-apidaytrade) | 실시간 WebSocket 단타 엔진의 설정, 연결 상태, 종목별 오프닝 레인지 감시 현황과 당일 이벤트를 조회한다 |
+| GET | [`/api/daytrade`](#get-apidaytrade) | 실시간 WebSocket 단타 엔진의 마스터 스위치, 연결 상태, 활성 단타 배정 목록, 전략 공통 기준선 감시 현황과 당일 이벤트를 조회한다 |
 | PUT | [`/api/daytrade/config`](#put-apidaytradeconfig) | 실시간 WebSocket 단타 엔진의 실행 스위치, 모드(`shadow` 또는 `live`), 계좌, 전략 버전, 관심 그룹, 예산과 최대 슬롯 수를 저장한다 |
 | GET | [`/api/daytrade/events`](#get-apidaytradeevents) | 지정한 거래일의 단타 돌파 신호, 섀도우 또는 실전 체결, 실측 슬리피지(bp)와 지연 시간(ms) 기록을 최신순으로 조회한다 |
 | GET | [`/api/audit`](#get-apiaudit) | 감사 로그 관리자만 자신의 기록을 조회한다 |
@@ -1488,16 +1488,16 @@
 
 ### GET /api/daytrade
 
-실시간 WebSocket 단타 엔진의 설정, 연결 상태, 종목별 오프닝 레인지 감시 현황과 당일 이벤트를 조회한다.
+실시간 WebSocket 단타 엔진의 마스터 스위치, 연결 상태, 활성 단타 배정 목록, 전략 공통 기준선 감시 현황과 당일 이벤트를 조회한다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `trade_date` | 쿼리 | string | 선택 | |
 | `mode` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `today`, `config`, `session`(`status`, `ws_connected`, `subscribed_count`, `tick_count`, `last_tick_at`, `heartbeat_at`, `active_mode`, `last_error`, `watchlist_state[]`), `summary`, `events[]`, `accounts[]`, `versions[]`, `groups[]`
-- 설정이 없으면 비활성 `shadow` 기본값으로 자동 생성한다.
-- `session.watchlist_state[]`에는 실시간 현재가, 최우선 호가, 오프닝 레인지 고점, 이격률, 상태와 손절선이 들어간다.
+- **응답** `200` (성공): `today`, `config`, `session`(`status`, `ws_connected`, `subscribed_count`, `tick_count`, `last_tick_at`, `heartbeat_at`, `active_mode`, `last_error`, `watchlist_state[]`), `summary`, `events[]`, `assignments[]`, `accounts[]`, `versions[]`, `groups[]`
+- 단타 전략 배정은 `전략 배정`에서 여러 개를 동시에 켜거나 끌 수 있으며, 데몬이 켜진 모든 단타 배정을 WebSocket으로 동시 감시한다.
+- `session.watchlist_state[]`에는 전략별 기준선(`line_label`, `line_krw`), 유효 감시 여부(`actionable`), 이격률과 상태가 들어간다.
 
 ### PUT /api/daytrade/config
 

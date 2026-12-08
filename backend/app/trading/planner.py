@@ -221,6 +221,8 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
     today = moment.astimezone(KST).date()
     count = {"made": 0, "assignments": 0}
     for assignment, version, module, params in working(db, moment, history, "watch_group"):
+        if getattr(module, "EXECUTION_MODE", "") == "ws_daytrade":
+            continue  # Managed in real time by stockpilot-daytrader instead of 1-minute polling.
         group = db.get(WatchGroup, assignment.watch_group_id) if assignment.watch_group_id else None
         if not group:
             continue

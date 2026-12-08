@@ -83,8 +83,19 @@ try {
       config: { config_id: '1', enabled: false, mode: 'shadow', account_id: null, version_id: null, watch_group_id: null, budget_krw: '1000000', max_positions: 3, updated_at: '2026-12-09T00:00:00Z' },
       session: { status: 'stopped', ws_connected: false, subscribed_count: 0, tick_count: 0, last_tick_at: null, heartbeat_at: null, active_mode: 'shadow', last_error: null, watchlist_state: [] },
       summary: { trade_date: '2026-12-09', entries: 0, exits: 0, skips: 0, avg_slippage_bps: null, avg_latency_ms: null, net_pnl_krw: '0' },
-      events: [], accounts: [], versions: [], groups: [],
+      events: [], assignments: [], accounts: [], versions: [], groups: [],
     } })
+    if (path === '/api/trading') return route.fulfill({ json: { halted: false, watcher_seen_at: null, accounts: [], plans: [] } })
+    if (path === '/api/assignments') return route.fulfill({ json: {
+      group_limit: 30, wide_symbol_count: 1000, wide_strategy_keys: [],
+      assignments: [
+        { assignment_id: '1', account_id: '1', account_alias: '예시 계좌', version_id: '1', strategy_name: '추세추종 돌파', version_no: 10, version_status: 'passed', execution_mode: 'swing', hold_days: 5, universe: 'bars_all', watch_group_id: null, watch_group_name: null, symbol_count: 1000, budget_krw: '1000000', max_positions: 3, enabled: true, plans_today: 0, plans_open: 0 },
+        { assignment_id: '2', account_id: '1', account_alias: '예시 계좌', version_id: '2', strategy_name: '비과세 ETF 실시간 ORB 단타', version_no: 3, version_status: 'passed', execution_mode: 'daytrade', hold_days: 0, universe: 'watch_group', watch_group_id: '1', watch_group_name: 'ETF 1X 10종', symbol_count: 10, budget_krw: '1000000', max_positions: 3, enabled: true, plans_today: 0, plans_open: 0 },
+      ],
+    } })
+    if (path === '/api/strategies') return route.fulfill({ json: { strategies: [] } })
+    if (path === '/api/watch-groups') return route.fulfill({ json: { groups: [] } })
+    if (path === '/api/settings/entry-filters') return route.fulfill({ json: { exclude_risk_disclosures: false, dart_configured: false, risk_days: 30, risk_words: [] } })
     if (path === '/api/reports/1') return route.fulfill({ json: report })
     return route.fulfill({ status: 503, json: { code: 'fixture' } })
   })
@@ -128,10 +139,19 @@ try {
       await checkStrip(picker, width + ' 분석 본문')
       assert.equal(await picker.getByRole('button', { name: '분석 본문' }).getAttribute('aria-pressed'), 'true')
       await page.goto(url + '/#/daytrade')
+      const dtWatch = page.getByRole('group', { name: '감시 상태 필터' })
+      await checkStrip(dtWatch, width + ' 단타 감시 상태 필터')
+      await dtWatch.getByRole('button', { name: /제외/ }).press('Enter')
+      await checkStrip(dtWatch, width + ' 단타 제외 상태 필터')
       const dtFilter = page.getByRole('group', { name: '기록 모드 필터' })
       await checkStrip(dtFilter, width + ' 단타 기록 필터')
       await dtFilter.getByRole('button', { name: '섀도우' }).press('Enter')
       await checkStrip(dtFilter, width + ' 단타 섀도우 필터')
+      await page.goto(url + '/#/assign')
+      const assignKind = page.getByRole('group', { name: '배정 전략 구분' })
+      await checkStrip(assignKind, width + ' 배정 전략 구분 필터')
+      await assignKind.getByRole('button', { name: /단타/ }).press('Enter')
+      await checkStrip(assignKind, width + ' 배정 단타 필터')
     }
   }
   console.log('공통 탭 확인 완료 (320px, 768px, 1440px)')

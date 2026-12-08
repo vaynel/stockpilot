@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
+import { Tabs } from '../workspace/Tabs'
 import { ApiError, api, explain, kst } from './api'
 import { grouped, ungrouped } from './number'
 import { readOnly } from './session'
@@ -154,9 +155,12 @@ interface Assignment {
   account_id: string
   account_alias: string
   version_id: string
+  strategy_key?: string
   strategy_name: string
   version_no: number
   version_status: string
+  hold_days?: number
+  execution_mode?: 'swing' | 'daytrade'
   // watch_group: the stocks of a watch group. bars_all: every stock with minute bars.
   universe?: 'watch_group' | 'bars_all'
   watch_group_id: string | null
@@ -610,6 +614,10 @@ function EntryFilterCard() {
 export function Assign({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(30_000)
   const [assignments, setAssignments] = useState<Assignment[]>([])
+  const [modeFilter, setModeFilter] = useState<'all' | 'swing' | 'daytrade'>(() => {
+    const k = params.get('kind')
+    return k === 'daytrade' || k === 'swing' ? k : 'all'
+  })
   const [groupLimit, setGroupLimit] = useState(30)
   // How many stocks a wide assignment covers, and the strategies that can run wide.
   const [wide, setWide] = useState<{ count: number; keys: string[] }>({ count: 0, keys: [] })
@@ -737,6 +745,11 @@ export function Assign({ params }: { params: URLSearchParams }) {
     }
   }
 
+  const isDaytrade = (a: Assignment) => a.execution_mode === 'daytrade' || a.hold_days === 0
+  const swingAll = assignments.filter((a) => !isDaytrade(a))
+  const daytradeAll = assignments.filter((a) => isDaytrade(a))
+  const visibleAssignments = modeFilter === 'all' ? assignments : modeFilter === 'daytrade' ? daytradeAll : swingAll
+
   return (
     <Frame screen="assign" title="전략 배정" params={params} caption="">
       {error && !state && (
@@ -847,6 +860,14 @@ export function Assign({ params }: { params: URLSearchParams }) {
           <section className="card" aria-labelledby="assign-title">
             <div className="list-head">
               <h2 id="assign-title">배정</h2>
+              <span className="muted">
+                사용 중 스윙 {swingAll.filter((a) => a.enabled).length}개, 단타 {daytradeAll.filter((a) => a.enabled).length}개
+              </span>
+              {daytradeAll.length > 0 && (
+                <a className="head-link" href="#/daytrade">
+                  실시간 단타 모니터
+                </a>
+              )}
               <button type="button" className="primary" disabled={!passed.length || !tradable.length} onClick={() => openAssignment()}>
                 <span className="plus" aria-hidden="true">+</span>배정 추가
               </button>
@@ -856,19 +877,37 @@ export function Assign({ params }: { params: URLSearchParams }) {
                 </span>
               )}
             </div>
-            {assignments.length ? (
+            {assignments.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <Tabs
+                  label="배정 전략 구분"
+                  views={[
+                    { label: `전체 (${assignments.length})`, selected: modeFilter === 'all', select: () => setModeFilter('all') },
+                    { label: `스윙 (${swingAll.length})`, selected: modeFilter === 'swing', select: () => setModeFilter('swing') },
+                    { label: `단타 (${daytradeAll.length})`, selected: modeFilter === 'daytrade', select: () => setModeFilter('daytrade') },
+                  ]}
+                />
+              </div>
+            )}
+            {visibleAssignments.length ? (
               <DataTable
                 grid
                 label="전략 배정"
                 columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true, detail: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
-                rows={assignments.map((a) => ({
+                rows={visibleAssignments.map((a) => ({
                   key: a.assignment_id,
                   cells: [
                     <>
                       <strong>
                         {a.strategy_name} v{a.version_no}
                       </strong>{' '}
-                      {a.version_status !== 'passed' && <Badge tone="bad">검증 미달</Badge>}
+                      {isDaytrade(a) ? <Badge tone="ok">단타 WS</Badge> : <Badge tone="none">스윙</Badge>}
+                      {a.version_status !== 'passed' && (
+                        <>
+                          {' '}
+                          <Badge tone="bad">검증 미달</Badge>
+                        </>
+                      )}
                     </>,
                     a.account_alias,
                     targetOf(a),
@@ -892,7 +931,13 @@ export function Assign({ params }: { params: URLSearchParams }) {
               />
             ) : (
               <div className="empty-state">
-                <p>배정이 없습니다. 배정은 전략 버전이 어느 계좌에서 어느 종목을 얼마의 예산으로 매매할지 정합니다.</p>
+                <p>
+                  {assignments.length
+                    ? modeFilter === 'daytrade'
+                      ? '배정한 단타 전략이 없습니다. + 배정 추가에서 검증 통과한 단타 버전을 추가하세요.'
+                      : '배정한 스윙 전략이 없습니다.'
+                    : '배정이 없습니다. 배정은 전략 버전이 어느 계좌에서 어느 종목을 얼마의 예산으로 매매할지 정합니다.'}
+                </p>
               </div>
             )}
           </section>

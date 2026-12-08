@@ -23,11 +23,13 @@ from ..models import (
     DaytradeEvent,
     DaytradeSession,
     Strategy,
+    StrategyAssignment,
     StrategyVersion,
     User,
     WatchGroup,
     WatchItem,
 )
+from ..trading import sizing
 
 router = APIRouter()
 
@@ -45,17 +47,23 @@ class DaytradeConfigView(BaseModel):
 
 
 class DaytradeWatchRow(BaseModel):
+    assignment_id: str | None = None
+    strategy_name: str | None = None
+    version_no: int | None = None
     symbol: str
     name: str
     prev_close_krw: int | None = None
     price_krw: int | None = None
     ask1_krw: int | None = None
     bid1_krw: int | None = None
+    line_label: str | None = None
+    line_krw: int | None = None
     or_high_krw: int | None = None
     or_low_krw: int | None = None
     gap_pct: float | None = None
     distance_pct: float | None = None
     state: str
+    actionable: bool = True
     skip_reason: str | None = None
     entry_price_krw: int | None = None
     qty: int = 0
@@ -63,6 +71,28 @@ class DaytradeWatchRow(BaseModel):
     trail_krw: int | None = None
     pnl_pct: float | None = None
     updated_at: str | None = None
+
+
+class DaytradeAssignmentView(BaseModel):
+    assignment_id: str
+    account_id: str
+    account_alias: str
+    version_id: str
+    strategy_key: str
+    strategy_name: str
+    version_no: int
+    version_status: str
+    watch_group_id: str | None
+    watch_group_name: str | None
+    symbol_count: int
+    budget_krw: str
+    max_positions: int
+    enabled: bool
+    params: dict
+    backtest_run_id: str | None
+    backtest_return_pct: float | None
+    backtest_profit_factor: float | None
+    backtest_mdd_pct: float | None
 
 
 class DaytradeSessionView(BaseModel):
@@ -141,6 +171,7 @@ class DaytradeDashboardResponse(BaseModel):
     session: DaytradeSessionView
     summary: DaytradeSummaryView
     events: list[DaytradeEventView]
+    assignments: list[DaytradeAssignmentView]
     accounts: list[DaytradeAccountOption]
     versions: list[DaytradeVersionOption]
     groups: list[DaytradeGroupOption]
@@ -273,6 +304,56 @@ def _daytrade_versions(db: Session, user_id: int) -> list[DaytradeVersionOption]
     return out
 
 
+def _daytrade_assignments(db: Session, user_id: int) -> list[DaytradeAssignmentView]:
+    rows = db.execute(
+        select(StrategyAssignment, StrategyVersion, Strategy, Account)
+        .join(StrategyVersion, StrategyAssignment.version_id == StrategyVersion.version_id)
+        .join(Strategy, StrategyVersion.strategy_id == Strategy.strategy_id)
+        .join(Account, StrategyAssignment.account_id == Account.account_id)
+        .where(Account.user_id == user_id)
+        .order_by(desc(StrategyAssignment.enabled), StrategyAssignment.assignment_id)
+    ).all()
+    out: list[DaytradeAssignmentView] = []
+    for assign, ver, strat, acct in rows:
+        mod = bt_service.STRATEGIES.get(strat.key)
+        hold_days = int((ver.params or {}).get("hold_days", 1) or 0)
+        if getattr(mod, "EXECUTION_MODE", "") != "ws_daytrade" and hold_days != 0:
+            continue
+        grp = db.get(WatchGroup, assign.watch_group_id) if assign.watch_group_id else None
+        cnt = len(list(db.scalars(select(WatchItem.symbol).where(WatchItem.group_id == grp.group_id)))) if grp else 0
+        run = db.scalar(
+            select(BacktestRun)
+            .where(BacktestRun.user_id == user_id, BacktestRun.version_id == ver.version_id, BacktestRun.status == "succeeded")
+            .order_by(desc(BacktestRun.purpose == "formal"), desc(BacktestRun.run_id))
+            .limit(1)
+        )
+        m = (run.metrics or {}) if run else {}
+        out.append(
+            DaytradeAssignmentView(
+                assignment_id=str(assign.assignment_id),
+                account_id=str(acct.account_id),
+                account_alias=acct.account_alias,
+                version_id=str(ver.version_id),
+                strategy_key=strat.key,
+                strategy_name=strat.name,
+                version_no=ver.version_no,
+                version_status=ver.status,
+                watch_group_id=str(grp.group_id) if grp else None,
+                watch_group_name=grp.name if grp else None,
+                symbol_count=cnt,
+                budget_krw=str(int(sizing.budget(db, assign))),
+                max_positions=assign.max_positions,
+                enabled=assign.enabled,
+                params=ver.params or {},
+                backtest_run_id=str(run.run_id) if run else None,
+                backtest_return_pct=m.get("return_pct"),
+                backtest_profit_factor=m.get("profit_factor"),
+                backtest_mdd_pct=m.get("max_drawdown_pct"),
+            )
+        )
+    return out
+
+
 def _build_dashboard(db: Session, user_id: int, day: date, mode_filter: str | None = None) -> DaytradeDashboardResponse:
     cfg = _ensure_config(db, user_id)
     sess = db.get(DaytradeSession, cfg.config_id)
@@ -323,6 +404,7 @@ def _build_dashboard(db: Session, user_id: int, day: date, mode_filter: str | No
             net_pnl_krw=str(round(pnl_sum)),
         ),
         events=[_event_view(e) for e in events],
+        assignments=_daytrade_assignments(db, user_id),
         accounts=[
             DaytradeAccountOption(
                 account_id=str(a.account_id),
@@ -359,6 +441,7 @@ def update_daytrade_config(
     db: Session = Depends(get_db),
 ):
     cfg = _ensure_config(db, user.user_id)
+    has_active_assign = any(a.enabled for a in _daytrade_assignments(db, user.user_id))
     if body.account_id is not None:
         acct = db.get(Account, body.account_id)
         if not acct or acct.user_id != user.user_id:
@@ -367,7 +450,7 @@ def update_daytrade_config(
             raise ApiError(422, "broker_orders_unsupported", field="account_id")
         if body.enabled and acct.connection_status != "connected":
             raise ApiError(409, "account_disconnected", field="account_id")
-    elif body.enabled:
+    elif body.enabled and not has_active_assign:
         raise ApiError(422, "invalid_input", field="account_id")
 
     if body.version_id is not None:
@@ -380,7 +463,7 @@ def update_daytrade_config(
             raise ApiError(422, "invalid_input", field="version_id")
         if body.mode == "live" and ver.status != "passed":
             raise ApiError(409, "version_not_passed", field="version_id")
-    elif body.enabled:
+    elif body.enabled and not has_active_assign:
         raise ApiError(422, "invalid_input", field="version_id")
 
     if body.watch_group_id is not None:
@@ -392,7 +475,7 @@ def update_daytrade_config(
             raise ApiError(422, "group_empty", field="watch_group_id")
         if cnt > 40:
             raise ApiError(422, "group_too_large", field="watch_group_id")
-    elif body.enabled:
+    elif body.enabled and not has_active_assign:
         raise ApiError(422, "invalid_input", field="watch_group_id")
 
     before = _config_view(cfg).model_dump(mode="json")
