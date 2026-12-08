@@ -16,7 +16,6 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
     daytrade: '단타',
     assign: '배정',
     strategies: '전략',
-    backtests: '검증',
   }
   const links = section.groups.flatMap(group => group.links)
     .filter(([id]) => id !== 'audit' || demo || session?.can_read_audit === true)

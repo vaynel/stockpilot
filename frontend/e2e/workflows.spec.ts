@@ -871,7 +871,9 @@ test('관심종목은 포트폴리오의 하위 메뉴에 있고 전략 메뉴�
   await expect(page.getByRole('navigation', { name: '주 메뉴' }).locator('[aria-current=page]')).toHaveText('포트폴리오')
   await expect(page.locator('.crumb-path').filter({ visible: true }).locator('li')).toHaveText(['포트폴리오', '관심종목'])
   await page.goto('/#/monitor')
-  await expect(strategyTabs(page).getByRole('link')).toHaveText(['오늘의 운용', '전략 배정', '전략 목록', '팩터', '백테스트'], { useInnerText: true })
+  // A phone shows the short names so that the menu fits one line. 백테스트 keeps its name on every width.
+  const phone = page.viewportSize()!.width < 768
+  await expect(strategyTabs(page).getByRole('link')).toHaveText(phone ? ['운용', '배정', '전략', '팩터', '백테스트'] : ['오늘의 운용', '전략 배정', '전략 목록', '팩터', '백테스트'], { useInnerText: true })
 })
 
 test('규칙 조합 시험은 확인 기간에서 걸러내고 통과한 조합만 전략이 된다', async ({ page }) => {

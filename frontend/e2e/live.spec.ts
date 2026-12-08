@@ -1432,6 +1432,22 @@ test('today: the holdings of the plans are shown next to the broker balance, wit
   await expect(page).toHaveURL(/#\/monitor\?plan=6$/)
 })
 
+test('today: the strategy menu names 백테스트 on a phone too, and every name fits whole on one line', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], trading: { halted: false, watcher_seen_at: new Date().toISOString(), plans: [], assignments: [], account: null } })
+  await page.goto('/#/monitor')
+  const menu = page.getByRole('navigation', { name: '전략', exact: true })
+  const phone = page.viewportSize()!.width < 768
+  await expect(menu.getByRole('link')).toHaveText(phone ? ['운용', '단타', '배정', '전략', '팩터', '백테스트'] : ['오늘의 운용', '실시간 단타', '전략 배정', '전략 목록', '팩터', '백테스트'], { useInnerText: true })
+  for (const width of phone ? [320, 360, 390, 412] : [page.viewportSize()!.width]) {
+    await page.setViewportSize({ width, height: 800 })
+    // No name is cut, none wraps to a second line, and the menu does not run past the page.
+    const names = await menu.getByRole('link').evaluateAll((links) => links.map((a) => ({ text: (a as HTMLElement).innerText, cut: a.scrollWidth > a.clientWidth + 1, tall: a.getBoundingClientRect().height })))
+    expect(names.filter((n) => n.cut).map((n) => n.text), 'cut at ' + width).toEqual([])
+    expect(new Set(names.map((n) => Math.round(n.tall))).size, 'one height at ' + width).toBe(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  }
+})
+
 test('today: a plan shows where it stands and why its order waits, a stopped watcher is a warning, and no passed version means no assignment', async ({ page }) => {
   const plan = { plan_id: '5', strategy_name: '예시 돌파', version_no: 2, account_id: '7', symbol: '005930', name: '삼성전자', state: 'waiting', close_reason: null, held_qty: 0, avg_entry_krw: null, bought_krw: '0', sold_krw: '0', stop_pct: '4.000', trail_pct: '3.000', exit_time: '15:20',
     orders: [{ intent_id: '1', purpose: 'entry', qty: 3, limit_price_krw: '84500', status: 'held', hold_reason: 'halted', reason: null, broker_order_no: null, filled_qty: 0, order_id: null }],
