@@ -4,7 +4,6 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..auth import current_user, now
@@ -12,7 +11,7 @@ from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..market import intraday_supply
-from ..models import InvestorDaily, Stock, SupplySnapshot, User
+from ..models import Stock, User
 
 router = APIRouter()
 
@@ -60,21 +59,4 @@ def intraday_investors(symbol: str, day: date | None = None, _: User = Depends(c
     day = day or today
     if day > today:
         raise ApiError(422, "invalid_input", "day")
-    found = intraday_supply.ensure(db, symbol, day)
-    source, note, complete = "kis_estimate", None, found["complete"]
-    points = [EstimatePoint(at=r.at, foreign_qty=r.foreign_qty, institution_qty=r.institution_qty) for r in found["estimates"]]
-    if not points:
-        # The ranking holds the same estimate for the stocks that were at its top at the time it was read.
-        ranked = list(db.scalars(select(SupplySnapshot).where(SupplySnapshot.trade_date == day, SupplySnapshot.symbol == symbol).order_by(SupplySnapshot.slot)))
-        if ranked:
-            source, complete = "kis_ranking", day < today
-            points = [EstimatePoint(at=r.slot, foreign_qty=r.foreign_qty, institution_qty=r.institution_qty) for r in ranked]
-            note = "종목별 추정을 받아 두지 못해, 그 시각 순위에 들었을 때의 같은 추정을 씁니다. 순위에 들지 않은 시각은 빠져 있습니다."
-        else:
-            source = "none"
-            note = "그날 장중 수급을 받아 두지 못했습니다. 증권사가 지난 날의 장중 추정을 주지 않아 다시 받을 수 없습니다." if day < today else "증권사 계좌가 연결돼 있지 않거나 아직 추정이 없습니다."
-    total = db.get(InvestorDaily, (day, symbol))
-    return IntradayInvestors(symbol=symbol, day=day, source=source, complete=complete, points=points,
-                             institution_parts=[InstitutionParts(**{c: getattr(r, c) for c in InstitutionParts.model_fields}) for r in found["parts"]],
-                             day_total=DayTotal(foreign_qty=total.foreign_qty, institution_qty=total.institution_qty, foreign_mkrw=total.foreign_mkrw, institution_mkrw=total.institution_mkrw)
-                             if total else None, note=note)
+    return IntradayInvestors(symbol=symbol, **intraday_supply.day_of(db, symbol, day))

@@ -859,14 +859,93 @@ export function StockDayChart({
   )
 }
 
-// 11. Foreign & Institution 20d net buying bars (visx).
+// 10b. The day of the stock beside its market's ETF and the median of its theme, each as the change from its own close before.
+export function StockDayCompareChart({
+  stockName,
+  marketName,
+  hasTheme,
+  series,
+  prices,
+  summary,
+}: {
+  stockName: string
+  marketName: string | null
+  hasTheme: boolean
+  series: { time: string; stock: number; market: number | null; theme: number | null }[]
+  prices: number[]
+  summary: string
+}) {
+  const height = 176
+  const top = 14
+  const bottom = height - 26
+  const [low, high] = spread([0, ...series.flatMap((p) => [p.stock, p.market, p.theme])], 0.12)
+  const y = scaleLinear<number>({ domain: [low, high], range: [bottom, top] })
+  const ticks = y.ticks(4)
+  const left = leftMargin(ticks.map((t) => signedPct(t, 0)), 48)
+  const lineOf = (key: 'market' | 'theme') => series.map((p, i) => ({ i, v: p[key] })).filter((p): p is { i: number; v: number } => p.v !== null)
+  return (
+    <PlotFrame
+      label={summary}
+      height={height}
+      left={left}
+      count={series.length}
+      tip={(i) => (
+        <>
+          <b>{series[i].time}</b>
+          <span>
+            {stockName} {signedPct(series[i].stock, 2)}
+            {prices[i] !== undefined ? ' (' + priced(prices[i]) + ')' : ''}
+          </span>
+          {marketName && series[i].market !== null && (
+            <span>
+              {marketName} {signedPct(series[i].market!, 2)}
+            </span>
+          )}
+          {hasTheme && series[i].theme !== null && <span>테마 중간값 {signedPct(series[i].theme!, 2)}</span>}
+        </>
+      )}
+    >
+      {(x, plotWidth, active) => (
+        <>
+          {ticks.map((t) => (
+            <g key={t}>
+              <Line from={{ x: 0, y: y(t) }} to={{ x: plotWidth, y: y(t) }} className={t === 0 ? 'vc-axis' : 'vc-grid'} />
+              <text x={-8} y={y(t)} dy="0.35em" textAnchor="end" className="vc-tick">
+                {signedPct(t, 0)}
+              </text>
+            </g>
+          ))}
+          {marketName && <LinePath data={lineOf('market')} x={(p) => x(p.i)} y={(p) => y(p.v)} className="vc-line-muted" />}
+          {hasTheme && <LinePath data={lineOf('theme')} x={(p) => x(p.i)} y={(p) => y(p.v)} className="vc-line-ma60" />}
+          <LinePath data={series} x={(_, i) => x(i)} y={(p) => y(p.stock)} className="vc-line-stock" />
+          {active !== null && <Circle cx={x(active)} cy={y(series[active].stock)} r={4} className="vc-dot-stock" />}
+          <text x={0} y={height - 6} className="vc-tick">
+            {series[0].time}
+          </text>
+          <text x={plotWidth} y={height - 6} textAnchor="end" className="vc-tick">
+            {series[series.length - 1].time}
+          </text>
+        </>
+      )}
+    </PlotFrame>
+  )
+}
+
+// 11. Foreign & Institution net buying bars (visx): 20 trading days, or the estimates of one day.
 export function StockSupplyChart({
   data,
   summary,
+  label = koreanDay,
+  faint,
 }: {
   data: { date: string; foreign_qty: number; institution_qty: number }[]
   summary: string
+  /** How a column is named under the bars and in the tooltip. Without it, `date` is a day. */
+  label?: (date: string) => string
+  /** Columns drawn lighter, such as estimates beside the day's final count. */
+  faint?: (index: number) => boolean
 }) {
+  const named = label !== koreanDay
   const [ref, width] = useChartWidth()
   const [at, setAt] = useState<number | null>(null)
   const height = 188
@@ -924,6 +1003,7 @@ export function StockSupplyChart({
                       y={value(p) >= 0 ? zero - h : zero}
                       height={h}
                       rx={2}
+                      fillOpacity={faint?.(i) ? 0.45 : undefined}
                       className={value(p) > 0 ? 'vc-bar-up' : value(p) < 0 ? 'vc-bar-down' : 'vc-volume'}
                     />
                   )
@@ -931,18 +1011,28 @@ export function StockSupplyChart({
               </g>
             )
           })}
-          <text x={0} y={height - 6} className="vc-tick">
-            {shortDate(data[0].date)}
-          </text>
-          <text x={plotWidth} y={height - 6} textAnchor="end" className="vc-tick">
-            {shortDate(data[data.length - 1].date)}
-          </text>
+          {named ? (
+            data.map((p, i) => (
+              <text key={p.date} x={(band(i) ?? 0) + band.bandwidth() / 2} y={height - 6} textAnchor="middle" className="vc-tick">
+                {label(p.date)}
+              </text>
+            ))
+          ) : (
+            <>
+              <text x={0} y={height - 6} className="vc-tick">
+                {shortDate(data[0].date)}
+              </text>
+              <text x={plotWidth} y={height - 6} textAnchor="end" className="vc-tick">
+                {shortDate(data[data.length - 1].date)}
+              </text>
+            </>
+          )}
         </g>
         {at !== null && <Line from={{ x: activeX, y: 10 }} to={{ x: activeX, y: height - 24 }} className="vc-cross" />}
       </svg>
       {at !== null && (
         <div className="vc-tip" role="status" style={activeX > width / 2 ? { right: Math.max(4, width - activeX + 10) } : { left: Math.max(4, activeX + 10) }}>
-          <b>{koreanDay(data[at].date)}</b>
+          <b>{label(data[at].date)}</b>
           <span>외국인 {signedQty(data[at].foreign_qty)}</span>
           <span>기관 {signedQty(data[at].institution_qty)}</span>
         </div>

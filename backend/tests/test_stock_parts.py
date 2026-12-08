@@ -15,7 +15,7 @@ from app.brokers.base import KST
 from app.db import session_factory
 from app.market import bars as minutes
 from app.market import disclosures
-from app.models import DartCorp, Disclosure, Report, ReportCheck, Strategy, StrategyAssignment, StrategyVersion, ThemeStock, User
+from app.models import DailyBar, DartCorp, Disclosure, IntradayEstimate, Report, ReportCheck, Strategy, StrategyAssignment, StrategyVersion, ThemeStock, User
 from app.reports import filings, finance, service, stock, technical
 
 from .test_reports import connect, seed_portfolio
@@ -168,6 +168,10 @@ def test_the_report_reads_the_theme_the_strategy_the_day_and_the_last_reports_co
             db.add(ReportCheck(report_id=earlier.report_id, symbol="AAA", key=key, kind="close_above", horizon_days=5, made_on=days[-30], base_close_krw=1, due_on=days[-25], label="x", status=status))
         db.add(DartCorp(symbol="AAA", corp_code="00000001", corp_name="가나전자", checked_at=now()))
         db.add(Disclosure(rcept_no="C1", rcept_dt=today - timedelta(days=3), symbol="AAA", corp_name="가나전자", report_nm="단일판매ㆍ공급계약체결", filer_name="가나전자", is_risk=False))
+        # The market's ETF closed at 100 the day before. The day's estimates of who bought the stock.
+        db.add(DailyBar(symbol="069500", trade_date=days[-2], open_krw=100, high_krw=100, low_krw=100, close_krw=100, volume=1, turnover_krw=100))
+        for at, foreign, institution in (("0930", 1_000, -200), ("1430", 3_000, 500)):
+            db.add(IntradayEstimate(trade_date=days[-1], symbol="AAA", at=at, foreign_qty=foreign, institution_qty=institution, read_at=now()))
         db.commit()
     slots = np.full(391, np.nan)
     slots[0], slots[10], slots[390] = 100, 120, 115
@@ -182,6 +186,14 @@ def test_the_report_reads_the_theme_the_strategy_the_day_and_the_last_reports_co
     assert (f["peers"]["theme"], f["peers"]["count"], f["peers"]["listed"]) == ("반도체 장비", 3, 4) and [r["mine"] for r in f["peers"]["rows"]].count(True) == 1
     assert f["peers"]["rows"] == sorted(f["peers"]["rows"], key=lambda r: -r["return_pct"]) and len(lines["peers"]) == 2
     assert (f["intraday"]["open_krw"], f["intraday"]["high_krw"], f["intraday"]["close_krw"], f["intraday"]["position_pct"]) == (100, 120, 115, 75.0)
+    # The ETF beside the stock, each from its own close before. Two of the theme's stocks have bars: too few for a median.
+    compare = f["intraday"]["compare"]
+    assert compare["market"]["symbol"] == "069500" and compare["theme"] is None and len(compare["series"]) == len(f["intraday"]["series"])
+    assert compare["series"][-1]["market"] == 15.0 and [p["theme"] for p in compare["series"]] == [None] * len(compare["series"])
+    assert lines["intraday"][-1].startswith("전날 종가보다 ") and lines["intraday"][-1].endswith("(+15.0%)보다 낮다.")
+    assert f["day_supply"]["source"] == "kis_estimate" and [p["at"] for p in f["day_supply"]["points"]] == ["0930", "1430"]
+    last = days[-1]
+    assert lines["day_supply"] == [f"{last.month}월 {last.day}일 장중 마지막 추정(14:30)에서 외국인은 3,000주를 순매수, 기관은 500주를 순매수했다."]
     assert f["past"] == {"report_id": f["past"]["report_id"], "date": days[-30].isoformat(), "met": 1, "missed": 1}
     assert f["strategy"][0]["name"] == "예시 고가 돌파" and set(f["strategy"][0]) == {"name", "version_no", "passed", "line_krw", "gap_pct"} and lines["strategy"][0].startswith("배정한 예시 고가 돌파의 조건을 ")
     # The broker here does not tell the number of shares, so the statement is there and the value is not.

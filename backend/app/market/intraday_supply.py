@@ -32,7 +32,7 @@ from ..auth import now
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import Account, AccountSnapshot, IntradayEstimate, IntradayInvestor, MarketDay, OrderIntent, PositionSnapshot, SupplySnapshot, TradePlan, WatchItem
+from ..models import Account, AccountSnapshot, IntradayEstimate, IntradayInvestor, InvestorDaily, MarketDay, OrderIntent, PositionSnapshot, SupplySnapshot, TradePlan, WatchItem
 from ..security import decrypt_json
 from . import feed
 
@@ -136,6 +136,33 @@ def ensure(db: Session, symbol: str, day: date, moment: datetime | None = None) 
             rows = estimates(db, symbol, day)
     complete = bool(rows) and (day < today or max(r.read_at for r in rows) >= datetime.combine(day, FINAL_FROM, KST))
     return {"estimates": rows, "parts": parts(db, symbol, day), "complete": complete}
+
+
+def day_of(db: Session, symbol: str, day: date, moment: datetime | None = None) -> dict:
+    """The day of one stock as the screens show it: the estimates, the parts of the institutions, the day's totals.
+
+    Without an estimate of its own, the stock's rows of the supply ranking stand in for the times it was ranked.
+    source is kis_estimate, kis_ranking or none, and note says what is missing.
+    """
+    moment = moment or now()
+    today = moment.astimezone(KST).date()
+    found = ensure(db, symbol, day, moment)
+    source, note, complete = "kis_estimate", None, found["complete"]
+    points = [{"at": r.at, "foreign_qty": r.foreign_qty, "institution_qty": r.institution_qty} for r in found["estimates"]]
+    if not points:
+        ranked = list(db.scalars(select(SupplySnapshot).where(SupplySnapshot.trade_date == day, SupplySnapshot.symbol == symbol).order_by(SupplySnapshot.slot)))
+        if ranked:
+            source, complete = "kis_ranking", day < today
+            points = [{"at": r.slot, "foreign_qty": r.foreign_qty, "institution_qty": r.institution_qty} for r in ranked]
+            note = "종목별 추정을 받아 두지 못해, 그 시각 순위에 들었을 때의 같은 추정을 씁니다. 순위에 들지 않은 시각은 빠져 있습니다."
+        else:
+            source = "none"
+            note = "그날 장중 수급을 받아 두지 못했습니다. 증권사가 지난 날의 장중 추정을 주지 않아 다시 받을 수 없습니다." if day < today else "증권사 계좌가 연결돼 있지 않거나 아직 추정이 없습니다."
+    total = db.get(InvestorDaily, (day, symbol))
+    return {"day": day, "source": source, "complete": complete, "points": points,
+            "institution_parts": [{"at": r.at, **{c: getattr(r, c) for c in AMOUNTS}} for r in found["parts"]],
+            "day_total": {"foreign_qty": total.foreign_qty, "institution_qty": total.institution_qty, "foreign_mkrw": total.foreign_mkrw, "institution_mkrw": total.institution_mkrw} if total else None,
+            "note": note}
 
 
 def targets(db: Session, day: date) -> list[str]:

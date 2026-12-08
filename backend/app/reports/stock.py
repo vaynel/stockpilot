@@ -27,7 +27,7 @@ from ..backtest import service as strategies
 from ..brokers.base import KST
 from ..config import settings
 from ..market import bars as minutes
-from ..market import disclosures, series, themes
+from ..market import disclosures, intraday_supply, series, themes
 from ..models import (Account, AccountSnapshot, DailyBar, DartCorp, InvestorDaily, RealizedMatch, Report, ReportCheck, Stock, Strategy, StrategyAssignment, StrategyVersion, ThemeDay, ThemeStock,
                       User, WatchItem)
 from ..trading import screen
@@ -48,6 +48,9 @@ INDEX = "kospi"
 MAX_SENTENCE = 120
 # A theme says something about a stock when this many of its stocks have bars, and the report lists this many of them.
 PEERS_MIN, PEER_ROWS, PEER_DAYS = 3, 6, 20
+# The day's line of the market is the ETF of its large stocks, and the line of the theme the median of this many of its stocks.
+MARKET_ETFS = {"KOSPI": "069500", "KOSDAQ": "229200"}
+THEME_MINUTES = 20
 # A gap to the 20-day average this wide, and a row of net buying or selling this long, is a signal.
 WIDE_GAP_PCT, STREAK_DAYS = 7.0, 3
 MAX_SIGNALS = 4
@@ -204,27 +207,78 @@ def trades_of(db: Session, account_ids: list[int], symbol: str, today: date) -> 
             "rows": [{"date": r.exit_at.astimezone(KST).date(), "return_pct": weekly._num(r.return_pct), "pnl_krw": float(r.net_pnl_krw), "qty": r.qty, "method": r.method} for r in rows]}
 
 
-def intraday_of(symbol: str, bars: list[DailyBar]) -> dict | None:
-    """The report's day by its stored minute bars: the open, the range, where the close sits in it, and a close every five minutes. None without them."""
-    if len(bars) < 2:
-        return None
-    day = bars[-1].trade_date
+def _filled(day: "minutes.DayBars") -> np.ndarray:
+    """The closes of a day with each minute without a trade holding the last price before it (NaN before the first trade)."""
+    close = day.close.copy()
+    for slot in range(1, len(close)):
+        if np.isnan(close[slot]):
+            close[slot] = close[slot - 1]
+    return close
+
+
+def _minutes_of(symbol: str, day: date, client: httpx.Client):
     try:
-        with httpx.Client(base_url=settings().elasticsearch_url, timeout=15, transport=minutes.transport) as client:
-            found = minutes.load(symbol, day, day, client)
+        found = minutes.load(symbol, day, day, client)
     except (httpx.HTTPError, KeyError, ValueError):
         return None
-    if not found:
+    return found[-1] if found and found[-1].day == day and found[-1].traded().any() else None
+
+
+def intraday_of(db: Session, symbol: str, bars: list[DailyBar], theme_code: str | None = None) -> dict | None:
+    """The report's day by its stored minute bars. None without them.
+
+    The open, the range, where the close sits in it, and a close every five minutes. `compare` puts the stock beside
+    its market's ETF and the median of its theme, each as the change from its own close of the day before, at the same
+    minutes. A line that can not be drawn is None.
+    """
+    if len(bars) < 2:
         return None
-    traded = found[-1].traded()
-    if not traded.any():
+    day, before = bars[-1].trade_date, bars[-2].trade_date
+    with httpx.Client(base_url=settings().elasticsearch_url, timeout=15, transport=minutes.transport) as client:
+        mine = _minutes_of(symbol, day, client)
+        if mine is None:
+            return None
+        stock = db.get(Stock, symbol)
+        etf = MARKET_ETFS.get(stock.market if stock else None, MARKET_ETFS["KOSPI"])
+        members = [s for s in db.scalars(select(ThemeStock.symbol).where(ThemeStock.theme_code == theme_code).order_by(ThemeStock.symbol)) if s != symbol][:THEME_MINUTES] if theme_code else []
+        closes = dict(db.execute(select(DailyBar.symbol, DailyBar.close_krw).where(DailyBar.trade_date == before, DailyBar.symbol.in_([etf, *members]))).all())
+        others = {s: _minutes_of(s, day, client) for s in [etf, *members] if s in closes}
+    slots, close = np.flatnonzero(mine.traded()), mine.close
+    first, last = float(mine.open[slots[0]]), float(close[slots[-1]])
+    high, low = float(np.nanmax(mine.high)), float(np.nanmin(mine.low))
+    kept = [int(s) for n, s in enumerate(slots) if n == len(slots) - 1 or s % 5 == 4]
+    base = float(bars[-2].close_krw)
+    change = lambda prices, prior: (prices / float(prior) - 1) * 100  # noqa: E731
+    market = change(_filled(others[etf]), closes[etf]) if others.get(etf) is not None else None
+    peers = np.array([change(_filled(others[s]), closes[s]) for s in members if others.get(s) is not None])
+    found = {"date": day, "open_krw": first, "high_krw": high, "low_krw": low, "close_krw": last, "before_krw": base,
+             "position_pct": _f((last - low) / (high - low) * 100, 1) if high > low else None, "series": [{"time": minutes.clock_of(s), "close_krw": float(close[s])} for s in kept],
+             "compare": None}
+    if market is None and len(peers) < PEERS_MIN:
+        return found
+
+    def median(slot: int) -> float | None:
+        known = peers[:, slot][~np.isnan(peers[:, slot])] if len(peers) >= PEERS_MIN else []
+        return _f(float(np.median(known))) if len(known) >= PEERS_MIN else None
+
+    mine_change = change(_filled(mine), base)
+    found["compare"] = {
+        "market": {"symbol": etf, "name": db.get(Stock, etf).name if db.get(Stock, etf) else etf} if market is not None else None,
+        "theme": {"code": theme_code, "count": len(peers)} if len(peers) >= PEERS_MIN else None,
+        "series": [{"time": minutes.clock_of(s), "stock": _f(float(mine_change[s])), "market": _f(float(market[s])) if market is not None and not np.isnan(market[s]) else None,
+                    "theme": median(s)} for s in kept],
+    }
+    return found
+
+
+def day_supply_of(db: Session, symbol: str, bars: list[DailyBar]) -> dict | None:
+    """Who bought the stock during the report's day, by the exchange's estimates. None when nothing of that day was kept."""
+    if not bars:
         return None
-    slots, close = np.flatnonzero(traded), found[-1].close
-    first, last = float(found[-1].open[slots[0]]), float(close[slots[-1]])
-    high, low = float(np.nanmax(found[-1].high)), float(np.nanmin(found[-1].low))
-    kept = [s for n, s in enumerate(slots) if n == len(slots) - 1 or s % 5 == 4]
-    return {"date": day, "open_krw": first, "high_krw": high, "low_krw": low, "close_krw": last, "before_krw": float(bars[-2].close_krw),
-            "position_pct": _f((last - low) / (high - low) * 100, 1) if high > low else None, "series": [{"time": minutes.clock_of(int(s)), "close_krw": float(close[s])} for s in kept]}
+    found = intraday_supply.day_of(db, symbol, bars[-1].trade_date)
+    if found["source"] == "none":
+        return None
+    return {key: found[key] for key in ("day", "source", "complete", "points", "day_total")} | {"parts": found["institution_parts"][-1] if found["institution_parts"] else None}
 
 
 def peers_of(db: Session, symbol: str, bars: list[DailyBar]) -> dict | None:
@@ -317,13 +371,14 @@ def facts(db: Session, user: User, symbol: str, today: date) -> dict:
     name = stock.name if stock else symbol
     bars = bars_of(db, symbol, today)
     accounts = accounts_of(db, user)
+    peers = peers_of(db, symbol, bars)
     found = {
         "as_of": today,
         "stock": {"symbol": symbol, "name": name, "market": stock.market if stock else None, "trading_status": stock.trading_status if stock else None, "is_managed": stock.is_managed if stock else None,
                   "caution": stock.caution if stock else None},
         "price": price_of(bars), "market": market_of(db, bars), "supply": supply_of(db, symbol, today), "themes": themes_of(db, symbol), "disclosures": disclosures_of(db, symbol, name, today),
         "held": False, "holding": holding_of(db, accounts, symbol), "trades": trades_of(db, accounts, symbol, today),
-        "intraday": intraday_of(symbol, bars), "peers": peers_of(db, symbol, bars), "strategy": strategy_of(db, accounts, symbol, bars), "past": past_of(db, user, symbol, today),
+        "intraday": intraday_of(db, symbol, bars, peers["theme_code"] if peers else None), "day_supply": day_supply_of(db, symbol, bars), "peers": peers, "strategy": strategy_of(db, accounts, symbol, bars), "past": past_of(db, user, symbol, today),
         "finance": None,  # read from DART when the report is written
     }
     found["technical"] = technical.of(bars, found["price"])
@@ -360,6 +415,17 @@ LIMITS = {"bars": "저장된 일봉이 모자라 가격과 추세를 계산하�
           "news": "Tavily 키가 없어 뉴스를 읽지 않았다.", "minutes": "저장된 1분봉이 없어 하루의 흐름을 그리지 못했다.",
           "finance": "사업보고서의 재무를 읽지 못했다. DART 키가 없거나 DART에 없는 종목이다.", "value": "상장 주식 수를 읽지 못해 PER과 PBR을 계산하지 못했다.",
           "indicators": "일봉이 모자라 계산하지 못한 지표가 있다"}
+
+
+def compare_line(compare: dict) -> str:
+    """Where the stock ended the day against the market's ETF and its theme, each from its own close of the day before."""
+    last = compare["series"][-1]
+    beside = [f"{name}({_signed(last[key])})보다 {'높다' if last['stock'] > last[key] else '낮다' if last['stock'] < last[key] else '같다'}"
+              for name, key in ((compare["market"]["name"] if compare["market"] else None, "market"), ("테마 중간값" if compare["theme"] else None, "theme")) if name and last[key] is not None]
+    if not beside:
+        return f"전날 종가보다 {_signed(last['stock'])}로 마쳤다."
+    # "높다, 테마 중간값..." reads "높고 테마 중간값...".
+    return f"전날 종가보다 {_signed(last['stock'])}로 마쳐 " + ", ".join(beside).replace("다, ", "고 ") + "."
 
 
 def trend_lines(f: dict) -> list[str]:
@@ -490,7 +556,7 @@ def title_of(name: str, report_date: date) -> str:
 def text(f: dict) -> dict:
     """The report by rule: a conclusion, the signals for and against, three or fewer sentences for each part that was read, the conditions, and what could not be read."""
     tech, supply, filed, holding, day, peers = f["technical"], f["supply"], f["disclosures"], f["holding"], f["intraday"], f["peers"]
-    lines: dict = {key: [] for key in ("trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "disclosures", "news", "strategy", "holding")}
+    lines: dict = {key: [] for key in ("trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "day_supply", "disclosures", "news", "strategy", "holding")}
     limits = [LIMITS[name] for name in missing(f)]
     if tech:
         lines["trend"] = trend_lines(f)
@@ -503,12 +569,17 @@ def text(f: dict) -> dict:
         lines["intraday"] = [f"시가 {portfolio.won(day['open_krw'])}, 저가 {portfolio.won(day['low_krw'])}, 고가 {portfolio.won(day['high_krw'])}이다."]
         if day["position_pct"] is not None:
             lines["intraday"].append(f"마지막 가격은 하루 범위의 {day['position_pct']:.1f}% 자리다.")
+        if day.get("compare"):
+            lines["intraday"].append(compare_line(day["compare"]))
     if f["finance"]:
         lines["finance"] = finance_lines(f["finance"])
     if peers:
         lines["peers"] = [f"{peers['theme']} 테마에서 일봉이 있는 {peers['count']}종목 가운데 {peers['days']}일 수익률이 {peers["place"]}위다.", f"중간값은 {_signed(peers['median_pct'])}다."]
     if supply:
         lines["supply"] = [f"{who}은 {supply['days']}일 동안 {_net(side['d20_qty'])}했다." for who, side in (("외국인", supply["foreign"]), ("기관", supply["institution"]))]
+    if f.get("day_supply") and f["day_supply"]["points"]:
+        point = f["day_supply"]["points"][-1]
+        lines["day_supply"].append(f"{_day(f['day_supply']['day'])} 장중 마지막 추정({point['at'][:2]}:{point['at'][2:]})에서 외국인은 {_net(point['foreign_qty'])}, 기관은 {_net(point['institution_qty'])}했다.")
     if filed:
         lines["disclosures"] = filing_lines(filed)
     for one in (f["strategy"] or [])[:3]:

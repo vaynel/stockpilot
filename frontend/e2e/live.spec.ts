@@ -2703,6 +2703,58 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   await expect(page).toHaveURL(/#\/reports/)
 })
 
+test('reports: the day of a stock reads beside its market and theme, with who bought it during the day', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const { detail } = stockReport()
+  const times = detail.facts.intraday.series.map((p) => p.time)
+  const facts = {
+    ...detail.facts,
+    intraday: {
+      ...detail.facts.intraday,
+      compare: {
+        market: { symbol: '069500', name: 'KODEX 200' },
+        theme: { code: 'T', count: 5 },
+        series: times.map((time, n) => ({ time, stock: Number((0.4 + n * 0.04).toFixed(2)), market: Number((n * 0.02).toFixed(2)), theme: n < 2 ? null : Number((n * 0.03).toFixed(2)) })),
+      },
+    },
+    peers: { ...detail.facts.peers, theme: '반도체 장비' },
+    day_supply: {
+      day: '2026-12-02', source: 'kis_estimate', complete: true,
+      points: [{ at: '0930', foreign_qty: 1000, institution_qty: -200 }, { at: '1000', foreign_qty: 1800, institution_qty: -100 }, { at: '1120', foreign_qty: 2600, institution_qty: 300 }, { at: '1320', foreign_qty: 3100, institution_qty: 400 }, { at: '1430', foreign_qty: 3000, institution_qty: 500 }],
+      day_total: { foreign_qty: 2700, institution_qty: 650, foreign_mkrw: 200, institution_mkrw: 48 },
+      parts: { at: '1414', institution_mkrw: 48, trust_mkrw: 30, insurance_mkrw: -2, bank_mkrw: 0, pension_mkrw: 20, corporate_mkrw: -5, state_mkrw: 0 },
+    },
+  }
+  const lines = { ...detail.body.lines, intraday: ['시가 72,000원이다.', '전날 종가보다 +3.5%로 마쳐 KODEX 200(+1.5%)보다 높고 테마 중간값(+2.3%)보다 높다.'], day_supply: ['12월 2일 장중 마지막 추정(14:30)에서 외국인은 3,000주를 순매수, 기관은 500주를 순매수했다.'] }
+  await page.route('**/api/reports/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...detail, facts, body: { ...detail.body, lines } }) }))
+  await page.goto('/#/stockReport?report=11')
+  const report = page.locator('main[data-screen="stockReport"]')
+  const day = report.locator('figure').filter({ has: page.getByRole('heading', { name: /장중 흐름$/ }) })
+  await expect(day.locator('.vc-key')).toHaveText('가나전자KODEX 200테마 중간값')
+  await expect(day.locator('figcaption')).toHaveText('각자의 전날 종가 대비 등락, 5분 간격, 테마 중간값은 반도체 장비 5종목')
+  await expect(day.locator('path.vc-line-stock, path.vc-line-muted, path.vc-line-ma60')).toHaveCount(3)
+  await expect(day).toContainText('KODEX 200(+1.5%)보다 높고')
+  // The last minute shows each line's change, and the stock's price beside its own.
+  await day.getByRole('img').focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowRight')
+  await expect(day.getByRole('status')).toHaveText(['15:25가나전자 +3.48% (74,079원)KODEX 200 +1.54%테마 중간값 +2.31%'])
+  const supply = report.locator('figure').filter({ has: page.getByRole('heading', { name: '12월 2일 장중 외국인과 기관 순매수' }) })
+  await expect(supply.locator('svg text.vc-tick').filter({ hasText: /^(\d\d:\d\d|확정)$/ })).toHaveText(['09:30', '10:00', '11:20', '13:20', '14:30', '확정'])
+  await expect(supply.locator('rect[fill-opacity="0.45"]')).toHaveCount(10)
+  await expect(supply.locator('figcaption')).toHaveText('거래소 추정, 장 시작부터 누적한 주식 수. 진한 막대는 마감 뒤 확정치')
+  await expect(supply).toContainText('기관 세부(14:14 추정, 백만 원): 투신 +30, 연기금 등 +20, 보험 −2, 은행 0, 국가 0. 기타법인 −5.')
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+    if (process.env.SHOTS) {
+      await page.keyboard.press('Escape')
+      await day.screenshot({ path: process.env.SHOTS + '/stock-day-' + width + '.png' })
+      await supply.screenshot({ path: process.env.SHOTS + '/stock-day-supply-' + width + '.png' })
+    }
+  }
+})
+
 test('reports: a stock report without bars, statement or theme leaves those parts out and says what it could not read', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
   const { detail } = stockReport()

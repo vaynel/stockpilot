@@ -5,6 +5,7 @@ import { stamp } from './api'
 import {
   ChartKey,
   StockDayChart,
+  StockDayCompareChart,
   StockFinanceChart,
   StockMacdChart,
   StockPriceChart,
@@ -60,7 +61,29 @@ interface StockFacts {
     rsi?: { value: number; high: number; low: number; zone: string; series: { date: string; value: number | null }[] } | null
     macd?: { value_krw: number; signal_krw: number; above: boolean; series: { date: string; macd: number | null; signal: number | null; hist: number | null }[] } | null
   } | null
-  intraday?: { date: string; open_krw: number; high_krw: number; low_krw: number; close_krw: number; before_krw: number; position_pct: number | null; series: { time: string; close_krw: number }[] } | null
+  intraday?: {
+    date: string
+    open_krw: number
+    high_krw: number
+    low_krw: number
+    close_krw: number
+    before_krw: number
+    position_pct: number | null
+    series: { time: string; close_krw: number }[]
+    compare?: {
+      market: { symbol: string; name: string } | null
+      theme: { code: string; count: number } | null
+      series: { time: string; stock: number; market: number | null; theme: number | null }[]
+    } | null
+  } | null
+  day_supply?: {
+    day: string
+    source: 'kis_estimate' | 'kis_ranking'
+    complete: boolean
+    points: { at: string; foreign_qty: number; institution_qty: number }[]
+    day_total: { foreign_qty: number; institution_qty: number } | null
+    parts: Record<'institution_mkrw' | 'trust_mkrw' | 'insurance_mkrw' | 'bank_mkrw' | 'pension_mkrw' | 'corporate_mkrw' | 'state_mkrw', number> & { at: string } | null
+  } | null
   finance?: {
     year: number
     basis: string
@@ -94,7 +117,7 @@ interface StockBody {
   summary?: string[]
   signals?: { for: string[]; against: string[] }
   chapters?: Partial<Record<'price' | 'market' | 'supply' | 'themes' | 'disclosures' | 'holding' | 'trades' | 'news', string | null>>
-  lines?: Partial<Record<'trend' | 'rsi' | 'macd' | 'intraday' | 'finance' | 'peers' | 'supply' | 'disclosures' | 'news' | 'strategy' | 'holding', string[]>>
+  lines?: Partial<Record<'trend' | 'rsi' | 'macd' | 'intraday' | 'finance' | 'peers' | 'supply' | 'day_supply' | 'disclosures' | 'news' | 'strategy' | 'holding', string[]>>
   limits?: string[]
 }
 
@@ -119,6 +142,12 @@ const brief = (c: Check, index: string) =>
 const tone = (value: number | null | undefined) => (value ? (value > 0 ? 'buy' : 'sell') : undefined)
 const signedWon = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + won(Math.abs(Math.round(value)))
 const signedQty = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '주'
+const signedMkrw = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR')
+// The institutions' parts from the broker's intraday chart, in million won. Other corporations are not institutions and come last.
+const partsLine = (p: NonNullable<NonNullable<StockFacts['day_supply']>['parts']>) =>
+  '기관 세부(' + p.at.slice(0, 2) + ':' + p.at.slice(2) + ' 추정, 백만 원): ' +
+  ([['투신', p.trust_mkrw], ['연기금 등', p.pension_mkrw], ['보험', p.insurance_mkrw], ['은행', p.bank_mkrw], ['국가', p.state_mkrw]] as const).map(([name, v]) => name + ' ' + signedMkrw(v)).join(', ') +
+  '. 기타법인 ' + signedMkrw(p.corporate_mkrw) + '.'
 const safe = (url: string) => (/^https?:\/\//.test(url) ? url : undefined)
 
 function jumpTo(id: string) {
@@ -212,6 +241,8 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
   const hasMacd = !!tech?.macd
   const hasRelative = !!(f.market?.series && f.market.series.length > 1)
   const hasIntraday = !!(f.intraday && f.intraday.series.length > 1)
+  const compare = hasIntraday && f.intraday!.compare && f.intraday!.compare.series.length > 1 ? f.intraday!.compare : null
+  const daySupply = f.day_supply && f.day_supply.points.length > 0 ? f.day_supply : null
   const hasRiskFilings = !!(f.disclosures?.risk && f.disclosures.risk.length > 0)
 
   return (
@@ -424,12 +455,37 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
                 {hasIntraday && (
                   <figure className="pr-figure">
                     <h3 className="pr-sub">{koreanDay(f.intraday!.date)} 장중 흐름</h3>
-                    <StockDayChart
-                      data={f.intraday!.series}
-                      before={f.intraday!.before_krw}
-                      summary={koreanDay(f.intraday!.date) + ' 분봉의 종가, 마지막 ' + won(Math.round(f.intraday!.close_krw ?? f.intraday!.series.at(-1)!.close_krw)) + ', 전날 종가 ' + won(Math.round(f.intraday!.before_krw))}
-                    />
-                    <figcaption className="pr-caption">분봉 종가 추이, 점선은 전날 종가 ({won(Math.round(f.intraday!.before_krw))})</figcaption>
+                    {compare ? (
+                      <>
+                        <ChartKey
+                          items={[
+                            ['stock', f.stock.name],
+                            ...(compare.market ? [['muted', compare.market.name] as [string, string]] : []),
+                            ...(compare.theme ? [['ma60', '테마 중간값'] as [string, string]] : []),
+                          ]}
+                        />
+                        <StockDayCompareChart
+                          stockName={f.stock.name}
+                          marketName={compare.market?.name ?? null}
+                          hasTheme={!!compare.theme}
+                          series={compare.series}
+                          prices={f.intraday!.series.map((p) => p.close_krw)}
+                          summary={koreanDay(f.intraday!.date) + ' 전날 종가 대비 등락. ' + (lines.intraday ?? []).join(' ')}
+                        />
+                        <figcaption className="pr-caption">
+                          각자의 전날 종가 대비 등락, 5분 간격{compare.theme ? ', 테마 중간값은 ' + (f.peers?.theme ?? '') + ' ' + compare.theme.count + '종목' : ''}
+                        </figcaption>
+                      </>
+                    ) : (
+                      <>
+                        <StockDayChart
+                          data={f.intraday!.series}
+                          before={f.intraday!.before_krw}
+                          summary={koreanDay(f.intraday!.date) + ' 분봉의 종가, 마지막 ' + won(Math.round(f.intraday!.close_krw ?? f.intraday!.series.at(-1)!.close_krw)) + ', 전날 종가 ' + won(Math.round(f.intraday!.before_krw))}
+                        />
+                        <figcaption className="pr-caption">분봉 종가 추이, 점선은 전날 종가 ({won(Math.round(f.intraday!.before_krw))})</figcaption>
+                      </>
+                    )}
                     {lines.intraday && <Prose lines={lines.intraday} />}
                   </figure>
                 )}
@@ -486,6 +542,28 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
           </div>
         ) : (
           <Prose lines={[...supplyProse, ...peersProse]} />
+        )}
+
+        {daySupply && (
+          <div className="pr-block">
+            <figure className="pr-figure">
+              <h3 className="pr-sub">{koreanDay(daySupply.day)} 장중 외국인과 기관 순매수</h3>
+              <StockSupplyChart
+                data={[
+                  ...daySupply.points.map((p) => ({ date: p.at.slice(0, 2) + ':' + p.at.slice(2), foreign_qty: p.foreign_qty, institution_qty: p.institution_qty })),
+                  ...(daySupply.day_total ? [{ date: '확정', ...daySupply.day_total }] : []),
+                ]}
+                label={(at) => at}
+                faint={(i) => i < daySupply.points.length}
+                summary={koreanDay(daySupply.day) + ' 장중 추정 순매수. ' + (lines.day_supply ?? []).join(' ')}
+              />
+              <figcaption className="pr-caption">
+                {daySupply.source === 'kis_ranking' ? '순위에 든 시각의 거래소 추정' : '거래소 추정'}, 장 시작부터 누적한 주식 수
+                {daySupply.day_total ? '. 진한 막대는 마감 뒤 확정치' : daySupply.complete ? '' : '. 아직 하루의 추정이 다 나오지 않았습니다'}
+              </figcaption>
+              <Prose lines={[...(lines.day_supply ?? []), ...(daySupply.parts ? [partsLine(daySupply.parts)] : [])]} />
+            </figure>
+          </div>
         )}
 
         {!!f.themes?.rows.length && (

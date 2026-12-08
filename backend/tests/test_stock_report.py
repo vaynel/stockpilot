@@ -48,7 +48,7 @@ def test_a_stock_report_is_computed_from_stored_bars_and_written_by_rule(signed_
     report = signed_in.get(f"/api/reports/{asked.json()['report_id']}").json()
     assert report["status"] == "done" and report["writer"] == "rule" and report["error"] is None
     f, body = report["facts"], report["body"]
-    assert set(f) == {"as_of", "stock", "price", "market", "supply", "themes", "disclosures", "held", "holding", "trades", "checks", "technical", "intraday", "peers", "strategy", "past", "finance"}
+    assert set(f) == {"as_of", "stock", "price", "market", "supply", "themes", "disclosures", "held", "holding", "trades", "checks", "technical", "intraday", "day_supply", "peers", "strategy", "past", "finance"}
     price = f["price"]
     assert price["as_of"] == days[-1].isoformat() and price["bars"] == 70 and price["close_krw"] == closes[-1]
     assert price["returns_pct"]["d20"] == round((closes[-1] / closes[-21] - 1) * 100, 2) and price["returns_pct"]["d120"] is None
@@ -69,7 +69,7 @@ def test_a_stock_report_is_computed_from_stored_bars_and_written_by_rule(signed_
     assert asked.json()["title"] == report["title"] == f"가나전자 {date.fromisoformat(report['period_end']):%y.%m.%d} 종목분석"
     assert body["conclusion"].startswith("가나전자는 ")
     lines = body["lines"]
-    assert set(lines) == {"trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "disclosures", "news", "strategy", "holding"} and all(len(x) <= 3 for x in lines.values())
+    assert set(lines) == {"trend", "rsi", "macd", "intraday", "finance", "peers", "supply", "day_supply", "disclosures", "news", "strategy", "holding"} and all(len(x) <= 3 for x in lines.values())
     assert lines["supply"] == ["외국인은 3일 동안 600주를 순매수했다.", "기관은 3일 동안 150주를 순매도했다."]
     assert lines["holding"] == ["5주를 보유 중이고 평균 매입가 80,000원 대비 +0.0%다.", "평가자산의 40.0%다."]
     assert lines["disclosures"] == lines["finance"] == lines["intraday"] == lines["strategy"] == lines["peers"] == []
