@@ -10,7 +10,7 @@ export const logSection: Section = {
 export const strategySection: Section = {
   label: '전략',
   groups: [
-    { label: '자동매매 운용', links: [['monitor', '오늘의 운용'], ['assign', '전략 배정']] },
+    { label: '자동매매 운용', links: [['monitor', '오늘의 운용'], ...(import.meta.env.VITE_DEMO ? [] : ([['daytrade', '실시간 단타']] as [string, string][])), ['assign', '전략 배정']] },
     // The list of strategies comes first: it is where research starts and what it returns to. Then what a strategy is made of, then its runs.
     { label: '전략 연구', links: [['strategies', '전략 목록'], ['factors', '팩터'], ['backtests', '백테스트']] },
   ],
@@ -82,6 +82,7 @@ const context: Record<string, string[]> = {
   research: ['version'],
   assign: ['account', 'date'],
   monitor: ['account', 'date'],
+  daytrade: ['date'],
   settings: ['account'],
   alerts: ['account'],
 }

@@ -175,6 +175,8 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
     if not service.STRATEGIES.has(key):
         return  # Its rules are not on this server: no entry. Exits read the plan itself and go on.
     module = service.STRATEGIES[key]
+    if getattr(module, "EXECUTION_MODE", "") == "ws_daytrade":
+        return  # Entries are handled by the real-time WebSocket daytrader daemon; watcher stays as exit fallback.
     params = module.Params(**version.params)
     if last > slot_of(params.entry_until) or last >= closing:
         executor.close(db, plan, "expired")

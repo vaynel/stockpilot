@@ -78,6 +78,13 @@ try {
     if (path === '/api/trading/guards') return route.fulfill({ json: { guards: [] } })
     if (path.startsWith('/api/trading/close-stops/')) return route.fulfill({ json: { enabled: false, auto_sell_enabled: true, orders_supported: true, connected: true } })
     if (path === '/api/fills') return route.fulfill({ json: { total: 0, buy_amount_krw: '0', sell_amount_krw: '0', fills: [], accounts: [] } })
+    if (path === '/api/daytrade') return route.fulfill({ json: {
+      today: '2026-12-09',
+      config: { config_id: '1', enabled: false, mode: 'shadow', account_id: null, version_id: null, watch_group_id: null, budget_krw: '1000000', max_positions: 3, updated_at: '2026-12-09T00:00:00Z' },
+      session: { status: 'stopped', ws_connected: false, subscribed_count: 0, tick_count: 0, last_tick_at: null, heartbeat_at: null, active_mode: 'shadow', last_error: null, watchlist_state: [] },
+      summary: { trade_date: '2026-12-09', entries: 0, exits: 0, skips: 0, avg_slippage_bps: null, avg_latency_ms: null, net_pnl_krw: '0' },
+      events: [], accounts: [], versions: [], groups: [],
+    } })
     if (path === '/api/reports/1') return route.fulfill({ json: report })
     return route.fulfill({ status: 503, json: { code: 'fixture' } })
   })
@@ -120,6 +127,11 @@ try {
       assert.deepEqual(focus, { visible: true, width: '2px' }, '키보드로 선택한 탭의 포커스')
       await checkStrip(picker, width + ' 분석 본문')
       assert.equal(await picker.getByRole('button', { name: '분석 본문' }).getAttribute('aria-pressed'), 'true')
+      await page.goto(url + '/#/daytrade')
+      const dtFilter = page.getByRole('group', { name: '기록 모드 필터' })
+      await checkStrip(dtFilter, width + ' 단타 기록 필터')
+      await dtFilter.getByRole('button', { name: '섀도우' }).press('Enter')
+      await checkStrip(dtFilter, width + ' 단타 섀도우 필터')
     }
   }
   console.log('공통 탭 확인 완료 (320px, 768px, 1440px)')

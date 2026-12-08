@@ -1,0 +1,355 @@
+"""In-memory sub-second Opening Range Breakout (ORB) daytrading engine.
+
+Pure Python state machine with zero DB or network I/O on the tick hot path.
+Mirrors `etf_ws_orb` strategy parameters exactly:
+  - Opening Range [09:00 .. or_minutes)
+  - Prior-day baseline checks (min_price_krw, min_turnover_eok, optional trend_ma_days)
+  - Open gap bounds (gap_min_pct .. gap_max_pct)
+  - Morning entry cutoff (entry_until, default 11:00)
+  - Chase ceiling (chase_pct above OR high)
+  - Tick-level fixed stop, trailing stop, and 15:20 forced EOD liquidation
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from ..market.bars import slot_of
+from .kis_ws import Tick
+
+
+@dataclass
+class SymbolBaseline:
+    symbol: str
+    name: str
+    prev_close: float
+    atr_pct: float
+    avg_turnover_eok: float
+    sma_trend: float | None
+    eligible: bool
+    ineligible_reason: str = ""
+
+
+@dataclass
+class SymbolState:
+    symbol: str
+    name: str
+    prev_close: float
+    eligible: bool
+    ineligible_reason: str = ""
+    # warming | watching | holding | done | skipped | ineligible
+    state: str = "warming"
+    skip_reason: str = ""
+    day_open: float | None = None
+    gap_pct: float | None = None
+    or_high: float | None = None
+    or_low: float | None = None
+    last_price: float | None = None
+    ask1: float | None = None
+    bid1: float | None = None
+    halted: bool = False
+    entry_price: float | None = None
+    qty: int = 0
+    stop_price: float | None = None
+    trail_price: float | None = None
+    peak_price: float | None = None
+    plan_id: int | None = None
+    updated_at: str | None = None
+
+
+@dataclass(frozen=True)
+class SignalEvent:
+    kind: Literal["entry", "exit", "skip"]
+    symbol: str
+    name: str
+    reason: str
+    trigger_price: float
+    quoted_price: float
+    qty: int
+    stop_pct: float
+    trail_pct: float
+    pnl_krw: float | None = None
+    return_pct: float | None = None
+
+
+class OrBreakoutEngine:
+    """Evaluates ticks for up to 40 ETFs in memory."""
+
+    def __init__(self, params: dict, budget_krw: float, max_positions: int, baselines: list[SymbolBaseline]):
+        self.or_minutes = int(params.get("or_minutes", 30))
+        self.gap_min_pct = float(params.get("gap_min_pct", -1.0))
+        self.gap_max_pct = float(params.get("gap_max_pct", 2.0))
+        self.chase_pct = float(params.get("chase_pct", 0.6))
+        self.entry_until_slot = slot_of(str(params.get("entry_until", "11:00")))
+        self.exit_slot = slot_of(str(params.get("exit_time", "15:20")))
+        self.stop_min = float(params.get("stop_min", 1.5))
+        self.stop_max = float(params.get("stop_max", 1.5))
+        self.stop_atr_mult = float(params.get("stop_atr_mult", 1.0))
+        self.trail_min = float(params.get("trail_min", 0.0))
+        self.trail_max = float(params.get("trail_max", 0.0))
+        self.trail_atr_mult = float(params.get("trail_atr_mult", 0.0))
+        self.risk_pct = float(params.get("risk_pct", 2.0))
+        self.budget_krw = float(budget_krw)
+        self.max_positions = int(max_positions)
+
+        self.baselines: dict[str, SymbolBaseline] = {b.symbol: b for b in baselines}
+        self.states: dict[str, SymbolState] = {}
+        for b in baselines:
+            self.states[b.symbol] = SymbolState(
+                symbol=b.symbol,
+                name=b.name,
+                prev_close=b.prev_close,
+                eligible=b.eligible,
+                ineligible_reason=b.ineligible_reason,
+                state="warming" if b.eligible else "ineligible",
+                skip_reason=b.ineligible_reason,
+                last_price=b.prev_close if b.prev_close > 0 else None,
+            )
+
+    def _slot(self, hhmmss: str) -> int:
+        if len(hhmmss) < 4:
+            return -1
+        return slot_of(hhmmss[:4])
+
+    def _stop_pct(self, symbol: str) -> float:
+        atr = self.baselines[symbol].atr_pct
+        return max(self.stop_min, min(self.stop_max, self.stop_atr_mult * atr))
+
+    def _trail_pct(self, symbol: str) -> float:
+        if self.trail_atr_mult <= 0:
+            return 0.0
+        atr = self.baselines[symbol].atr_pct
+        return max(self.trail_min, min(self.trail_max, self.trail_atr_mult * atr))
+
+    def _held_count(self) -> int:
+        return sum(1 for st in self.states.values() if st.state == "holding")
+
+    def _calc_qty(self, price: float, stop_pct: float) -> int:
+        if price <= 0 or stop_pct <= 0:
+            return 0
+        slot_cap = self.budget_krw / max(1, self.max_positions)
+        risk_cap = (self.budget_krw * self.risk_pct / 100.0) / (price * stop_pct / 100.0)
+        return max(0, int(min(slot_cap / price, risk_cap)))
+
+    def on_tick(self, tick: Tick, at_iso: str) -> list[SignalEvent]:
+        st = self.states.get(tick.symbol)
+        if st is None:
+            return []
+
+        st.last_price = tick.price
+        st.ask1 = tick.ask1
+        st.bid1 = tick.bid1
+        st.halted = tick.halted
+        st.updated_at = at_iso
+
+        if st.day_open is None and tick.open > 0:
+            st.day_open = tick.open
+            if st.prev_close > 0:
+                st.gap_pct = round((tick.open / st.prev_close - 1.0) * 100.0, 2)
+
+        if not st.eligible or tick.halted:
+            return []
+
+        slot = self._slot(tick.hhmmss)
+        if slot < 0:
+            return []
+
+        events: list[SignalEvent] = []
+
+        # 1. Holding management: fixed stop, trailing stop, or forced 15:20 EOD exit.
+        if st.state == "holding" and st.entry_price and st.qty > 0:
+            quote_out = tick.bid1 or tick.price
+            eff_stop = st.stop_price or 0.0
+            if st.trail_price and st.trail_price > eff_stop:
+                eff_stop = st.trail_price
+
+            exit_reason: str | None = None
+            trigger_px = quote_out
+            if eff_stop > 0 and tick.price <= eff_stop:
+                exit_reason = "trail" if (st.trail_price and st.trail_price >= (st.stop_price or 0.0) and st.trail_price > st.entry_price * 0.9999) else "stop"
+                trigger_px = eff_stop
+            elif slot >= self.exit_slot:
+                exit_reason = "time_1520"
+                trigger_px = tick.price
+
+            if exit_reason:
+                pnl = (quote_out * (1.0 - 0.00015) - st.entry_price * (1.0 + 0.00015)) * st.qty
+                ret_pct = ((quote_out * (1.0 - 0.00015)) / (st.entry_price * (1.0 + 0.00015)) - 1.0) * 100.0
+                events.append(
+                    SignalEvent(
+                        kind="exit",
+                        symbol=st.symbol,
+                        name=st.name,
+                        reason=exit_reason,
+                        trigger_price=round(trigger_px, 2),
+                        quoted_price=round(quote_out, 2),
+                        qty=st.qty,
+                        stop_pct=self._stop_pct(st.symbol),
+                        trail_pct=self._trail_pct(st.symbol),
+                        pnl_krw=round(pnl, 2),
+                        return_pct=round(ret_pct, 3),
+                    )
+                )
+                st.state = "done"
+                st.qty = 0
+                return events
+
+            # Update trailing peak after checking stop (no lookahead)
+            if st.peak_price is None or tick.price > st.peak_price:
+                st.peak_price = tick.price
+                trl = self._trail_pct(st.symbol)
+                if trl > 0:
+                    st.trail_price = round(st.peak_price * (1.0 - trl / 100.0), 2)
+            return events
+
+        # 2. Opening Range construction: 09:00 .. or_minutes - 1
+        if slot < self.or_minutes:
+            if st.state == "warming":
+                hi = max(tick.price, tick.high) if tick.high > 0 else tick.price
+                lo = min(tick.price, tick.low) if tick.low > 0 else tick.price
+                st.or_high = hi if st.or_high is None else max(st.or_high, hi)
+                st.or_low = lo if st.or_low is None else min(st.or_low, lo)
+            return events
+
+        # 3. Transition from warming to watching (validate gap & OR width once)
+        if st.state == "warming":
+            if st.or_high is None or st.or_low is None or st.or_high <= 0:
+                st.state, st.skip_reason = "skipped", "no_or_data"
+                return events
+            if (st.or_high - st.or_low) / st.or_high < 0.002:
+                st.state, st.skip_reason = "skipped", "narrow_or"
+                return events
+            if st.gap_pct is not None and not (self.gap_min_pct <= st.gap_pct <= self.gap_max_pct):
+                st.state, st.skip_reason = "skipped", "gap_out_of_range"
+                return events
+            st.state = "watching"
+
+        # 4. Breakout check while watching before entry_until
+        if st.state == "watching":
+            if slot >= self.entry_until_slot:
+                st.state, st.skip_reason = "skipped", "entry_cutoff"
+                return events
+            if st.or_high and tick.price > st.or_high:
+                quote_in = tick.ask1 or tick.price
+                max_chase = st.or_high * (1.0 + self.chase_pct / 100.0)
+                stop_p = self._stop_pct(st.symbol)
+                trail_p = self._trail_pct(st.symbol)
+                if quote_in > max_chase:
+                    st.state, st.skip_reason = "skipped", "chase_exceeded"
+                    events.append(
+                        SignalEvent(
+                            kind="skip",
+                            symbol=st.symbol,
+                            name=st.name,
+                            reason="chase_exceeded",
+                            trigger_price=round(st.or_high, 2),
+                            quoted_price=round(quote_in, 2),
+                            qty=0,
+                            stop_pct=stop_p,
+                            trail_pct=trail_p,
+                        )
+                    )
+                    return events
+                if self._held_count() >= self.max_positions:
+                    st.state, st.skip_reason = "skipped", "max_positions"
+                    events.append(
+                        SignalEvent(
+                            kind="skip",
+                            symbol=st.symbol,
+                            name=st.name,
+                            reason="max_positions",
+                            trigger_price=round(st.or_high, 2),
+                            quoted_price=round(quote_in, 2),
+                            qty=0,
+                            stop_pct=stop_p,
+                            trail_pct=trail_p,
+                        )
+                    )
+                    return events
+                qty = self._calc_qty(quote_in, stop_p)
+                if qty <= 0:
+                    st.state, st.skip_reason = "skipped", "size_zero"
+                    return events
+                st.state = "holding"
+                st.entry_price = quote_in
+                st.qty = qty
+                st.peak_price = quote_in
+                st.stop_price = round(quote_in * (1.0 - stop_p / 100.0), 2)
+                st.trail_price = round(quote_in * (1.0 - trail_p / 100.0), 2) if trail_p > 0 else None
+                events.append(
+                    SignalEvent(
+                        kind="entry",
+                        symbol=st.symbol,
+                        name=st.name,
+                        reason="or_breakout",
+                        trigger_price=round(st.or_high, 2),
+                        quoted_price=round(quote_in, 2),
+                        qty=qty,
+                        stop_pct=stop_p,
+                        trail_pct=trail_p,
+                    )
+                )
+        return events
+
+    def force_eod_exits(self, at_iso: str) -> list[SignalEvent]:
+        """Liquidates any remaining open positions at 15:20 KST."""
+        out: list[SignalEvent] = []
+        for st in self.states.values():
+            if st.state != "holding" or not st.entry_price or st.qty <= 0:
+                continue
+            quote_out = st.bid1 or st.last_price or st.entry_price
+            pnl = (quote_out * (1.0 - 0.00015) - st.entry_price * (1.0 + 0.00015)) * st.qty
+            ret_pct = ((quote_out * (1.0 - 0.00015)) / (st.entry_price * (1.0 + 0.00015)) - 1.0) * 100.0
+            out.append(
+                SignalEvent(
+                    kind="exit",
+                    symbol=st.symbol,
+                    name=st.name,
+                    reason="time_1520",
+                    trigger_price=round(quote_out, 2),
+                    quoted_price=round(quote_out, 2),
+                    qty=st.qty,
+                    stop_pct=self._stop_pct(st.symbol),
+                    trail_pct=self._trail_pct(st.symbol),
+                    pnl_krw=round(pnl, 2),
+                    return_pct=round(ret_pct, 3),
+                )
+            )
+            st.state = "done"
+            st.qty = 0
+            st.updated_at = at_iso
+        return out
+
+    def snapshot(self) -> list[dict]:
+        rows: list[dict] = []
+        for st in self.states.values():
+            gap_to_or = None
+            if st.last_price and st.or_high and st.or_high > 0:
+                gap_to_or = round((st.last_price / st.or_high - 1.0) * 100.0, 2)
+            pnl_pct = None
+            if st.state == "holding" and st.entry_price and st.last_price:
+                pnl_pct = round((st.last_price / st.entry_price - 1.0) * 100.0, 2)
+            rows.append(
+                {
+                    "symbol": st.symbol,
+                    "name": st.name,
+                    "prev_close_krw": round(st.prev_close) if st.prev_close else None,
+                    "price_krw": round(st.last_price) if st.last_price else None,
+                    "ask1_krw": round(st.ask1) if st.ask1 else None,
+                    "bid1_krw": round(st.bid1) if st.bid1 else None,
+                    "or_high_krw": round(st.or_high) if st.or_high else None,
+                    "or_low_krw": round(st.or_low) if st.or_low else None,
+                    "gap_pct": st.gap_pct,
+                    "distance_pct": gap_to_or,
+                    "state": st.state,
+                    "skip_reason": st.skip_reason or None,
+                    "entry_price_krw": round(st.entry_price) if st.entry_price else None,
+                    "qty": st.qty,
+                    "stop_krw": round(st.stop_price) if st.stop_price else None,
+                    "trail_krw": round(st.trail_price) if st.trail_price else None,
+                    "pnl_pct": pnl_pct,
+                    "updated_at": st.updated_at,
+                }
+            )
+        return rows

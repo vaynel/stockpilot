@@ -54,8 +54,8 @@
 @media (max-width: 620px) {
   .sp-tabs > .sp-tab:is(a, button) { padding-inline: 5px; font-size: 13px; }
 }
-@media (max-width: 359px) {
+@media (max-width: 430px) {
   .sp-tab-full { display: none; }
   .sp-tab-short { display: inline; }
-  .sp-tabs > .sp-tab:is(a, button) { padding-inline: 2px; }
+  .sp-tabs > .sp-tab:is(a, button) { padding-inline: 4px; }
 }

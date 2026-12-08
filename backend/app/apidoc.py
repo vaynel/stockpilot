@@ -12,7 +12,7 @@ import re
 GROUPS = [
     ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]), ("리포트", ["/reports", "/report-checks"]),
     ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/combination-trials", "/research-candidates", "/myfin-rules", "/factors"]),
-    ("자동매매", ["/trading", "/assignments"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
+    ("자동매매", ["/trading", "/assignments", "/daytrade"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
 # (what it does, what it answers with, notes)
 R = {
@@ -115,6 +115,11 @@ R = {
                        "정의 버전은 1이다. 모델 점수 팩터와 직접 쓰는 계산식은 받지 않는다. 등록한 팩터는 정보계수를 재지 않는다.", "감사 로그에 남는다."]),
     "DELETE /factors/{key}": ("내가 등록한 팩터를 지운다.", "본문 없음", ["내 전략의 조건이 쓰는 팩터는 지울 수 없다 (`factor_in_use`). 기본 팩터는 지울 수 없다 (`factor_built_in`).", "감사 로그에 남는다."]),
     "GET /factors/{key}": ("팩터 한 개다.", "목록의 항목과 같다. `stat`에 `ic`, `ic_ir`, `fifths`, `monthly`, `turnover_pct`, `spread_pct`, `condition`이 있다", []),
+    "GET /daytrade": ("실시간 WebSocket 단타 엔진의 설정, 연결 상태, 종목별 오프닝 레인지 감시 현황과 당일 이벤트를 조회한다.", "`today`, `config`, `session`(`status`, `ws_connected`, `subscribed_count`, `tick_count`, `last_tick_at`, `heartbeat_at`, `active_mode`, `last_error`, `watchlist_state[]`), `summary`, `events[]`, `accounts[]`, `versions[]`, `groups[]`",
+                      ["설정이 없으면 비활성 `shadow` 기본값으로 자동 생성한다.", "`session.watchlist_state[]`에는 실시간 현재가, 최우선 호가, 오프닝 레인지 고점, 이격률, 상태와 손절선이 들어간다."]),
+    "PUT /daytrade/config": ("실시간 WebSocket 단타 엔진의 실행 스위치, 모드(`shadow` 또는 `live`), 계좌, 전략 버전, 관심 그룹, 예산과 최대 슬롯 수를 저장한다.", "저장한 설정(`DaytradeConfigView`)",
+                             ["`live` 모드는 정식 백테스트를 통과한(`passed`) 단타 전략 버전만 허용한다.", "구독 종목 수는 한국투자증권 WebSocket 세션 한도인 40개까지 허용한다.", "변경 전후 값을 감사 로그에 남긴다."]),
+    "GET /daytrade/events": ("지정한 거래일의 단타 돌파 신호, 섀도우 또는 실전 체결, 실측 슬리피지(bp)와 지연 시간(ms) 기록을 최신순으로 조회한다.", "`trade_date`, `events[]`", []),
     "GET /trading": ("자동매매의 상태다. 전체 정지, 계좌마다의 스위치와 한도, 오늘의 계획이다.", "`halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`(자동매수), `auto_sell_enabled`(자동매도), `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`", ["`max_order_applied_krw`는 지금 적용되는 주문 한 건의 최대 금액이다. `max_order_pct`가 있으면 `equity_krw`(마지막으로 읽은 평가액)에 그 비율을 곱한 값이고, 없으면 `max_order_krw`와 같다.","`plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.", "`plans[].strategy_name`과 `version_no`는 계획에 저장된 전략의 이름과 버전 번호다. 전략 버전 없이 만든 계획은 둘 다 null이다.", "`plans[].schedule`은 계획의 일정이다. 진입 대기면 넘어야 할 가격(`line_krw`)과 진입 시간대(`entry_from`, `entry_until`), 마지막 시세(`price_krw`, `price_at`)다. `entry_price_krw`는 매수가이고, 사기 전에는 돌파선이다. 그때 손절가와 본절, 2단계 가격은 돌파선에 샀다고 보고 계산하며 `estimated`가 참이다. 보유 중이면 손절가, 추적 가격, 본절 보호와 2단계 추적이 시작되는 가격, 늦어도 파는 날과 시각(`exit_day`, `exit_time`)이다. 값이 없으면 null이다."]),
     "GET /trading/reconciliation": ("열려 있는 매매 계획이 보유한다고 적은 수량을 증권사 잔고와 견준다. 읽기만 하고 아무것도 고치지 않는다.", "`checked_at`, `mismatched`, `accounts[]`(`account_id`, `account_alias`, `broker`, `as_of`, `sync_status`, `sync_error`, `mismatched`, `outside`, `holdings[]`)",
                                     ["증권사에 묻지 않는다. 마지막으로 저장한 잔고와 견준다. 잔고는 수집 타이머가 5분마다 읽고 `as_of`가 그 시각이다.",

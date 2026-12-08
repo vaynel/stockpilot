@@ -42,6 +42,7 @@ import { Journal as LiveJournal, liveJournalDate } from './live/Journal'
 import { Watch as LiveWatch } from './live/Watch'
 import { Backtests as LiveBacktests } from './live/Backtests'
 import { Assign as LiveAssign, Monitor as LiveMonitor } from './live/Trading'
+import { Daytrade as LiveDaytrade } from './live/Daytrade'
 import { Alerts as LiveAlerts } from './live/Alerts'
 import { AuditDetail as LiveAuditDetail, AuditLog as LiveAuditLog } from './live/Audit'
 import { FactorDetail as LiveFactorDetail, FactorList as LiveFactorList } from './live/Factors'
@@ -60,6 +61,7 @@ const moved = (to: string) =>
   }
 const strategyScreens = {
   monitor: demo ? Monitor : LiveMonitor,
+  daytrade: demo ? moved('monitor') : LiveDaytrade,
   assign: demo ? AssignList : LiveAssign,
   assignment: demo ? AssignForm : moved('assign'),
   strategies: demo ? StrategyList : LiveStrategyList,
@@ -96,7 +98,7 @@ const strategyScreens = {
 }
 const sheets = new Set(['builder', 'research', 'assignment'])
 // Screens that show real data when a server is connected. Every other screen says it is example data.
-const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'reports', 'weekly', 'holdingsReport', 'stockReport', 'log', 'decision', 'replay', 'compare', 'builder', 'combos', 'candidates', 'research', 'result', 'assignment', 'login', 'missing'])
+const liveScreens = new Set(['dashboard', 'journal', 'orders', 'portfolio', 'watch', 'backtests', 'strategies', 'strategy', 'factors', 'factor', 'monitor', 'daytrade', 'assign', 'audit', 'auditDetails', 'alerts', 'settings', 'goal', 'bar', 'services', 'model', 'reports', 'weekly', 'holdingsReport', 'stockReport', 'log', 'decision', 'replay', 'compare', 'builder', 'combos', 'candidates', 'research', 'result', 'assignment', 'login', 'missing'])
 // Each top item is a top-level group. `path` is the first screen of the group.
 const primaryMenu: { path: string; label: string; children: string[]; section?: Section }[] = [
   { path: 'dashboard', label: '대시보드', children: ['journal'] },

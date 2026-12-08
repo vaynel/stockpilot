@@ -11,11 +11,18 @@ export function SectionTabs({ screen, params }: { screen: string; params?: URLSe
   const section = sectionOf(screen)
   if (!section) return null
   const tab = tabOf(screen)
+  const shortLabels: Record<string, string> = {
+    monitor: '운용',
+    daytrade: '단타',
+    assign: '배정',
+    strategies: '전략',
+    backtests: '검증',
+  }
   const links = section.groups.flatMap(group => group.links)
     .filter(([id]) => id !== 'audit' || demo || session?.can_read_audit === true)
     .map(([id, label]) => ({
       label, href: tabLink(id, params),
-      shortLabel: id === 'assign' ? '배정' : undefined,
+      shortLabel: shortLabels[id],
       current: id === screen ? 'page' as const : id === tab ? 'location' as const : undefined,
     }))
   return <div className="section-menu"><Tabs label={section.label} links={links} /></div>

@@ -18,7 +18,7 @@ from .routers import intraday_investors, stock_prices
 from . import apidoc
 from .auth import read_only, same_origin, signed_in_user
 from .errors import ApiError, api_error_handler, validation_handler
-from .routers import accounts, audit, disclosures, history, notes, notifications, plans, records, reports, research, cashflows, factors, services, settings, strategies, trading, trials, users
+from .routers import accounts, audit, daytrade, disclosures, history, notes, notifications, plans, records, reports, research, cashflows, factors, services, settings, strategies, trading, trials, users
 
 # The interactive document shows every route, so it is served by hand below, to signed-in users only.
 app = FastAPI(title="StockPilot API", version="0.1.0", docs_url=None, openapi_url=None, redoc_url=None, dependencies=[Depends(same_origin), Depends(read_only)])
@@ -42,6 +42,7 @@ app.include_router(notes.router, prefix="/api")
 app.include_router(reports.router, prefix="/api")
 app.include_router(disclosures.router, prefix="/api")
 app.include_router(trading.router, prefix="/api")
+app.include_router(daytrade.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
 

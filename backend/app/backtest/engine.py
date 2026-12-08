@@ -73,6 +73,8 @@ class Candidate:
     early_exit_slot: int | None = None
     # Higher score wins when multiple candidates signal at the same minute (e.g. momentum ETF rotation).
     score: float = 0.0
+    # Optional exact fill price inside `entry` minute (e.g. WebSocket trigger fill at max(open, line)).
+    entry_price_override: float | None = None
     # The minute of the sale at the closing time, counted from the open of the entry day, set when the days are laid out.
     close_slot: int = -1
 
@@ -163,7 +165,13 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                     continue
                 atr = sb.atr_pct(before, params.atr_days)
                 signal = strategy.find_entry(day, before, params, earliest) if atr is not None else None
-                entry = sb.next_traded(day, signal[0]) if signal else None
+                ws_mode = getattr(strategy, "EXECUTION_MODE", "") == "ws_daytrade"
+                if signal and ws_mode:
+                    entry = signal[0]
+                    entry_override = max(float(day.open[entry]), float(signal[1])) if np.isfinite(day.open[entry]) else float(signal[1])
+                else:
+                    entry = sb.next_traded(day, signal[0]) if signal else None
+                    entry_override = None
                 if entry is not None and any(broken[max(i - back + 1, 1): i + 1 + params.hold_days]):
                     # The prices the rules read, or the days the position would be kept, hold a split or a change of price basis.
                     # A fall or a rise across it is not real, so the signal is not one.
@@ -189,7 +197,7 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                         score = float(strategy.flow_score(mkrw_win, before, params) or 0.0)
                     elif hasattr(strategy, "rank_score"):
                         score = float(strategy.rank_score(before, params) or 0.0)
-                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot, score))
+                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot, score, entry_override))
             if progress:
                 progress(n, len(symbols))
     return found, days_seen
@@ -197,18 +205,22 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
 
 @njit(cache=True)
 def _profit_stop_slot(open_: np.ndarray, high: np.ndarray, low: np.ndarray, close: np.ndarray, entry_idx: int,
-                      slip_ratio: float, stop_pct: float, trail_pct: float,
-                      be_act: float, be_buf: float, s2_act: float, s2_trail: float) -> tuple[int, float]:
-    """First traded minute after entry that touches the active fixed stop, breakeven floor, base trail or step-2 trail."""
-    raw_ep = open_[entry_idx]
+                      raw_ep: float, slip_ratio: float, stop_pct: float, trail_pct: float,
+                      be_act: float, be_buf: float, s2_act: float, s2_trail: float, same_bar_stop: bool) -> tuple[int, float]:
+    """First traded minute that touches the active fixed stop, breakeven floor, base trail or step-2 trail."""
     if np.isnan(raw_ep) or raw_ep <= 0.0:
         return -1, np.nan
     ep = raw_ep * (1.0 + slip_ratio)
     fixed_stop = ep * (1.0 - stop_pct / 100.0)
+    # Conservative check for WS intrabar fill: if the entry minute itself drops to the stop, exit at the next traded minute's open or fixed_stop.
+    if same_bar_stop and stop_pct > 0.0 and not np.isnan(low[entry_idx]) and low[entry_idx] <= fixed_stop:
+        for nxt in range(entry_idx + 1, len(close)):
+            if not np.isnan(close[nxt]):
+                return nxt, fixed_stop
     be_trigger = ep * (1.0 + be_act / 100.0) if be_act > 0.0 else 0.0
     be_floor = ep * (1.0 + be_buf / 100.0)
     s2_trigger = ep * (1.0 + s2_act / 100.0) if s2_act > 0.0 and s2_trail > 0.0 else 0.0
-    highest = high[entry_idx] if not np.isnan(high[entry_idx]) else raw_ep
+    highest = ep if same_bar_stop else (high[entry_idx] if not np.isnan(high[entry_idx]) else raw_ep)
     if highest < ep:
         highest = ep
     for t in range(entry_idx + 1, len(close)):
@@ -233,13 +245,9 @@ def _profit_stop_slot(open_: np.ndarray, high: np.ndarray, low: np.ndarray, clos
 
 
 def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFrame:
-    """vectorbt buys one share of every candidate at the open of its entry minute and sells it by the trailing stop,
-    the fixed stop, profit-protection stops (breakeven and step-2 trail) or the closing time. Returns one row per
-    candidate with the minutes and prices per share.
-
-    For classic trailing stops vectorbt runs `sl_trail=True` directly. When a strategy uses breakeven protection,
-    2-stage profit locking or disables base trailing (`trail <= 0`), the exact trigger bar is computed bar-by-bar with
-    the same highest-before-bar rule as `app/trading/watcher.py`, and vectorbt handles execution, fees and slippage.
+    """vectorbt buys one share of every candidate at the open of its entry minute (or its WebSocket trigger price)
+    and sells it by the trailing stop, the fixed stop, profit-protection stops (breakeven and step-2 trail) or the
+    closing time. Returns one row per candidate with the minutes and prices per share.
     """
     length = SLOTS * (params.hold_days + 1)
     index = pd.RangeIndex(length)
@@ -247,7 +255,7 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
     be_act = float(getattr(params, "be_activate_pct", 0.0) or 0.0)
     s2_act = float(getattr(params, "step2_activate_pct", 0.0) or 0.0)
     s2_trail = float(getattr(params, "step2_trail_pct", 0.0) or 0.0)
-    custom_exit = be_act > 0.0 or (s2_act > 0.0 and s2_trail > 0.0) or any(c.trail <= 0.0 for c in candidates)
+    custom_exit = be_act > 0.0 or (s2_act > 0.0 and s2_trail > 0.0) or any(c.trail <= 0.0 or c.entry_price_override is not None for c in candidates)
     entries, exits, price, trail = [], [], [], []
     series = {name: [c.laid(name, length) for c in candidates] for name in ("open", "high", "low", "close")}
     for n, c in enumerate(candidates):
@@ -257,9 +265,12 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
         buy[c.entry] = True
         sell = np.zeros(length, bool)
         at = open_.copy()
+        if c.entry_price_override is not None:
+            at[c.entry] = c.entry_price_override
         if custom_exit:
-            hit_slot, hit_price = _profit_stop_slot(open_, high, low, close, c.entry, account.slippage_pct / 100.0,
-                                                    c.stop, c.trail, be_act, sb.BE_BUFFER_PCT, s2_act, s2_trail)
+            raw_ep = float(at[c.entry])
+            hit_slot, hit_price = _profit_stop_slot(open_, high, low, close, c.entry, raw_ep, account.slippage_pct / 100.0,
+                                                    c.stop, c.trail, be_act, sb.BE_BUFFER_PCT, s2_act, s2_trail, c.entry_price_override is not None)
             if hit_slot > c.entry:
                 sell[hit_slot], at[hit_slot] = True, hit_price
         else:
@@ -307,7 +318,8 @@ def run(symbols: list[str], start: date, end: date, params, account: Account = A
     skip = lambda reason: result.skipped.__setitem__(reason, result.skipped.get(reason, 0) + 1)  # noqa: E731
     within = []
     for c in found:
-        if c.day.open[c.entry] > c.line * (1 + params.chase_pct / 100):
+        check_px = c.entry_price_override if c.entry_price_override is not None else c.day.open[c.entry]
+        if check_px > c.line * (1 + params.chase_pct / 100):
             skip("chase")
         else:
             within.append(c)

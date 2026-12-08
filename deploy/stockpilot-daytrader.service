@@ -1,0 +1,15 @@
+# Real-time WebSocket daytrading daemon: subscribes to KIS H0STCNT0 ticks and evaluates intraday ORB strategies.
+# Runs in shadow mode by default until the investor switches mode to live in the UI.
+# Install: cp deploy/stockpilot-daytrader.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-daytrader
+[Unit]
+Description=StockPilot real-time WebSocket daytrader
+After=network-online.target docker.service
+
+[Service]
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python -m app.realtime.runner
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -5,10 +5,10 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.2 |
-| 작성일 | 2026-12-05 |
-| 기준 커밋 | `3fd80a1` |
+| 작성일 | 2026-12-09 |
+| 기준 커밋 | `f3869ba` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 114개 |
+| 경로의 수 | 118개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
@@ -113,6 +113,7 @@
 | POST | [`/api/watch-groups/{group_id}/items`](#post-apiwatch-groupsgroup_iditems) | 그룹에 종목을 넣는다 |
 | DELETE | [`/api/watch-groups/{group_id}/items/{symbol}`](#delete-apiwatch-groupsgroup_iditemssymbol) | 그룹에서 종목을 뺀다 |
 | GET | [`/api/stocks/{symbol}/daily-prices`](#get-apistockssymboldaily-prices) | 종목의 기간별 일봉을 조회한다 |
+| GET | [`/api/stocks/{symbol}/intraday-investors`](#get-apistockssymbolintraday-investors) | 종목의 하루 동안 외국인과 기관의 누적 순매수를 조회한다 |
 | GET | [`/api/disclosures`](#get-apidisclosures) | 보유 종목과 관심 종목의 공시다 |
 | GET | [`/api/factors`](#get-apifactors) | 팩터 목록과 팩터마다의 가장 최근 측정이다 |
 | POST | [`/api/factors`](#post-apifactors) | 내 팩터를 등록한다 |
@@ -162,6 +163,9 @@
 | DELETE | [`/api/trading/guards/{account_id}/{symbol}`](#delete-apitradingguardsaccount_idsymbol) | 보유 종목의 계단식 수익 보전을 끈다 |
 | GET | [`/api/trading/close-stops/{account_id}/{symbol}`](#get-apitradingclose-stopsaccount_idsymbol) | 보유 종목의 마감 손절 실주문 설정을 조회한다 |
 | PUT | [`/api/trading/close-stops/{account_id}/{symbol}`](#put-apitradingclose-stopsaccount_idsymbol) | 보유 종목의 마감 손절 실주문을 켜거나 끈다 |
+| GET | [`/api/daytrade`](#get-apidaytrade) | 실시간 WebSocket 단타 엔진의 설정, 연결 상태, 종목별 오프닝 레인지 감시 현황과 당일 이벤트를 조회한다 |
+| PUT | [`/api/daytrade/config`](#put-apidaytradeconfig) | 실시간 WebSocket 단타 엔진의 실행 스위치, 모드(`shadow` 또는 `live`), 계좌, 전략 버전, 관심 그룹, 예산과 최대 슬롯 수를 저장한다 |
+| GET | [`/api/daytrade/events`](#get-apidaytradeevents) | 지정한 거래일의 단타 돌파 신호, 섀도우 또는 실전 체결, 실측 슬리피지(bp)와 지연 시간(ms) 기록을 최신순으로 조회한다 |
 | GET | [`/api/audit`](#get-apiaudit) | 감사 로그 관리자만 자신의 기록을 조회한다 |
 | GET | [`/api/audit/{audit_id}`](#get-apiauditaudit_id) | 감사 로그 관리자가 기록 한 건을 조회한다 |
 | GET | [`/api/notifications`](#get-apinotifications) | 알림 채널과 최근 알림을 조회한다 |
@@ -749,6 +753,22 @@
 - **응답** `200` (성공): 종목명, 시장, 거래 상태, 날짜순 일봉과 마지막 거래일의 직전 종가
 - **오류**: `404 unknown_symbol`, `422 invalid_input`
 - 시작일과 종료일을 모두 포함한다. 시작일을 생략하면 종료일까지 최근 60거래일을 반환한다. 종료일 기본값은 한국 날짜로 오늘이다. 각 일봉에 시가, 고가, 저가, 종가(원), 거래량(주), 20거래일 평균 종가가 있다. 수집한 일봉이 없으면 `days`는 빈 배열이다.
+
+### GET /api/stocks/{symbol}/intraday-investors
+
+종목의 하루 동안 외국인과 기관의 누적 순매수를 조회한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `symbol` | 경로 | string | 필수 | |
+| `day` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): 추정 시각별 외국인과 기관의 누적 순매수(주), 기관의 세부(투신, 보험, 은행, 연기금 등, 백만 원), 출처, 완결 여부, 그날의 확정 순매수
+- **오류**: `404 unknown_symbol`, `422 invalid_input`
+- 외국인과 기관은 한국투자의 종목별 외인기관 추정가집계(HHPTJ04160200)다. 수급 순위와 같은 추정이고 하루 다섯 번 나온다. 기관의 세부는 키움 장중투자자별매매차트(ka10064)에서 온다. 키움 차트의 외국인 값은 추정과 방향이 달라 쓰지 않는다.
+- 날짜를 생략하면 오늘이다. 오늘이고 저장된 것이 없거나 마지막 추정 뒤에 읽은 적이 없으면 그 자리에서 읽어 저장한다.
+- 두 증권사 모두 지난 날의 장중 추정을 주지 않는다. 그날 받아 두지 못한 종목은 그 시각 순위에 들었던 추정(`source`가 `kis_ranking`)으로 대신하고, 그것도 없으면 `points`가 빈 배열이고 `note`에 까닭이 있다.
+- 값은 잠정 추정이다. 마감 뒤의 확정치는 `day_total`이다.
 
 ### GET /api/disclosures
 
@@ -1465,6 +1485,50 @@
 - **응답** `200` (성공): 저장한 설정과 최근 주문 상태
 - **오류**: `422 invalid_input`, `404 position_not_found`, `409 close_stop_conflict`, `409 close_stop_exiting`, `404 account_not_found`
 - 활성화 후의 마감 잔고를 사용한다. 다음 정규장에서 매도 비율을 적용하며 1주 미만은 버린다.
+
+### GET /api/daytrade
+
+실시간 WebSocket 단타 엔진의 설정, 연결 상태, 종목별 오프닝 레인지 감시 현황과 당일 이벤트를 조회한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `trade_date` | 쿼리 | string | 선택 | |
+| `mode` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `today`, `config`, `session`(`status`, `ws_connected`, `subscribed_count`, `tick_count`, `last_tick_at`, `heartbeat_at`, `active_mode`, `last_error`, `watchlist_state[]`), `summary`, `events[]`, `accounts[]`, `versions[]`, `groups[]`
+- 설정이 없으면 비활성 `shadow` 기본값으로 자동 생성한다.
+- `session.watchlist_state[]`에는 실시간 현재가, 최우선 호가, 오프닝 레인지 고점, 이격률, 상태와 손절선이 들어간다.
+
+### PUT /api/daytrade/config
+
+실시간 WebSocket 단타 엔진의 실행 스위치, 모드(`shadow` 또는 `live`), 계좌, 전략 버전, 관심 그룹, 예산과 최대 슬롯 수를 저장한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `enabled` | 본문 | boolean | 필수 |  |
+| `mode` | 본문 | string | 필수 |  |
+| `account_id` | 본문 | integer | 선택 |  |
+| `version_id` | 본문 | integer | 선택 |  |
+| `watch_group_id` | 본문 | integer | 선택 |  |
+| `budget_krw` | 본문 | number, string | 필수 |  |
+| `max_positions` | 본문 | integer | 필수 | 이상 1.0, 이하 10.0 |
+
+- **응답** `200` (성공): 저장한 설정(`DaytradeConfigView`)
+- **오류**: `404 account_not_found`, `422 broker_orders_unsupported`, `409 account_disconnected`, `422 invalid_input`, `404 version_not_found`, `409 version_not_passed`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`
+- `live` 모드는 정식 백테스트를 통과한(`passed`) 단타 전략 버전만 허용한다.
+- 구독 종목 수는 한국투자증권 WebSocket 세션 한도인 40개까지 허용한다.
+- 변경 전후 값을 감사 로그에 남긴다.
+
+### GET /api/daytrade/events
+
+지정한 거래일의 단타 돌파 신호, 섀도우 또는 실전 체결, 실측 슬리피지(bp)와 지연 시간(ms) 기록을 최신순으로 조회한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `trade_date` | 쿼리 | string | 선택 | |
+| `mode` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `trade_date`, `events[]`
 
 ## 알림과 기록
 

@@ -1167,3 +1167,73 @@ class AiNote(Base):
     output_tokens: Mapped[int | None] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
+
+class DaytradeConfig(Base):
+    """Real-time WebSocket daytrading runtime configuration for one owner user."""
+
+    __tablename__ = "daytrade_configs"
+    __table_args__ = (
+        CheckConstraint("mode IN ('shadow', 'live')", name="ck_daytrade_configs_mode"),
+        CheckConstraint("budget_krw > 0", name="ck_daytrade_configs_budget"),
+        CheckConstraint("max_positions BETWEEN 1 AND 10", name="ck_daytrade_configs_positions"),
+    )
+    config_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"), unique=True)
+    enabled: Mapped[bool] = mapped_column(server_default="false")
+    mode: Mapped[str] = mapped_column(Text, server_default="shadow")  # shadow | live
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.account_id", ondelete="SET NULL"), index=True)
+    version_id: Mapped[int | None] = mapped_column(ForeignKey("strategy_versions.version_id", ondelete="SET NULL"), index=True)
+    watch_group_id: Mapped[int | None] = mapped_column(ForeignKey("watch_groups.group_id", ondelete="SET NULL"), index=True)
+    budget_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="1000000")
+    max_positions: Mapped[int] = mapped_column(server_default="3")
+    updated_at: Mapped[datetime] = mapped_column(Time, server_default=func.now(), onupdate=func.now())
+
+
+class DaytradeSession(Base):
+    """Latest live WebSocket connection status, tick counters, and per-symbol ORB monitor state."""
+
+    __tablename__ = "daytrade_sessions"
+    __table_args__ = (
+        CheckConstraint("status IN ('idle', 'connecting', 'connected', 'reconnecting', 'error', 'stopped')", name="ck_daytrade_sessions_status"),
+        CheckConstraint("active_mode IN ('shadow', 'live')", name="ck_daytrade_sessions_mode"),
+    )
+    config_id: Mapped[int] = mapped_column(ForeignKey("daytrade_configs.config_id", ondelete="CASCADE"), primary_key=True)
+    status: Mapped[str] = mapped_column(Text, server_default="idle")
+    ws_connected: Mapped[bool] = mapped_column(server_default="false")
+    subscribed_count: Mapped[int] = mapped_column(server_default="0")
+    tick_count: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    last_tick_at: Mapped[datetime | None] = mapped_column(Time)
+    heartbeat_at: Mapped[datetime | None] = mapped_column(Time)
+    active_mode: Mapped[str] = mapped_column(Text, server_default="shadow")
+    last_error: Mapped[str | None] = mapped_column(Text)
+    watchlist_state: Mapped[list] = mapped_column(JSONB, server_default="[]")
+
+
+class DaytradeEvent(Base):
+    """Real-time breakout signal, shadow/live fill, and measured slippage audit record."""
+
+    __tablename__ = "daytrade_events"
+    __table_args__ = (
+        CheckConstraint("mode IN ('shadow', 'live')", name="ck_daytrade_events_mode"),
+        CheckConstraint("event_type IN ('signal', 'entry', 'exit', 'skip', 'error')", name="ck_daytrade_events_type"),
+        Index("ix_daytrade_events_config_day_id", "config_id", "trade_date", "event_id"),
+    )
+    event_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    config_id: Mapped[int] = mapped_column(ForeignKey("daytrade_configs.config_id", ondelete="CASCADE"), index=True)
+    trade_date: Mapped[date] = mapped_column(Date)
+    symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text, server_default="")
+    mode: Mapped[str] = mapped_column(Text)  # shadow | live
+    event_type: Mapped[str] = mapped_column(Text)  # signal | entry | exit | skip | error
+    reason: Mapped[str] = mapped_column(Text, server_default="")
+    trigger_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    quoted_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    fill_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    slippage_bps: Mapped[Decimal | None] = mapped_column(Numeric)
+    qty: Mapped[int] = mapped_column(server_default="0")
+    pnl_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    latency_ms: Mapped[int | None] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
