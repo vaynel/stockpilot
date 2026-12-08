@@ -38,6 +38,8 @@ class FakeBrokers:
         # symbol -> (last price, high of the day), for the call that reads many stocks at once.
         self.kiwoom_bars: dict[str, list[tuple]] = {}
         self.prices: dict[str, tuple[int, int]] = {}
+        # Kiwoom ka10064 rows by symbol: (HHMMSS, foreign, institution) in million won.
+        self.intraday_investors: dict[str, list[tuple[str, int, int]]] = {}
         self.calls: list[tuple[str, str]] = []
         self.good_keys = {"good-key": "good-secret"}
         self.kiwoom_account = "1234567811"
@@ -144,6 +146,11 @@ class FakeBrokers:
             rows = [{"cntr_tm": f"{day}{clock}00", "open_pric": f"+{o}", "high_pric": f"+{h}", "low_pric": f"-{low}", "cur_prc": f"-{c}", "trde_qty": str(v)}
                     for clock, o, h, low, c, v in sorted(self.kiwoom_bars.get(data.get("stk_cd"), []), reverse=True)]
             return httpx.Response(200, json={"stk_min_pole_chart_qry": rows, "return_code": 0})
+        if api == "ka10064" and request.url.path == "/api/dostk/chart":
+            # Intraday net buying by kind of investor, in million won. `self.intraday_investors[symbol]` holds (HHMMSS, foreign, institution).
+            rows = [{"tm": "090000", "frgnr_invsr": "0", "orgn": "0"}] + [{"tm": tm, "frgnr_invsr": str(f), "orgn": str(o), "invtrt": "1", "insrnc": "0", "bank": "0", "penfnd_etc": "2", "etc_corp": "-3", "natn": "0"}
+                                                                        for tm, f, o in self.intraday_investors.get(data.get("stk_cd"), [])]
+            return httpx.Response(200, json={"return_code": 0, "opmr_invsr_trde_chart": rows})
         if api == "ka10095" and request.url.path == "/api/dostk/stkinfo":
             return httpx.Response(200, json={"return_code": 0, "atn_stk_infr": [{"stk_cd": s, "stk_nm": "종목" + s, "cur_prc": f"+{self.prices[s][0]}", "high_pric": f"+{self.prices[s][1]}"}
                                                                                  for s in str(data.get("stk_cd", "")).split("|") if s in self.prices]})

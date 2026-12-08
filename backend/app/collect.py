@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import cashflow, notify, sync
-from .market import daily, disclosures, investors, themes, series
+from .market import daily, disclosures, intraday_supply, investors, themes, series
 from .reports import checks
 from .trading import executor, planner
 from .auth import now
@@ -106,6 +106,8 @@ def run_jobs(db: Session) -> bool:
         ("report checks", lambda: checks.judge_due(db)),
         ("old skipped candidates removed", lambda: planner.prune_skips(db, now().astimezone(KST).date())),
         ("investor daily", lambda: investors.collect_due(db, now())),
+        # Kiwoom gives the intraday investors of today only: the stocks the investor follows are read after the close.
+        ("intraday investors", lambda: intraday_supply.collect_due(db, now())),
     )
     failed = False
     for name, run in jobs:

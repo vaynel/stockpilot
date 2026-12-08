@@ -780,6 +780,30 @@ class SupplySnapshot(Base):
     taken_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
+class IntradayInvestor(Base):
+    """One stock's net buying by kind of investor during one day, as Kiwoom's intraday chart (ka10064) gave it.
+
+    Kiwoom gives the day only while it lasts and until the next one begins: a day that was not read then can not be
+    read later. The numbers are the broker's running estimates in million won, cumulative from the open.
+    """
+
+    __tablename__ = "intraday_investors"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The time of the estimate, HHMM. A day has a few: when the broker published one.
+    at: Mapped[str] = mapped_column(Text, primary_key=True)
+    foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
+    institution_mkrw: Mapped[int] = mapped_column(BigInteger)
+    # Parts of the institutions, and the two other kinds the chart names.
+    trust_mkrw: Mapped[int] = mapped_column(BigInteger)
+    insurance_mkrw: Mapped[int] = mapped_column(BigInteger)
+    bank_mkrw: Mapped[int] = mapped_column(BigInteger)
+    pension_mkrw: Mapped[int] = mapped_column(BigInteger)
+    corporate_mkrw: Mapped[int] = mapped_column(BigInteger)
+    state_mkrw: Mapped[int] = mapped_column(BigInteger)
+    read_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class InvestorDaily(Base):
     """What foreigners and institutions net bought of a stock on a day, as the broker reports it after the close."""
 

@@ -15,7 +15,7 @@ GROUPS = [
     ("알림", "알림을 보낼 주소와, 보내려고 쌓아 둔 알림이다.", ["notification_channels", "notifications"]),
     ("리포트", "서버가 사용자에게 써 주는 리포트, 종목 리포트가 남긴 확인할 조건, 매매 계획과 하루를 풀어 쓴 설명과 복기 질문이다.", ["reports", "report_checks", "ai_notes"]),
     ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마와 그 구성 종목, 시장 전체의 지표, 공시다. 사용자와 계좌에 묶이지 않는다.",
-     ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "supply_leaders", "theme_days", "theme_stocks", "market_quotes", "market_investor_days", "dart_corps", "disclosures"]),
+     ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "intraday_investors", "supply_leaders", "theme_days", "theme_stocks", "market_quotes", "market_investor_days", "dart_corps", "disclosures"]),
 ]
 TABLES = {
     "users": ("사용자", "로그인하는 사람 한 명이다. 조회 전용 계정도 여기에 있고, `views_user_id`가 보는 대상을 가리킨다.", ["조회 전용 계정(`role`이 `viewer`)은 GET과 로그인, 로그아웃만 할 수 있다."]),
@@ -78,6 +78,7 @@ TABLES = {
     "daily_bars": ("일봉", "분봉의 09:00부터 15:30까지를 하루로 묶은 것이다. 팩터 계산의 재료다.", []),
     "factor_stats": ("팩터 측정", "팩터가 종목을 얼마나 가려냈는지를 연구용 종목에서 잰 결과다. 팩터마다 가장 최근 측정 한 행이다.", ["검증용 종목은 이 측정에 넣지 않는다."]),
     "investor_daily": ("투자자별 매매", "외국인과 기관이 하루에 순매수한 양이다. 장 마감 뒤 증권사가 알려 준 값이다.", []),
+    "intraday_investors": ("종목별 장중 수급", "키움 장중투자자별매매차트(ka10064)로 받은 종목 하나의 하루 동안 투자자별 누적 순매수다. 키움은 오늘 것만 주므로 그날 받아 둔다.", ["값은 증권사의 잠정 추정이고 단위는 백만 원이다."]),
     "supply_snapshots": ("장중 수급", "장중 특정 시각까지 외국인과 기관이 산 양이다. 그 시각에 증권사가 추정한 값이다.", []),
     "supply_leaders": ("수급 주도 종목", "그날 외국인과 기관이 함께 산 종목이다. MyFin이 남긴 기록이다.", []),
     "theme_days": ("테마", "증권사가 매긴 테마 한 개의 하루다. 주도 테마는 저장하지 않고, 읽을 때 `0930`의 거래대금 순으로 고른다.", []),
@@ -192,6 +193,7 @@ T = {  # texts of one table's column
     "factor_stats.factor_key": "팩터의 키", "factor_stats.computed_at": "잰 시각", "factor_stats.start_date": "잰 기간의 첫날", "factor_stats.end_date": "잰 기간의 마지막 날", "factor_stats.symbol_count": "잰 종목 수",
     "factor_stats.day_count": "잰 거래일 수", "factor_stats.horizon_days": "값이 나온 뒤 보유한 거래일 수", "factor_stats.ic": "정보계수의 평균", "factor_stats.ic_ir": "정보계수의 평균을 흔들림으로 나눈 값",
     "factor_stats.fifths": "다섯 묶음의 이후 수익률 (%)", "factor_stats.monthly": "월별 값. `[{month, ic}]`", "factor_stats.turnover_pct": "가장 큰 묶음이 하루 사이에 바뀌는 비율 (%)", "factor_stats.condition": "조건 팩터의 결과. 맞은 횟수와 비율, 맞은 날과 아닌 날의 수익률",
+    "intraday_investors.trade_date": "거래일", "intraday_investors.symbol": "종목 코드", "intraday_investors.at": "추정 시각 HHMM", "intraday_investors.foreign_mkrw": "외국인 누적 순매수(백만 원)", "intraday_investors.institution_mkrw": "기관 누적 순매수(백만 원)", "intraday_investors.trust_mkrw": "투신", "intraday_investors.insurance_mkrw": "보험", "intraday_investors.bank_mkrw": "은행", "intraday_investors.pension_mkrw": "연기금 등", "intraday_investors.corporate_mkrw": "기타법인", "intraday_investors.state_mkrw": "국가", "intraday_investors.read_at": "받은 시각. 15:40 뒤면 그날의 마지막 추정까지 들어 있다",
     "supply_snapshots.slot": "읽은 시각. `0935`, `1005`, `1125`, `1325`, `1435`, `1535`", "supply_snapshots.taken_at": "읽은 시각", "supply_leaders.source": "기록한 곳. 지금은 `myfin:scalp_radar`뿐이다",
     "theme_days.read_at": "증권사에서 수집을 마친 시각. 기존 기록은 비워 둔다",
     "theme_days.slot": "`0930` 또는 `close`", "theme_days.theme_code": "증권사의 테마 코드", "theme_days.stock_count": "구성 종목 수", "theme_days.rising_count": "오른 종목 수", "theme_days.falling_count": "내린 종목 수",

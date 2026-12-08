@@ -297,6 +297,24 @@ class Kiwoom:
                  "period_return_pct": number(r.get("dt_prft_rt")), "main_stocks": str(r.get("main_stk", "")).strip()}
                 for page in self._call(token, "ka90001", body, "/api/dostk/thme") for r in page.get("thema_grp") or [] if str(r.get("thema_grp_cd", "")).strip()]
 
+    # The kinds of investor of ka10064, by our names.
+    INVESTORS = {"frgnr_invsr": "foreign_mkrw", "orgn": "institution_mkrw", "invtrt": "trust_mkrw", "insrnc": "insurance_mkrw", "bank": "bank_mkrw",
+                 "penfnd_etc": "pension_mkrw", "etc_corp": "corporate_mkrw", "natn": "state_mkrw"}
+
+    def intraday_investors(self, token: str, symbol: str) -> list[dict]:
+        """Net buying of one stock today by kind of investor, in million won and cumulative, at each time the broker estimated it (ka10064).
+
+        There is no date to ask for: the answer is today's, also after the close. The row of 09:00, all zero, is left out.
+        """
+        body = {"mrkt_tp": "000", "amt_qty_tp": "1", "trde_tp": "0", "stk_cd": symbol}
+        rows = [r for page in self._call(token, "ka10064", body, "/api/dostk/chart") for r in page.get("opmr_invsr_trde_chart") or []]
+        found = {}
+        for r in rows:
+            at = str(r.get("tm", "")).strip()[:4]
+            if len(at) == 4 and at.isdigit() and at != "0900":
+                found[at] = {"at": at, **{ours: int(float(str(r.get(theirs) or "0").replace("+", "").strip() or 0)) for theirs, ours in self.INVESTORS.items()}}
+        return [found[k] for k in sorted(found)]
+
     def theme_stocks(self, token: str, theme_code: str) -> list[dict]:
         """The stocks of one theme with the price now and the volume so far (ka90002)."""
         number = lambda value: abs(int(float(str(value or "0").replace("+", "").strip() or 0)))  # noqa: E731

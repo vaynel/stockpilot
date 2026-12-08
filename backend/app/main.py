@@ -14,7 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from .routers import stock_prices
+from .routers import intraday_investors, stock_prices
 from . import apidoc
 from .auth import read_only, same_origin, signed_in_user
 from .errors import ApiError, api_error_handler, validation_handler
@@ -33,6 +33,7 @@ app.include_router(accounts.router, prefix="/api")
 app.include_router(history.router, prefix="/api")
 app.include_router(records.router, prefix="/api")
 app.include_router(stock_prices.router, prefix="/api")
+app.include_router(intraday_investors.router, prefix="/api")
 app.include_router(strategies.router, prefix="/api")
 app.include_router(trials.router, prefix="/api")
 app.include_router(research.router, prefix="/api")
