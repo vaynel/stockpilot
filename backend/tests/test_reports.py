@@ -7,7 +7,8 @@ from sqlalchemy import select
 from app.auth import now
 from app.brokers.base import KST
 from app.db import session_factory
-from app.models import Account, AccountDaily, AuditEvent, CashFlow, JournalDay, RealizedMatch, Report, Stock, ThemeDay, TradePlan, User
+from app.market import open_money
+from app.models import Account, AccountDaily, AuditEvent, CashFlow, JournalDay, RealizedMatch, Report, Stock, ThemeDay, ThemeStock, TradePlan, User
 from app.reports import service, weekly
 
 from .test_accounts import KIS as KIS_BODY
@@ -34,9 +35,17 @@ def seed_week(account: int, monday: date, goal: float | None = 3.0) -> None:
         for symbol, bought, reason in (("005930", 80_000, "trail"), ("000660", 0, "expired"), ("035420", 0, "chase")):
             db.add(TradePlan(account_id=account, trade_date=monday, symbol=symbol, state="closed", close_reason=reason, budget_krw=300_000, stop_pct=2, trail_pct=3,
                              bought_krw=bought, sold_krw=bought))
-        for n, name in enumerate(("반도체", "반도체", "2차전지", "조선", "반도체")):
-            day = monday + timedelta(days=n)
-            db.add(ThemeDay(trade_date=day, slot="0930", theme_code=f"T{n}", name=name, stock_count=10, rising_count=7, falling_count=3, change_pct=1, turnover_krw=90_000_000_000, source="kiwoom"))
+        # Each day one theme's two stocks draw three times their usual first half hour: that theme leads the day.
+        leaders = ("반도체", "반도체", "2차전지", "조선", "반도체")
+        for n, name in enumerate(leaders):
+            for symbol in (f"T{n}A", f"T{n}B"):
+                db.add(ThemeStock(theme_code=f"T{n}", symbol=symbol, theme_name=name, name=symbol, seen_on=monday))
+        db.flush()
+        stocks = [f"T{n}{x}" for n in range(len(leaders)) for x in "AB"]
+        for back in range(1, 31):
+            open_money.store(db, monday - timedelta(days=back), [{"symbol": s, "turnover_krw": 100 * 10**8, "price_krw": 1.0, "change_pct": 0} for s in stocks], "minutes")
+        for n in range(len(leaders)):
+            open_money.store(db, monday + timedelta(days=n), [{"symbol": f"T{n}{x}", "turnover_krw": 300 * 10**8, "price_krw": 1.0, "change_pct": 1} for x in "AB"], "minutes")
         for code, name, change in (("A", "반도체_생산", 2.1), ("B", "2차전지", -1.5), ("C", "조선", 0.4)):
             for n in range(2):
                 db.add(ThemeDay(trade_date=monday + timedelta(days=n), slot="close", theme_code=code, name=name, stock_count=10, rising_count=5, falling_count=5, change_pct=change, source="kiwoom"))

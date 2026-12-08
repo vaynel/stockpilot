@@ -70,8 +70,8 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
         week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
         month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: true, date: '2026-11-30', read_at: '2026-11-30T00:32:00Z',
           stocks: [{ theme_code: '552', theme_name: '반도체_후공정', symbol: '123456', name: '예시 대장주', turnover_krw: '82700000000', change_pct: '-1.25' }] },
-        themes: month === '2026-11' ? [{ date: '2026-11-03', themes: [{ theme_code: '552', name: '반도체_후공정', change_pct: '7.72', turnover_krw: '614866000000', stock_count: 5, rising_count: 5, main_stocks: 'SFA반도체, 하나마이크론' },
-          { theme_code: '430', name: '증권', change_pct: '2.10', turnover_krw: '124058000000', stock_count: 19, rising_count: 15, main_stocks: '키움증권' }] }] : [],
+        themes: month === '2026-11' ? [{ date: '2026-11-03', themes: [{ theme_code: '552', name: '반도체_후공정', change_pct: '7.72', turnover_krw: '614866000000', times: 5.12, stock_count: 5, rising_count: 5, main_stocks: 'SFA반도체, 하나마이크론' },
+          { theme_code: '430', name: '증권', change_pct: '2.10', turnover_krw: '124058000000', times: 2.4, stock_count: 19, rising_count: 15, main_stocks: '키움증권, 신영증권' }] }] : [],
         days: month === '2026-11' ? [{ date: '2026-11-03', realized_pnl_krw: 7200, sell_count: 1, fill_count: 2, journal: (state.journal?.status as string) ?? 'saved' }, { date: '2026-11-04', realized_pnl_krw: null, sell_count: 0, fill_count: 1, journal: null }] : [],
       })
     }
@@ -682,6 +682,11 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(leader).toContainText('반도체 후공정')
   await expect(leader).toContainText('827억원')
   await expect(leader).toContainText('-1.25%')
+  // A theme leads by how far its first half hour is above its usual one, not by the amount alone.
+  const led = board.getByRole('region', { name: '주도 테마' })
+  await expect(led.locator('.section-head small')).toHaveText('11.03, 09:30까지 평소보다 돈이 몰린 순')
+  await expect(led.locator('li').first()).toContainText('평소의 5.1배, 6,149억')
+  await expect(led.locator('li').first()).toContainText('등락 중간값 +7.72%, 몰린 종목 SFA반도체, 하나마이크론')
   // The calendar names the leading themes of a day in its label, and shows the first one where the cell has room.
   await expect(board.getByRole('link', { name: /11월 3일.*주도 테마 반도체_후공정, 증권/ })).toBeVisible()
   if (!test.info().project.name.includes('mobile')) {

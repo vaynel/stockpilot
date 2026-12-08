@@ -3,10 +3,9 @@
     ./run.sh python -m app.market.themes           # reads the slot that is due now, if any
     ./run.sh python -m app.market.themes --close   # reads now as the close of today
 
-The leading themes of a day are the three with the most money traded in their stocks between the open and 09:30
-(`leading`), counted in won as it is: the money goes where it goes. A theme under the least amount
-(`LEADING_THEME_MIN_KRW`) does not lead, so a quiet day has fewer than three, or none. They are picked when the rows
-are read back, so the rule can change without collecting anything again.
+The leading themes of a day are the ones money rushed to in the first half hour, against each theme's usual first half
+hour (app/market/open_money.py). The 09:30 reading keeps each stock's half hour for that rule. A quiet day has fewer
+than three, or none. They are picked when the rows are read back, so the rule can change without collecting anything again.
 """
 import argparse
 import logging
@@ -23,8 +22,9 @@ from ..config import settings
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import Account, MarketDay, ThemeDay, ThemeStock
+from ..models import Account, MarketDay, OpenTurnover, ThemeDay, ThemeStock
 from ..security import decrypt_json
+from . import open_money
 
 log = logging.getLogger(__name__)
 # 0930 is read from 09:30 for a quarter of an hour. close is read any time after the market has closed.
@@ -127,40 +127,29 @@ def collect_due(db: Session, moment: datetime) -> int:
     slot = due_slot(db, moment)
     if not slot:
         return 0
-    return store(db, moment.astimezone(KST).date(), slot, read(db), read_at=now())
-
-
-def _ranked(rows: list[ThemeDay], top: int) -> list[ThemeDay]:
-    """The themes with the most money traded in the first half hour, most first. `rows` are the 0930 readings of one day.
-
-    A theme that traded less than the least amount is left out, so the list can be shorter than `top` or empty.
-    """
-    least = settings().leading_theme_min_krw
-    known = [r for r in rows if r.turnover_krw is not None and r.turnover_krw > 0 and r.turnover_krw >= least]
-    return sorted(known, key=lambda r: (-r.turnover_krw, r.theme_code))[:top]
+    day, rows = moment.astimezone(KST).date(), read(db)
+    if slot == LEADING_SLOT:
+        open_money.from_reading(db, day, rows)
+    return store(db, day, slot, rows, read_at=now())
 
 
 def recommendations(db: Session, today: date) -> dict:
-    day = db.scalar(select(func.max(ThemeDay.trade_date)).where(ThemeDay.slot == LEADING_SLOT, ThemeDay.trade_date <= today))
-    rows = db.scalars(select(ThemeDay).where(ThemeDay.trade_date == day, ThemeDay.slot == LEADING_SLOT)).all() if day else []
-    ranked = _ranked(rows, 3)
-    stocks = [{"theme_code": r.theme_code, "theme_name": r.name, "symbol": r.leader_symbol, "name": r.leader_name,
-               "turnover_krw": r.leader_turnover_krw, "change_pct": r.leader_change_pct} for r in ranked if r.leader_symbol]
-    return {"date": day, "read_at": max((r.read_at for r in rows if r.read_at), default=None),
-            "ready": bool(rows) and all(r.turnover_krw is not None for r in rows) and len(stocks) == len(ranked), "stocks": stocks}
-
-
-def leading(rows: list[ThemeDay], top: int = 3) -> list[dict]:
-    return [{"theme_code": r.theme_code, "name": r.name, "turnover_krw": r.turnover_krw, "change_pct": r.change_pct, "stock_count": r.stock_count, "rising_count": r.rising_count,
-             "main_stocks": r.main_stocks} for r in _ranked(rows, top)]
+    """The stock of each leading theme of the newest day that has the half hours: the one that drew the most money among those above their usual."""
+    day = db.scalar(select(func.max(OpenTurnover.trade_date)).where(OpenTurnover.trade_date <= today))
+    picks = open_money.surges(db, day) if day else []
+    stocks = []
+    for theme in picks:
+        stock = max(theme["surged"], key=lambda s: (s["turnover_krw"], s["symbol"]))
+        stocks.append({"theme_code": theme["theme_code"], "theme_name": theme["name"], "symbol": stock["symbol"], "name": stock["name"],
+                       "turnover_krw": stock["turnover_krw"], "change_pct": stock["change_pct"]})
+    read_at = db.scalar(select(func.max(OpenTurnover.read_at)).where(OpenTurnover.trade_date == day)) if day else None
+    return {"date": day, "read_at": read_at, "ready": day is not None, "stocks": stocks}
 
 
 def leading_by_day(db: Session, start: date, end: date, top: int = 3) -> dict[date, list[dict]]:
-    """The leading themes of each day in the range. A day without a 0930 reading has none: a later reading would be another rule."""
-    by: dict[date, list[ThemeDay]] = {}
-    for row in db.scalars(select(ThemeDay).where(ThemeDay.trade_date >= start, ThemeDay.trade_date <= end, ThemeDay.slot == LEADING_SLOT)):
-        by.setdefault(row.trade_date, []).append(row)
-    return {day: leading(rows, top) for day, rows in by.items()}
+    """The leading themes of each day in the range that has the half hours of its stocks."""
+    days = db.scalars(select(OpenTurnover.trade_date).where(OpenTurnover.trade_date >= start, OpenTurnover.trade_date <= end).distinct().order_by(OpenTurnover.trade_date))
+    return {day: open_money.surges(db, day, top) for day in days}
 
 
 def main() -> None:

@@ -869,6 +869,24 @@ class ThemeDay(Base):
     read_at: Mapped[datetime | None] = mapped_column(Time)
 
 
+class OpenTurnover(Base):
+    """What was traded in one stock in the first half hour of one day, and how far it had moved by then.
+
+    The leading themes compare a day's half hour with the stock's usual one (app/market/open_money.py). On the day it
+    comes from the 09:30 theme reading (price now times volume so far); after the close the minute bars replace it with
+    the sum of 09:00 to 09:29.
+    """
+
+    __tablename__ = "open_turnovers"
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    turnover_krw: Mapped[Decimal] = mapped_column(Numeric)
+    # Change from the close before, at the end of the half hour. None when the close before is not known.
+    change_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    source: Mapped[str] = mapped_column(Text)  # kiwoom_0930 | minutes
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ThemeStock(Base):
     """A stock in one of the broker's themes, as the newest reading of the theme listed it. A stock is in several themes."""
 

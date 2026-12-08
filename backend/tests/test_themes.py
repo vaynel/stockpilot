@@ -1,13 +1,15 @@
 """Which stocks a theme holds: read with the theme's turnover, and used by the portfolio report to weigh the holdings by theme."""
-from datetime import datetime
+import json
+from datetime import date, datetime, timedelta
 
+import httpx
 from sqlalchemy import select
 
 from app.auth import now
 from app.brokers.base import KST
 from app.db import session_factory
-from app.market import themes
-from app.models import ThemeDay, ThemeStock
+from app.market import open_money, themes
+from app.models import OpenTurnover, ThemeDay, ThemeStock
 from app.reports import portfolio, service
 
 from .test_accounts import KIWOOM
@@ -119,30 +121,71 @@ def test_collect_records_completion_time_and_counts_each_member_once(signed_in, 
         assert members(db) == {"T": ["005930"]}
 
 
-def test_dashboard_recommends_the_top_member_of_each_ranked_morning_theme(signed_in, fake):
+EOK = 100_000_000
+# Theme, its stocks, each stock's usual half hour in 억 won, and today's half hour and change.
+MARKET = {
+    "BIG": ("반도체_생산", {"005930": (10_000, 10_000, 0.5), "000660": (5_000, 5_000, 0.5)}),  # the most money, as usual
+    "SHIP": ("조선_해양플랜트", {"042660": (100, 380, 7.0), "010140": (100, 280, 6.0), "000001": (100, 100, 1.0)}),
+    "ECO": ("조선_Eco선", {"042660": (100, 380, 7.0), "010140": (100, 280, 6.0)}),  # the same move as SHIP
+    "AIR": ("운송_항공", {"003490": (50, 350, 4.0), "020560": (50, 160, 3.0)}),
+    "ONE": ("로봇_지능형", {"000002": (50, 500, 15.0), "000003": (200, 210, 0.1)}),  # one stock alone
+    "DOWN": ("화장품", {"000004": (100, 400, -2.0), "000005": (100, 300, -1.0)}),  # money in, prices down
+    "LIST": ("코스닥_라이징스타", {"000006": (100, 900, 5.0), "000007": (100, 900, 5.0)}),  # not a theme
+    "SMALL": ("증권", {"000008": (10, 120, 3.0), "000009": (10, 100, 2.0)}),  # far above usual, under 300억
+}
+
+
+def seed_half_hours(db, day, past=20):
+    days = [day - timedelta(days=n) for n in range(past, 0, -1)]
+    for code, (name, stocks) in MARKET.items():
+        for symbol in stocks:
+            db.merge(ThemeStock(theme_code=code, symbol=symbol, theme_name=name, name="종목" + symbol, seen_on=day))
+    usual = {s: v for _, stocks in MARKET.values() for s, v in stocks.items()}
+    for d in days:
+        open_money.store(db, d, [{"symbol": s, "turnover_krw": v[0] * EOK, "price_krw": 1.0, "change_pct": 0} for s, v in usual.items()], "minutes")
+    open_money.store(db, day, [{"symbol": s, "turnover_krw": v[1] * EOK, "price_krw": 1.0, "change_pct": v[2]} for s, v in usual.items()], "minutes")
+
+
+def test_a_theme_leads_when_money_rushes_to_it_against_its_usual_half_hour(client):
+    day = now().astimezone(KST).date()
+    with session_factory()() as db:
+        seed_half_hours(db, day)
+        picks = open_money.surges(db, day)
+        # 반도체 traded the most and as usual: it does not lead. SHIP and ECO are one move on the same stocks, so one stays.
+        # One stock alone, money in on falling prices, a list of companies and a small theme do not lead.
+        assert [(p["theme_code"], p["times"], p["turnover_krw"] / EOK, p["change_pct"]) for p in picks] == [("AIR", 5.1, 510, 3.5), ("ECO", 3.3, 660, 6.5)]
+        assert [s["symbol"] for s in picks[0]["surged"]] == ["003490", "020560"] and picks[0]["main_stocks"] == "종목003490, 종목020560"
+        # Without enough days before it, the usual is not known and nothing leads.
+        assert open_money.surges(db, day - timedelta(days=12)) == []
+        rec = themes.recommendations(db, day)
+        assert rec["ready"] and rec["date"] == day and [(s["theme_code"], s["symbol"], s["turnover_krw"] / EOK) for s in rec["stocks"]] == [("AIR", "003490", 350), ("ECO", "042660", 380)]
+        assert {d: [t["theme_code"] for t in rows] for d, rows in themes.leading_by_day(db, day, day, top=1).items()} == {day: ["AIR"]}
+
+
+def test_the_0930_reading_keeps_each_stocks_half_hour_and_the_minute_bars_replace_it(signed_in, fake, monkeypatch):
     assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
-    fake.themes = {
-        "B": ("두번째", 4, [("002222", "둘", 100_000, 500_000)]),
-        "A": ("첫번째", 8, [("001111", "대표 표기", 100_000, 100_000), ("002222", "실제 1위", 100_000, 600_000)]),
-        "C": ("미달", 9, [("003333", "셋", 1, 2)]),
-    }
-    day = now().astimezone(KST).date()
-    at = datetime.combine(day, datetime.min.time(), KST).replace(hour=9, minute=34)
+    start = datetime(2026, 12, 2, 9, 31, tzinfo=KST)
+    monkeypatch.setattr(themes, "now", lambda: start)
+    fake.themes = {"T": ("테마", 1, [("005930", "종목", 2_000, 300)])}
     with session_factory()() as db:
-        rows = themes.read(db)
-        themes.store(db, day, "0930", rows, read_at=at)
-        themes.store(db, day, "close", rows[:1])
-    rec = signed_in.get("/api/dashboard?month=2025-01").json()["recommendations"]
-    assert rec["ready"] and rec["date"] == day.isoformat() and datetime.fromisoformat(rec["read_at"]) == at
-    assert [(s["theme_code"], s["symbol"], int(s["turnover_krw"]), float(s["change_pct"])) for s in rec["stocks"]] == [
-        ("A", "002222", 60_000_000_000, -1.25), ("B", "002222", 50_000_000_000, -1.25)]
+        assert themes.collect_due(db, start) == 1
+        row = db.get(OpenTurnover, (start.date(), "005930"))
+        assert (row.source, int(row.turnover_krw), float(row.change_pct)) == ("kiwoom_0930", 600_000, -1.25)
+        open_money.store(db, start.date(), [{"symbol": "005930", "turnover_krw": 500_000, "price_krw": 2_000.0}], "minutes")
+        open_money.from_reading(db, start.date(), themes.read(db))
+        db.expire_all()
+        row = db.get(OpenTurnover, (start.date(), "005930"))
+        assert (row.source, int(row.turnover_krw)) == ("minutes", 500_000)
 
 
-def test_recommendations_distinguish_a_legacy_reading_and_a_quiet_session(client):
-    day = now().astimezone(KST).date()
-    row = {"theme_code": "A", "name": "테마", "stock_count": 1, "rising_count": 1, "falling_count": 0, "change_pct": 1, "main_stocks": "이름만 있음"}
-    with session_factory()() as db:
-        for amount, ready in [(80_000_000_000, False), (1, True)]:
-            themes.store(db, day, "0930", [{**row, "turnover_krw": amount}])
-            rec = themes.recommendations(db, day)
-            assert rec["stocks"] == [] and rec["ready"] is ready
+def test_the_half_hours_are_one_search_of_the_minute_bars():
+    seen = []
+
+    def answer(request):
+        seen.append(json.loads(request.content))
+        bucket = lambda key, amount, price: {"key": key, "turnover": {"value": amount}, "last": {"hits": {"hits": [{"_source": {"close": price}}]}}}  # noqa: E731
+        return httpx.Response(200, json={"aggregations": {"by": {"buckets": [bucket("005930", 1_234.6, 80_000), bucket("000660", 0, 1)]}}})
+
+    with httpx.Client(base_url="http://es", transport=httpx.MockTransport(answer)) as client:
+        assert open_money.read(date(2026, 12, 8), client) == [{"symbol": "005930", "turnover_krw": 1_235, "price_krw": 80_000.0}]
+    assert seen[0]["query"]["bool"]["filter"] == [{"term": {"trade_date": "20261208"}}, {"range": {"bar_time.keyword": {"gte": "0900", "lte": "0929"}}}]

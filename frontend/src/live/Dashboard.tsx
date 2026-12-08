@@ -20,9 +20,11 @@ interface Day {
 interface Theme {
   theme_code: string
   name: string
+  // The median change of the theme's stocks at 09:30.
   change_pct: string
-  // Money traded in the theme's stocks from the open to 09:30.
+  // Money traded in the theme's stocks from 09:00 to 09:30, and how many times its usual half hour that is.
   turnover_krw: string
+  times: number
   stock_count: number
   rising_count: number
   main_stocks: string
@@ -145,7 +147,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                         ''
                       )}
                     </small>
-                    <span className="calendar-theme" title={led.length ? '09:30까지의 거래대금 순: ' + led.map((t) => t.name.replaceAll('_', ' ') + ' ' + eok(t.turnover_krw)).join(', ') : undefined}>
+                    <span className="calendar-theme" title={led.length ? '09:30까지 평소보다 돈이 몰린 순: ' + led.map((t) => t.name.replaceAll('_', ' ') + ' 평소의 ' + t.times.toFixed(1) + '배').join(', ') : undefined}>
                       {led.length ? led[0].name.replaceAll('_', ' ') : ''}
                     </span>
                     {day?.journal && (
@@ -315,7 +317,7 @@ export function Dashboard() {
                 <section className="card themes-card" aria-labelledby="themes-title">
                   <div className="section-head">
                     <h2 id="themes-title">주도 테마</h2>
-                    <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지의 거래대금 순'}</small>
+                    <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지 평소보다 돈이 몰린 순'}</small>
                   </div>
                   <div className="theme-list">
                     <ol>
@@ -325,11 +327,13 @@ export function Dashboard() {
                           <div className="theme-body">
                             <div className="theme-top">
                               <strong>{t.name.replaceAll('_', ' ')}</strong>
-                              <span className="theme-turnover">{eok(t.turnover_krw)}</span>
+                              <span className="theme-turnover">
+                                평소의 {t.times.toFixed(1)}배, {eok(t.turnover_krw)}
+                              </span>
                             </div>
                             <small>
-                              등락률 <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>, {t.stock_count}종목 중 {t.rising_count}종목 상승
-                              {t.main_stocks ? ', ' + t.main_stocks : ''}
+                              등락 중간값 <span className={profitClass(Number(t.change_pct))}>{(Number(t.change_pct) > 0 ? '+' : '') + Number(t.change_pct).toFixed(2)}%</span>
+                              {t.main_stocks ? ', 몰린 종목 ' + t.main_stocks : ''}
                             </small>
                           </div>
                         </li>

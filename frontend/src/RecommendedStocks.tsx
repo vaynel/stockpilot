@@ -20,7 +20,7 @@ export function RecommendedStocks({ snapshot }: { snapshot?: RecommendationSnaps
       </div>
       {stocks.length > 0 ? <>
         <table aria-label="주도 테마별 추천 종목">
-          <thead><tr><th scope="col">종목 · 테마</th><th scope="col">추정 거래대금</th><th scope="col">등락률</th></tr></thead>
+          <thead><tr><th scope="col">종목과 테마</th><th scope="col">09:30까지 거래대금</th><th scope="col">등락률</th></tr></thead>
           <tbody>{stocks.map(stock => {
             const rate = stock.change_pct === null ? null : Number(stock.change_pct)
             const amount = Number(stock.turnover_krw)
@@ -31,8 +31,8 @@ export function RecommendedStocks({ snapshot }: { snapshot?: RecommendationSnaps
             </tr>
           })}</tbody>
         </table>
-        <small>09:30 회차의 주도 테마별 거래대금 1위입니다. 거래대금은 수집 당시 현재가 × 누적 거래량입니다.{!snapshot?.ready && ' 일부 테마의 자료가 누락됐습니다.'}</small>
-      </> : <p className="muted">{snapshot?.ready ? '이번 회차에 선정 기준을 충족한 테마가 없습니다.' : '09:30 회차의 종목별 거래대금 자료를 기다리고 있습니다.'}</p>}
+        <small>주도 테마마다, 평소보다 2배 넘게 돈이 몰린 종목 가운데 거래대금이 가장 큰 종목입니다.</small>
+      </> : <p className="muted">{snapshot?.ready ? '이날은 평소보다 돈이 몰린 테마가 없습니다.' : '09:30 회차의 종목별 거래대금 자료를 기다리고 있습니다.'}</p>}
     </section>
   )
 }
