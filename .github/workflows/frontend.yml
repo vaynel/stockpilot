@@ -23,8 +23,5 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      # Korean text is drawn with Noto Sans CJK KR, as on Android phones and the server. Without it the runner falls
-      # back to a much wider font and the width checks measure a screen no user sees.
-      - run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: npm run build
       - run: npm run test:e2e
