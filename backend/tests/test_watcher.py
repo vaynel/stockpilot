@@ -224,3 +224,50 @@ def test_watcher_exits_early_when_regime_turns_off(desk, monkeypatch):
     watcher.advance(db, held, Bars(day), tue_0906)
     out = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == held.plan_id, OrderIntent.purpose == "exit"))
     assert held.state == "exiting" and out is not None and out.reason == "time"
+
+
+def test_watcher_exits_early_when_asset_trend_breaks(desk, monkeypatch):
+    from dataclasses import dataclass
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from app.backtest import service
+    from app.models import OrderIntent, Strategy, StrategyVersion
+
+    db, account = desk
+    tuesday = MONDAY + timedelta(days=1)
+
+    @dataclass
+    class _P:
+        entry_from: str = "09:05"
+
+    state = {"broke": False}
+    stub = SimpleNamespace(
+        KEY="test_asset_exit_stub",
+        Params=_P,
+        exit_early=lambda hist, p: state["broke"],
+    )
+    monkeypatch.setitem(service.STRATEGIES, "test_asset_exit_stub", stub)
+
+    strat = Strategy(key="test_asset_exit_stub", name="테스트 자산이탈", description="stub")
+    ver = StrategyVersion(version_no=1, params={}, status="passed")
+    strat.versions.append(ver)
+    db.add(strat)
+    db.flush()
+
+    held = TradePlan(
+        account_id=account.account_id, version_id=ver.version_id, trade_date=MONDAY.date(), symbol="005930",
+        budget_krw=1_000_000, stop_pct=5, trail_pct=15, hold_days=10, state="holding", held_qty=5,
+        avg_entry_krw=100_000, highest_krw=101_000, bought_krw=500_000,
+    )
+    db.add(held)
+    db.commit()
+
+    day = flat_day(tuesday.date(), price=99_000)
+    tue_0905 = at("09:05") + timedelta(days=1)
+    tue_0906 = at("09:06") + timedelta(days=1)
+    watcher.advance(db, held, Bars(day), tue_0905)
+    assert held.state == "holding"
+    state["broke"] = True
+    watcher.advance(db, held, Bars(day), tue_0906)
+    out = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == held.plan_id, OrderIntent.purpose == "exit"))
+    assert held.state == "exiting" and out is not None and out.reason == "time"

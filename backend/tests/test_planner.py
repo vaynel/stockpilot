@@ -120,3 +120,63 @@ def test_planner_follows_the_market_filter_of_a_strategy(desk, fake, signed_in):
     past = lambda fall: lambda symbol: market(90 if fall else 110) if symbol == example_high.MARKET_SYMBOL else stock  # noqa: E731
     assert planner.plan_day(db, at("09:00"), past(True)) == {"made": 0, "assignments": 0}    # the market closed below its average yesterday
     assert planner.plan_day(db, at("09:00"), past(False)) == {"made": 2, "assignments": 1}
+
+
+def test_planner_refreshes_missing_flows_on_demand_and_orders_by_rank_score(desk, fake, signed_in, monkeypatch):
+    from dataclasses import dataclass
+    from types import SimpleNamespace
+    from app.market import investors
+    from app.models import InvestorDaily, StrategyAssignment
+
+    db, account = desk
+    made, _ = assign(signed_in, account.account_id, symbols=("000660", "005930"))
+    assert made.status_code == 201
+    db.add(MarketDay(day=MONDAY.date(), is_open=True))
+    db.commit()
+
+    @dataclass
+    class _P:
+        atr_days: int = 14
+        stop_atr_mult: float = 1.0
+        stop_min: float = 2.0
+        stop_max: float = 6.0
+        trail_atr_mult: float = 0.75
+        trail_min: float = 1.5
+        trail_max: float = 6.0
+        exit_time: str = "15:20"
+        hold_days: int = 10
+        entry_until: str = "14:30"
+
+    fetched: list[str] = []
+    stock_hist = history(end=MONDAY.date())
+    last_day = stock_hist[-1].day
+
+    def fake_ensure(session, symbol, today, days=14):
+        fetched.append(symbol)
+        # 005930 gets foreign > 0 & inst <= 0 (eligible); 000660 gets inst chase (not eligible).
+        f_qty, i_qty = (500, -100) if symbol == "005930" else (100, 400)
+        session.add(InvestorDaily(trade_date=last_day, symbol=symbol, close_krw=10_000, foreign_qty=f_qty, institution_qty=i_qty, foreign_mkrw=5, institution_mkrw=-1))
+        session.commit()
+        return True
+
+    monkeypatch.setattr(investors, "ensure", fake_ensure)
+
+    stub = SimpleNamespace(
+        KEY="example_high",
+        Params=_P,
+        history_days=lambda p: 15,
+        flow_days=lambda p: 1,
+        eligible=lambda flows, p: bool(flows and flows[-1] and flows[-1][0] > 0 and flows[-1][1] <= 0),
+        rank_score=lambda hist, p: 1.0,
+    )
+    monkeypatch.setitem(service.STRATEGIES, "example_high", stub)
+    a = db.scalar(select(StrategyAssignment))
+    v = db.get(StrategyVersion, a.version_id)
+    v.params = {}
+    db.commit()
+
+    res = planner.plan_day(db, at("09:00"), lambda sym: stock_hist)
+    assert res == {"made": 1, "assignments": 1}
+    assert set(fetched) == {"000660", "005930"}
+    plans = db.scalars(select(TradePlan)).all()
+    assert [p.symbol for p in plans] == ["005930"]

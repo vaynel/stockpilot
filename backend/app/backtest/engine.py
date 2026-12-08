@@ -69,8 +69,10 @@ class Candidate:
     trail: float
     # The trading days after the entry day that a swing trade may be kept through. Empty for a day trade.
     later: list = field(default_factory=list)
-    # Optional intraday exit slot on the last day of `later` when a regime-switch strategy leaves early (e.g. market recovers).
+    # Optional intraday exit slot on the last day of `later` when a strategy leaves early (e.g. market recovers or trend breaks).
     early_exit_slot: int | None = None
+    # Higher score wins when multiple candidates signal at the same minute (e.g. momentum ETF rotation).
+    score: float = 0.0
     # The minute of the sale at the closing time, counted from the open of the entry day, set when the days are laid out.
     close_slot: int = -1
 
@@ -137,9 +139,10 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
         if hasattr(strategy, "market_ok") and strategy.market_days(params):
             market = bars.load(strategy.MARKET_SYMBOL, warmup, end, client)
             rising = {day.day: strategy.market_ok(market[:i], params) for i, day in enumerate(market)}
+        flow_n = strategy.flow_days(params) if hasattr(strategy, "eligible") else 0
         for n, symbol in enumerate(symbols, 1):
             history = bars.load(symbol, warmup, end, client)
-            known = flows(symbol) if flows and hasattr(strategy, "eligible") else None
+            known = flows(symbol) if flows and flow_n > 0 else None
             broken = bars.breaks(history)
             back = strategy.history_days(params)
             for i, day in enumerate(history):
@@ -151,7 +154,7 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                 if rising is not None and not rising.get(day.day, False):
                     continue
                 before = history[:i]
-                if hasattr(strategy, "eligible") and not (known is not None and strategy.eligible([known.get(d.day) for d in before[-strategy.flow_days(params):]], params)):
+                if flow_n > 0 and not (known is not None and strategy.eligible([known.get(d.day) for d in before[-flow_n:]], params)):
                     continue
                 atr = sb.atr_pct(before, params.atr_days)
                 signal = strategy.find_entry(day, before, params, earliest) if atr is not None else None
@@ -170,7 +173,14 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                                 later = later[:k + 1]
                                 early_slot = slot_of(params.entry_from)
                                 break
-                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot))
+                    if early_slot is None and hasattr(strategy, "exit_early"):
+                        for k, later_day in enumerate(later):
+                            if strategy.exit_early(history[: i + 1 + k], params):
+                                later = later[:k + 1]
+                                early_slot = slot_of(params.entry_from)
+                                break
+                    score = float(strategy.rank_score(before, params) or 0.0) if hasattr(strategy, "rank_score") else 0.0
+                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot, score))
             if progress:
                 progress(n, len(symbols))
     return found, days_seen
@@ -295,7 +305,7 @@ def run(symbols: list[str], start: date, end: date, params, account: Account = A
     if not within:
         return result
     fills = simulate(within, params, account)
-    order = sorted(range(len(within)), key=lambda i: (within[i].day.day, within[i].entry, within[i].symbol))
+    order = sorted(range(len(within)), key=lambda i: (within[i].day.day, within[i].entry, -within[i].score, within[i].symbol))
     held = []  # (day and minute of the sale, cost, symbol) of the positions still open at the entry being walked
     for i in order:
         c = within[i]

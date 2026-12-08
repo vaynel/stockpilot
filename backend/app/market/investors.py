@@ -22,6 +22,25 @@ from . import feed
 
 # The day's numbers are final some time after the close. Before this time today is not stored.
 FINAL_FROM = "18:00"
+_ensured_day: date | None = None
+_ensured_symbols: set[str] = set()
+
+
+def ensure(db: Session, symbol: str, today: date, days: int = 14) -> bool:
+    """Fetches recent prior-day investor flows for one symbol at most once per day when missing from DB."""
+    global _ensured_day
+    if _ensured_day != today:
+        _ensured_day = today
+        _ensured_symbols.clear()
+    if symbol in _ensured_symbols:
+        return False
+    _ensured_symbols.add(symbol)
+    try:
+        with session_factory()() as flow_db:
+            res = update(flow_db, [symbol], days, today, include_today=False)
+            return res["rows"] > 0
+    except Exception:  # noqa: BLE001  a missed flow fetch must not break live planning
+        return False
 
 
 def update(db: Session, symbols: list[str], days: int, today: date, include_today: bool) -> dict[str, int]:

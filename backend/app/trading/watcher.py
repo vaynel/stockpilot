@@ -210,7 +210,7 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
 
 
 def _market_off_exit_slot(db: Session, plan: TradePlan, feed_: Feed) -> int | None:
-    """For regime-switch strategies (`EXIT_ON_MARKET_OFF = True`), returns the open exit slot once market_ok turns False."""
+    """Returns the open exit slot when a regime-switch strategy turns off or an asset-level `exit_early` triggers."""
     version = db.get(StrategyVersion, plan.version_id)
     if not version:
         return None
@@ -218,12 +218,11 @@ def _market_off_exit_slot(db: Session, plan: TradePlan, feed_: Feed) -> int | No
     if not strategy or not service.STRATEGIES.has(strategy.key):
         return None
     module = service.STRATEGIES[strategy.key]
-    if not getattr(module, "EXIT_ON_MARKET_OFF", False) or not hasattr(module, "market_ok"):
-        return None
     params = module.Params(**version.params)
-    if not module.market_days(params):
-        return None
-    if not module.market_ok(feed_.history(module.MARKET_SYMBOL), params):
+    if getattr(module, "EXIT_ON_MARKET_OFF", False) and hasattr(module, "market_ok") and module.market_days(params):
+        if not module.market_ok(feed_.history(module.MARKET_SYMBOL), params):
+            return slot_of(params.entry_from)
+    if hasattr(module, "exit_early") and module.exit_early(feed_.history(plan.symbol), params):
         return slot_of(params.entry_from)
     return None
 

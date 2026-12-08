@@ -181,10 +181,17 @@ def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, 
         return "risk_disclosure"
     past = history(symbol)
     # A strategy with `eligible` trades a stock only when its earlier days allow it, such as after foreigners bought.
-    if hasattr(module, "eligible"):
+    if hasattr(module, "eligible") and module.flow_days(params) > 0:
+        need = module.flow_days(params)
+        window = past[-need:]
         known = investors.flows(db, symbol)
-        if not module.eligible([known.get(d.day) for d in past[-module.flow_days(params):]], params):
+        if window and window[-1].day not in known:
+            investors.ensure(db, symbol, today, days=max(need * 3, 14))
+            known = investors.flows(db, symbol)
+        if not module.eligible([known.get(d.day) for d in window], params):
             return "not_eligible"
+    if hasattr(module, "ready_to_enter") and not module.ready_to_enter(past, params):
+        return "not_eligible"
     if any(bars.breaks(past)[-module.history_days(params):]):
         return "price_break"  # A split or a change of price basis in the days the rules read: its fall or rise is not real.
     atr = sb.atr_pct(past, params.atr_days)
@@ -213,7 +220,13 @@ def plan_day(db: Session, moment: datetime, history) -> dict[str, int]:
         count["assignments"] += 1
         planned, held = planned_and_held(db, assignment, today)
         skipped: dict[str, tuple[str, str | None, dict | None]] = {}
-        for place, item in enumerate(sorted(group.items, key=lambda i: (i.sort_order, i.symbol))):
+        def item_order(item):
+            if hasattr(module, "rank_score"):
+                sc = module.rank_score(history(item.symbol), params)
+                return (-(float(sc) if sc is not None else -1e9), item.sort_order, item.symbol)
+            return (0.0, item.sort_order, item.symbol)
+
+        for place, item in enumerate(sorted(group.items, key=item_order)):
             if item.symbol in planned:
                 continue
             if place >= GROUP_LIMIT:
