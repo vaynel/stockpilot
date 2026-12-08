@@ -315,6 +315,37 @@ class Kiwoom:
                 found[at] = {"at": at, **{ours: int(float(str(r.get(theirs) or "0").replace("+", "").strip() or 0)) for theirs, ours in self.INVESTORS.items()}}
         return [found[k] for k in sorted(found)]
 
+    def investor_daily_detail(self, token: str, symbol: str, until: date, pages: int = 1) -> list[dict]:
+        """Daily net buying by investor entity in million won via ka10060 (up to ~100 trading days per page)."""
+        body = {"dt": until.strftime("%Y%m%d"), "stk_cd": symbol, "amt_qty_tp": "1", "trde_tp": "0", "unit_tp": "1000"}
+        left = [max(1, pages)]
+
+        def more(page: dict) -> bool:
+            left[0] -= 1
+            return left[0] > 0 and bool(page.get("stk_invsr_orgn_chart"))
+
+        def num(value) -> int:
+            text = str(value or "0").replace("+", "").strip()
+            return int(float(text)) if text else 0
+
+        found: dict[date, dict] = {}
+        for page in self._call(token, "ka10060", body, "/api/dostk/chart", more=more):
+            for r in page.get("stk_invsr_orgn_chart") or []:
+                stamp = str(r.get("dt", "")).strip()
+                if len(stamp) != 8 or not stamp.isdigit():
+                    continue
+                day = datetime.strptime(stamp, "%Y%m%d").date()
+                if day in found:
+                    continue
+                found[day] = {
+                    "trade_date": day,
+                    "close_krw": abs(num(r.get("cur_prc"))),
+                    "foreign_mkrw": num(r.get("frgnr_invsr")),
+                    "institution_mkrw": num(r.get("orgn")),
+                    "etc_corp_mkrw": num(r.get("etc_corp")),
+                }
+        return list(found.values())
+
     def theme_stocks(self, token: str, theme_code: str) -> list[dict]:
         """The stocks of one theme with the price now and the volume so far (ka90002)."""
         number = lambda value: abs(int(float(str(value or "0").replace("+", "").strip() or 0)))  # noqa: E731

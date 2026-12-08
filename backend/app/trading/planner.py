@@ -177,6 +177,8 @@ def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, 
         return "restricted"
     if instruments.is_rate_product(stock.name if stock else name):
         return "rate_product"  # Interest, not a breakout: see app/market/instruments.py.
+    if getattr(module, "STOCK_ONLY", False) and instruments.is_etf(stock.name if stock else name):
+        return "not_eligible"
     if risk_disclosed(db, assignment.account_id, symbol, today):
         return "risk_disclosure"
     past = history(symbol)
@@ -189,6 +191,11 @@ def make(db: Session, assignment: StrategyAssignment, version: StrategyVersion, 
             investors.ensure(db, symbol, today, days=max(need * 3, 14))
             known = investors.flows(db, symbol)
         if not module.eligible([known.get(d.day) for d in window], params):
+            return "not_eligible"
+    if hasattr(module, "eligible_mkrw") and module.flow_mkrw_days(params) > 0:
+        need = module.flow_mkrw_days(params)
+        known_m = investors.flows_mkrw(db, symbol)
+        if not module.eligible_mkrw([known_m.get(d.day) for d in past[-need:]], past, params):
             return "not_eligible"
     if hasattr(module, "ready_to_enter") and not module.ready_to_enter(past, params):
         return "not_eligible"
@@ -283,8 +290,22 @@ def plan_wide(db: Session, moment: datetime, history, prices, chosen: dict) -> d
                 skipped[symbol] = ("no_quote", names.get(symbol), {"line_krw": lines[symbol]})
             elif reach[symbol] < 1 - screen.NEAR_PCT / 100:
                 skipped[symbol] = ("not_near", names.get(symbol) or quotes[symbol].get("name"), {"line_krw": lines[symbol], "near_pct": screen.NEAR_PCT})
-        # The closest to its line first, when more came close than the assignment may watch.
-        for symbol in sorted((s for s in reach if reach[s] >= 1 - screen.NEAR_PCT / 100), key=lambda s: -reach[s]):
+        # The highest flow_score first for flow-ranked strategies, otherwise closest to the breakout line first.
+        near = [s for s in reach if reach[s] >= 1 - screen.NEAR_PCT / 100]
+        if hasattr(module, "flow_score") and hasattr(module, "flow_mkrw_days") and module.flow_mkrw_days(params) > 0 and near:
+            need_m = module.flow_mkrw_days(params)
+            fmap = investors.flows_mkrw_many(db, near, today - timedelta(days=max(need_m * 3, 45)))
+
+            def near_key(sym: str) -> tuple[float, float, str]:
+                p_hist = history(sym)
+                win = [fmap.get(sym, {}).get(d.day) for d in p_hist[-need_m:]]
+                sc = module.flow_score(win, p_hist, params)
+                return (-(float(sc) if sc is not None else -1e9), -reach[sym], sym)
+        else:
+            def near_key(sym: str) -> tuple[float, float, str]:
+                return (0.0, -reach[sym], sym)
+
+        for symbol in sorted(near, key=near_key):
             name = names.get(symbol) or quotes[symbol].get("name")
             if room <= 0:
                 skipped[symbol] = ("over_limit", name, {"line_krw": lines[symbol], "limit": screen.PLAN_LIMIT})

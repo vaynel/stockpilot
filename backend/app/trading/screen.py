@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from ..market import instruments, investors
 from ..market.bars import DayBars
 from ..models import DailyBar, StrategyAssignment, TradeCandidate
 
@@ -63,11 +64,30 @@ def choose(db: Session, assignment: StrategyAssignment, module, params, today: d
     last, history = daily_history(db, today)
     if not last or (expected and last < expected):
         return -1
-    rows = []
+    mkrw_n = module.flow_mkrw_days(params) if hasattr(module, "eligible_mkrw") else 0
+    excluded_etfs = instruments.etf_products(db, list(history.keys())) if getattr(module, "STOCK_ONLY", False) else set()
+    mkrw_map = investors.flows_mkrw_many(db, list(history.keys()), today - timedelta(days=max(mkrw_n * 3, 45))) if mkrw_n > 0 else {}
+    scored: list[tuple[float, dict]] = []
     for symbol, days in history.items():
+        if symbol in excluded_etfs:
+            continue
         line = module.waiting_line(days, params)
-        if line is not None:
-            rows.append({"assignment_id": assignment.assignment_id, "trade_date": today, "symbol": symbol, "line_krw": line})
+        if line is None:
+            continue
+        score = 0.0
+        if mkrw_n > 0:
+            known = mkrw_map.get(symbol, {})
+            win = [known.get(d.day) for d in days[-mkrw_n:]]
+            if not module.eligible_mkrw(win, days, params):
+                continue
+            if hasattr(module, "flow_score"):
+                score = float(module.flow_score(win, days, params) or 0.0)
+        scored.append((score, {"assignment_id": assignment.assignment_id, "trade_date": today, "symbol": symbol, "line_krw": line}))
+    if mkrw_n > 0 and hasattr(module, "flow_score"):
+        scored.sort(key=lambda pair: (-pair[0], pair[1]["symbol"]))
+        limit = getattr(module, "WIDE_CANDIDATE_LIMIT", 20)
+        scored = scored[:limit]
+    rows = [row for _, row in scored]
     for start in range(0, len(rows), 1000):
         db.execute(insert(TradeCandidate).values(rows[start: start + 1000]).on_conflict_do_nothing())
     db.commit()

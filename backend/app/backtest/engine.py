@@ -123,7 +123,7 @@ class Result:
         }
 
 
-def find_candidates(strategy, symbols: list[str], start: date, end: date, params, allowed, progress, earliest: int = 0, flows=None, skipped: dict | None = None) -> tuple[list[Candidate], set[date]]:
+def find_candidates(strategy, symbols: list[str], start: date, end: date, params, allowed, progress, earliest: int = 0, flows=None, skipped: dict | None = None, flows_mkrw=None) -> tuple[list[Candidate], set[date]]:
     """Every entry signal of the period, one per stock and day at most. `strategy` is a strategy module.
 
     A strategy with `eligible` trades a stock only on days its earlier days allow, for instance after foreigners bought.
@@ -140,9 +140,11 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
             market = bars.load(strategy.MARKET_SYMBOL, warmup, end, client)
             rising = {day.day: strategy.market_ok(market[:i], params) for i, day in enumerate(market)}
         flow_n = strategy.flow_days(params) if hasattr(strategy, "eligible") else 0
+        mkrw_n = strategy.flow_mkrw_days(params) if hasattr(strategy, "eligible_mkrw") else 0
         for n, symbol in enumerate(symbols, 1):
             history = bars.load(symbol, warmup, end, client)
             known = flows(symbol) if flows and flow_n > 0 else None
+            known_mkrw = flows_mkrw(symbol) if flows_mkrw and mkrw_n > 0 else None
             broken = bars.breaks(history)
             back = strategy.history_days(params)
             for i, day in enumerate(history):
@@ -155,6 +157,9 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                     continue
                 before = history[:i]
                 if flow_n > 0 and not (known is not None and strategy.eligible([known.get(d.day) for d in before[-flow_n:]], params)):
+                    continue
+                mkrw_win = [known_mkrw.get(d.day) for d in before[-mkrw_n:]] if (mkrw_n > 0 and known_mkrw is not None) else None
+                if mkrw_n > 0 and not (mkrw_win is not None and strategy.eligible_mkrw(mkrw_win, before, params)):
                     continue
                 atr = sb.atr_pct(before, params.atr_days)
                 signal = strategy.find_entry(day, before, params, earliest) if atr is not None else None
@@ -179,7 +184,11 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                                 later = later[:k + 1]
                                 early_slot = slot_of(params.entry_from)
                                 break
-                    score = float(strategy.rank_score(before, params) or 0.0) if hasattr(strategy, "rank_score") else 0.0
+                    score = 0.0
+                    if hasattr(strategy, "flow_score") and mkrw_win is not None:
+                        score = float(strategy.flow_score(mkrw_win, before, params) or 0.0)
+                    elif hasattr(strategy, "rank_score"):
+                        score = float(strategy.rank_score(before, params) or 0.0)
                     found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot, score))
             if progress:
                 progress(n, len(symbols))
@@ -286,14 +295,14 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
 
 def run(symbols: list[str], start: date, end: date, params, account: Account = Account(),
         allowed: Callable[[date, str], bool] | None = None, progress: Callable[[int, int], None] | None = None, *, strategy, allowed_from: str = "09:00",
-        flows: Callable[[str], dict] | None = None) -> Result:
+        flows: Callable[[str], dict] | None = None, flows_mkrw: Callable[[str], dict] | None = None) -> Result:
     """`allowed` narrows the stocks of each day, for instance to those the institutions bought. None allows every stock.
 
     `allowed_from` is the time of day that narrowing is known. Signals before it are not used: a backtest that buys at
     09:10 because of a list made at 09:30 has seen the future.
     """
     result = Result(symbols=len(symbols), first_day=start, last_day=end)
-    found, days_seen = find_candidates(strategy, symbols, start, end, params, allowed, progress, slot_of(allowed_from) if allowed else 0, flows, result.skipped)
+    found, days_seen = find_candidates(strategy, symbols, start, end, params, allowed, progress, slot_of(allowed_from) if allowed else 0, flows, result.skipped, flows_mkrw)
     result.days = len(days_seen)
     skip = lambda reason: result.skipped.__setitem__(reason, result.skipped.get(reason, 0) + 1)  # noqa: E731
     within = []

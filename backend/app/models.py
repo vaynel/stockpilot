@@ -837,6 +837,8 @@ class InvestorDaily(Base):
     institution_qty: Mapped[int] = mapped_column(BigInteger)
     foreign_mkrw: Mapped[int] = mapped_column(BigInteger)
     institution_mkrw: Mapped[int] = mapped_column(BigInteger)
+    # Net bought amount of other corporations (corporate buybacks and affiliates), in million won. Nullable until ka10060 fills it.
+    etc_corp_mkrw: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
 
 class ThemeDay(Base):

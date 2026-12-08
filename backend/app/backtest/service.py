@@ -95,9 +95,10 @@ def execute(run_id: int) -> None:
                     run.progress_pct = percent
                     db.commit()
 
-            # Rate products are left out, as the planner leaves them out of live trading. A run says how many it left out.
+            # Rate products are left out, as the planner leaves them out of live trading. Stock-only rules also skip ETFs.
             rate = instruments.rate_products(db, run.universe["symbols"])
-            result = engine.run([s for s in run.universe["symbols"] if s not in rate], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from, flows=lambda symbol: investors.flows(db, symbol))
+            skip_etfs = instruments.etf_products(db, run.universe["symbols"]) if getattr(module, "STOCK_ONLY", False) else set()
+            result = engine.run([s for s in run.universe["symbols"] if s not in rate and s not in skip_etfs], run.start_date, run.end_date, params, account, allowed, progress, strategy=module, allowed_from=known_from, flows=lambda symbol: investors.flows(db, symbol), flows_mkrw=lambda symbol: investors.flows_mkrw(db, symbol))
             run.metrics = {**result.metrics(account), "excluded": {"rate_product": len(rate)}}
             run.verdict, run.verdict_detail = judge(run.metrics, run.criteria)
             run.trades = [BacktestTrade(seq=n, trade_date=t.day, symbol=t.symbol, signal_at=t.signal_at, entry_at=t.entry_at, exit_at=t.exit_at, exit_date=t.exit_day if t.exit_day != t.day else None, entry_price_krw=t.entry_price,
