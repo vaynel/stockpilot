@@ -161,6 +161,9 @@ def _record_and_dispatch(
         slip_bps = round(direction * (ev.quoted_price - ev.trigger_price) / ev.trigger_price * 10000.0, 2)
 
     fill_px = ev.quoted_price if ev.kind in ("entry", "exit") else None
+    event_kind = ev.kind
+    event_reason = ev.reason
+    event_qty = ev.qty
     with session_factory()() as db:
         if mode == "live" and ev.kind in ("entry", "exit"):
             st = engine.states.get(ev.symbol)
@@ -189,14 +192,47 @@ def _record_and_dispatch(
                 db.commit()
                 if intent:
                     executor.send(db, intent.intent_id)
+                    db.expire_all()
+                    checked = db.get(type(intent), intent.intent_id)
+                    if checked and checked.status not in ("accepted", "done", "sending", "unknown"):
+                        # Order was held or rejected by executor.gate/broker: free the in-memory slot cleanly.
+                        if st:
+                            st.state = "skipped"
+                            st.skip_reason = checked.hold_reason or checked.status
+                            st.qty = 0
+                            st.entry_price = None
+                            st.stop_price = None
+                            st.trail_price = None
+                            st.plan_id = None
+                        event_kind = "skip"
+                        event_reason = checked.hold_reason or checked.status
+                        event_qty = 0
+                        fill_px = None
+                else:
+                    if st:
+                        st.state = "skipped"
+                        st.skip_reason = "duplicate_plan"
+                        st.qty = 0
+                        st.entry_price = None
+                        st.plan_id = None
+                    event_kind = "skip"
+                    event_reason = "duplicate_plan"
+                    event_qty = 0
+                    fill_px = None
             elif ev.kind == "exit" and st and st.plan_id:
                 plan = db.get(TradePlan, st.plan_id)
+                if plan and (plan.state == "entering" or plan.held_qty == 0):
+                    acct = db.get(Account, spec.account_id)
+                    if acct:
+                        executor.settle(db, acct, sending=False)
+                        db.refresh(plan)
                 if plan and plan.state == "holding" and plan.held_qty > 0:
                     sell_px = floor_price(ev.quoted_price * 0.995)
                     intent = executor.new_intent(db, plan, "exit", plan.held_qty, sell_px, reason=ev.reason, expected_price=ev.quoted_price)
                     db.commit()
                     if intent:
                         executor.send(db, intent.intent_id)
+                        event_qty = plan.held_qty
 
         db.add(
             DaytradeEvent(
@@ -205,15 +241,15 @@ def _record_and_dispatch(
                 symbol=ev.symbol,
                 name=ev.name,
                 mode=mode,
-                event_type=ev.kind,
-                reason=ev.reason,
+                event_type=event_kind,
+                reason=event_reason,
                 trigger_price_krw=Decimal(str(ev.trigger_price)),
                 quoted_price_krw=Decimal(str(ev.quoted_price)),
                 fill_price_krw=Decimal(str(fill_px)) if fill_px is not None else None,
                 slippage_bps=Decimal(str(slip_bps)) if slip_bps is not None else None,
-                qty=ev.qty,
-                pnl_krw=Decimal(str(ev.pnl_krw)) if ev.pnl_krw is not None else None,
-                return_pct=Decimal(str(ev.return_pct)) if ev.return_pct is not None else None,
+                qty=event_qty,
+                pnl_krw=Decimal(str(ev.pnl_krw)) if ev.pnl_krw is not None and event_kind == "exit" else None,
+                return_pct=Decimal(str(ev.return_pct)) if ev.return_pct is not None and event_kind == "exit" else None,
                 latency_ms=latency_ms,
             )
         )
