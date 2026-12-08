@@ -12,6 +12,8 @@
   display: inline-flex;
   align-items: center;
   max-width: 100%;
+  /* Inside a flex row the list may shrink below its tabs' full width: the tabs narrow first, then the list scrolls, and the page never widens. */
+  min-width: 0;
   gap: 0;
   box-shadow: inset 0 -1px var(--border);
   overflow-x: auto;

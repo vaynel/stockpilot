@@ -3706,6 +3706,29 @@ test('자동매도 기본 설정은 스크롤 없이 매도 비율과 저장 버
   }
 })
 
+test('실시간 단타 화면은 단타 전략 두 개와 감시 종목 20개에서도 휴대폰 폭을 넘지 않는다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [] }
+  await serve(page, state)
+  await page.goto('/#/daytrade')
+  await expect(page.getByRole('heading', { name: '실시간 단타' })).toBeVisible()
+  // Two strategies over ten stocks: the strategy picker and four filters with two-digit counts share one row.
+  const base = state.daytrade
+  const second = { ...base.assignments[0], assignment_id: '16', strategy_key: 'etf_ws_vwap', strategy_name: '비과세 ETF 실시간 VWAP 추세 단타', version_no: 1 }
+  const row = base.session.watchlist_state[0]
+  const rows = ['15', '16'].flatMap((assignment) => Array.from({ length: 10 }, (_, n) => ({ ...row, assignment_id: assignment, symbol: String(100000 + n), name: 'KODEX 반도체레버리지 ' + n, state: 'watching', actionable: true, qty: 0 })))
+  state.daytrade = { ...base, assignments: [base.assignments[0], second], session: { ...base.session, watchlist_state: rows } }
+  await page.reload()
+  const filters = page.getByRole('group', { name: '감시 상태 필터' })
+  await expect(filters.getByRole('button', { name: /유효 감시 \(20\)/ })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '단타 전략 필터' })).toBeVisible()
+  for (const width of [320, 360, 390, page.viewportSize()!.width]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'page wider than ' + width).toBeLessThanOrEqual(0)
+    // Every filter shows its whole name and count.
+    expect(await filters.getByRole('button').evaluateAll((tabs) => tabs.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => (t as HTMLElement).innerText)), 'cut at ' + width).toEqual([])
+  }
+})
+
 test('실시간 단타 화면은 유효 감시 종목을 우선 보여주고 제외 종목과 모드를 전환한다', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
   await page.goto('/#/daytrade')

@@ -26,6 +26,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  /* On a phone the controls take the card's width and no more. */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .dt-actions {
