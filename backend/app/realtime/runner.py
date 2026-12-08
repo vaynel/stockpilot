@@ -45,7 +45,7 @@ from ..security import decrypt_json
 from ..strategy import common as sb
 from ..trading import executor, planner, sizing
 from ..trading.ticks import floor_price
-from .engine import OrBreakoutEngine, SignalEvent, SymbolBaseline
+from .engine import OrBreakoutEngine, SignalEvent, SymbolBaseline, build_engine
 from .kis_ws import MAX_SYMBOLS, KisWebSocketClient
 
 log = logging.getLogger(__name__)
@@ -61,6 +61,7 @@ class ActiveAssignmentSpec:
     assignment_id: int | None
     account_id: int
     version_id: int
+    strategy_key: str
     strategy_name: str
     version_no: int
     params: dict
@@ -292,6 +293,7 @@ def _load_active_setup() -> tuple[DaytradeConfig | None, Account | None, list[Ac
                     assignment_id=assign.assignment_id,
                     account_id=assign.account_id,
                     version_id=ver.version_id,
+                    strategy_key=strat.key,
                     strategy_name=strat.name,
                     version_no=ver.version_no,
                     params=dict(ver.params or {}),
@@ -316,6 +318,7 @@ def _load_active_setup() -> tuple[DaytradeConfig | None, Account | None, list[Ac
                         assignment_id=None,
                         account_id=acct.account_id,
                         version_id=ver.version_id,
+                        strategy_key=strat.key,
                         strategy_name=strat.name,
                         version_no=ver.version_no,
                         params=dict(ver.params or {}),
@@ -374,7 +377,8 @@ async def run_forever() -> None:
             with session_factory()() as db:
                 for sp in specs:
                     baselines = load_baselines(db, sp.symbols, sp.params, today)
-                    eng = OrBreakoutEngine(
+                    eng = build_engine(
+                        sp.strategy_key,
                         sp.params,
                         sp.budget_krw,
                         sp.max_positions,

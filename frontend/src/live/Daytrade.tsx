@@ -140,6 +140,7 @@ const watchStateLabel: Record<string, [string, 'ok' | 'bad' | 'none']> = {
 
 const reasonLabel: Record<string, string> = {
   or_breakout: '기준선 돌파',
+  vwap_mom_breakout: 'VWAP 강세 돌파',
   stop: '손절 청산',
   trail: '추적 청산',
   time_1520: '15:20 일괄 청산',
@@ -148,6 +149,13 @@ const reasonLabel: Record<string, string> = {
   gap_out_of_range: '시가 갭 이탈',
   entry_cutoff: '진입 마감 경과',
   narrow_or: '변동폭 미달',
+  narrow_range: '오전 변동폭 미달',
+  weak_morning: '오전 상승률 미달',
+  below_vwap: 'VWAP 아래',
+  vwap_hold_low: 'VWAP 유지율 미달',
+  duplicate_plan: '타 전략 보유 중',
+  no_buying_power: '주문가능금액 부족',
+  over_max_order: '1회 주문 상한 초과',
   price_below_min: '최소 주가 미달',
   turnover_low: '거래대금 미달',
   below_trend_ma: '추세선 아래',

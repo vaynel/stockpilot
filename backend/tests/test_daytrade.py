@@ -1,5 +1,5 @@
-"""Unit and API tests for WebSocket daytrading (kis_ws parser, OrBreakoutEngine, and /api/daytrade)."""
-from app.realtime.engine import OrBreakoutEngine, SymbolBaseline
+"""Unit and API tests for WebSocket daytrading (kis_ws parser, engines, and /api/daytrade)."""
+from app.realtime.engine import OrBreakoutEngine, SymbolBaseline, VwapMomentumEngine, build_engine
 from app.realtime.kis_ws import Tick, parse_h0stcnt0
 
 
@@ -57,6 +57,52 @@ def test_orb_engine_breakout_stop_and_eod():
 
     # 15:20 forced exit
     ex = eng.on_tick(Tick("091160", "152000", 51200, 50100, 51300, 50000, 51205, 51200, 20, 9000, False, 0.0), "15:20:00")
+    assert len(ex) == 1 and ex[0].kind == "exit" and ex[0].reason == "time_1520" and (ex[0].pnl_krw or 0) > 0
+    assert eng.states["091160"].state == "done"
+
+
+def test_vwap_momentum_engine_afternoon_breakout_and_skip():
+    base = [
+        SymbolBaseline("091160", "KODEX 반도체", 50000.0, 2.5, 500.0, 49000.0, True),
+        SymbolBaseline("305720", "KODEX 2차전지산업", 20000.0, 2.5, 400.0, 19500.0, True),
+    ]
+    params = {
+        "entry_from": "12:30",
+        "entry_until": "14:30",
+        "min_morning_ret_pct": 0.3,
+        "vwap_hold_pct": 65.0,
+        "gap_min_pct": -1.5,
+        "gap_max_pct": 2.0,
+        "chase_pct": 0.6,
+        "exit_time": "15:20",
+        "stop_min": 1.5,
+        "stop_max": 1.5,
+        "stop_atr_mult": 1.0,
+        "trail_atr_mult": 0.0,
+        "risk_pct": 0.4,
+    }
+    eng = build_engine("etf_ws_vwap_mom", params, budget_krw=1_000_000, max_positions=3, baselines=base)
+    assert isinstance(eng, VwapMomentumEngine)
+    assert eng.line_label == "VWAP 강세 고점 (12:30)"
+
+    # 091160 stays strongly above VWAP all morning (open 50,000, VWAP ~50,300, morning high 50,600)
+    assert eng.on_tick(Tick("091160", "090500", 50200, 50000, 50250, 50000, 50205, 50200, 100, 1000, False, 0.0, 50_100_000), "09:05:00") == []
+    assert eng.on_tick(Tick("091160", "100000", 50450, 50000, 50500, 50000, 50455, 50450, 100, 5000, False, 0.0, 251_500_000), "10:00:00") == []
+    assert eng.on_tick(Tick("091160", "122000", 50550, 50000, 50600, 50000, 50555, 50550, 100, 10000, False, 0.0, 503_500_000), "12:20:00") == []
+
+    # 305720 stays weak below open/VWAP all morning -> should be skipped at 12:30
+    assert eng.on_tick(Tick("305720", "090500", 19900, 20000, 20050, 19850, 19905, 19900, 100, 1000, False, 0.0, 19_950_000), "09:05:00") == []
+    assert eng.on_tick(Tick("305720", "122000", 19850, 20000, 20050, 19800, 19855, 19850, 100, 5000, False, 0.0, 99_600_000), "12:20:00") == []
+    assert eng.on_tick(Tick("305720", "123100", 20100, 20000, 20100, 19800, 20105, 20100, 100, 5500, False, 0.0, 109_600_000), "12:31:00") == []
+    assert eng.states["305720"].state == "skipped" and eng.states["305720"].skip_reason == "weak_morning"
+
+    # 12:35 breakout above morning high 50,600 on 091160 -> triggers vwap_mom_breakout entry
+    evs = eng.on_tick(Tick("091160", "123500", 50650, 50000, 50650, 50000, 50655, 50650, 100, 11000, False, 0.0, 554_150_000), "12:35:00")
+    assert len(evs) == 1 and evs[0].kind == "entry" and evs[0].reason == "vwap_mom_breakout" and evs[0].qty > 0
+    assert eng.states["091160"].state == "holding"
+
+    # 15:20 forced EOD exit
+    ex = eng.on_tick(Tick("091160", "152000", 51400, 50000, 51500, 50000, 51405, 51400, 50, 20000, False, 0.0, 1_015_000_000), "15:20:00")
     assert len(ex) == 1 and ex[0].kind == "exit" and ex[0].reason == "time_1520" and (ex[0].pnl_krw or 0) > 0
     assert eng.states["091160"].state == "done"
 

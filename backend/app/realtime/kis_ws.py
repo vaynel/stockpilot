@@ -42,6 +42,7 @@ class Tick:
     acc_volume: float
     halted: bool
     recv_monotonic: float
+    acc_amount: float = 0.0
 
 
 class KisWebSocketClient:
@@ -161,6 +162,7 @@ def parse_h0stcnt0(raw: str, recv_ts: float | None = None) -> list[Tick]:
                     acc_volume=float(row[13]) if row[13] else 0.0,
                     halted=(row[35].upper() == "Y"),
                     recv_monotonic=ts,
+                    acc_amount=float(row[14]) if row[14] else 0.0,
                 )
             )
         except (ValueError, IndexError):
