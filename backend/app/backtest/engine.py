@@ -75,6 +75,10 @@ class Candidate:
     score: float = 0.0
     # Optional exact fill price inside `entry` minute (e.g. WebSocket trigger fill at max(open, line)).
     entry_price_override: float | None = None
+    # Volatility-targeted position scale in (0, 1], used by auction_overnight strategies.
+    vol_scale: float = 1.0
+    # True for KRX closing/opening call-auction overnight strategies (0bp spread, 15:30 -> next 09:00).
+    auction_mode: bool = False
     # The minute of the sale at the closing time, counted from the open of the entry day, set when the days are laid out.
     close_slot: int = -1
 
@@ -165,10 +169,21 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                     continue
                 atr = sb.atr_pct(before, params.atr_days)
                 signal = strategy.find_entry(day, before, params, earliest) if atr is not None else None
-                ws_mode = getattr(strategy, "EXECUTION_MODE", "") == "ws_daytrade"
+                exec_mode = getattr(strategy, "EXECUTION_MODE", "")
+                ws_mode = exec_mode == "ws_daytrade"
+                auction_mode = exec_mode == "auction_overnight"
                 if signal and ws_mode:
                     entry = signal[0]
                     entry_override = max(float(day.open[entry]), float(signal[1])) if np.isfinite(day.open[entry]) else float(signal[1])
+                elif signal and auction_mode:
+                    # KRX closing call auction: signal decided at 15:19, filled at 15:30 closing auction print, exited next 09:00 opening auction.
+                    traded_slots = np.flatnonzero(day.traded())
+                    if len(traded_slots) and i + 1 < len(history):
+                        entry = int(traded_slots[-1])
+                        entry_override = float(day.close[entry])
+                    else:
+                        entry = None
+                        entry_override = None
                 else:
                     entry = sb.next_traded(day, signal[0]) if signal else None
                     entry_override = None
@@ -179,8 +194,8 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                         skipped["price_break"] = skipped.get("price_break", 0) + 1
                 elif entry is not None:
                     later = history[i + 1: i + 1 + params.hold_days]
-                    early_slot = None
-                    if rising is not None and getattr(strategy, "EXIT_ON_MARKET_OFF", False):
+                    early_slot = 0 if auction_mode else None
+                    if not auction_mode and rising is not None and getattr(strategy, "EXIT_ON_MARKET_OFF", False):
                         for k, later_day in enumerate(later):
                             if not rising.get(later_day.day, False):
                                 later = later[:k + 1]
@@ -193,11 +208,14 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                                 early_slot = slot_of(params.entry_from)
                                 break
                     score = 0.0
-                    if hasattr(strategy, "flow_score") and mkrw_win is not None:
+                    if hasattr(strategy, "entry_score"):
+                        score = float(strategy.entry_score(day, before, params) or 0.0)
+                    elif hasattr(strategy, "flow_score") and mkrw_win is not None:
                         score = float(strategy.flow_score(mkrw_win, before, params) or 0.0)
                     elif hasattr(strategy, "rank_score"):
                         score = float(strategy.rank_score(before, params) or 0.0)
-                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot, score, entry_override))
+                    vscale = float(strategy.vol_scale(before, params)) if hasattr(strategy, "vol_scale") else 1.0
+                    found.append(Candidate(day, symbol, signal[0], entry, signal[1], sb.stop_pct(atr, params), sb.trail_pct(atr, params), later, early_slot, score, entry_override, vscale, auction_mode))
             if progress:
                 progress(n, len(symbols))
     return found, days_seen
@@ -255,7 +273,8 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
     be_act = float(getattr(params, "be_activate_pct", 0.0) or 0.0)
     s2_act = float(getattr(params, "step2_activate_pct", 0.0) or 0.0)
     s2_trail = float(getattr(params, "step2_trail_pct", 0.0) or 0.0)
-    custom_exit = be_act > 0.0 or (s2_act > 0.0 and s2_trail > 0.0) or any(c.trail <= 0.0 or c.entry_price_override is not None for c in candidates)
+    all_auction = bool(candidates) and all(c.auction_mode for c in candidates)
+    custom_exit = all_auction or be_act > 0.0 or (s2_act > 0.0 and s2_trail > 0.0) or any(c.trail <= 0.0 or c.entry_price_override is not None for c in candidates)
     entries, exits, price, trail = [], [], [], []
     series = {name: [c.laid(name, length) for c in candidates] for name in ("open", "high", "low", "close")}
     for n, c in enumerate(candidates):
@@ -267,7 +286,10 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
         at = open_.copy()
         if c.entry_price_override is not None:
             at[c.entry] = c.entry_price_override
-        if custom_exit:
+        if c.auction_mode:
+            # Market is closed between 15:30 closing auction and next-day 09:00 opening auction; exit strictly at opening auction below.
+            pass
+        elif custom_exit:
             raw_ep = float(at[c.entry])
             hit_slot, hit_price = _profit_stop_slot(open_, high, low, close, c.entry, raw_ep, account.slippage_pct / 100.0,
                                                     c.stop, c.trail, be_act, sb.BE_BUFFER_PCT, s2_act, s2_trail, c.entry_price_override is not None)
@@ -295,10 +317,12 @@ def simulate(candidates: list[Candidate], params, account: Account) -> pd.DataFr
                 sell[final], at[final], c.close_slot = True, close[final], final
         entries.append(buy), exits.append(sell), price.append(at), trail.append(np.full(length, c.trail / 100))
     kwargs = {"sl_stop": np.nan, "sl_trail": False} if custom_exit else {"sl_stop": frame(trail), "sl_trail": True, "stop_entry_price": "FillPrice", "stop_exit_price": "StopMarket"}
+    # Single-price KRX closing/opening call auctions execute at uniform auction price with 0bp bid-ask spread slippage (only brokerage fee applies).
+    eff_slippage = 0.0 if all_auction else account.slippage_pct / 100
     portfolio = vbt.Portfolio.from_signals(
         close=frame(series["close"]), open=frame(series["open"]), high=frame(series["high"]), low=frame(series["low"]),
         entries=frame(entries, bool), exits=frame(exits, bool), price=frame(price), size=1, size_type="amount", init_cash=1e12,
-        fees=account.fee_pct / 100, slippage=account.slippage_pct / 100, freq="1min", **kwargs)
+        fees=account.fee_pct / 100, slippage=eff_slippage, freq="1min", **kwargs)
     records = portfolio.trades.records
     return pd.DataFrame({"col": records["col"], "entry": records["entry_idx"], "exit": records["exit_idx"], "entry_price": records["entry_price"], "exit_price": records["exit_price"],
                          "pnl": records["pnl"]}).set_index("col")
@@ -347,7 +371,11 @@ def run(symbols: list[str], start: date, end: date, params, account: Account = A
             continue
         cash = account.budget_krw - sum(cost for _, cost, _ in held)
         stop_price = fill.entry_price * (1 - c.stop / 100)
-        qty = sb.quantity(account.budget_krw, fill.entry_price, stop_price, account.max_order_krw, cash, params)
+        if c.auction_mode:
+            slot_cap = min(account.max_order_krw, account.budget_krw / max(1, account.max_positions)) * max(0.0, min(1.0, c.vol_scale))
+            qty = int(min(slot_cap, cash) // fill.entry_price) if fill.entry_price > 0 else 0
+        else:
+            qty = sb.quantity(account.budget_krw, fill.entry_price, stop_price, account.max_order_krw, cash, params)
         if qty <= 0:
             skip("cash" if cash < fill.entry_price else "size")
             continue

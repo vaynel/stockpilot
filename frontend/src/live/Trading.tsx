@@ -160,7 +160,7 @@ interface Assignment {
   version_no: number
   version_status: string
   hold_days?: number
-  execution_mode?: 'swing' | 'daytrade'
+  execution_mode?: 'swing' | 'daytrade' | 'overnight'
   // watch_group: the stocks of a watch group. bars_all: every stock with minute bars.
   universe?: 'watch_group' | 'bars_all'
   watch_group_id: string | null
@@ -614,9 +614,9 @@ function EntryFilterCard() {
 export function Assign({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(30_000)
   const [assignments, setAssignments] = useState<Assignment[]>([])
-  const [modeFilter, setModeFilter] = useState<'all' | 'swing' | 'daytrade'>(() => {
+  const [modeFilter, setModeFilter] = useState<'all' | 'swing' | 'daytrade' | 'overnight'>(() => {
     const k = params.get('kind')
-    return k === 'daytrade' || k === 'swing' ? k : 'all'
+    return k === 'daytrade' || k === 'swing' || k === 'overnight' ? k : 'all'
   })
   const [groupLimit, setGroupLimit] = useState(30)
   // How many stocks a wide assignment covers, and the strategies that can run wide.
@@ -746,9 +746,18 @@ export function Assign({ params }: { params: URLSearchParams }) {
   }
 
   const isDaytrade = (a: Assignment) => a.execution_mode === 'daytrade' || a.hold_days === 0
-  const swingAll = assignments.filter((a) => !isDaytrade(a))
+  const isOvernight = (a: Assignment) => a.execution_mode === 'overnight'
+  const swingAll = assignments.filter((a) => !isDaytrade(a) && !isOvernight(a))
   const daytradeAll = assignments.filter((a) => isDaytrade(a))
-  const visibleAssignments = modeFilter === 'all' ? assignments : modeFilter === 'daytrade' ? daytradeAll : swingAll
+  const overnightAll = assignments.filter((a) => isOvernight(a))
+  const visibleAssignments =
+    modeFilter === 'all'
+      ? assignments
+      : modeFilter === 'daytrade'
+        ? daytradeAll
+        : modeFilter === 'overnight'
+          ? overnightAll
+          : swingAll
 
   return (
     <Frame screen="assign" title="전략 배정" params={params} caption="">
@@ -862,6 +871,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
               <h2 id="assign-title">배정</h2>
               <span className="muted">
                 사용 중 스윙 {swingAll.filter((a) => a.enabled).length}개, 단타 {daytradeAll.filter((a) => a.enabled).length}개
+                {overnightAll.length > 0 ? `, 오버나잇 ${overnightAll.filter((a) => a.enabled).length}개` : ''}
               </span>
               {daytradeAll.length > 0 && (
                 <a className="head-link" href="#/daytrade">
@@ -885,6 +895,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                     { label: `전체 (${assignments.length})`, selected: modeFilter === 'all', select: () => setModeFilter('all') },
                     { label: `스윙 (${swingAll.length})`, selected: modeFilter === 'swing', select: () => setModeFilter('swing') },
                     { label: `단타 (${daytradeAll.length})`, selected: modeFilter === 'daytrade', select: () => setModeFilter('daytrade') },
+                    ...(overnightAll.length > 0 ? [{ label: `오버나잇 (${overnightAll.length})`, selected: modeFilter === 'overnight', select: () => setModeFilter('overnight') }] : []),
                   ]}
                 />
               </div>
@@ -901,7 +912,13 @@ export function Assign({ params }: { params: URLSearchParams }) {
                       <strong>
                         {a.strategy_name} v{a.version_no}
                       </strong>{' '}
-                      {isDaytrade(a) ? <Badge tone="ok">단타 WS</Badge> : <Badge tone="none">스윙</Badge>}
+                      {isDaytrade(a) ? (
+                        <Badge tone="ok">단타 WS</Badge>
+                      ) : isOvernight(a) ? (
+                        <Badge tone="ok">오버나잇 동시호가</Badge>
+                      ) : (
+                        <Badge tone="none">스윙</Badge>
+                      )}
                       {a.version_status !== 'passed' && (
                         <>
                           {' '}

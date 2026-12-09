@@ -306,7 +306,13 @@ def assignment_body(db: Session, a: StrategyAssignment) -> dict:
     today = [p.state for p in db.scalars(select(TradePlan).where(TradePlan.assignment_id == a.assignment_id, TradePlan.trade_date == executor.today()))]
     mod = service.STRATEGIES.get(strategy.key)
     hold_days = int((version.params or {}).get("hold_days", 1) or 0)
-    exec_mode = "daytrade" if (getattr(mod, "EXECUTION_MODE", "") == "ws_daytrade" or hold_days == 0) else "swing"
+    raw_mode = getattr(mod, "EXECUTION_MODE", "")
+    if raw_mode == "ws_daytrade" or hold_days == 0:
+        exec_mode = "daytrade"
+    elif raw_mode == "auction_overnight":
+        exec_mode = "overnight"
+    else:
+        exec_mode = "swing"
     return {"assignment_id": str(a.assignment_id), "account_id": str(a.account_id), "account_alias": account.account_alias, "version_id": str(version.version_id),
             "strategy_key": strategy.key, "strategy_name": strategy.name, "version_no": version.version_no, "version_status": version.status,
             "hold_days": hold_days, "execution_mode": exec_mode,

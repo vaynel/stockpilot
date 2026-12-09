@@ -30,11 +30,11 @@ from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import common as sb
-from . import close_stop, executor, planner, sizing
+from . import auction, close_stop, executor, planner, sizing
 from .ticks import floor_price
 
-# The watcher works from just before the open to just after the close. The collector covers the rest of the day.
-FIRST, LAST = time(8, 55), time(15, 40)
+# The watcher works from just before the opening call auction to just after the close. The collector covers the rest of the day.
+FIRST, LAST = time(8, 52), time(15, 40)
 # An entry order that has not fully filled after this long is withdrawn. The plan keeps what filled.
 ENTRY_WAIT = timedelta(seconds=120)
 # An exit order that has not fully filled after this long is withdrawn and priced again.
@@ -142,7 +142,8 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
     elif plan.state == "entering":
         intent = has_active(db, plan, "entry")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > ENTRY_WAIT and not intent.cancel_requested_at:
-            executor.cancel(db, intent)
+            if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
+                executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
         # Holding protection plans (`profit_guard`) stay open across days without a forced time exit.
         last_day = False if plan.profit_guard or plan.close_stop else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
@@ -151,8 +152,9 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
             early = _market_off_exit_slot(db, plan, feed_)
             if early is not None:
                 exit_slot = early
-        if plan.profit_guard or not plan.close_stop:
-            _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
+        if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
+            if plan.profit_guard or not plan.close_stop:
+                _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
         if plan.close_stop and tradable:
             executor._lock(db, plan.account_id)
             db.refresh(plan)
@@ -163,7 +165,8 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
     elif plan.state == "exiting":
         intent = has_active(db, plan, "exit")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > EXIT_WAIT and not intent.cancel_requested_at:
-            executor.cancel(db, intent)
+            if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
+                executor.cancel(db, intent)
     db.commit()
 
 
@@ -175,8 +178,8 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
     if not service.STRATEGIES.has(key):
         return  # Its rules are not on this server: no entry. Exits read the plan itself and go on.
     module = service.STRATEGIES[key]
-    if getattr(module, "EXECUTION_MODE", "") == "ws_daytrade":
-        return  # Entries are handled by the real-time WebSocket daytrader daemon; watcher stays as exit fallback.
+    if getattr(module, "EXECUTION_MODE", "") in ("ws_daytrade", "auction_overnight"):
+        return  # Entries are handled by stockpilot-daytrader (WebSocket) or auction.py (call auction); watcher stays as exit fallback.
     params = module.Params(**version.params)
     if last > slot_of(params.entry_until) or last >= closing:
         executor.close(db, plan, "expired")
@@ -371,7 +374,9 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     plans = db.scalars(open_plans).all()
     done = {p.plan_id for p in plans}
     if open_market:
+        _guard(db, "auction open exits", lambda: auction.run_opening_exits(db, moment))
         _watch(db, feed_, moment, plans, failed)
+        _guard(db, "auction close entries", lambda: auction.run_closing_entries(db, feed_, moment))
     _guard(db, "stale plans", lambda: planner.close_stale(db, moment))
     made = {"made": 0}
     _guard(db, "plans of the day", lambda: made.update(planner.plan_day(db, moment, feed_.history)))
