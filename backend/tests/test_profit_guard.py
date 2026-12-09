@@ -164,3 +164,65 @@ def test_profit_guard_api_crud_validation_and_chart_sell_line(signed_in, fake):
     deleted = signed_in.delete(f"/api/trading/guards/{account_id}/009150")
     assert deleted.status_code == 204
     assert signed_in.get("/api/trading/guards?symbol=009150").json()["guards"] == []
+
+
+def _strategy_version(db) -> int:
+    from app.models import Strategy, StrategyVersion
+
+    strategy = db.scalar(select(Strategy).where(Strategy.key == "guard_join_test")) or Strategy(key="guard_join_test", name="보전 합류 시험")
+    if strategy.strategy_id is None:
+        strategy.versions.append(StrategyVersion(version_no=1, params={}))
+        db.add(strategy)
+        db.commit()
+    return strategy.versions[0].version_id
+
+
+def test_guard_on_a_stock_a_strategy_holds_joins_that_plan(signed_in, fake):
+    """Reported 2026-12-10: a guard set on shares a strategy had bought made a second plan for the same shares. One
+    plan sold them, the other still counted them, and the balance check showed the plans holding twice the shares."""
+    from app.auth import now
+    from app.db import session_factory
+
+    account_id = signed_in.post("/api/accounts", json=KIS).json()["account_id"]
+    with session_factory()() as db:
+        snap = AccountSnapshot(account_id=int(account_id), as_of=now() + timedelta(seconds=5), cash_krw=Decimal("1000000"), equity_krw=Decimal("1300000"), buying_power_krw=Decimal("1000000"))
+        snap.positions.append(PositionSnapshot(symbol="035720", name="카카오", position_qty=8, sellable_qty=8, avg_price_krw=Decimal("31000"),
+                                               price_krw=Decimal("31200"), value_krw=Decimal("249600"), valuation_pnl_krw=Decimal("1600")))
+        db.add(snap)
+        held = TradePlan(account_id=int(account_id), version_id=_strategy_version(db), trade_date=now().date(), symbol="035720", name="카카오", state="holding",
+                         budget_krw=248_000, stop_pct=7, trail_pct=15, hold_days=10, held_qty=8, avg_entry_krw=31_000, highest_krw=31_500, bought_krw=248_000)
+        db.add(held)
+        db.commit()
+        plan_id = held.plan_id
+
+    guard = {"steps": [{"trigger_pct": 1.5, "floor_pct": 0.5, "sell_pct": 100}], "trail_activate_pct": 10.0, "trail_pct": 4.0, "stop_pct": 0.0}
+    body = signed_in.put(f"/api/trading/guards/{account_id}/035720", json=guard).json()
+    assert body["plan_id"] == str(plan_id) and body["held_qty"] == 8 and body["stop_pct"] == 7
+    with session_factory()() as db:
+        open_plans = db.scalars(select(TradePlan).where(TradePlan.symbol == "035720", TradePlan.state.in_(executor.OPEN_STATES))).all()
+        assert [p.plan_id for p in open_plans] == [plan_id]
+    # The balance check counts the shares once.
+    rows = [h for a in signed_in.get("/api/trading/reconciliation").json()["accounts"] for h in a["holdings"] if h["symbol"] == "035720"]
+    assert rows and rows[0]["status"] == "match"
+
+    # A stop asked for with the guard replaces the plan's stop; removing the guard gives the plan its own stop back.
+    assert signed_in.put(f"/api/trading/guards/{account_id}/035720", json={**guard, "stop_pct": 3.0}).json()["stop_pct"] == 3
+    assert signed_in.delete(f"/api/trading/guards/{account_id}/035720").status_code == 204
+    with session_factory()() as db:
+        plan = db.get(TradePlan, plan_id)
+        assert plan.state == "holding" and plan.held_qty == 8 and plan.profit_guard is None and plan.stop_pct == 7
+
+
+def test_strategy_plan_with_a_guard_keeps_its_closing_day(desk, fake):
+    db, account = desk
+    plan = TradePlan(account_id=account.account_id, version_id=_strategy_version(db), trade_date=MONDAY.date(), symbol="005930", name="삼성전자",
+                     state="holding", budget_krw=100_000, stop_pct=7, trail_pct=15, hold_days=0, held_qty=10, avg_entry_krw=10_000, highest_krw=10_000,
+                     bought_krw=100_000, profit_guard={"steps": [{"trigger_pct": 3.0, "floor_pct": 1.0, "sell_pct": 100, "done": False}],
+                                                       "trail_activate_pct": 0, "trail_pct": 0, "trail_sell_pct": 100, "trail_done": False})
+    db.add(plan)
+    db.commit()
+    # No floor is reached, but the strategy's last day has come: the closing time sells, as it would without the guard.
+    day = flat_day(MONDAY.date(), price=10_050)
+    watcher.advance(db, plan, Bars(day), at("15:21"))
+    out = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit"))
+    assert out is not None and out.reason == "time" and out.qty == 10

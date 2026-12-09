@@ -530,6 +530,14 @@ def _open_guard(db: Session, account_id: int, symbol: str) -> TradePlan | None:
     ).order_by(TradePlan.plan_id.desc()).limit(1))
 
 
+def _strategy_holding(db: Session, account_id: int, symbol: str) -> TradePlan | None:
+    """The open plan of an assignment that holds the stock. A guard joins it: a second plan would count the same shares again."""
+    return db.scalar(select(TradePlan).where(
+        TradePlan.account_id == account_id, TradePlan.symbol == symbol, TradePlan.version_id.is_not(None),
+        TradePlan.state.in_(executor.OPEN_STATES), TradePlan.held_qty > 0,
+    ).order_by(TradePlan.plan_id.desc()).limit(1))
+
+
 @router.get("/trading/guards", response_model=GuardList)
 def list_guards(symbol: str | None = None, account_id: str | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     accounts = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
@@ -582,7 +590,23 @@ def set_guard(account_id: str, symbol: str, body: GuardInput, user: User = Depen
     cost_krw = entry_krw * qty
 
     executor._lock(db, account.account_id)
+    strategy = _strategy_holding(db, account.account_id, code)
     existing = _open_guard(db, account.account_id, code) or _live_stop_plan(db, account.account_id, code)
+    if strategy and (existing is None or existing.plan_id == strategy.plan_id):
+        # The guard is laid over the plan that bought the shares. Its quantity, price and own exits stay as they are;
+        # a stop asked for here replaces the plan's stop, and the plan's stop comes back when the guard is removed.
+        if strategy.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == strategy.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
+            raise ApiError(409, "guard_exiting", "symbol")
+        before_guard = strategy.profit_guard
+        own_stop = (before_guard or {}).get("plan_stop_pct", str(strategy.stop_pct))
+        guard_payload["plan_stop_pct"] = own_stop
+        strategy.stop_pct = Decimal(str(body.stop_pct)) if body.stop_pct > 0 else Decimal(own_stop)
+        strategy.profit_guard = guard_payload
+        executor.event(db, strategy, "guard_updated" if before_guard else "guard_attached", steps=len(steps), stop_pct=float(strategy.stop_pct))
+        audit.record(db, action="trading.guard_update" if before_guard else "trading.guard_create", outcome="succeeded", user_id=user.user_id, target_type="trade_plan",
+                     target_id=str(strategy.plan_id), account_id=account.account_id, changes={"profit_guard": [before_guard, guard_payload]})
+        db.commit()
+        return _guard_record(db, strategy)
     if existing:
         if existing.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == existing.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
             raise ApiError(409, "guard_exiting", "symbol")
@@ -633,7 +657,12 @@ def remove_guard(account_id: str, symbol: str, user: User = Depends(current_user
         raise ApiError(404, "guard_not_found", "symbol")
     if plan.state == "exiting" or db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit", OrderIntent.status.in_(executor.LIVE)).limit(1)):
         raise ApiError(409, "guard_exiting", "symbol")
-    if plan.close_stop:
+    if plan.version_id:
+        # A guard laid over a strategy's plan goes; the plan keeps its shares and gets its own stop back.
+        plan.stop_pct = Decimal(str((plan.profit_guard or {}).get("plan_stop_pct", plan.stop_pct)))
+        plan.profit_guard = null()
+        executor.event(db, plan, "guard_removed")
+    elif plan.close_stop:
         plan.profit_guard = null()
         plan.stop_pct = 0
     else:

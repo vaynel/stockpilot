@@ -145,8 +145,10 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
             if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
                 executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
-        # Holding protection plans (`profit_guard`) stay open across days without a forced time exit.
-        last_day = False if plan.profit_guard or plan.close_stop else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
+        # Holding protection plans (`profit_guard`) stay open across days without a forced time exit. A guard laid over
+        # a strategy's plan does not take away the strategy's closing day.
+        kept = (plan.profit_guard and not plan.version_id) or plan.close_stop
+        last_day = False if kept else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
         exit_slot = closing if last_day else SLOTS + 1
         if not last_day and plan.version_id and local.date() > plan.trade_date:
             early = _market_off_exit_slot(db, plan, feed_)
@@ -270,18 +272,20 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
     stop_pct_val = float(plan.stop_pct or 0)
     fixed_stop = entry * (1 - stop_pct_val / 100) if stop_pct_val > 0 else 0.0
     guard = plan.profit_guard
+    # A guard laid over a strategy's plan adds its floors to the strategy's own exits; on a holding alone it is the only rule.
+    own_exits = not guard or bool(plan.version_id)
     for slot in fresh:
+        hit = sb.profit_guard_signal(entry, highest, float(day.low[slot]), guard, plan.held_qty) if guard else None
         if fixed_stop > 0 and day.low[slot] <= fixed_stop:
             if not reason:
                 reason, exit_qty, guard_step = "stop", plan.held_qty, None
-        elif guard:
-            hit = sb.profit_guard_signal(entry, highest, float(day.low[slot]), guard, plan.held_qty)
-            if hit and not reason:
+        elif hit:
+            if not reason:
                 reason, exit_qty, guard_step = "trail", hit[1], hit[2]
-        else:
+        elif own_exits:
             stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
-            if stop_lvl > 0 and day.low[slot] <= stop_lvl:
-                reason = reason or stop_kind
+            if stop_lvl > 0 and day.low[slot] <= stop_lvl and not reason:
+                reason, exit_qty, guard_step = stop_kind, plan.held_qty, None
         highest = max(highest, float(day.high[slot]))
     if fresh:
         price = known = float(day.close[fresh[-1]])
@@ -292,13 +296,12 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         seen_price = _balance_price(db, plan, moment)
         if seen_price:
             price = known = seen_price
+            hit = sb.profit_guard_signal(entry, highest, seen_price, guard, plan.held_qty) if guard else None
             if fixed_stop > 0 and seen_price <= fixed_stop:
                 reason, exit_qty, guard_step = "stop", plan.held_qty, None
-            elif guard:
-                hit = sb.profit_guard_signal(entry, highest, seen_price, guard, plan.held_qty)
-                if hit:
-                    reason, exit_qty, guard_step = "trail", hit[1], hit[2]
-            else:
+            elif hit:
+                reason, exit_qty, guard_step = "trail", hit[1], hit[2]
+            elif own_exits:
                 stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
                 if stop_lvl > 0 and seen_price <= stop_lvl:
                     reason = stop_kind
