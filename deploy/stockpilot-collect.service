@@ -8,4 +8,6 @@ After=network-online.target docker.service
 Type=oneshot
 WorkingDirectory=/root/stockpilot/backend
 ExecStart=/root/stockpilot/backend/run.sh python -m app.collect
-TimeoutStartSec=240
+# After 18:00 the investors of each stock are read once, about four minutes for 118 stocks. A run that is still
+# going when the timer fires again is not started twice: the next one waits for it.
+TimeoutStartSec=600
