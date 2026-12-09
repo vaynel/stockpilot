@@ -155,6 +155,10 @@ def test_a_theme_leads_when_money_rushes_to_it_against_its_usual_half_hour(clien
         # One stock alone, money in on falling prices, a list of companies and a small theme do not lead.
         assert [(p["theme_code"], p["times"], p["turnover_krw"] / EOK, p["change_pct"]) for p in picks] == [("AIR", 5.1, 510, 3.5), ("ECO", 3.3, 660, 6.5)]
         assert [s["symbol"] for s in picks[0]["surged"]] == ["003490", "020560"] and picks[0]["main_stocks"] == "종목003490, 종목020560"
+        # A stock read only today, without a usual half hour, adds nothing: counted, it would put AIR at ten times its usual.
+        db.add(ThemeStock(theme_code="AIR", symbol="NEW001", theme_name="운송_항공", name="새 종목", seen_on=day))
+        open_money.store(db, day, [{"symbol": "NEW001", "turnover_krw": 500 * EOK, "price_krw": 1.0, "change_pct": 9}], "kiwoom_0930")
+        assert [(p["theme_code"], p["times"], p["turnover_krw"] / EOK, p["stock_count"]) for p in open_money.surges(db, day)][0] == ("AIR", 5.1, 510, 2)
         # Without enough days before it, the usual is not known and nothing leads.
         assert open_money.surges(db, day - timedelta(days=12)) == []
         rec = themes.recommendations(db, day)

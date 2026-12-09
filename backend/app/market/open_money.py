@@ -134,7 +134,9 @@ def surges(db: Session, day: date, top: int = TOP) -> list[dict]:
     least = Decimal(settings().leading_theme_min_krw)
     found = []
     for code, rows in members.items():
-        have = [r for r in rows if r.symbol in today]
+        # Only a stock with a usual half hour counts, on both sides: the 09:30 reading also lists stocks without minute
+        # bars, and their money today against no usual would make a theme look many times above it.
+        have = [r for r in rows if r.symbol in today and len(past[r.symbol]) >= USUAL_DAYS // 2]
         amount = sum((today[r.symbol].turnover_krw for r in have), Decimal(0))
         usual = [u for u in (sum((past[r.symbol].get(d, Decimal(0)) for r in have), Decimal(0)) for d in window) if u > 0]
         if not have or amount < least or len(usual) < USUAL_DAYS // 2:
