@@ -94,6 +94,11 @@ class CloudSummary(BaseModel):
     ahead: str
 
 
+class RsiPoint(BaseModel):
+    date: date
+    value: float | None = None
+
+
 class RsiSummary(BaseModel):
     days: int
     value: float
@@ -101,11 +106,19 @@ class RsiSummary(BaseModel):
     high: int
     low: int
     zone: str
+    series: list[RsiPoint] = []
 
 
 class MacdCross(BaseModel):
     kind: str
     days_ago: int
+
+
+class MacdPoint(BaseModel):
+    date: date
+    macd: float | None = None
+    signal: float | None = None
+    hist: float | None = None
 
 
 class MacdSummary(BaseModel):
@@ -114,6 +127,7 @@ class MacdSummary(BaseModel):
     hist_krw: float
     above: bool
     cross: MacdCross | None = None
+    series: list[MacdPoint] = []
 
 
 class PriceLevel(BaseModel):
@@ -301,9 +315,11 @@ def stock_summary(symbol: str, user: User = Depends(current_user), db: Session =
             cloud=CloudSummary(top_krw=cloud["top_krw"], bottom_krw=cloud["bottom_krw"], position=cloud["position"],
                                gap_pct=cloud.get("gap_pct"), ahead_days=cloud["ahead_days"], ahead=cloud["ahead"]) if cloud else None,
             rsi=RsiSummary(days=rsi["days"], value=rsi["value"], before5=rsi.get("before5"),
-                           high=rsi["high"], low=rsi["low"], zone=rsi["zone"]) if rsi else None,
+                           high=rsi["high"], low=rsi["low"], zone=rsi["zone"],
+                           series=[RsiPoint(**p) for p in rsi.get("series", [])]) if rsi else None,
             macd=MacdSummary(value_krw=macd["value_krw"], signal_krw=macd["signal_krw"], hist_krw=macd["hist_krw"],
-                             above=macd["above"], cross=MacdCross(**macd["cross"]) if macd.get("cross") else None) if macd else None,
+                             above=macd["above"], cross=MacdCross(**macd["cross"]) if macd.get("cross") else None,
+                             series=[MacdPoint(**p) for p in macd.get("series", [])]) if macd else None,
             levels=LevelsSummary(
                 above=PriceLevel(**levels["above"]) if levels.get("above") else None,
                 below=PriceLevel(**levels["below"]) if levels.get("below") else None,
@@ -317,7 +333,7 @@ def stock_summary(symbol: str, user: User = Depends(current_user), db: Session =
             days=raw_supply["days"],
             foreign=SupplySide(**raw_supply["foreign"]),
             institution=SupplySide(**raw_supply["institution"]),
-            rows=[SupplyDayRow(**r) for r in raw_supply["rows"][-5:]],
+            rows=[SupplyDayRow(**r) for r in raw_supply["rows"][-20:]],
         )
 
     themes_model = None

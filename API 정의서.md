@@ -5,8 +5,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.4 |
-| 작성일 | 2026-12-10 |
-| 기준 커밋 | `45bdbe7` |
+| 작성일 | 2026-12-11 |
+| 기준 커밋 | `880f8a0` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 122개 |
 | 서버 | FastAPI |
@@ -115,7 +115,7 @@
 | POST | [`/api/watch-groups/{group_id}/items`](#post-apiwatch-groupsgroup_iditems) | 그룹에 종목을 넣는다 |
 | DELETE | [`/api/watch-groups/{group_id}/items/{symbol}`](#delete-apiwatch-groupsgroup_iditemssymbol) | 그룹에서 종목을 뺀다 |
 | GET | [`/api/stocks/{symbol}/daily-prices`](#get-apistockssymboldaily-prices) | 종목의 기간별 일봉을 조회한다 |
-| GET | [`/api/stocks/{symbol}/summary`](#get-apistockssymbolsummary) | 저장된 자료로 종목 상세의 요약 지표를 조회한다 |
+| GET | [`/api/stocks/{symbol}/summary`](#get-apistockssymbolsummary) | 저장된 자료로 종목 상세의 요약 지표와 차트 시계열을 조회한다 |
 | GET | [`/api/stocks/{symbol}/intraday-investors`](#get-apistockssymbolintraday-investors) | 종목의 하루 동안 외국인과 기관의 누적 순매수를 조회한다 |
 | GET | [`/api/disclosures`](#get-apidisclosures) | 보유 종목과 관심 종목의 공시다 |
 | GET | [`/api/factors`](#get-apifactors) | 팩터 목록과 팩터마다의 가장 최근 측정이다 |
@@ -764,13 +764,13 @@
 
 ### GET /api/stocks/{symbol}/summary
 
-저장된 자료로 종목 상세의 요약 지표를 조회한다.
+저장된 자료로 종목 상세의 요약 지표와 차트 시계열을 조회한다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
 | `symbol` | 경로 | string | 필수 | |
 
-- **응답** `200` (성공): 기간별 수익률과 52주 범위, 코스피 대비 초과 수익률, 기술 지표 요약, 외국인 및 기관 수급, 소속 테마, 최근 30일 공시, 최근 90일 매매 요약, 속한 관심 그룹
+- **응답** `200` (성공): 기간별 수익률과 52주 범위, 코스피 대비 초과 수익률, RSI와 MACD 차트 시계열을 포함한 기술 지표, 최근 20거래일 외국인 및 기관 수급, 소속 테마, 최근 30일 공시, 최근 90일 매매 요약, 속한 관심 그룹
 - **오류**: `404 unknown_symbol`
 - 외부 증권사나 DART를 호출하지 않고 데이터베이스에 수집된 자료만 읽어 응답한다. 아직 수집되지 않은 항목은 `null`이다.
 

@@ -153,13 +153,14 @@ export function PriceChart({ name, price, cloud, summary, priceAxis = false }: {
   )
 }
 
-export function RsiChart({ data, high, low, summary }: { data: { date: string; value: number | null }[]; high: number; low: number; summary: string }) {
+export function RsiChart({ data, high, low, summary, showDates = false }: { data: { date: string; value: number | null }[]; high: number; low: number; summary: string; showDates?: boolean }) {
   const y = scaleLinear<number>({ domain: [0, 100], range: [64, 4] })
+  const height = showDates ? 84 : 68
   return (
     <Plot
       label={summary}
       left={axisWidth([high, low])}
-      height={68}
+      height={height}
       count={data.length}
       tip={(i) => (
         <>
@@ -177,21 +178,23 @@ export function RsiChart({ data, high, low, summary }: { data: { date: string; v
             <line key={v} x1={0} x2={width} y1={y(v)} y2={y(v)} className="sr-axis" />
           ))}
           <LinePath data={data.map((p, i) => ({ i, v: p.value })).filter((p): p is { i: number; v: number } => p.v !== null)} x={(p) => x(p.i)} y={(p) => y(p.v)} className="sr-line" />
+          {showDates && data.length > 1 && <Dates from={day(data[0].date)} to={day(data.at(-1)!.date)} at={width} y={81} />}
         </>
       )}
     </Plot>
   )
 }
 
-export function MacdChart({ data, summary }: { data: { date: string; macd: number | null; signal: number | null; hist: number | null }[]; summary: string }) {
+export function MacdChart({ data, summary, showDates = false }: { data: { date: string; macd: number | null; signal: number | null; hist: number | null }[]; summary: string; showDates?: boolean }) {
   const most = Math.max(...data.flatMap((p) => [p.macd, p.signal, p.hist]).map((v) => Math.abs(v ?? 0)), 1)
   const y = scaleLinear<number>({ domain: [-most, most], range: [80, 4] })
+  const height = showDates ? 98 : 84
   const line = (pick: (p: (typeof data)[number]) => number | null) => data.map((p, i) => ({ i, v: pick(p) })).filter((p): p is { i: number; v: number } => p.v !== null)
   return (
     <Plot
       label={summary}
       left={axisWidth(y.ticks(3))}
-      height={84}
+      height={height}
       count={data.length}
       tip={(i) => (
         <>
@@ -211,6 +214,7 @@ export function MacdChart({ data, summary }: { data: { date: string; macd: numbe
             <line x1={0} x2={width} y1={y(0)} y2={y(0)} className="sr-axis" />
             <LinePath data={line((p) => p.signal)} x={(p) => x(p.i)} y={(p) => y(p.v)} className="sr-average" />
             <LinePath data={line((p) => p.macd)} x={(p) => x(p.i)} y={(p) => y(p.v)} className="sr-line" />
+            {showDates && data.length > 1 && <Dates from={day(data[0].date)} to={day(data.at(-1)!.date)} at={width} y={95} />}
           </>
         )
       }}
@@ -245,15 +249,19 @@ export function DayChart({ data, before, summary }: { data: { time: string; clos
   )
 }
 
+const mkrw = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '백만 원'
+
 // Net buying day by day, one row for each of the two. The bars of a row are measured against its own largest day.
-export function SupplyChart({ data, summary }: { data: { date: string; foreign_qty: number; institution_qty: number }[]; summary: string }) {
+export function SupplyChart({ data, summary, showDates = false }: { data: { date: string; foreign_qty: number; institution_qty: number; foreign_mkrw?: number; institution_mkrw?: number }[]; summary: string; showDates?: boolean }) {
   const [ref, width] = useChartWidth()
   const [at, setAt] = useState<number | null>(null)
   const left = 61
+  const height = showDates ? 142 : 104
+  const maxBar = showDates ? 24 : 22
   const band = scaleBand<number>({ domain: data.map((_, i) => i), range: [left, width], padding: 0.2 })
   const rows = [
-    ['외국인', (p: (typeof data)[number]) => p.foreign_qty, 26],
-    ['기관', (p: (typeof data)[number]) => p.institution_qty, 78],
+    ['외국인', (p: (typeof data)[number]) => p.foreign_qty, showDates ? 32 : 26],
+    ['기관', (p: (typeof data)[number]) => p.institution_qty, showDates ? 96 : 78],
   ] as const
   const pick = (event: React.PointerEvent<SVGSVGElement>) => {
     const point = localPoint(event.currentTarget, event)
@@ -268,30 +276,149 @@ export function SupplyChart({ data, summary }: { data: { date: string; foreign_q
   }
   return (
     <div className="sr-plot" ref={ref}>
-      <svg width={width} height={104} role="img" aria-label={summary} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={event => { if (event.pointerType !== 'touch') setAt(null) }} onKeyDown={step} onBlur={() => setAt(null)}>
+      <svg width={width} height={height} role="img" aria-label={summary} tabIndex={0} onPointerMove={pick} onPointerDown={pick} onPointerLeave={event => { if (event.pointerType !== 'touch') setAt(null) }} onKeyDown={step} onBlur={() => setAt(null)}>
         {rows.map(([name, value, zero]) => {
           const most = Math.max(...data.map((p) => Math.abs(value(p))), 0)
           return (
             <g key={name}>
-              <text x={left - 6} y={zero + 4} textAnchor="end">
+              <line x1={left} x2={width} y1={zero} y2={zero} className="sr-axis" />
+              <text x={left - 6} y={zero + 4} textAnchor="end" className="sr-mine">
                 {name}
               </text>
-              <text x={left - 6} y={zero - 14} textAnchor="end">{compactQty.format(most)}</text>
-              <text x={left - 6} y={zero + 20} textAnchor="end">{most > 0 ? '−' + compactQty.format(most) : ''}</text>
+              <text x={left - 6} y={zero - (showDates ? 16 : 14)} textAnchor="end">{compactQty.format(most)}</text>
+              <text x={left - 6} y={zero + (showDates ? 22 : 20)} textAnchor="end">{most > 0 ? '−' + compactQty.format(most) : ''}</text>
               {data.map((p, i) => {
-                const height = Math.max(1, (Math.abs(value(p)) / (most || 1)) * 22)
-                return <Bar key={p.date} x={band(i)} width={band.bandwidth()} y={value(p) > 0 ? zero - height : zero} height={height} rx={1.5} className={value(p) > 0 ? 'sr-up' : value(p) < 0 ? 'sr-down' : 'sr-volume'} />
+                const barH = Math.max(1, (Math.abs(value(p)) / (most || 1)) * maxBar)
+                return <Bar key={p.date} x={band(i)} width={band.bandwidth()} y={value(p) > 0 ? zero - barH : zero} height={barH} rx={1.5} className={value(p) > 0 ? 'sr-up' : value(p) < 0 ? 'sr-down' : 'sr-volume'} />
               })}
             </g>
           )
         })}
-        {at !== null && <line x1={band(at)! + band.bandwidth() / 2} x2={band(at)! + band.bandwidth() / 2} y1={0} y2={104} className="sr-cross" />}
+        {showDates && data.length > 1 && (
+          <g transform={`translate(${left},0)`}>
+            <Dates from={day(data[0].date)} to={day(data.at(-1)!.date)} at={Math.max(1, width - left)} y={138} />
+          </g>
+        )}
+        {at !== null && <line x1={band(at)! + band.bandwidth() / 2} x2={band(at)! + band.bandwidth() / 2} y1={0} y2={showDates ? 124 : height} className="sr-cross" />}
       </svg>
       {at !== null && (
         <TooltipWithBounds key={at} left={band(at)!} top={0} unstyled applyPositionStyle className="sr-tip" role="status">
           <b>{day(data[at].date)}</b>
-          <span>외국인 {qty(data[at].foreign_qty)}</span>
-          <span>기관 {qty(data[at].institution_qty)}</span>
+          <span>외국인 {data[at].foreign_mkrw != null ? mkrw(data[at].foreign_mkrw!) + ' (' + qty(data[at].foreign_qty) + ')' : qty(data[at].foreign_qty)}</span>
+          <span>기관 {data[at].institution_mkrw != null ? mkrw(data[at].institution_mkrw!) + ' (' + qty(data[at].institution_qty) + ')' : qty(data[at].institution_qty)}</span>
+        </TooltipWithBounds>
+      )}
+    </div>
+  )
+}
+
+export interface ReturnCompareRow {
+  key: string
+  label: string
+  stock: number
+  index?: number | null
+  excess?: number | null
+}
+
+// Grouped horizontal diverging bar chart comparing this stock's period returns against the market index.
+export function ReturnCompareChart({ rows, indexName }: { rows: ReturnCompareRow[]; indexName?: string }) {
+  const [ref, width] = useChartWidth()
+  const [at, setAt] = useState<number | null>(null)
+  const hasIndex = Boolean(indexName && rows.some((r) => r.index != null))
+  const rowHeight = hasIndex ? 38 : 28
+  const height = rows.length * rowHeight + 4
+  const names = 54
+  const room = 58
+  const all = rows.flatMap((r) => (r.index != null ? [r.stock, r.index] : [r.stock]))
+  const rise = Math.max(...all, 0)
+  const fall = Math.max(...all.map((v) => -v), 0)
+  const x = scaleLinear<number>({
+    domain: [-fall, rise || (fall ? 0 : 1)],
+    range: [names + (fall ? room : 0), Math.max(names + (fall ? room : 0) + 20, width - (rise ? room : 0))],
+  })
+  const zero = x(0)
+  function step(event: KeyboardEvent) {
+    const move = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+    if (event.key === 'Escape') return setAt(null)
+    if (!move) return
+    event.preventDefault()
+    setAt((now) => Math.max(0, Math.min(rows.length - 1, (now ?? (move > 0 ? -1 : rows.length)) + move)))
+  }
+  const summary = rows
+    .map((r) => r.label + ' 종목 ' + signedPct(r.stock) + (r.index != null && indexName ? ' ' + indexName + ' ' + signedPct(r.index) : ''))
+    .join(', ')
+  return (
+    <div className="sr-plot" ref={ref}>
+      <svg
+        width={width}
+        height={height}
+        role="img"
+        aria-label={'기간별 수익률 비교: ' + summary}
+        tabIndex={0}
+        onPointerLeave={(e) => { if (e.pointerType !== 'touch') setAt(null) }}
+        onKeyDown={step}
+        onBlur={() => setAt(null)}
+      >
+        <line x1={zero} x2={zero} y1={0} y2={height} className="sr-axis" />
+        {rows.map((r, i) => {
+          const y0 = i * rowHeight + 2
+          const stockEnd = x(r.stock)
+          const idxEnd = r.index != null ? x(r.index) : zero
+          return (
+            <g
+              key={r.key}
+              onPointerEnter={() => setAt(i)}
+              onPointerDown={() => setAt(i)}
+            >
+              <rect y={y0} width={width} height={rowHeight - 2} rx={4} className={at === i ? 'sr-row-hover' : 'sr-row-hit'} />
+              <text x={0} y={y0 + (hasIndex ? 22 : 18)} className="sr-mine">
+                {r.label}
+              </text>
+              <Bar
+                x={Math.min(zero, stockEnd)}
+                width={Math.max(2, Math.abs(stockEnd - zero))}
+                y={y0 + (hasIndex ? 6 : 7)}
+                height={10}
+                rx={3}
+                className={hasIndex ? 'sr-own' : r.stock >= 0 ? 'sr-up' : 'sr-down'}
+              />
+              <text
+                x={r.stock >= 0 ? stockEnd + 6 : stockEnd - 6}
+                y={y0 + (hasIndex ? 15 : 16)}
+                textAnchor={r.stock >= 0 ? 'start' : 'end'}
+                className={r.stock > 0 ? 'sr-val-up' : r.stock < 0 ? 'sr-val-down' : undefined}
+              >
+                {signedPct(r.stock)}
+              </text>
+              {hasIndex && r.index != null && (
+                <>
+                  <Bar
+                    x={Math.min(zero, idxEnd)}
+                    width={Math.max(2, Math.abs(idxEnd - zero))}
+                    y={y0 + 20}
+                    height={8}
+                    rx={3}
+                    className="sr-benchmark"
+                  />
+                  <text
+                    x={r.index >= 0 ? idxEnd + 6 : idxEnd - 6}
+                    y={y0 + 28}
+                    textAnchor={r.index >= 0 ? 'start' : 'end'}
+                  >
+                    {signedPct(r.index)}
+                  </text>
+                </>
+              )}
+            </g>
+          )
+        })}
+      </svg>
+      {at !== null && (
+        <TooltipWithBounds key={at} left={zero} top={at * rowHeight} unstyled applyPositionStyle className="sr-tip" role="status">
+          <b>{rows[at].label}</b>
+          <span>종목 {signedPct(rows[at].stock)}</span>
+          {indexName && rows[at].index != null && <span>{indexName} {signedPct(rows[at].index!)}</span>}
+          {rows[at].excess != null && <span>시장 대비 {signedPct(rows[at].excess!, '%p')}</span>}
         </TooltipWithBounds>
       )}
     </div>
@@ -299,9 +426,10 @@ export function SupplyChart({ data, summary }: { data: { date: string; foreign_q
 }
 
 // Returns as bars from a shared zero. With one row marked, that row is drawn in full and the others are faint.
-export function ReturnBars({ rows }: { rows: { key: string; name: string; value: number; mine?: boolean }[] }) {
+export function ReturnBars({ rows, labelWidth = 84 }: { rows: { key: string; name: string; value: number; mine?: boolean }[]; labelWidth?: number }) {
   const [ref, width] = useChartWidth()
-  const names = 84
+  const names = Math.min(labelWidth, Math.max(84, Math.floor(width * 0.3)))
+  const maxChars = Math.max(7, Math.floor((names - 8) / 11))
   const room = 54
   const rise = Math.max(...rows.map((r) => r.value), 0)
   const fall = Math.max(...rows.map((r) => -r.value), 0)
@@ -315,7 +443,7 @@ export function ReturnBars({ rows }: { rows: { key: string; name: string; value:
           <g key={r.key} {...chartValue(r.name + ' 수익률 ' + signedPct(r.value))} className={marked && !r.mine ? 'sr-faint' : undefined}>
             <rect y={i * 26} width={width} height={26} fill="transparent" />
             <text x={0} y={i * 26 + 18} className={r.mine ? 'sr-mine' : undefined}>
-              {r.name.length > 7 ? r.name.slice(0, 6) + '…' : r.name}
+              {r.name.length > maxChars ? r.name.slice(0, maxChars - 1) + '…' : r.name}
             </text>
             <Bar x={Math.min(x(0), x(r.value))} width={Math.max(1, Math.abs(x(r.value) - x(0)))} y={i * 26 + 8} height={12} rx={3} className={r.value >= 0 ? 'sr-up' : 'sr-down'} />
             <text x={r.value >= 0 ? x(r.value) + 6 : x(r.value) - 6} y={i * 26 + 18} textAnchor={r.value >= 0 ? 'start' : 'end'}>

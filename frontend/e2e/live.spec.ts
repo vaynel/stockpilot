@@ -3813,31 +3813,45 @@ test('관심종목 상세는 기간별 수익률, 기술 지표, 수급, 소속 
       },
       market_versus: {
         index: 'kospi', name: '코스피', as_of: '2026-11-20',
-        index_returns_pct: { d5: 1.2, d20: 3.1, d60: 5.4 },
-        excess_pct: { d5: 3.74, d20: 9.06, d60: 13.0 },
+        index_returns_pct: { d1: 0.25, d5: 1.2, d20: 3.1, d60: 5.4, d120: 8.2 },
+        excess_pct: { d1: -0.39, d5: 3.74, d20: 9.06, d60: 13.0, d120: 16.3 },
       },
       technical: {
         order: 'rising',
         cloud: { top_krw: 31500, bottom_krw: 29800, position: 'above', gap_pct: 11.3, ahead_days: 26, ahead: 'rising' },
-        rsi: { days: 14, value: 64.2, before5: 58.1, high: 70, low: 30, zone: 'middle' },
-        macd: { value_krw: 620, signal_krw: 410, hist_krw: 210, above: true, cross: { kind: 'golden', days_ago: 4 } },
+        rsi: {
+          days: 14, value: 64.2, before5: 58.1, high: 70, low: 30, zone: 'middle',
+          series: days.map((d, i) => ({ date: d.date, value: Number((42 + Math.sin(i / 3) * 14 + i * 0.9).toFixed(1)) })),
+        },
+        macd: {
+          value_krw: 620, signal_krw: 410, hist_krw: 210, above: true, cross: { kind: 'golden', days_ago: 4 },
+          series: days.map((d, i) => {
+            const m = -180 + i * 42
+            const s = -120 + i * 28
+            return { date: d.date, macd: m, signal: s, hist: m - s }
+          }),
+        },
         levels: { above: { name: '52주 최고가', price_krw: 36200, gap_pct: 3.28 }, below: { name: '20일선', price_krw: 32950, gap_pct: -5.99 } },
       },
       supply: {
         as_of: '2026-11-20', days: 20,
         foreign: { d5_qty: 12000, d20_qty: 34000, d5_mkrw: 420, d20_mkrw: 1180, streak_days: 3 },
         institution: { d5_qty: -4000, d20_qty: 8000, d5_mkrw: -140, d20_mkrw: 260, streak_days: -2 },
-        rows: [
-          { date: '2026-11-18', foreign_qty: 3000, institution_qty: 1000, foreign_mkrw: 105, institution_mkrw: 35 },
-          { date: '2026-11-19', foreign_qty: 4000, institution_qty: -1500, foreign_mkrw: 140, institution_mkrw: -52 },
-          { date: '2026-11-20', foreign_qty: 5000, institution_qty: -2500, foreign_mkrw: 175, institution_mkrw: -88 },
-        ],
+        rows: days.map((d, i) => ({
+          date: d.date,
+          foreign_qty: (i % 4 === 0 ? -1 : 1) * (1500 + i * 220),
+          institution_qty: (i % 3 === 0 ? -1 : 1) * (1100 + i * 140),
+          foreign_mkrw: (i % 4 === 0 ? -1 : 1) * (50 + i * 8),
+          institution_mkrw: (i % 3 === 0 ? -1 : 1) * (35 + i * 5),
+        })),
       },
       themes: {
-        as_of: '2026-11-20', day: '2026-11-20', count: 2,
+        as_of: '2026-11-20', day: '2026-11-20', count: 4,
         rows: [
           { theme_code: 'T1', name: '금융 IT', change_pct: 2.35, stock_count: 14 },
           { theme_code: 'T2', name: '클라우드', change_pct: -0.45, stock_count: 21 },
+          { theme_code: 'T3', name: '전자결제', change_pct: 1.42, stock_count: 11 },
+          { theme_code: 'T4', name: '증권 지주', change_pct: -1.12, stock_count: 9 },
         ],
       },
       disclosures: {
@@ -3853,21 +3867,31 @@ test('관심종목 상세는 기간별 수익률, 기술 지표, 수급, 소속 
   await page.goto('/#/watch?group=7&stock=023590')
   const main = page.locator('main[data-screen="watch"]')
   await expect(main.getByRole('heading', { name: '기간별 수익률' })).toBeVisible()
-  await expect(main.getByRole('heading', { name: '기술 지표 요약' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '기술 지표' })).toBeVisible()
   await expect(main.getByRole('heading', { name: '외국인과 기관 수급' })).toBeVisible()
   await expect(main.getByRole('heading', { name: '소속 테마' })).toBeVisible()
   await expect(main.getByRole('heading', { name: '최근 30일 공시' })).toBeVisible()
+  // Numeric series and comparisons render as SVG charts rather than tables; only disclosures stay a table.
+  await expect(main.getByRole('img', { name: /기간별 수익률 비교/ })).toBeVisible()
+  await expect(main.getByRole('img', { name: /RSI 14일/ })).toBeVisible()
+  await expect(main.getByRole('img', { name: /MACD/ })).toBeVisible()
+  await expect(main.getByRole('img', { name: /외국인과 기관 일별 순매수 추이/ })).toBeVisible()
+  await expect(main.getByRole('img', { name: /금융 IT/ })).toBeVisible()
+  await expect(main.getByRole('table')).toHaveCount(1)
   await expect(main).toContainText('정배열')
   await expect(main).toContainText('3일 연속 순매수')
-  await expect(main).toContainText('금융 IT')
   await expect(main).toContainText('분기보고서 (2026.09)')
   await expect(main).toContainText('등록 후 −0.8%')
   await expect(main).toContainText('+95,000원')
-  // Cards stay within viewport width and tables keep one-line rows.
+  // Keyboard interaction opens interactive chart tooltip on return comparison chart.
+  const compareChart = main.getByRole('img', { name: /기간별 수익률 비교/ })
+  await compareChart.focus()
+  await compareChart.press('ArrowDown')
+  await expect(main.getByRole('status').filter({ hasText: '시장 대비' })).toBeVisible()
+  await compareChart.press('Escape')
+  await compareChart.blur()
+  // Cards stay within viewport width and disclosure table keeps one-line rows.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
-  await oneLine(main.getByRole('table', { name: '기간별 수익률' }))
-  await oneLine(main.getByRole('table', { name: '기술 지표 요약' }))
-  await oneLine(main.getByRole('table', { name: '최근 일별 외국인 기관 수급' }))
   await oneLine(main.getByRole('table', { name: '최근 공시' }))
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-stock-rich-' + test.info().project.name + '.png', fullPage: true })
 })

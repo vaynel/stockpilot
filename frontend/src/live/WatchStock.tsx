@@ -1,12 +1,22 @@
 import { useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { won } from '../orders'
-import { Badge, DataTable, none } from '../strategy/Table'
+import { Badge, DataTable } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import { api, explain, kst, todayKst } from './api'
 import type { ReportRow } from './Reports'
-import { Key, PriceChart, signedPct, type PricePoint } from './StockCharts'
+import {
+  Key,
+  MacdChart,
+  PriceChart,
+  ReturnBars,
+  ReturnCompareChart,
+  RsiChart,
+  SupplyChart,
+  signedPct,
+  type PricePoint,
+  type ReturnCompareRow,
+} from './StockCharts'
 import { StockState, type TradingState } from './StockState'
 import './watch-stock.css'
 
@@ -56,8 +66,8 @@ interface StockSummary {
   technical?: {
     order?: 'rising' | 'falling' | 'mixed' | null
     cloud?: { position: 'above' | 'below' | 'inside'; top_krw: number; bottom_krw: number; gap_pct?: number | null; ahead: 'rising' | 'falling'; ahead_days: number } | null
-    rsi?: { value: number; high: number; low: number; zone: string; before5?: number | null } | null
-    macd?: { value_krw: number; signal_krw: number; hist_krw: number; above: boolean; cross?: { kind: 'golden' | 'dead'; days_ago: number } | null } | null
+    rsi?: { value: number; high: number; low: number; zone: string; before5?: number | null; series?: { date: string; value: number | null }[] } | null
+    macd?: { value_krw: number; signal_krw: number; hist_krw: number; above: boolean; cross?: { kind: 'golden' | 'dead'; days_ago: number } | null; series?: { date: string; macd: number | null; signal: number | null; hist: number | null }[] } | null
     levels?: { above?: Level | null; below?: Level | null }
   } | null
   supply?: {
@@ -98,39 +108,7 @@ const formatTurnover = (krw: number) =>
 const signedMkrw = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '백만 원'
 const signedWon = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + won(Math.abs(Math.round(value)))
 const streakText = (days: number) => (days >= 2 ? days + '일 연속 순매수' : days <= -2 ? Math.abs(days) + '일 연속 순매도' : '')
-
-function techRows(summary: StockSummary): { key: string; cells: ReactNode[] }[] {
-  const tech = summary.technical
-  if (!tech) return []
-  const averages = summary.price?.averages
-  const verdict = (text: string) => <span className="ws-clip" title={text}>{text}</span>
-  const orders = { rising: ['정배열', '오르는 추세'], falling: ['역배열', '내리는 추세'], mixed: ['엇갈림', '방향 없음'] } as const
-  const rows: { key: string; cells: ReactNode[] }[] = []
-  if (tech.order) rows.push({ key: 'order', cells: ['이동평균 배열', orders[tech.order][0], verdict(orders[tech.order][1])] })
-  for (const days of [20, 60, 120] as const) {
-    const line = averages?.[('ma' + days) as 'ma20']
-    if (line) rows.push({ key: 'ma' + days, cells: [days + '일선', won(Math.round(line.value_krw)), verdict('종가 ' + Math.abs(line.gap_pct).toFixed(1) + '% ' + (line.above ? '위' : '아래'))] })
-  }
-  if (tech.cloud) {
-    const where = { above: '구름 위', below: '구름 아래', inside: '구름 안' }[tech.cloud.position]
-    const gap = tech.cloud.position !== 'inside' && tech.cloud.gap_pct != null ? ' ' + Math.abs(tech.cloud.gap_pct).toFixed(1) + '%' : ''
-    rows.push({ key: 'cloud', cells: ['일목 구름', won(Math.round(tech.cloud.bottom_krw)).replace('원', '') + '~' + won(Math.round(tech.cloud.top_krw)), verdict('종가 ' + where + gap)] })
-  }
-  if (tech.rsi) {
-    const zone = tech.rsi.value >= tech.rsi.high ? '과열' : tech.rsi.value <= tech.rsi.low ? '침체' : '중립'
-    rows.push({ key: 'rsi', cells: ['RSI 14일', tech.rsi.value.toFixed(1), verdict(zone + (tech.rsi.before5 != null ? ', 5일 전 ' + tech.rsi.before5.toFixed(1) : ''))] })
-  }
-  if (tech.macd) {
-    const hist = tech.macd.hist_krw
-    const cross = tech.macd.cross ? (tech.macd.cross.kind === 'golden' ? '골든크로스 ' : '데드크로스 ') + (tech.macd.cross.days_ago ? tech.macd.cross.days_ago + '일 전' : '오늘') : '시그널 ' + (tech.macd.above ? '위' : '아래')
-    rows.push({ key: 'macd', cells: ['MACD 차이', <span className={tone(hist)}>{signedWon(hist)}</span>, verdict(cross)] })
-  }
-  for (const [key, label] of [['above', '바로 위 가격'], ['below', '바로 아래 가격']] as const) {
-    const level = tech.levels?.[key]
-    if (level) rows.push({ key, cells: [label, won(Math.round(level.price_krw)), verdict(level.name + ', ' + signedPct(level.gap_pct))] })
-  }
-  return rows
-}
+const orderLabel = { rising: ['정배열', 'ok'], falling: ['역배열', 'bad'], mixed: ['엇갈림', 'none'] } as const
 
 export function WatchStock({ symbol, params, item, report, onMakeReport }: {
   symbol: string
@@ -183,33 +161,44 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
   const range = summary?.price?.range_52w
   const turnover = summary?.price?.turnover
   const atr = summary?.price?.volatility?.atr_pct
-  const returnPeriods: [string, string][] = [['d1', '1일'], ['d5', '1주 (5일)'], ['d20', '1개월 (20일)'], ['d60', '3개월 (60일)'], ['d120', '6개월 (120일)']]
-  const returnRows = summary?.price
+  const returnPeriods: [string, string][] = [['d1', '1일'], ['d5', '1주'], ['d20', '1개월'], ['d60', '3개월'], ['d120', '6개월']]
+  const returnSeries: ReturnCompareRow[] = summary?.price
     ? returnPeriods
         .filter(([k]) => summary.price!.returns_pct[k] != null)
-        .map(([k, label]) => {
-          const val = summary.price!.returns_pct[k]!
-          const idx = summary.market_versus?.index_returns_pct[k]
-          const ex = summary.market_versus?.excess_pct[k]
-          return {
-            key: k,
-            cells: [
-              label,
-              <span className={tone(val)}>{signedPct(val)}</span>,
-              ...(summary.market_versus
-                ? [
-                    idx == null ? none : <span className={tone(idx)}>{signedPct(idx)}</span>,
-                    ex == null ? none : <span className={tone(ex)}>{(ex > 0 ? '+' : ex < 0 ? '−' : '') + Math.abs(ex).toFixed(2) + '%p'}</span>,
-                  ]
-                : []),
-            ],
-          }
-        })
+        .map(([k, label]) => ({
+          key: k,
+          label,
+          stock: summary.price!.returns_pct[k]!,
+          index: summary.market_versus?.index_returns_pct[k] ?? null,
+          excess: summary.market_versus?.excess_pct[k] ?? null,
+        }))
     : []
-  const indicators = summary ? techRows(summary) : []
+  const hasMarketIndex = Boolean(summary?.market_versus && returnSeries.some((r) => r.index != null))
+  const tech = summary?.technical
+  const rsiSeries = tech?.rsi?.series ?? []
+  const macdSeries = tech?.macd?.series ?? []
+  const hasTech = Boolean(
+    tech && (tech.order || tech.cloud || tech.rsi || tech.macd || tech.levels?.above || tech.levels?.below),
+  )
+  const themeBars = (summary?.themes?.rows ?? [])
+    .filter((t): t is { theme_code: string; name: string; change_pct: number; stock_count?: number | null } => t.change_pct != null)
+    .sort((a, b) => b.change_pct - a.change_pct)
+    .map((t) => ({ key: t.theme_code, name: t.name, value: t.change_pct }))
   const registered = item?.registered_price_krw ?? summary?.watch_groups.find((g) => g.registered_price_krw != null)?.registered_price_krw ?? null
   const sinceRegistered = registered && latest && registered > 0 ? ((latest.close_krw - registered) / registered) * 100 : null
   const rangeLabel = range ? (range.complete ? '52주' : `최근 ${range.bars}거래일`) : ''
+  const rsiZone: readonly [string, 'ok' | 'bad' | 'none'] | null = tech?.rsi
+    ? tech.rsi.value >= tech.rsi.high
+      ? ['과열', 'bad']
+      : tech.rsi.value <= tech.rsi.low
+        ? ['침체', 'ok']
+        : ['중립', 'none']
+    : null
+  const macdCross = tech?.macd
+    ? tech.macd.cross
+      ? (tech.macd.cross.kind === 'golden' ? '골든크로스 ' : '데드크로스 ') + (tech.macd.cross.days_ago ? tech.macd.cross.days_ago + '일 전' : '오늘')
+      : '시그널 ' + (tech.macd.above ? '위' : '아래')
+    : ''
   return (
     <Frame screen="watch" title={name} params={params} caption="">
       <div className="ws-detail">
@@ -292,25 +281,25 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
             </>}
         </section>
 
-        {(returnRows.length > 0 || indicators.length > 0) && (
+        {(returnSeries.length > 0 || hasTech) && (
           <div className="card-row ws-grid">
-            {returnRows.length > 0 && (
+            {returnSeries.length > 0 && (
               <section className="card" aria-labelledby="ws-returns-title">
                 <div className="section-head">
                   <h2 id="ws-returns-title">기간별 수익률</h2>
                   {summary?.price?.as_of && <small>{summary.price.as_of} 기준</small>}
                 </div>
-                <DataTable
-                  compact
-                  grid
-                  label="기간별 수익률"
-                  columns={[
-                    { label: '기간' },
-                    { label: '종목', numeric: true },
-                    ...(summary?.market_versus ? [{ label: summary.market_versus.name, numeric: true }, { label: '시장 대비', numeric: true }] : []),
-                  ]}
-                  rows={returnRows}
-                />
+                <figure>
+                  <ReturnCompareChart rows={returnSeries} indexName={summary?.market_versus?.name} />
+                  <figcaption>
+                    {hasMarketIndex ? (
+                      <Key items={[['own', '종목'], ['benchmark', summary!.market_versus!.name]]} />
+                    ) : (
+                      <Key items={[['up', '상승'], ['down', '하락']]} />
+                    )}
+                  </figcaption>
+                </figure>
+                {hasMarketIndex && <p className="ws-chart-note">막대에 마우스를 올리거나 방향키로 이동하면 시장 대비 초과 수익률(%p)을 확인합니다.</p>}
                 {range && range.position_pct != null && (
                   <div className="ws-range-box">
                     <div className="ws-range-head">
@@ -328,19 +317,97 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
                 )}
               </section>
             )}
-            {indicators.length > 0 && (
+            {hasTech && tech && (
               <section className="card" aria-labelledby="ws-tech-title">
                 <div className="section-head">
-                  <h2 id="ws-tech-title">기술 지표 요약</h2>
+                  <h2 id="ws-tech-title">기술 지표</h2>
                   {summary?.price?.as_of && <small>{summary.price.as_of} 종가 기준</small>}
                 </div>
-                <DataTable
-                  compact
-                  grid
-                  label="기술 지표 요약"
-                  columns={[{ label: '지표' }, { label: '현재', numeric: true }, { label: '판정' }]}
-                  rows={indicators}
-                />
+                {(tech.order || tech.cloud || tech.levels?.above || tech.levels?.below) && (
+                  <dl className="ws-tech-strip">
+                    {tech.order && (
+                      <div>
+                        <dt>이동평균 배열</dt>
+                        <dd>
+                          <Badge tone={orderLabel[tech.order][1]}>{orderLabel[tech.order][0]}</Badge>
+                          {summary?.price?.averages?.ma20 && <small>20일선 {signedPct(summary.price.averages.ma20.gap_pct)}</small>}
+                        </dd>
+                      </div>
+                    )}
+                    {tech.cloud && (
+                      <div>
+                        <dt>일목 구름</dt>
+                        <dd>
+                          <span>{{ above: '구름 위', below: '구름 아래', inside: '구름 안' }[tech.cloud.position]}</span>
+                          {tech.cloud.position !== 'inside' && tech.cloud.gap_pct != null && <small>{signedPct(tech.cloud.gap_pct)}</small>}
+                        </dd>
+                      </div>
+                    )}
+                    {tech.levels?.above && (
+                      <div>
+                        <dt>바로 위 저항</dt>
+                        <dd>
+                          <span>{won(Math.round(tech.levels.above.price_krw))}</span>
+                          <small>{tech.levels.above.name} ({signedPct(tech.levels.above.gap_pct)})</small>
+                        </dd>
+                      </div>
+                    )}
+                    {tech.levels?.below && (
+                      <div>
+                        <dt>바로 아래 지지</dt>
+                        <dd>
+                          <span>{won(Math.round(tech.levels.below.price_krw))}</span>
+                          <small>{tech.levels.below.name} ({signedPct(tech.levels.below.gap_pct)})</small>
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
+                )}
+                {tech.rsi && (
+                  <div className="ws-subchart">
+                    <div className="ws-subchart-head">
+                      <h3>RSI 14일</h3>
+                      <span className="ws-subchart-meta">
+                        <strong>{tech.rsi.value.toFixed(1)}</strong>
+                        {rsiZone && <Badge tone={rsiZone[1]}>{rsiZone[0]}</Badge>}
+                        {tech.rsi.before5 != null && <span>5일 전 {tech.rsi.before5.toFixed(1)}</span>}
+                      </span>
+                    </div>
+                    {rsiSeries.length > 1 && (
+                      <figure>
+                        <RsiChart
+                          data={rsiSeries}
+                          high={tech.rsi.high}
+                          low={tech.rsi.low}
+                          showDates
+                          summary={'RSI 14일 ' + rsiSeries.length + '거래일 추이, 현재 ' + tech.rsi.value.toFixed(1)}
+                        />
+                        <figcaption>{tech.rsi.high} 이상 과열, {tech.rsi.low} 이하 침체 구간</figcaption>
+                      </figure>
+                    )}
+                  </div>
+                )}
+                {tech.macd && (
+                  <div className="ws-subchart">
+                    <div className="ws-subchart-head">
+                      <h3>MACD (12, 26, 9)</h3>
+                      <span className="ws-subchart-meta">
+                        <strong className={tone(tech.macd.hist_krw)}>{signedWon(tech.macd.hist_krw)}</strong>
+                        <span>{macdCross}</span>
+                      </span>
+                    </div>
+                    {macdSeries.length > 1 && (
+                      <figure>
+                        <MacdChart
+                          data={macdSeries}
+                          showDates
+                          summary={'MACD ' + macdSeries.length + '거래일 추이, 현재 차이 ' + signedWon(tech.macd.hist_krw)}
+                        />
+                        <figcaption><Key items={[['line', 'MACD'], ['average', '시그널'], ['hist', '차이']]} /></figcaption>
+                      </figure>
+                    )}
+                  </div>
+                )}
               </section>
             )}
           </div>
@@ -377,22 +444,16 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
               </div>
             </dl>
             {summary.supply.rows.length > 0 && (
-              <div className="ws-supply-table">
-                <DataTable
-                  compact
-                  grid
-                  label="최근 일별 외국인 기관 수급"
-                  columns={[{ label: '날짜' }, { label: '외국인', numeric: true }, { label: '기관', numeric: true }]}
-                  rows={[...summary.supply.rows].reverse().map((r) => ({
-                    key: r.date,
-                    cells: [
-                      r.date.replaceAll('-', '.'),
-                      <span className={tone(r.foreign_mkrw)}>{signedMkrw(r.foreign_mkrw)}</span>,
-                      <span className={tone(r.institution_mkrw)}>{signedMkrw(r.institution_mkrw)}</span>,
-                    ],
-                  }))}
+              <figure className="ws-supply-chart">
+                <SupplyChart
+                  data={summary.supply.rows}
+                  showDates
+                  summary={'최근 ' + summary.supply.rows.length + '거래일 외국인과 기관 일별 순매수 추이'}
                 />
-              </div>
+                <figcaption>
+                  <Key items={[['up', '순매수'], ['down', '순매도']]} />
+                </figcaption>
+              </figure>
             )}
           </section>
         )}
@@ -403,14 +464,20 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
               <h2 id="ws-themes-title">소속 테마</h2>
               <small>{summary.themes.count}개{summary.themes.day ? ` (${summary.themes.day} 종가 기준)` : ''}</small>
             </div>
-            <ul className="ws-theme-list">
-              {summary.themes.rows.map((t) => (
-                <li key={t.theme_code}>
-                  <span>{t.name}</span>
-                  {t.change_pct != null && <strong className={tone(t.change_pct)}>{signedPct(t.change_pct)}</strong>}
-                </li>
-              ))}
-            </ul>
+            {themeBars.length > 0 ? (
+              <figure>
+                <ReturnBars rows={themeBars} labelWidth={140} />
+                <figcaption><Key items={[['up', '상승'], ['down', '하락']]} /></figcaption>
+              </figure>
+            ) : (
+              <ul className="ws-theme-list">
+                {summary.themes.rows.map((t) => (
+                  <li key={t.theme_code}>
+                    <span>{t.name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
 

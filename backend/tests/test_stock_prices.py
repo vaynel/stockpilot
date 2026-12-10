@@ -59,7 +59,8 @@ def test_stock_summary_returns_stored_facts(signed_in):
     body = res.json()
     assert body["symbol"] == "SUM001" and body["name"] == "요약테스트"
     assert body["price"]["bars"] == 65 and body["price"]["returns_pct"]["d20"] is not None
-    assert body["technical"]["rsi"]["value"] is not None
+    assert body["technical"]["rsi"]["value"] is not None and len(body["technical"]["rsi"]["series"]) == 60
+    assert body["technical"]["macd"]["value_krw"] is not None and len(body["technical"]["macd"]["series"]) == 60
     assert body["supply"]["foreign"]["streak_days"] == 5 and len(body["supply"]["rows"]) == 5
     assert body["themes"]["count"] == 1 and body["themes"]["rows"][0]["name"] == "반도체"
     assert body["disclosures"]["count"] == 1 and body["disclosures"]["rows"][0]["report_nm"] == "단일판매 공급계약 체결"
