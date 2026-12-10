@@ -1,5 +1,5 @@
 """A strategy put together from factors: its rules, and the routes that make and remove one."""
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -127,3 +127,45 @@ def test_a_built_strategy_that_is_assigned_or_has_traded_is_not_deleted(signed_i
         db.delete(plan)
         db.commit()
     assert signed_in.delete(path).status_code == 204
+
+
+def test_a_strategy_is_archived_with_its_evidence_and_taken_out(signed_in, fake):
+    built = signed_in.post("/api/strategies", json={"name": "보관할 전략", "rules": [{"factor": "cond.trend_up"}]}).json()
+    account = int(signed_in.post("/api/accounts", json=KIS).json()["account_id"])
+    path = f"/api/strategies/{built['strategy_id']}/archive"
+    body = {"category": "no_alpha", "reason": "거래 120건, 거래당 -0.3%. 같은 날 무작위 진입보다 -0.1%p."}
+    with session_factory()() as db:
+        version = db.get(StrategyVersion, int(built["version_id"]))
+        version.status = "passed"
+        assignment = StrategyAssignment(account_id=account, version_id=version.version_id, universe="bars_all", budget_krw=500_000, max_positions=2, enabled=True)
+        db.add(assignment)
+        db.commit()
+        # A switched-on assignment still trades the strategy.
+        refused = signed_in.put(path, json=body)
+        assert (refused.status_code, refused.json()["code"], refused.json()["field"]) == (409, "strategy_in_use", "strategy_id")
+        assignment.enabled = False
+        db.commit()
+        assignment_id = assignment.assignment_id
+    archived = signed_in.put(path, json=body)
+    assert archived.status_code == 200, archived.text
+    first = archived.json()
+    assert (first["category"], first["reason"]) == ("no_alpha", body["reason"])
+    listed = {s["strategy_id"]: s for s in signed_in.get("/api/strategies").json()["strategies"]}
+    assert listed[built["strategy_id"]]["archive"]["category"] == "no_alpha" and datetime.fromisoformat(listed[built["strategy_id"]]["archive"]["archived_at"]) == datetime.fromisoformat(first["archived_at"])
+    # An archived strategy does not trade until it is taken out.
+    change = {"account_id": str(account), "version_id": built["version_id"], "universe": "bars_all", "budget_krw": 500_000, "max_positions": 2, "enabled": True}
+    refused = signed_in.put(f"/api/assignments/{assignment_id}", json=change)
+    assert (refused.status_code, refused.json()["code"]) == (409, "strategy_archived")
+    # Sending it again changes the words and keeps the time.
+    again = signed_in.put(path, json={"category": "other", "reason": "다른 까닭"}).json()
+    assert again["archived_at"] == first["archived_at"] and again["category"] == "other"
+    assert signed_in.put(path, json={"category": "lost", "reason": "x"}).status_code == 422
+    assert signed_in.put(path, json={"category": "other", "reason": ""}).status_code == 422
+    assert signed_in.put("/api/strategies/99999999/archive", json=body).json()["code"] == "strategy_not_found"
+    assert signed_in.delete(path).status_code == 204
+    assert signed_in.delete(path).status_code == 204
+    assert {s["strategy_id"]: s for s in signed_in.get("/api/strategies").json()["strategies"]}[built["strategy_id"]]["archive"] is None
+    assert signed_in.put(f"/api/assignments/{assignment_id}", json=change).status_code == 200
+    with session_factory()() as db:
+        actions = db.scalars(select(AuditEvent.action).where(AuditEvent.target_type == "strategy", AuditEvent.target_id == built["strategy_id"]).order_by(AuditEvent.audit_id)).all()
+        assert actions[1:] == ["strategy.archive", "strategy.archive", "strategy.unarchive"]

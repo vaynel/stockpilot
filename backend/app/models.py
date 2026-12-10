@@ -349,6 +349,10 @@ class Strategy(Base):
     """A way of trading with a name. Its rules are a module of the private folder of the server (app/strategy/__init__.py)."""
 
     __tablename__ = "strategies"
+    # Archived: kept for later, out of the strategy list. The three archive columns are set together or not at all.
+    __table_args__ = (CheckConstraint("(archived_at IS NULL) = (archive_category IS NULL) AND (archived_at IS NULL) = (archive_reason IS NULL)", name="ck_strategies_archive_set"),
+                      CheckConstraint("archive_category IN ('no_alpha', 'superseded', 'other')", name="ck_strategies_archive_category"),
+                      CheckConstraint("length(archive_reason) BETWEEN 1 AND 2000", name="ck_strategies_archive_reason"))
     strategy_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
     # Names the module of the rules: example_high.
     key: Mapped[str] = mapped_column(Text, unique=True)
@@ -356,6 +360,11 @@ class Strategy(Base):
     description: Mapped[str] = mapped_column(Text, server_default="")
     # The investor who put the strategy together from factors. None for a strategy of the code, which everyone has.
     owner_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id", ondelete="CASCADE"))
+    # When it was archived, why in one word (no_alpha: the check found no edge, superseded: another strategy does its job, other),
+    # and the evidence in words. The history of archiving and taking out is in the audit log.
+    archived_at: Mapped[datetime | None] = mapped_column(Time)
+    archive_category: Mapped[str | None] = mapped_column(Text)
+    archive_reason: Mapped[str | None] = mapped_column(Text)
     versions: Mapped[list["StrategyVersion"]] = relationship(order_by="StrategyVersion.version_no", cascade="all, delete-orphan")
 
 

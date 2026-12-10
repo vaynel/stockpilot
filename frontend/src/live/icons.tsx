@@ -15,6 +15,8 @@ const paths = {
   // Two arrows, one up and one down: money in and money out.
   transfer: ['M7 20V4', 'M3 8l4-4l4 4', 'M17 4v16', 'M13 16l4 4l4-4'],
   trash: ['M4 7h16', 'M9 7V4h6v3', 'M6 7l1 13h10l1-13', 'M10 11v6', 'M14 11v6'],
+  // A box with a lid: put away in the archive, out of the list but kept.
+  archive: ['M3 4h18v4H3z', 'M5 8v12h14V8', 'M10 12h4'],
 }
 export function Icon({ name }: { name: keyof typeof paths }) {
   return (

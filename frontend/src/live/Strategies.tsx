@@ -9,8 +9,8 @@ import { api, explain, stamp } from './api'
 import { SearchField } from '../SearchField'
 import { Icon } from './icons'
 import { targetOf } from './Trading'
-import { groupsOf, learnFields, paramText, percent, purposeNames, statusNames, styleOf, tone, universeName, verdictBadge } from './Backtests'
-import type { Art, Catalog, Run, Strategy, Version } from './Backtests'
+import { archiveNames, groupsOf, learnFields, paramText, percent, purposeNames, statusNames, styleOf, tone, universeName, verdictBadge } from './Backtests'
+import type { ArchiveCategory, Art, Catalog, Run, Strategy, Version } from './Backtests'
 
 interface Assignment {
   assignment_id: string
@@ -121,12 +121,14 @@ interface Candidate {
   detail: string
   // The numbers of an earlier validation, for a rule that this server does not run yet.
   facts?: [string, string][]
+  // Set when the strategy is in the archive. An archived strategy leaves the other views of the list.
+  archive?: Strategy['archive']
 }
 // The stored names put a dot (U+00B7) between words. The screen writes a comma.
 const dot = String.fromCharCode(0xb7)
 const exitNames: Record<string, string> = { STOP_LOSS: '손절', TRAILING_STOP: '추적 청산', TAKE_PROFIT: '익절', TIME_SELL: '시간 청산', PRICE_SELL: '목표가 매도' }
 const rank = { passed: 0, untested: 1, failed: 2 } as const
-const shows = ['all', 'passed', 'open'] as const
+const shows = ['all', 'passed', 'open', 'archive'] as const
 
 // The candidates of the list and of the detail: the strategies of the server's code, then the rules validated before they were moved here.
 function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearchParams): Candidate[] {
@@ -150,6 +152,7 @@ function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearch
         '. ' +
         (s.real.trades ? '실제 거래 ' + s.real.trades + '건' : '실제 거래는 아직 없습니다'),
       detail: onward('strategies', 'strategy', params, { strategy: s.strategy_id, version: shown.version_id }),
+      archive: s.archive,
     }
   })
   const keys = new Set((data?.strategies ?? []).map((s) => s.key))
@@ -264,8 +267,11 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
     location.replace('#/strategies' + (query.size ? '?' + query : ''))
   }
   const all = candidatesOf(data, rules, params).filter((c) => c.name.toLowerCase().includes(words.trim().toLowerCase()))
-  const counts = { all: all.length, passed: all.filter((c) => c.status === 'passed').length, open: all.filter((c) => c.status !== 'passed').length }
-  const listed = all.filter((c) => show === 'all' || (show === 'passed') === (c.status === 'passed'))
+  // The archive is a view of its own. The other views leave archived strategies out.
+  const kept = all.filter((c) => !c.archive)
+  const archived = all.filter((c) => c.archive)
+  const counts = { all: kept.length, passed: kept.filter((c) => c.status === 'passed').length, open: kept.filter((c) => c.status !== 'passed').length, archive: archived.length }
+  const listed = show === 'archive' ? archived : kept.filter((c) => show === 'all' || (show === 'passed') === (c.status === 'passed'))
   return (
     <Frame screen="strategies" title="전략 목록" params={params} caption="">
       {error && !data && <Failed error={error} load={load} />}
@@ -283,11 +289,12 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
             <div className="strategy-list-tools" role="search" aria-label="전략 조회">
               <SearchField value={words} onSearch={search} label="전략 검색" placeholder="전략명" />
               <label>
-                검증 여부
+                구분
                 <select value={show} onChange={(event) => pick(event.target.value)}>
                   <option value="all">전체 {counts.all}개</option>
                   <option value="passed">검증됨 {counts.passed}개</option>
                   <option value="open">검증 안 됨 {counts.open}개</option>
+                  <option value="archive">보관함 {counts.archive}개</option>
                 </select>
               </label>
               <a className="button-link primary" href={onward('strategies', 'builder', params)}>전략 만들기</a>
@@ -296,7 +303,7 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
           {listed.length === 0 && (
             <section className="card">
               <div className="empty-state">
-                <p>{words.trim() ? '조회 조건에 맞는 전략이 없습니다.' : show === 'passed' ? '정식 검증을 통과한 전략이 아직 없습니다. 전략 상세에서 백테스트를 정식 검증으로 돌리면 여기에 나옵니다.' : '검증하지 않은 전략이 없습니다.'}</p>
+                <p>{words.trim() ? '조회 조건에 맞는 전략이 없습니다.' : show === 'passed' ? '정식 검증을 통과한 전략이 아직 없습니다. 전략 상세에서 백테스트를 정식 검증으로 돌리면 여기에 나옵니다.' : show === 'archive' ? '보관한 전략이 없습니다.' : '검증하지 않은 전략이 없습니다.'}</p>
                 {words.trim() && (
                   <button type="button" onClick={() => (search(''), document.querySelector<HTMLInputElement>('.strategy-list-head input')?.focus())}>
                     검색어 지우기
@@ -315,9 +322,14 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
                     </h2>
                     <span className="strategy-badges">
                       <Badge tone="none">{c.style}</Badge>
-                      <StatusBadge status={c.status} />
+                      {c.archive ? <Badge tone="none">보관</Badge> : <StatusBadge status={c.status} />}
                     </span>
                   </div>
+                  {c.archive && (
+                    <p className="strategy-archived-line">
+                      {day(c.archive.archived_at)} 보관, {archiveNames[c.archive.category]}
+                    </p>
+                  )}
                   <Rules c={c} />
                 </div>
                 <RuleArt name={c.name} entry={c.entry} art={c.art} />
@@ -374,6 +386,31 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
   const ownRuns = data && strategy ? data.runs.filter((r) => strategy.versions.some((v) => v.version_id === r.version_id)) : []
   // The list of runs holds the newest hundred. A full list may not show every run of this strategy, so no number is given then.
   const runsKnown = (data?.runs.length ?? 0) < 100
+  // Putting the strategy in the archive with its evidence, and taking it out again. A refusal is said where the action was asked.
+  const archiver = useRef<HTMLDialogElement>(null)
+  const [category, setCategory] = useState<ArchiveCategory>('no_alpha')
+  const [reason, setReason] = useState('')
+  const [archiving, setArchiving] = useState(false)
+  const [archiveError, setArchiveError] = useState('')
+  const [restoreError, setRestoreError] = useState('')
+  const enabledHere = data && strategy ? data.assignments.some((a) => a.enabled && strategy.versions.some((v) => v.version_id === a.version_id)) : false
+  const archive = () => {
+    if (!strategy) return
+    if (!reason.trim()) return setArchiveError('보관하는 근거를 적어 주세요.')
+    setArchiving(true)
+    api('PUT', '/strategies/' + strategy.strategy_id + '/archive', { category, reason: reason.trim() }).then(
+      () => (archiver.current?.close(), setArchiving(false), load()),
+      (why) => (setArchiving(false), setArchiveError(explain(why))),
+    )
+  }
+  const unarchive = () => {
+    if (!strategy) return
+    setArchiving(true)
+    api('DELETE', '/strategies/' + strategy.strategy_id + '/archive').then(
+      () => (setArchiving(false), setRestoreError(''), load()),
+      (why) => (setArchiving(false), setRestoreError(explain(why))),
+    )
+  }
   const remove = () => {
     if (!strategy) return
     setRemoving(true)
@@ -430,8 +467,19 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
                 <span className="strategy-name-tools">
                   <span className="strategy-badges">
                     <Badge tone="none">{chosen?.style}</Badge>
-                    <StatusBadge status={version.status} />
+                    {strategy.archive ? <Badge tone="none">보관</Badge> : <StatusBadge status={version.status} />}
                   </span>
+                  {!strategy.archive && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={strategy.name + ' 보관'}
+                      title="보관"
+                      onClick={() => (setArchiveError(''), setReason(''), setCategory('no_alpha'), archiver.current?.showModal())}
+                    >
+                      <Icon name="archive" />
+                    </button>
+                  )}
                   {/* Only a strategy the investor built can go. The button sits by the name it removes, away from the positive button of the row below. */}
                   {strategy.built && (
                     <button type="button" className="icon-button danger" aria-label={strategy.name + ' 전략 삭제'} title="전략 삭제" onClick={() => (setRemoveError(''), setRemoving(false), remover.current?.showModal())}>
@@ -440,6 +488,33 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
                   )}
                 </span>
               </div>
+              {/* An archived strategy says so first: when, why, and the evidence that put it away. */}
+              {strategy.archive && (
+                <section className="strategy-archive" aria-labelledby="strategy-archive-title">
+                  <div className="strategy-archive-head">
+                    <h3 id="strategy-archive-title">보관함에 있는 전략</h3>
+                    <button type="button" disabled={archiving} onClick={unarchive}>
+                      다시 꺼내기
+                    </button>
+                  </div>
+                  <dl className="work-facts">
+                    <div>
+                      <dt>보관한 날</dt>
+                      <dd>{day(strategy.archive.archived_at)}</dd>
+                    </div>
+                    <div>
+                      <dt>분류</dt>
+                      <dd>{archiveNames[strategy.archive.category]}</dd>
+                    </div>
+                  </dl>
+                  <p className="strategy-archive-reason">{strategy.archive.reason}</p>
+                  {restoreError && (
+                    <p className="field-error" role="alert">
+                      {restoreError}
+                    </p>
+                  )}
+                </section>
+              )}
               {chosen && <Rules c={chosen} />}
               {chosen && <Returns c={chosen} linked />}
               <div className="strategy-hero-actions">
@@ -562,6 +637,51 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
               <p className="muted">{version.status === 'passed' ? '이 버전은 아직 어느 계좌에도 배정되지 않았습니다.' : '정식 검증을 통과해야 계좌에 배정할 수 있습니다.'}</p>
             )}
           </section>
+          <dialog ref={archiver} className="strategy-archive-dialog" aria-labelledby="strategy-archive-dialog-title" aria-describedby="strategy-archive-dialog-text">
+            <h2 id="strategy-archive-dialog-title">{strategy.name} 보관</h2>
+            <p id="strategy-archive-dialog-text">
+              보관한 전략은 전략 목록의 보관함에만 나오고 배정할 수 없습니다. 버전과 백테스트 기록은 그대로 남고, 전략 상세에서 다시 꺼낼 수 있습니다.
+            </p>
+            {enabledHere && (
+              <p className="field-error" role="alert">
+                켜진 배정이 있어 보관할 수 없습니다. 자동매매 배정에서 먼저 끄세요.
+              </p>
+            )}
+            <label>
+              분류
+              <select value={category} onChange={(event) => setCategory(event.target.value as ArchiveCategory)}>
+                {(Object.keys(archiveNames) as ArchiveCategory[]).map((key) => (
+                  <option key={key} value={key}>
+                    {archiveNames[key]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              근거
+              <textarea
+                rows={5}
+                maxLength={2000}
+                placeholder="검증 기간, 종목 수, 거래 수, 거래당 수익률처럼 다시 꺼낼 때 볼 수치"
+                value={reason}
+                onChange={(event) => (setReason(event.target.value), setArchiveError(''))}
+                aria-invalid={archiveError ? true : undefined}
+              />
+            </label>
+            {archiveError && (
+              <p className="field-error" role="alert">
+                {archiveError}
+              </p>
+            )}
+            <div className="work-actions">
+              <button type="button" autoFocus onClick={() => archiver.current?.close()}>
+                취소
+              </button>
+              <button type="button" className="primary" disabled={archiving || enabledHere} onClick={archive}>
+                보관
+              </button>
+            </div>
+          </dialog>
           <dialog ref={remover} aria-labelledby="strategy-remove-title" aria-describedby="strategy-remove-text">
             <h2 id="strategy-remove-title">{strategy.name} 전략 삭제</h2>
             <p id="strategy-remove-text">

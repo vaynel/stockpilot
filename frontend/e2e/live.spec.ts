@@ -171,8 +171,21 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       // `builtFirst` makes the first strategy one the investor put together, which can be deleted.
       return json(200, { strategies: [{ strategy_id: '1', key: state.builtFirst ? 'composed:1' : 'example_range', built: !!state.builtFirst, screen: state.builtFirst ? null : { entry: '시초 구간의 고가를 넘을 때', fields: [{ key: 'or_minutes', label: '시초 구간 (분)' }, { key: 'volume_basis', label: '거래량 기준', kind: 'basis' }, { key: 'ratio', label: '예시 배수' }, { key: 'chase_pct', label: '추격 상한 (%)' }, { key: 'entry_until', label: '진입 마감 시각', kind: 'time' }] }, name: state.builtFirst ? '신고가 근처 상승 추세' : '예시 시초 돌파', description: '', versions: state.versions, ...(state.performance ?? { backtest: null, real: { trades: 0, net_pnl_krw: 0, return_pct: null } }) },
         { strategy_id: '2', key: 'example_high', screen: { entry: '최근 고가를 넘을 때', fields: [{ key: 'entry_from', label: '진입 시작 시각', kind: 'time' }, { key: 'entry_until', label: '진입 마감 시각', kind: 'time' }, { key: 'chase_pct', label: '추격 상한 (%)' }] }, name: '예시 고가 돌파', description: '', backtest: null, real: { trades: 0, net_pnl_krw: 0, return_pct: null }, versions: [{ version_id: '9', version_no: 1, status: 'untested', note: '',
-          params: { entry_from: '09:05', entry_until: '14:30', chase_pct: 2, atr_days: 14, stop_atr_mult: 1, stop_min: 2, stop_max: 6, trail_atr_mult: 0.75, trail_min: 1.5, trail_max: 6, exit_time: '15:20', risk_pct: 0.75 } }] }].filter((s) => s.strategy_id !== state.deletedStrategy),
+          params: { entry_from: '09:05', entry_until: '14:30', chase_pct: 2, atr_days: 14, stop_atr_mult: 1, stop_min: 2, stop_max: 6, trail_atr_mult: 0.75, trail_min: 1.5, trail_max: 6, exit_time: '15:20', risk_pct: 0.75 } }] }]
+          .map((s) => ({ ...s, archive: state.archives?.[s.strategy_id] ?? null })).filter((s) => s.strategy_id !== state.deletedStrategy),
         criteria: {}, account: { budget_krw: 1000000, max_order_krw: 300000, max_positions: 3 }, supply_filter_from: '2026-07-27', supply_filter_to: '2026-11-27', bar_symbol_count: 1040 })
+    }
+    // `archives` holds the archive of each strategy by id. Archiving is refused while `archiveRefused` names a code.
+    const archived = /^\/strategies\/(\d+)\/archive$/.exec(path)
+    if (archived && method === 'PUT') {
+      if (state.archiveRefused) return json(409, { code: state.archiveRefused, field: 'strategy_id', retryable: false })
+      const body = request.postDataJSON()
+      state.archives = { ...state.archives, [archived[1]]: { archived_at: '2026-12-10T12:00:00Z', category: body.category, reason: body.reason } }
+      return json(200, { strategy_id: archived[1], ...state.archives[archived[1]] })
+    }
+    if (archived && method === 'DELETE') {
+      state.archives = { ...state.archives, [archived[1]]: null }
+      return route.fulfill({ status: 204 })
     }
     if (path === '/strategies/1' && method === 'DELETE') {
       if (state.deleteRefused) return json(409, { code: state.deleteRefused, field: 'strategy_id', retryable: false })
@@ -1844,8 +1857,8 @@ test('strategies: a version shows its status and the backtest behind it, the det
     }
   }
   const filter = main.getByRole('search', { name: '전략 조회' })
-  const choose = filter.getByLabel('검증 여부')
-  await expect(choose.locator('option')).toHaveText(['전체 4개', '검증됨 1개', '검증 안 됨 3개'])
+  const choose = filter.getByLabel('구분')
+  await expect(choose.locator('option')).toHaveText(['전체 4개', '검증됨 1개', '검증 안 됨 3개', '보관함 0개'])
   await choose.selectOption('passed')
   await expect(page).toHaveURL(/show=passed/)
   await expect(cards).toHaveCount(1)
@@ -2867,7 +2880,7 @@ test('strategies: the head of the list sits in a card, where the first thing of 
     await expect(head.getByRole('button', { name: '조회', exact: true })).toHaveCount(0)
     const heading = (await head.getByRole('heading').boundingBox())!
     const search = (await bar.getByRole('searchbox').boundingBox())!
-    const select = (await bar.getByLabel('검증 여부').boundingBox())!
+    const select = (await bar.getByLabel('구분').boundingBox())!
     const create = (await bar.getByRole('link', { name: '전략 만들기' }).boundingBox())!
     expect(heading.y + heading.height).toBeLessThan(search.y)
     expect(Math.abs(search.y - select.y)).toBeLessThanOrEqual(1)
@@ -3831,4 +3844,59 @@ test('실시간 단타 화면은 유효 감시 종목을 우선 보여주고 제
   await expect(page.getByRole('status')).toContainText('적용했습니다')
   await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '실전' }).click()
   await expect(page.getByText('선택한 날짜에 기록된 단타 신호나 체결이 없습니다.')).toBeVisible()
+})
+
+test('strategies: a strategy is archived with its evidence, waits in the archive view, and is taken out again', async ({ page }) => {
+  const reason = '2025-09-01~2026-11-30, 995종목. 거래 99,265건, 거래당 -0.36%. 같은 날 무작위 진입보다 -0.15%p (t -5.5).'
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [], myfinRules: [], backtests: [],
+    archives: { 2: { archived_at: '2026-12-10T03:00:00Z', category: 'no_alpha', reason } },
+    trading: { halted: true, watcher_seen_at: null, plans: [], assignments: [], account: null } }
+  await serve(page, state)
+  await page.goto('/#/strategies')
+  const main = page.locator('main[data-screen="strategies"]')
+  const choose = main.getByRole('search', { name: '전략 조회' }).getByLabel('구분')
+  // The archived strategy leaves the other views and waits in the archive with its day and category.
+  await expect(choose.locator('option')).toHaveText(['전체 1개', '검증됨 0개', '검증 안 됨 1개', '보관함 1개'])
+  await expect(main.getByRole('link', { name: '예시 고가 돌파', exact: true })).toHaveCount(0)
+  await choose.selectOption('archive')
+  await expect(page).toHaveURL(/show=archive/)
+  const card = main.getByRole('link', { name: '예시 고가 돌파', exact: true })
+  await expect(main.locator('.strategy-card')).toHaveCount(1)
+  await expect(card.locator('.strategy-badges')).toHaveText('단타보관')
+  await expect(card.locator('.strategy-archived-line')).toHaveText('2026.12.10 보관, 알파 없음')
+  // The detail says first that it is archived, with the evidence, and takes it out on request.
+  await card.click()
+  const archive = page.getByRole('region', { name: '보관함에 있는 전략' })
+  await expect(archive).toContainText('알파 없음')
+  await expect(archive).toContainText(reason)
+  await expect(page.getByRole('button', { name: '예시 고가 돌파 보관' })).toHaveCount(0)
+  const taken = page.waitForRequest((r) => r.url().endsWith('/api/strategies/2/archive') && r.method() === 'DELETE')
+  await archive.getByRole('button', { name: '다시 꺼내기' }).click()
+  await taken
+  await expect(archive).toHaveCount(0)
+  await expect(page.locator('.strategy-hero .strategy-badges')).toHaveText('단타검증 전')
+  // Archiving asks for a category and the evidence, refuses empty evidence beside the button, and sends both.
+  await page.getByRole('button', { name: '예시 고가 돌파 보관' }).click()
+  const dialog = page.getByRole('dialog', { name: '예시 고가 돌파 보관' })
+  await expect(dialog.getByLabel('분류')).toHaveValue('no_alpha')
+  await dialog.getByRole('button', { name: '보관', exact: true }).click()
+  await expect(dialog.getByRole('alert')).toHaveText('보관하는 근거를 적어 주세요.')
+  await dialog.getByLabel('분류').selectOption('superseded')
+  await dialog.getByLabel('근거').fill('글로벌 ETF 로테이션이 같은 자리를 맡는다.')
+  const sent = page.waitForRequest((r) => r.url().endsWith('/api/strategies/2/archive') && r.method() === 'PUT')
+  await dialog.getByRole('button', { name: '보관', exact: true }).click()
+  expect((await sent).postDataJSON()).toEqual({ category: 'superseded', reason: '글로벌 ETF 로테이션이 같은 자리를 맡는다.' })
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('region', { name: '보관함에 있는 전략' })).toContainText('다른 전략으로 대체')
+  // A refusal from the server is said in the dialog, and Cancel leaves the strategy as it was.
+  await page.goto('/#/strategy?strategy=1')
+  state.archiveRefused = 'strategy_in_use'
+  await page.getByRole('button', { name: '예시 시초 돌파 보관' }).click()
+  const other = page.getByRole('dialog', { name: '예시 시초 돌파 보관' })
+  await other.getByLabel('근거').fill('근거')
+  await other.getByRole('button', { name: '보관', exact: true }).click()
+  await expect(other.getByRole('alert')).toHaveText('켜진 배정이 있어 보관할 수 없습니다. 자동매매 배정에서 먼저 끄세요.')
+  await other.getByRole('button', { name: '취소' }).click()
+  await expect(other).toBeHidden()
+  await expect(page.getByRole('region', { name: '보관함에 있는 전략' })).toHaveCount(0)
 })

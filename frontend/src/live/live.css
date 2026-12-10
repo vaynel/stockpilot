@@ -302,6 +302,18 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 .strategy-hero-actions select { height: 40px; min-height: 40px; min-width: 200px; }
 .strategy-hero-actions .button-link { height: 40px; min-height: 40px; }
 @media (max-width: 850px) { .strategy-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; } .strategy-hero-actions { flex-wrap: wrap; } }
+/* An archived strategy: the archive comes first in the detail, on a muted ground, with the button that takes it out on its title row. */
+.strategy-archive { display: grid; gap: 12px; padding: 16px; border-radius: var(--radius-md); background: var(--surface-subtle); }
+.strategy-archive-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.strategy-archive-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.strategy-archive-head button { height: 40px; min-height: 40px; white-space: nowrap; }
+.strategy-archive-reason { margin: 0; font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.strategy-archive > .field-error { margin: 0; color: #b91c1c; font-weight: 500; }
+.strategy-archived-line { margin: 0; font-size: 12px; line-height: 18px; color: var(--secondary); }
+dialog.strategy-archive-dialog { width: min(94vw, 560px); max-height: 92vh; overflow-y: auto; }
+.strategy-archive-dialog label { display: grid; gap: 4px; margin-top: 12px; font-size: 12px; font-weight: 500; }
+.strategy-archive-dialog select { height: 40px; }
+.strategy-archive-dialog textarea { width: 100%; font: inherit; font-size: 14px; resize: vertical; }
 /* In a card the return is the figure to find. Its label and the line of its basis step back. */
 .strategy-card .strategy-check { padding: 16px; }
 .strategy-card .strategy-check .state-grid { padding-bottom: 12px; }

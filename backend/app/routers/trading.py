@@ -358,6 +358,9 @@ def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, St
     # The backtest is the gate: only a version whose formal backtest passed may trade.
     if version.status != "passed":
         raise ApiError(422, "version_not_passed", "version_id")
+    # An archived strategy was put away on evidence. It is taken out of the archive before it trades again.
+    if db.get(Strategy, version.strategy_id).archived_at is not None:
+        raise ApiError(409, "strategy_archived", "version_id")
     if body.universe == "bars_all":
         # A wide assignment plans only stocks near their line, so the strategy must know its line before the open.
         if not screen.supports(service.STRATEGIES[db.get(Strategy, version.strategy_id).key]):

@@ -1,5 +1,5 @@
 """Strategies, their versions and backtests."""
-from datetime import date
+from datetime import date, datetime
 
 from typing import Literal
 
@@ -86,7 +86,7 @@ def list_strategies(user: User = Depends(current_user), db: Session = Depends(ge
     service.ensure_strategies(db)
     first, last = service.leader_range(db)
     found = db.scalars(select(Strategy).where(Strategy.owner_user_id.is_(None) | (Strategy.owner_user_id == user.user_id)).order_by(Strategy.strategy_id)).all()
-    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "built": s.owner_user_id is not None, "name": s.name, "description": s.description,
+    return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "built": s.owner_user_id is not None, "name": s.name, "description": s.description, "archive": archive_body(s),
                             # How the screens describe the rules: {"entry", "art", "fields"}. None when the server has no module of them.
                             "screen": getattr(service.STRATEGIES.get(s.key), "SCREEN", None), **performance(db, user, s),
                             "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
@@ -211,6 +211,67 @@ def delete_strategy(strategy_id: str, user: User = Depends(current_user), db: Se
     # The runs and their trades go with the versions: the database removes them (ON DELETE CASCADE).
     db.delete(strategy)
     db.commit()
+    return Response(status_code=204)
+
+
+ArchiveCategory = Literal["no_alpha", "superseded", "other"]
+
+
+class ArchiveInput(BaseModel):
+    category: ArchiveCategory = Field(description="`no_alpha`: 검증에서 우위가 없었다. `superseded`: 다른 전략이 같은 일을 한다. `other`: 그 밖의 까닭", examples=["no_alpha"])
+    reason: str = Field(min_length=1, max_length=2000, description="보관하는 근거. 검증 기간, 거래 수, 수익률처럼 다시 꺼낼 때 볼 수치를 적는다.",
+                        examples=["2025-09-01~2026-11-30, 995종목. 거래 99,265건, 거래당 -0.36%. 같은 날 무작위 진입보다 -0.15%p (t -5.5)."])
+
+
+class ArchiveView(BaseModel):
+    strategy_id: str
+    archived_at: datetime
+    category: ArchiveCategory
+    reason: str
+
+
+def archive_body(strategy: Strategy) -> dict | None:
+    if strategy.archived_at is None:
+        return None
+    return {"archived_at": strategy.archived_at, "category": strategy.archive_category, "reason": strategy.archive_reason}
+
+
+def visible_strategy(db: Session, user: User, strategy_id: str) -> Strategy:
+    """A strategy of the code, which everyone has, or one the investor put together."""
+    strategy = db.get(Strategy, int(strategy_id)) if strategy_id.isdigit() else None
+    if not strategy or strategy.owner_user_id not in (None, user.user_id):
+        raise ApiError(404, "strategy_not_found", "strategy_id")
+    return strategy
+
+
+@router.put("/strategies/{strategy_id}/archive", response_model=ArchiveView)
+def archive_strategy(strategy_id: str, body: ArchiveInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Puts a strategy in the archive with its evidence. Sending it again to an archived strategy changes the category and the reason and keeps the time."""
+    strategy = visible_strategy(db, user, strategy_id)
+    ids = [v.version_id for v in strategy.versions] or [0]
+    # A switched-on assignment still trades the strategy. It is switched off first, so archiving never stops a trade by surprise.
+    if db.scalar(select(StrategyAssignment.assignment_id).where(StrategyAssignment.version_id.in_(ids), StrategyAssignment.enabled).limit(1)):
+        raise ApiError(409, "strategy_in_use", "strategy_id")
+    before = archive_body(strategy)
+    if strategy.archived_at is None:
+        strategy.archived_at = func.now()
+    strategy.archive_category, strategy.archive_reason = body.category, body.reason
+    audit.record(db, action="strategy.archive", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=strategy_id,
+                 changes={"archive_category": [before and before["category"], body.category], "archive_reason": [before and before["reason"], body.reason]})
+    db.commit()
+    db.refresh(strategy)
+    return {"strategy_id": str(strategy.strategy_id), **archive_body(strategy)}
+
+
+@router.delete("/strategies/{strategy_id}/archive", status_code=204)
+def unarchive_strategy(strategy_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Takes a strategy out of the archive. Its versions keep their verdicts. A strategy that is not archived is left as it is."""
+    strategy = visible_strategy(db, user, strategy_id)
+    if strategy.archived_at is not None:
+        audit.record(db, action="strategy.unarchive", outcome="succeeded", user_id=user.user_id, target_type="strategy", target_id=strategy_id,
+                     changes={"archive_category": [strategy.archive_category, None], "archive_reason": [strategy.archive_reason, None]})
+        strategy.archived_at = strategy.archive_category = strategy.archive_reason = None
+        db.commit()
     return Response(status_code=204)
 
 

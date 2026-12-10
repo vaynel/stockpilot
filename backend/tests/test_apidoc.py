@@ -24,7 +24,7 @@ def test_every_route_has_its_text_group_and_answers():
 def test_errors_of_helpers_are_listed():
     op = dict(operations())["POST /assignments"]
     assert "`version_not_passed`" in op["responses"]["422"]["description"] and "`wide_not_supported`" in op["responses"]["422"]["description"]
-    assert op["responses"]["409"]["description"] == "`assignment_exists`" and "`account_not_found`" in op["responses"]["404"]["description"]
+    assert op["responses"]["409"]["description"] == "`assignment_exists`, `strategy_archived`" and "`account_not_found`" in op["responses"]["404"]["description"]
     # A read can not be refused as a write, and a route without input can not have a wrong input.
     listed = dict(operations())["GET /assignments"]["responses"]
     assert "403" not in listed and "422" not in listed and "401" in listed

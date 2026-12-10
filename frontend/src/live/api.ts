@@ -55,6 +55,8 @@ const messages: Record<string, string> = {
   account_still_connected: '연결을 먼저 해제해야 계좌를 삭제할 수 있습니다.',
   account_not_found: '계좌를 찾을 수 없습니다.',
   backtest_running: '실행 중인 백테스트가 있습니다. 끝난 뒤 다시 실행하세요.',
+  strategy_in_use: '켜진 배정이 있어 보관할 수 없습니다. 자동매매 배정에서 먼저 끄세요.',
+  strategy_archived: '보관한 전략입니다. 전략 상세에서 보관함에서 꺼낸 뒤 배정하세요.',
   universe_empty: '고른 관심 그룹에 종목이 없습니다.',
   universe_too_large: '한 번에 300종목까지 백테스트할 수 있습니다.',
   invalid_period: '기간을 다시 확인하세요. 종료일은 오늘까지 고를 수 있습니다.',

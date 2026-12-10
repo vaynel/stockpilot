@@ -26,8 +26,12 @@ export interface Strategy {
   description: string
   // How the screens describe the strategy, from the server. None for one the server has no description of.
   screen?: { entry?: string; art?: Art; fields?: ParamField[] } | null
+  // Set for a strategy put in the archive: when, why in one word, and the evidence in words.
+  archive?: { archived_at: string; category: ArchiveCategory; reason: string } | null
   versions: Version[]
 }
+export type ArchiveCategory = 'no_alpha' | 'superseded' | 'other'
+export const archiveNames: Record<ArchiveCategory, string> = { no_alpha: '알파 없음', superseded: '다른 전략으로 대체', other: '기타' }
 // A small picture of a rule: a price path, the line it has to cross, and where it buys and sells.
 export interface Art {
   price: string
