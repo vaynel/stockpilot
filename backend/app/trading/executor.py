@@ -408,6 +408,43 @@ def apply_fills(db: Session, account: Account) -> None:
     db.commit()
 
 
+def follow_own_holdings(db: Session, account: Account) -> None:
+    """A guard or closing stop laid over shares the investor bought by hand keeps the broker's count and average price.
+
+    Such a plan bought nothing itself, so later buys and sells in the broker's app reach it only through the balance.
+    Shares other open plans hold are theirs. A plan selling right now is left alone: the balance may not show that sale yet."""
+    _lock(db, account.account_id)
+    snapshot = sync.latest_snapshot(db, account.account_id)
+    if not snapshot:
+        db.commit()
+        return
+    held = {p.symbol: p for p in snapshot.positions}
+    plans = db.scalars(select(TradePlan).where(TradePlan.account_id == account.account_id, TradePlan.state.in_(OPEN_STATES))
+                       .with_for_update().execution_options(populate_existing=True)).all()
+    for plan in plans:
+        if plan.version_id is not None or plan.state != "holding" or not (plan.profit_guard or plan.close_stop):
+            continue
+        intents = db.scalars(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id)).all()
+        if any(i.purpose == "entry" for i in intents) or any(i.status in LIVE or i.created_at >= snapshot.as_of for i in intents):
+            continue
+        pos = held.get(plan.symbol)
+        others = sum(p.held_qty for p in plans if p is not plan and p.symbol == plan.symbol)
+        qty = max((pos.position_qty if pos else 0) - others, 0)
+        if qty == plan.held_qty and (not pos or plan.avg_entry_krw == pos.avg_price_krw):
+            continue
+        before = plan.held_qty
+        plan.held_qty = qty
+        if qty == 0:
+            close(db, plan, "manual")
+            continue
+        if pos.avg_price_krw > 0:
+            plan.avg_entry_krw = pos.avg_price_krw
+            plan.bought_krw = plan.budget_krw = pos.avg_price_krw * (qty + _sold_qty(db, plan))
+            plan.highest_krw = max(plan.highest_krw or 0, pos.avg_price_krw)
+        event(db, plan, "own_shares_followed", held_before=before, held=qty, avg_entry_krw=str(plan.avg_entry_krw))
+    db.commit()
+
+
 def _left_open(order: Order) -> int:
     """Shares of an order still waiting at the broker. A partly filled order whose rest was cancelled has none."""
     raw = order.broker_raw or {}

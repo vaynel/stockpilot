@@ -51,6 +51,8 @@ def collect(db: Session) -> dict[str, int]:
             # Orders of trade plans: settle the ones in doubt and count the fills just read. Nothing is sent from here.
             executor.reconcile(db, account)
             executor.apply_fills(db, account)
+            # A guard over shares bought by hand takes in what was bought or sold by hand since.
+            executor.follow_own_holdings(db, account)
         except BrokerError as error:
             # sync_account already stored the failure on the account, where the screens show it. The log names it too.
             db.rollback()

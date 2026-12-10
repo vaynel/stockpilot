@@ -226,3 +226,40 @@ def test_strategy_plan_with_a_guard_keeps_its_closing_day(desk, fake):
     watcher.advance(db, plan, Bars(day), at("15:21"))
     out = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit"))
     assert out is not None and out.reason == "time" and out.qty == 10
+
+
+def _own_snapshot(db, account_id, qty, avg):
+    from app.auth import now
+    snap = AccountSnapshot(account_id=account_id, as_of=now() + timedelta(seconds=5), cash_krw=Decimal("1000000"), equity_krw=Decimal("2000000"), buying_power_krw=Decimal("1000000"))
+    snap.positions.append(PositionSnapshot(symbol="161890", name="한국콜마", position_qty=qty, sellable_qty=qty, avg_price_krw=Decimal(avg),
+                                           price_krw=Decimal("140000"), value_krw=Decimal(140000 * qty), valuation_pnl_krw=Decimal("0")))
+    db.add(snap)
+    db.commit()
+
+
+def test_guard_on_own_shares_follows_shares_bought_by_hand_later(signed_in, fake):
+    # The investor guards 8 shares bought in the broker's app, then buys 26 more there. The guard covers all 34.
+    from app.db import session_factory
+    from app.models import Account
+
+    account_id = int(signed_in.post("/api/accounts", json=KIS).json()["account_id"])
+    with session_factory()() as db:
+        _own_snapshot(db, account_id, 8, "135900")
+    created = signed_in.put(f"/api/trading/guards/{account_id}/161890", json={"steps": [{"trigger_pct": 1.5, "floor_pct": 0.5, "sell_pct": 100}]})
+    assert created.status_code == 200 and created.json()["held_qty"] == 8
+    with session_factory()() as db:
+        _own_snapshot(db, account_id, 34, "138000")
+        executor.follow_own_holdings(db, db.get(Account, account_id))
+        plan = db.get(TradePlan, int(created.json()["plan_id"]))
+        assert plan.held_qty == 34 and plan.avg_entry_krw == Decimal("138000")
+    check = signed_in.get(f"/api/trading/reconciliation?account_id={account_id}").json()
+    assert check["mismatched"] == 0 and check["accounts"][0]["holdings"][0]["status"] == "match"
+
+    # Sold by hand down to nothing: the guard has nothing left to protect and ends.
+    from app.auth import now
+    with session_factory()() as db:
+        db.add(AccountSnapshot(account_id=account_id, as_of=now() + timedelta(seconds=10), cash_krw=Decimal("1000000"), equity_krw=Decimal("1000000")))
+        db.commit()
+        executor.follow_own_holdings(db, db.get(Account, account_id))
+        plan = db.get(TradePlan, int(created.json()["plan_id"]))
+        assert plan.state == "closed" and plan.held_qty == 0
