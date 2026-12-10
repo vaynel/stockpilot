@@ -21,7 +21,7 @@ from ..market import bars, feed
 from ..market.watch_trends import watch_trends
 from ..models import Account, Fill, JournalDay, JournalReview, PaperStopRatio, PositionDaily, RealizedMatch, Stock, User, WatchGroup, WatchItem
 from .accounts import owned
-from .history import day_start, fill_row, realized_by_order, user_accounts
+from .history import day_start, fill_row, intents_by_order, realized_by_order, user_accounts
 
 router = APIRouter()
 WATCH_LIMIT = 100
@@ -57,6 +57,8 @@ def journal_body(db: Session, user: User, day: date, journal: JournalDay | None)
     content = journal.content if journal else {}
     legacy = content.get("per_stock") or {}
     names = dict(db.execute(select(Stock.symbol, Stock.name).where(Stock.symbol.in_([key.split("#")[0] for key in legacy] or [""]))).all())
+    realized = realized_by_order(db, [f.order_id for f in fills if f.order_id and f.side == "sell"])
+    intents = intents_by_order(db, [f.order_id for f in fills if f.order_id])
     return {
         "date": day, "status": journal.status if journal else "none", "updated_at": journal.updated_at if journal else None,
         "memo": plain(str(content.get("memo") or "")), "next_action": str(content.get("next_action") or ""),
@@ -64,7 +66,7 @@ def journal_body(db: Session, user: User, day: date, journal: JournalDay | None)
         # Notes per trade from the imported journal, shown as they were and not edited here.
         "legacy_notes": [{"symbol": key.split("#")[0], "name": names.get(key.split("#")[0], key.split("#")[0]), "text": ", ".join(f"{LEGACY_LABELS.get(k, k)}: {v}" for k, v in value.items() if v)}
                          for key, value in legacy.items() if isinstance(value, dict)],
-        "fills": [fill_row(f, alias, realized_by_order(db, [f.order_id for f in fills if f.order_id and f.side == "sell"])) for f in fills],
+        "fills": [fill_row(f, alias, realized, intents) for f in fills],
         "realized_pnl_krw": pnl, "sell_count": sells,
         # What was learned later, oldest first. Each has its own time. `updated_at` above is the time of the journal itself.
         "reviews": [review_body(r) for r in journal.reviews] if journal else [],

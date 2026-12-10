@@ -12,7 +12,8 @@ from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..market import themes
-from ..models import Account, Fill, JournalDay, Order, RealizedMatch, User, UserSetting
+from ..trading import reasons
+from ..models import Account, Fill, JournalDay, Order, OrderIntent, RealizedMatch, User, UserSetting
 from .accounts import owned, portfolio
 
 router = APIRouter()
@@ -35,12 +36,22 @@ def realized_by_order(db: Session, order_ids: list[int]) -> dict[int, Decimal]:
     return dict(db.execute(select(RealizedMatch.exit_order_id, func.sum(RealizedMatch.net_pnl_krw)).where(RealizedMatch.exit_order_id.in_(order_ids)).group_by(RealizedMatch.exit_order_id)).all())
 
 
-def fill_row(fill: Fill, alias: dict[int, str], realized: dict[int, Decimal]) -> dict:
+def intents_by_order(db: Session, order_ids: list[int]) -> dict[int, OrderIntent]:
+    """The automatic order behind each broker order. Orders the investor placed by hand have none."""
+    if not order_ids:
+        return {}
+    return {i.order_id: i for i in db.scalars(select(OrderIntent).where(OrderIntent.order_id.in_(order_ids)))}
+
+
+def fill_row(fill: Fill, alias: dict[int, str], realized: dict[int, Decimal], intents: dict[int, OrderIntent] | None = None) -> dict:
+    intent = (intents or {}).get(fill.order_id)
     return {"fill_id": str(fill.fill_id), "order_id": str(fill.order_id) if fill.order_id else None, "account_id": str(fill.account_id), "account_alias": alias[fill.account_id],
             "executed_at": fill.executed_at, "symbol": fill.symbol, "name": fill.name or fill.symbol, "side": fill.side, "source": fill.source, "qty": fill.qty,
             "price_krw": fill.price_krw, "amount_krw": fill.amount_krw, "granularity": fill.granularity,
             # Profit closed by this sell, when the sale has been matched to its buys.
-            "realized_pnl_krw": realized.get(fill.order_id) if fill.side == "sell" else None}
+            "realized_pnl_krw": realized.get(fill.order_id) if fill.side == "sell" else None,
+            # Why StockPilot placed the order. None for an order placed by hand.
+            "reason": reasons.of_intent(intent) if intent else None}
 
 
 @router.get("/fills")
@@ -60,7 +71,8 @@ def list_fills(start: date, end: date, account_ids: list[str] = Query(default=[]
     total, buy, sell = db.execute(select(func.count(), func.coalesce(func.sum(Fill.amount_krw).filter(Fill.side == "buy"), 0), func.coalesce(func.sum(Fill.amount_krw).filter(Fill.side == "sell"), 0)).where(*where)).one()
     fills = db.scalars(select(Fill).where(*where).order_by(Fill.executed_at.desc(), Fill.fill_id.desc()).limit(limit)).all()
     realized = realized_by_order(db, [f.order_id for f in fills if f.order_id and f.side == "sell"])
-    return {"total": total, "buy_amount_krw": buy, "sell_amount_krw": sell, "fills": [fill_row(f, alias, realized) for f in fills],
+    intents = intents_by_order(db, [f.order_id for f in fills if f.order_id])
+    return {"total": total, "buy_amount_krw": buy, "sell_amount_krw": sell, "fills": [fill_row(f, alias, realized, intents) for f in fills],
             "accounts": [{"account_id": str(a.account_id), "account_alias": a.account_alias} for a in accounts]}
 
 
@@ -79,6 +91,7 @@ def order_detail(order_id: str, user: User = Depends(current_user), db: Session 
         matches = db.scalars(select(RealizedMatch).where(RealizedMatch.account_id == order.account_id, RealizedMatch.symbol == order.symbol, RealizedMatch.exit_order_id.is_(None),
                                                          RealizedMatch.exit_at >= day_start(day), RealizedMatch.exit_at < day_start(day + timedelta(days=1))).order_by(RealizedMatch.match_id)).all()
         by_day = bool(matches)
+    intent = intents_by_order(db, [order.order_id]).get(order.order_id)
     return {
         "order_id": str(order.order_id), "account_id": str(account.account_id), "account_alias": account.account_alias, "symbol": order.symbol, "name": order.name or order.symbol,
         "side": order.side, "source": order.source, "origin": order.origin, "channel": order.channel, "status": order.status, "ordered_at": order.ordered_at,
@@ -90,6 +103,9 @@ def order_detail(order_id: str, user: User = Depends(current_user), db: Session 
         "realized_pnl_krw": sum((m.net_pnl_krw for m in matches), Decimal(0)) if matches else None,
         # True when the figures cover every sale of this stock on that day, not this order alone.
         "realized_by_day": by_day,
+        # Why StockPilot placed it and the plan it belongs to. Both None for an order placed by hand.
+        "reason": reasons.of_intent(intent) if intent else None,
+        "plan_id": str(intent.plan_id) if intent else None,
     }
 
 
@@ -139,5 +155,5 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         "themes": [{"date": d, "themes": rows} for d, rows in sorted(led.items()) if rows],
         "recommendations": themes.recommendations(db, today),
         "first_month": (db.scalar(select(func.min(Fill.executed_at)).where(Fill.account_id.in_(ids))) or now()).astimezone(KST).strftime("%Y-%m"),
-        "recent_fills": [fill_row(f, alias, realized) for f in recent],
+        "recent_fills": [fill_row(f, alias, realized, intents_by_order(db, [f.order_id for f in recent if f.order_id])) for f in recent],
     }

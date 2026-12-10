@@ -30,7 +30,7 @@ from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import common as sb
-from . import auction, close_stop, executor, planner, sizing
+from . import auction, close_stop, executor, planner, reasons, sizing
 from .ticks import floor_price
 
 # The watcher works from just before the opening call auction to just after the close. The collector covers the rest of the day.
@@ -208,7 +208,8 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
         executor.close(db, plan, "size")
         return
     # A buy limit a little above the last price fills at the ask, and never above the chase limit.
-    intent = executor.new_intent(db, plan, "entry", qty, floor_price(min(limit, price * 1.005)), expected_price=price)
+    intent = executor.new_intent(db, plan, "entry", qty, floor_price(min(limit, price * 1.005)), expected_price=price,
+                                 why=reasons.for_entry(db, plan, "line", line=line, minute=bars.clock_of(signal[0])))
     if not intent:
         return  # The seat is taken: another order stands for it.
     executor.event(db, plan, "signal", minute=bars.clock_of(signal[0]), line=line, price=price, qty=qty)
@@ -268,6 +269,8 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
     # `known` is the price the decision saw. Without one the order is priced off the entry price, which nobody saw trade.
     reason, price, known = None, entry, None
     exit_qty, guard_step = plan.held_qty, None
+    # The price line the exit crossed, for the reason the investor reads.
+    level = None
     highest = float(plan.highest_krw or entry)
     stop_pct_val = float(plan.stop_pct or 0)
     fixed_stop = entry * (1 - stop_pct_val / 100) if stop_pct_val > 0 else 0.0
@@ -278,14 +281,14 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         hit = sb.profit_guard_signal(entry, highest, float(day.low[slot]), guard, plan.held_qty) if guard else None
         if fixed_stop > 0 and day.low[slot] <= fixed_stop:
             if not reason:
-                reason, exit_qty, guard_step = "stop", plan.held_qty, None
+                reason, exit_qty, guard_step, level = "stop", plan.held_qty, None, fixed_stop
         elif hit:
             if not reason:
-                reason, exit_qty, guard_step = "trail", hit[1], hit[2]
+                reason, exit_qty, guard_step, level = "trail", hit[1], hit[2], hit[0]
         elif own_exits:
             stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
             if stop_lvl > 0 and day.low[slot] <= stop_lvl and not reason:
-                reason, exit_qty, guard_step = stop_kind, plan.held_qty, None
+                reason, exit_qty, guard_step, level = stop_kind, plan.held_qty, None, stop_lvl
         highest = max(highest, float(day.high[slot]))
     if fresh:
         price = known = float(day.close[fresh[-1]])
@@ -298,21 +301,23 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
             price = known = seen_price
             hit = sb.profit_guard_signal(entry, highest, seen_price, guard, plan.held_qty) if guard else None
             if fixed_stop > 0 and seen_price <= fixed_stop:
-                reason, exit_qty, guard_step = "stop", plan.held_qty, None
+                reason, exit_qty, guard_step, level = "stop", plan.held_qty, None, fixed_stop
             elif hit:
-                reason, exit_qty, guard_step = "trail", hit[1], hit[2]
+                reason, exit_qty, guard_step, level = "trail", hit[1], hit[2], hit[0]
             elif own_exits:
                 stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
                 if stop_lvl > 0 and seen_price <= stop_lvl:
-                    reason = stop_kind
+                    reason, level = stop_kind, stop_lvl
             plan.highest_krw = max(highest, seen_price)
         else:
             _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")
     if last + 1 >= closing:
-        reason, exit_qty, guard_step = "time", plan.held_qty, None
+        reason, exit_qty, guard_step, level = "time", plan.held_qty, None, None
     if not reason or not db.scalar(select(Account.auto_sell_enabled).where(Account.account_id == plan.account_id)):
         return
-    intent = executor.new_intent(db, plan, "exit", exit_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known)
+    # Written before the guard step is marked done: the reason names the step that fired.
+    why = reasons.for_exit(db, plan, reason, level=level, guard_step=guard_step)
+    intent = executor.new_intent(db, plan, "exit", exit_qty, floor_price(price * (1 - EXIT_DISCOUNT)), reason=reason, expected_price=known, why=why)
     if not intent:
         return
     if guard and guard_step is not None:

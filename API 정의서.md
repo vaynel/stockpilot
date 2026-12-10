@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.2 |
 | 작성일 | 2026-12-10 |
-| 기준 커밋 | `c9559b6` |
+| 기준 커밋 | `b66d503` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 118개 |
 | 서버 | FastAPI |
@@ -440,8 +440,9 @@
 | `q` | 쿼리 | string | 선택 | |
 | `limit` | 쿼리 | integer | 선택 | |
 
-- **응답** `200` (성공): `total`, `buy_amount_krw`, `sell_amount_krw`, `fills[]`(`fill_id`, `order_id`, `account_id`, `account_alias`, `executed_at`, `symbol`, `name`, `side`, `source`, `qty`, `price_krw`, `amount_krw`, `granularity`, `realized_pnl_krw`), `accounts[]`
+- **응답** `200` (성공): `total`, `buy_amount_krw`, `sell_amount_krw`, `fills[]`(`fill_id`, `order_id`, `account_id`, `account_alias`, `executed_at`, `symbol`, `name`, `side`, `source`, `qty`, `price_krw`, `amount_krw`, `granularity`, `realized_pnl_krw`, `reason`), `accounts[]`
 - **오류**: `422 invalid_period`, `404 account_not_found`
+- `reason`은 StockPilot이 그 주문을 낸 이유다. 매수는 신호와 기준선, 매도는 손절, 추적 청산, 수익 보전 단계처럼 판단한 규칙과 가격선이 전략 이름과 함께 온다. 직접 낸 주문은 `null`이다.
 
 ### GET /api/orders/{order_id}
 
@@ -451,8 +452,9 @@
 | --- | --- | --- | --- | --- |
 | `order_id` | 경로 | string | 필수 | |
 
-- **응답** `200` (성공): `order_id`, `account_id`, `account_alias`, `symbol`, `name`, `side`, `source`, `origin`, `channel`, `status`, `ordered_at`, `order_price_krw`, `order_qty`, `filled_qty`, `avg_fill_price_krw`, `open_qty`, `broker_order_no`, `broker_order_date`, `fills[]`, `realized[]`, `realized_pnl_krw`, `realized_by_day`
+- **응답** `200` (성공): `order_id`, `account_id`, `account_alias`, `symbol`, `name`, `side`, `source`, `origin`, `channel`, `status`, `ordered_at`, `order_price_krw`, `order_qty`, `filled_qty`, `avg_fill_price_krw`, `open_qty`, `broker_order_no`, `broker_order_date`, `fills[]`, `realized[]`, `realized_pnl_krw`, `realized_by_day`, `reason`, `plan_id`
 - **오류**: `404 order_not_found`
+- `reason`과 `plan_id`는 StockPilot이 낸 주문의 이유와 그 주문을 낸 매매 계획이다. 직접 낸 주문은 둘 다 `null`이다.
 
 ### GET /api/dashboard
 

@@ -81,7 +81,18 @@ def test_orders_fills_and_stops_are_told_once_to_the_channels_that_asked(desk, f
     fill(fake, intent.broker_order_no, 3, 84_400)
     executor.settle(db, account)
     notify.deliver(db)
-    assert hooks["sent"][-1] == ("discord.com", "[한투 계좌] 삼성전자 매수 전량 체결: 3주, 84,400원, 누적 3주, 잔량 0주, 보유 3주")
+    assert hooks["sent"][-1] == ("discord.com", "[한투 계좌] 삼성전자 매수 전량 체결: 3주, 84,400원, 금액 253,200원\n이유: 직접 요청한 매수\n"
+                                                "보유: 3주, 평단 84,400원, 손절선 81,024원")
+
+    # The sale says why it was made and what it earned against the average price.
+    sale = executor.new_intent(db, plan, "exit", 3, 86_000, reason="stop", why="손절, 손절선 81,024원 아래로 내려옴")
+    db.commit()
+    executor.send(db, sale.intent_id)
+    fill(fake, sale.broker_order_no, 3, 81_000)
+    executor.settle(db, account)
+    notify.deliver(db)
+    assert hooks["sent"][-1][1] == ("[한투 계좌] 삼성전자 매도 전량 체결: 3주, 81,000원, 금액 243,000원\n이유: 손절, 손절선 81,024원 아래로 내려옴\n"
+                                    "이번 매도 손익: -10,200원 (-4.03%), 평단 84,400원 기준, 수수료와 세금 차감 전\n계획 전체 손익: -10,200원 (-4.03%), 모두 팔아 계획 종료")
 
     # A refused order goes to the channel that asked for refusals. Three in a row stop the account.
     fake.order_mode = "reject"
@@ -92,8 +103,8 @@ def test_orders_fills_and_stops_are_told_once_to_the_channels_that_asked(desk, f
         executor.send(db, again.intent_id)
     count = notify.deliver(db)
     assert count == {"sent": 4, "failed": 0, "skipped": 3}
-    assert [host for host, _ in hooks["sent"][2:]] == ["hooks.slack.com", "hooks.slack.com", "hooks.slack.com", "discord.com"]
-    assert "주문 거절" in hooks["sent"][2][1] and hooks["sent"][-1][1].startswith("[한투 계좌] 자동 중지: 주문 거절 3회 연속.")
+    assert [host for host, _ in hooks["sent"][4:]] == ["hooks.slack.com", "hooks.slack.com", "hooks.slack.com", "discord.com"]
+    assert "주문 거절" in hooks["sent"][4][1] and hooks["sent"][-1][1].startswith("[한투 계좌] 자동 중지: 주문 거절 3회 연속.")
 
 
 def test_a_failing_channel_keeps_the_message_and_gives_up_after_five_tries(desk, hooks, signed_in):
@@ -145,12 +156,13 @@ def test_sending_and_a_confirmed_cancel_are_each_told_once(desk, fake, hooks, si
     db.commit()
     assert executor.send(db, intent.intent_id) == "accepted" and executor.send(db, intent.intent_id) == "accepted"
     notify.deliver(db)
-    assert [text for _, text in hooks["sent"]] == ["[한투 계좌] 삼성전자 진입 매수 주문 전송: 10주, 지정가 20,000원, 전송 10:00:00", "[한투 계좌] 삼성전자 진입 매수 주문 접수: 10주, 지정가 20,000원"]
+    assert [text for _, text in hooks["sent"]] == ["[한투 계좌] 삼성전자 진입 매수 주문 전송: 10주, 지정가 20,000원, 전송 10:00:00\n이유: 직접 요청한 매수", "[한투 계좌] 삼성전자 진입 매수 주문 접수: 10주, 지정가 20,000원"]
 
     fill(fake, intent.broker_order_no, 4, 19_900)
     executor.settle(db, account)  # applies the fill and asks the broker to withdraw the rest
     notify.deliver(db)
-    assert hooks["sent"][-1][1] == "[한투 계좌] 삼성전자 매수 부분 체결: 4주, 19,900원, 누적 4주, 잔량 6주, 보유 4주"
+    assert hooks["sent"][-1][1] == ("[한투 계좌] 삼성전자 매수 부분 체결: 4주, 19,900원, 금액 79,600원 (주문 10주 가운데 4주 체결)\n"
+                                    "이유: 직접 요청한 매수\n보유: 4주, 평단 19,900원, 손절선 19,104원")
     # The request alone tells nothing. The message comes when the broker's list shows that nothing is left open.
     assert "cancel_requested" in [e.kind for e in db.get(type(plan), plan.plan_id).events] and len(hooks["sent"]) == 3
     executor.settle(db, account)

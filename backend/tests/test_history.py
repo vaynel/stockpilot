@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.db import session_factory
-from app.models import AccountDaily, Fill, JournalDay, Order, RealizedMatch
+from app.models import AccountDaily, Fill, JournalDay, Order, OrderIntent, RealizedMatch, TradePlan
 
 KST = timezone(timedelta(hours=9))
 KIWOOM = {"broker": "kiwoom", "account_alias": "키움 주계좌", "app_key": "good-key", "app_secret": "good-secret"}
@@ -54,6 +54,24 @@ def test_order_detail_shows_fills_and_matched_profit(signed_in):
     assert Decimal(detail["realized_pnl_krw"]) == 7200 and detail["realized"][0]["method"] == "mixed"
     assert signed_in.get(f"/api/orders/{buy}").json()["realized_pnl_krw"] is None
     assert signed_in.get("/api/orders/999999").json()["code"] == "order_not_found"
+
+
+def test_an_automatic_sale_shows_why_it_was_made(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    buy, sell = seed(account)
+    with session_factory()() as db:
+        plan = TradePlan(account_id=account, trade_date=datetime(2026, 11, 3).date(), symbol="005930", name="삼성전자", budget_krw=800000, stop_pct=3, trail_pct=0)
+        db.add(plan)
+        db.flush()
+        db.add(OrderIntent(plan_id=plan.plan_id, account_id=account, purpose="exit", sequence=1, side="sell", symbol="005930", qty=4, limit_price_krw=82000,
+                           status="done", order_id=sell, reason="trail", why="추적 청산, 고점 84,000원 뒤 보호선 82,000원 아래로 내려옴 (돌파 v2)"))
+        db.commit()
+        plan_id = plan.plan_id
+    fills = signed_in.get("/api/fills", params={"start": "2026-11-03", "end": "2026-11-03"}).json()["fills"]
+    assert [f["reason"] for f in fills] == ["추적 청산, 고점 84,000원 뒤 보호선 82,000원 아래로 내려옴 (돌파 v2)", None]
+    detail = signed_in.get(f"/api/orders/{sell}").json()
+    assert detail["reason"].startswith("추적 청산") and detail["plan_id"] == str(plan_id)
+    assert signed_in.get(f"/api/orders/{buy}").json()["reason"] is None
 
 
 def test_dashboard_month_and_week(signed_in):

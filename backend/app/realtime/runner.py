@@ -43,7 +43,7 @@ from ..models import (
 )
 from ..security import decrypt_json
 from ..strategy import common as sb
-from ..trading import executor, planner, sizing
+from ..trading import executor, planner, reasons, sizing
 from ..trading.ticks import floor_price
 from .engine import OrBreakoutEngine, SignalEvent, SymbolBaseline, build_engine
 from .kis_ws import MAX_SYMBOLS, KisWebSocketClient
@@ -189,7 +189,8 @@ def _record_and_dispatch(
                 if st:
                     st.plan_id = plan.plan_id
                 limit_px = floor_price(min(ev.trigger_price * (1.0 + engine.chase_pct / 100.0), ev.quoted_price * 1.003))
-                intent = executor.new_intent(db, plan, "entry", ev.qty, limit_px, expected_price=ev.quoted_price)
+                intent = executor.new_intent(db, plan, "entry", ev.qty, limit_px, expected_price=ev.quoted_price,
+                                             why=reasons.for_entry(db, plan, ev.reason, line=ev.trigger_price))
                 db.commit()
                 if intent:
                     executor.send(db, intent.intent_id)
@@ -229,7 +230,8 @@ def _record_and_dispatch(
                         db.refresh(plan)
                 if plan and plan.state == "holding" and plan.held_qty > 0:
                     sell_px = floor_price(ev.quoted_price * 0.995)
-                    intent = executor.new_intent(db, plan, "exit", plan.held_qty, sell_px, reason=ev.reason, expected_price=ev.quoted_price)
+                    intent = executor.new_intent(db, plan, "exit", plan.held_qty, sell_px, reason=ev.reason, expected_price=ev.quoted_price,
+                                                 why=reasons.for_exit(db, plan, ev.reason, level=ev.trigger_price))
                     db.commit()
                     if intent:
                         executor.send(db, intent.intent_id)

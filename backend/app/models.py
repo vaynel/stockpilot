@@ -707,6 +707,9 @@ class OrderIntent(Base):
     applied_krw: Mapped[Decimal] = mapped_column(Numeric, server_default="0")
     # For an exit: what called for it (stop, trail, time, manual). It becomes the plan's close reason.
     reason: Mapped[str | None] = mapped_column(Text)
+    # Why it was made, as the investor reads it in alerts and the order history. Written once, when the order is decided.
+    # NULL for intents from before this column.
+    why: Mapped[str | None] = mapped_column(Text)
     cancel_requested_at: Mapped[datetime | None] = mapped_column(Time)
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
     sent_at: Mapped[datetime | None] = mapped_column(Time)

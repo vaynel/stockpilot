@@ -35,7 +35,7 @@ from ..models import (
     WatchGroup,
     WatchItem,
 )
-from . import executor, planner, sizing
+from . import executor, planner, reasons, sizing
 from .ticks import floor_price
 
 log = logging.getLogger(__name__)
@@ -123,6 +123,7 @@ def run_opening_exits(db: Session, moment: datetime) -> int:
             sell_limit,
             reason="time",
             expected_price=ref_px,
+            why=reasons.for_exit(db, plan, "auction_open"),
         )
         if not intent:
             continue
@@ -241,7 +242,7 @@ def run_closing_entries(db: Session, feed_, moment: datetime) -> int:
             db.add(plan)
             db.flush()
             executor.event(db, plan, "signal", mode="auction_close", score=round(sc, 4), price=c1519, qty=qty, vscale=round(vscale, 3))
-            intent = executor.new_intent(db, plan, "entry", qty, buy_limit, expected_price=c1519)
+            intent = executor.new_intent(db, plan, "entry", qty, buy_limit, expected_price=c1519, why=reasons.for_entry(db, plan, "auction_close", score=sc))
             db.commit()
             if intent:
                 executor.send(db, intent.intent_id)

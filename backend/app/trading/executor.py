@@ -23,7 +23,7 @@ from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..models import Account, AccountStop, AccountTradingSetting, Fill, Order, OrderIntent, Stock, StrategyAssignment, TradePlan, TradePlanEvent, TradingControl
 from ..security import decrypt_json
-from . import close_stop, sizing
+from . import close_stop, reasons, sizing
 
 OPEN_STATES = ("waiting", "entering", "holding", "exiting")
 # An intent still `sending` after this long was cut off mid-call. It is treated as unknown.
@@ -76,7 +76,36 @@ def tell(db: Session, account: Account, kind: str, plan: TradePlan | None, text:
 def _tell_sent(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) -> None:
     """The request left for the broker. Told once per intent, whatever the answer was and whoever found it."""
     at = (intent.sent_at or now()).astimezone(KST).strftime("%H:%M:%S")
-    tell(db, account, "order_sent", plan, f"{_side(intent)} 주문 전송: {intent.qty}주, 지정가 {int(intent.limit_price_krw):,}원, 전송 {at}", dedupe=f"order_sent:{intent.intent_id}")
+    why = f"\n이유: {intent.why}" if intent.why else ""
+    tell(db, account, "order_sent", plan, f"{_side(intent)} 주문 전송: {intent.qty}주, 지정가 {int(intent.limit_price_krw):,}원, 전송 {at}{why}", dedupe=f"order_sent:{intent.intent_id}")
+
+
+def fill_message(intent: OrderIntent, order: Order, plan: TradePlan, qty: int, amount: Decimal) -> str:
+    """What a fill did, why the order was made and, for a sale, what it earned against the plan's average price.
+
+    Called after the fill is counted into the plan. Fees and taxes are not known yet: the broker reports them later."""
+    price = amount / qty
+    left = max(order.order_qty - order.filled_qty, 0)
+    head = f"{'매수' if intent.purpose == 'entry' else '매도'} {'전량' if left == 0 else '부분'} 체결: {qty}주, {int(round(price)):,}원, 금액 {int(round(amount)):,}원"
+    if left:
+        head += f" (주문 {order.order_qty}주 가운데 {order.filled_qty}주 체결)"
+    lines = [head]
+    if intent.why:
+        lines.append(f"이유: {intent.why}")
+    avg = plan.avg_entry_krw or Decimal(0)
+    if intent.purpose == "entry":
+        stop = f", 손절선 {int(avg * (100 - plan.stop_pct) / 100):,}원" if plan.stop_pct and plan.stop_pct > 0 and avg else ""
+        lines.append(f"보유: {plan.held_qty}주, 평단 {int(round(avg)):,}원{stop}")
+        return "\n".join(lines)
+    if avg:
+        gain = (price - avg) * qty
+        lines.append(f"이번 매도 손익: {int(round(gain)):+,}원 ({(price / avg - 1) * 100:+.2f}%), 평단 {int(round(avg)):,}원 기준, 수수료와 세금 차감 전")
+    if plan.held_qty == 0 and plan.bought_krw:
+        total = plan.sold_krw - plan.bought_krw
+        lines.append(f"계획 전체 손익: {int(round(total)):+,}원 ({total / plan.bought_krw * 100:+.2f}%), 모두 팔아 계획 종료")
+    else:
+        lines.append(f"남은 보유: {plan.held_qty}주")
+    return "\n".join(lines)
 
 
 def stop_account(db: Session, account: Account, stop_type: str, reason: str, said: str) -> None:
@@ -378,10 +407,7 @@ def apply_fills(db: Session, account: Account) -> None:
                 plan.sold_krw += amount
                 plan.held_qty -= delta
             event(db, plan, "filled", purpose=intent.purpose, qty=delta, price=str(round(amount / delta, 2)), held=plan.held_qty)
-            done = f", 계획 손익 {int(plan.sold_krw - plan.bought_krw):+,}원" if intent.purpose == "exit" and plan.held_qty == 0 else ""
-            left = max(order.order_qty - order.filled_qty, 0)
-            tell(db, account, "filled", plan, f"{'매수' if intent.purpose == 'entry' else '매도'} {'전량' if left == 0 else '부분'} 체결: {delta}주, {int(round(amount / delta)):,}원, "
-                                              f"누적 {order.filled_qty}주, 잔량 {left}주, 보유 {plan.held_qty}주{done}")
+            tell(db, account, "filled", plan, fill_message(intent, order, plan, delta, amount))
         finished = order.status in ("filled", "cancelled", "expired") or _left_open(order) == 0
         if finished and order.status != "expired" and order.filled_qty < order.order_qty:
             # The broker no longer holds the rest. This is the confirmation, not the request: `cancel` only asks.
@@ -473,15 +499,19 @@ def cancel(db: Session, intent: OrderIntent) -> bool:
     return True
 
 
-def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None, expected_price: float | None = None) -> OrderIntent | None:
+def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None, expected_price: float | None = None,
+               why: str | None = None) -> OrderIntent | None:
     """Books the seat of a plan's next order. None when the seat is taken: another live order stands for it.
 
     The database decides, so two processes that ask at the same moment get one seat between them.
     `expected_price` is the price the decision saw. The fills are later measured against it.
+    `why` is the reason in words (see reasons.py). Without one the plan's strategy and the exit reason name it.
     """
+    if why is None:
+        why = reasons.for_exit(db, plan, reason or "manual") if purpose == "exit" else (f"매수 신호 ({reasons.strategy_label(db, plan)})" if plan.version_id else "직접 요청한 매수")
     sequence = db.scalar(select(func.coalesce(func.max(OrderIntent.sequence), 0)).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose)) + 1
     intent = OrderIntent(plan_id=plan.plan_id, account_id=plan.account_id, purpose=purpose, sequence=sequence, side="buy" if purpose == "entry" else "sell",
-                         symbol=plan.symbol, qty=qty, limit_price_krw=limit_price, reason=reason, expected_price_krw=expected_price)
+                         symbol=plan.symbol, qty=qty, limit_price_krw=limit_price, reason=reason, expected_price_krw=expected_price, why=why)
     try:
         with db.begin_nested():
             db.add(intent)

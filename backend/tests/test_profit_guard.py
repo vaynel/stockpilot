@@ -86,6 +86,7 @@ def test_watcher_executes_stepped_partial_sell_and_keeps_remaining_shares(desk, 
     out1 = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit"))
     assert plan.state == "exiting" and out1 is not None and out1.qty == 5 and out1.reason == "trail"
     assert plan.profit_guard["steps"][1]["done"] is True and plan.profit_guard["steps"][0]["done"] is False
+    assert out1.why == "수익 보전 2단계, 평단 대비 +3%에 닿은 뒤 +1.5% 선 10,150원 아래로 내려옴, 보유의 50% 매도 (직접 산 주식)"
 
     # 2) Broker fills 5 shares -> plan returns to 'holding' with 5 shares left!
     fill(fake, out1.broker_order_no, 5, 10_140)
