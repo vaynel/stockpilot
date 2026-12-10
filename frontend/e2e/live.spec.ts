@@ -3481,11 +3481,12 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
   const first = combined.locator('tbody tr').first()
   for (const width of [390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 })
+    const head = main.getByRole('heading', { name: '관심종목 조회' })
     const add = main.getByRole('button', { name: '종목 추가' })
     await expect(first).toBeInViewport()
-    const groupBox = (await picker.boundingBox())!
+    const headBox = (await head.boundingBox())!
     const addBox = (await add.boundingBox())!
-    expect(Math.abs(groupBox.y + groupBox.height / 2 - addBox.y - addBox.height / 2)).toBeLessThan(2)
+    expect(Math.abs(headBox.y + headBox.height / 2 - addBox.y - addBox.height / 2)).toBeLessThan(2)
     await expect(main.getByRole('button', { name: /삭제/ })).toHaveCount(0)
     expect(await main.locator('.data-table-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
   }
@@ -3526,11 +3527,12 @@ test('관심종목 목록에서 종목명과 코드로 즉시 검색하고 지�
   })
   await page.goto('/#/watch')
   const main = page.locator('main[data-screen="watch"]')
-  const search = main.getByRole('searchbox', { name: '관심종목 검색' })
+  const search = main.getByRole('searchbox', { name: '종목 검색' })
   const table = main.getByRole('table', { name: '전체 종목' })
+  await expect(main.getByRole('heading', { name: '관심종목 조회' })).toBeVisible()
   await expect(search).toBeVisible()
   await expect(table.locator('tbody tr')).toHaveCount(10)
-  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-search-idle-' + test.info().project.name + '.png', fullPage: true })
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-unified-' + test.info().project.name + '.png', fullPage: true })
   // Name search narrows across pages immediately and shows match count.
   await search.fill('가온')
   await expect(table.locator('tbody tr')).toHaveCount(3)

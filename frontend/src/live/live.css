@@ -361,29 +361,27 @@ dialog.strategy-archive-dialog { width: min(94vw, 560px); max-height: 92vh; over
 .list-head > :is(button, a.button-link) ~ :is(button, a.button-link) { margin-left: 0; }
 .work-form .work-actions, form > .work-actions { justify-content: flex-end; }
 .backtest-submit { justify-items: end; }
-.watch-toolbar, .watch-group-actions, .watch-toolbar-actions { display: flex; align-items: center; gap: 8px; }
-.watch-toolbar { gap: 10px; }
-.watch-toolbar > select { flex: 0 1 15rem; width: 0; min-width: 9.5rem; margin: 0; text-overflow: ellipsis; font-weight: 600; }
-.watch-search { flex: 1 1 13rem; max-width: 20rem; min-width: 9.5rem; }
-.watch-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.watch-search .search-field { margin-top: 0; }
-.watch-search .search-field svg { top: 50%; transform: translateY(-50%); }
-.watch-search .search-field .clear-search { top: 50%; transform: translateY(-50%); }
+.watch-head { margin-bottom: 16px; }
+.watch-group-actions, .watch-toolbar-actions { display: flex; align-items: center; gap: 8px; }
 .watch-toolbar-actions { flex: none; margin-left: auto; }
-.watch-toolbar button, .watch-group-actions button { flex: none; white-space: nowrap; }
+.watch-toolbar-actions button, .watch-group-actions button { flex: none; white-space: nowrap; }
+.watch-group-actions { margin-top: 12px; }
 .watch-group-actions button.danger { margin-left: 0; }
-.watch-toolbar:empty { display: none; }
-.watch-search-summary { margin: 12px 0 8px; }
+.watch-filters { grid-template-columns: minmax(180px, 240px) minmax(200px, 300px) auto; justify-content: start; align-items: end; gap: 12px 16px; }
+.watch-filters select { width: 100%; min-width: 0; text-overflow: ellipsis; font-weight: 500; }
+.watch-filters .watch-search { min-width: 0; }
+.watch-filters .watch-search .search-field svg,
+.watch-filters .watch-search .search-field .clear-search { top: 50%; transform: translateY(-50%); }
+.watch-reset { align-self: end; height: 40px; }
+.watch-search-summary { margin: 20px 0 12px; }
 .watch-panel .status-row:not(:has(button)):has(p:empty) { margin: 0; min-height: 0; }
 @media (max-width: 1024px) {
-  main .watch-toolbar :is(select, button, input[type="search"]), main .watch-group-actions button, main .watch-panel .icon-button { min-height: 44px; }
+  main .watch-head button, main .watch-filters :is(select, input[type="search"]), main .watch-group-actions button, main .watch-panel .icon-button { min-height: 44px; }
   main .watch-panel .icon-button { min-width: 44px; }
 }
 @media (max-width: 680px) {
-  .watch-toolbar { flex-wrap: wrap; gap: 8px; }
-  .watch-toolbar > select { order: 1; flex: 1 1 0; min-width: 0; }
-  .watch-toolbar-actions { order: 1; margin-left: 0; }
-  .watch-search { order: 2; flex: 1 0 100%; max-width: none; min-width: 0; }
+  .watch-filters { grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 10px; }
+  .watch-reset { justify-self: start; height: 36px; }
 }
 /* The strategy list's head is a card of its own above the cards it filters. */
 .strategy-list-head { max-width: none; margin-bottom: 16px; }
@@ -1051,12 +1049,28 @@ main[data-screen="stockReport"] { max-width: 960px; }
   [aria-labelledby="backtest-runs"] .data-table td a { padding-block: 4px; }
 }
 
-.watch-spark { display: inline-block; width: clamp(44px, 6vw, 80px); height: 24px; vertical-align: middle; overflow: visible; }
+.watch-spark { display: inline-block; width: clamp(56px, 6vw, 80px); height: 24px; vertical-align: middle; overflow: visible; }
+.watch-panel .data-table-wrap.grid .data-table { table-layout: fixed; width: 100%; min-width: 0; }
+.watch-panel .data-table-wrap.grid .data-table :is(th, td) { padding-inline: 10px; }
+.watch-panel .data-table-wrap.grid .data-table :is(td.numeric + td, th.numeric + th) { padding-left: 14px; }
 .watch-panel .data-table .numeric { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.watch-panel .data-table thead th:nth-child(2) { width: 110px; }
+.watch-panel .data-table thead th:nth-child(3) { width: 112px; text-align: center; }
+.watch-panel .data-table tbody td:nth-child(3) { text-align: center; }
+.watch-panel .data-table thead th:nth-child(4) { width: 96px; }
+.watch-panel .data-table thead th:nth-child(5) { width: 96px; }
+.watch-panel .data-table thead th:nth-child(6) { width: 108px; }
+.watch-panel .data-table thead th:nth-child(7) { width: 96px; }
+.watch-panel .data-table thead th:nth-child(8) { width: 84px; text-align: center; }
+.watch-panel .data-table tbody td:nth-child(8) { text-align: center; }
+.watch-panel .data-table thead th.end { width: 64px; }
+.watch-panel td.title .cell { display: flex; align-items: baseline; gap: 6px; min-width: 0; overflow: hidden; }
+.watch-panel td.title .text-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.watch-panel td.title small, .watch-panel td.title .badge { flex: none; }
 .watch-panel .cell small.watch-inline-price { display: none; }
 @container (max-width: 760px) {
   .watch-panel .cell small.watch-code { display: none; }
-  .watch-panel .cell small.watch-inline-price { display: inline; }
+  .watch-panel .cell small.watch-inline-price { display: inline; margin-left: 4px; color: var(--secondary); }
   .watch-panel .data-table-wrap.grid .data-table .col-detail { display: none; }
   .watch-panel .data-table-wrap.grid .data-table .title { max-width: 10rem; }
   .watch-panel .data-table-wrap.grid .data-table .title .text-link { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }

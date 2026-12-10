@@ -106,6 +106,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
   }).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const term = query.trim().toLowerCase()
   const visible = term ? items.filter((item) => item.name.toLowerCase().includes(term) || item.symbol.toLowerCase().includes(term)) : items
+  const heldCount = visible.filter((item) => item.held).length
   const destination = current ?? groups?.find(g => g.group_id === destinationId)
   // A message about one group does not stay under another.
   const shownGroup = current?.group_id
@@ -184,32 +185,50 @@ export function Watch({ params }: { params: URLSearchParams }) {
         </section>
       )}
       {groups && (
-        <section className="card watch-panel" aria-label="관심 그룹과 종목">
-          <div className="watch-toolbar">
+        <section className="card watch-panel" aria-labelledby="watch-list-title">
+          <div className="section-head watch-head">
+            <h2 id="watch-list-title">관심종목 조회</h2>
             {groups.length > 0 && (
-              <>
-                <select aria-label="관심 그룹" value={current?.group_id ?? ''} onChange={(e) => (location.hash = open(e.target.value).slice(1))}>
+              <div className="watch-toolbar-actions">
+                <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? '완료' : '편집'}</button>
+                <button type="button" className="primary" disabled={!!current && room <= 0} onClick={() => {
+                  setDestinationId(groups.length === 1 ? groups[0].group_id : '')
+                  setFind('')
+                  setPicked([])
+                  setAddError('')
+                  adder.current?.showModal()
+                }}>종목 추가</button>
+              </div>
+            )}
+          </div>
+          {groups.length > 0 && (
+            <div className="filterbar watch-filters">
+              <label className="watch-group-field">
+                관심 그룹
+                <select value={current?.group_id ?? ''} onChange={(e) => (location.hash = open(e.target.value).slice(1))}>
                   <option value="">전체 ({unique.size})</option>
                   {groups.map((g) => <option key={g.group_id} value={g.group_id}>{g.name} ({g.items.length})</option>)}
                 </select>
-                {items.length > 0 && (
-                  <div className="watch-search">
-                    <SearchField value={query} onSearch={setQuery} label="관심종목 검색" placeholder="종목명 또는 코드 검색" />
-                  </div>
-                )}
-                <div className="watch-toolbar-actions">
-                  <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? '완료' : '편집'}</button>
-                  <button type="button" className="primary" disabled={!!current && room <= 0} onClick={() => {
-                    setDestinationId(groups.length === 1 ? groups[0].group_id : '')
-                    setFind('')
-                    setPicked([])
-                    setAddError('')
-                    adder.current?.showModal()
-                  }}>종목 추가</button>
+              </label>
+              {items.length > 0 && (
+                <div className="watch-search">
+                  <SearchField value={query} onSearch={setQuery} label="종목 검색" placeholder="종목명 또는 코드" />
                 </div>
-              </>
-            )}
-          </div>
+              )}
+              {(current || term) && (
+                <button
+                  type="button"
+                  className="quiet watch-reset"
+                  onClick={() => {
+                    setQuery('')
+                    if (current) location.hash = '#/watch'
+                  }}
+                >
+                  조건 초기화
+                </button>
+              )}
+            </div>
+          )}
           {(editing || !groups.length) && (
             <div className="watch-group-actions">
               <button type="button" onClick={() => {
@@ -247,9 +266,12 @@ export function Watch({ params }: { params: URLSearchParams }) {
               </button>
             )}
           </div>
-          {term && items.length > 0 && (
+          {groups.length > 0 && items.length > 0 && (
             <div className="summary watch-search-summary" role="status" aria-live="polite" aria-atomic="true">
-              <strong>검색 결과 {visible.length}종목</strong> <span>{(current?.name ?? '전체') + ' ' + items.length + '종목 중'}</span>
+              <strong>{term ? '검색 결과 ' + visible.length + '종목' : '관심종목 ' + visible.length + '종목'}</strong>{' '}
+              <span>
+                {term ? (current?.name ?? '전체') + ' ' + items.length + '종목 중' : '보유 중 ' + heldCount + '종목'}
+              </span>
             </div>
           )}
           {!groups.length ? (
