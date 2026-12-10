@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { FilterBar } from './FilterBar'
 import { won } from '../orders'
+import { SearchField } from '../SearchField'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
@@ -62,6 +62,8 @@ const actionNames: Record<string, string> = {
   'report.request': '리포트 만들기',
   'report.delete': '리포트 삭제',
   'strategy.build': '전략 만들기',
+  'strategy.archive': '전략 보관',
+  'strategy.restore': '전략 복원',
   'strategy.delete': '전략 삭제',
   'factor.register': '팩터 등록',
   'factor.remove': '팩터 삭제',
@@ -91,7 +93,12 @@ const fieldNames: Record<string, string> = {
   viewer: '조회 전용 계정',
   masked_key: '앱 키의 끝자리',
   environment: '실전과 모의 구분',
+  archive_reason: '보관 사유',
+  symbol: '종목 코드',
+  week: '대상 주',
 }
+const reportKinds: Record<string, string> = { stock: '종목 분석', weekly: '주간 리포트', portfolio: '포트폴리오 분석' }
+const fieldLabel = (action: string, field: string) => (action.startsWith('report.') && field === 'kind' ? '리포트 종류' : (fieldNames[field] ?? field))
 const reasonNames: Record<string, string> = {
   authentication_failed: '아이디 또는 비밀번호가 맞지 않음',
   broker_auth_failed: '증권사가 키를 받아들이지 않음',
@@ -103,13 +110,14 @@ const reasonNames: Record<string, string> = {
 const same = (pair: [unknown, unknown]) => JSON.stringify(pair[0]) === JSON.stringify(pair[1])
 // Saving new limits leaves the switch where it was. That record is a change of limits, not a switching on or off.
 const actionOf = (e: AuditEvent) => (e.action.startsWith('trading.account_') && e.changes.auto_enabled && same(e.changes.auto_enabled) ? '계좌 한도 변경' : (actionNames[e.action] ?? e.action))
-function valueText(field: string, value: unknown): string {
+function valueText(field: string, value: unknown, action = ''): string {
   if (value === null || value === undefined || value === '') return '없음'
   if (typeof value === 'boolean') return field === 'halted' ? (value ? '정지' : '주문 가능') : value ? '켜짐' : '꺼짐'
   if (Array.isArray(value)) return value.map((v) => kindNames[String(v)]?.[0] ?? String(v)).join(', ') || '없음'
   if (field.endsWith('_krw')) return won(Number(value))
   if (field === 'broker') return { kis: '한국투자증권', kiwoom: '키움증권' }[String(value)] ?? String(value)
   if (field === 'environment') return { real: '실전', paper: '모의' }[String(value)] ?? String(value)
+  if (action.startsWith('report.') && field === 'kind') return reportKinds[String(value)] ?? String(value)
   return String(value)
 }
 function summary(e: AuditEvent) {
@@ -117,7 +125,7 @@ function summary(e: AuditEvent) {
   const fields = Object.keys(e.changes).filter((field) => !same(e.changes[field]))
   if (!fields.length) return e.reason_code ? (reasonNames[e.reason_code] ?? e.reason_code) : ''
   const [before, after] = e.changes[fields[0]]
-  return (fieldNames[fields[0]] ?? fields[0]) + ': ' + valueText(fields[0], before) + ' → ' + valueText(fields[0], after) + (fields.length > 1 ? ' 외 ' + (fields.length - 1) + '건' : '')
+  return fieldLabel(e.action, fields[0]) + ': ' + valueText(fields[0], before, e.action) + ' → ' + valueText(fields[0], after, e.action) + (fields.length > 1 ? ' 외 ' + (fields.length - 1) + '건' : '')
 }
 const outcome = (e: AuditEvent) => <Badge tone={e.outcome === 'succeeded' ? 'ok' : 'bad'}>{e.outcome === 'succeeded' ? '성공' : '실패'}</Badge>
 const accountOf = (e: AuditEvent) => (e.account_id ? (e.account_alias ?? '삭제한 계좌') : '')
@@ -125,11 +133,14 @@ const accountOf = (e: AuditEvent) => (e.account_id ? (e.account_alias ?? '삭제
 // What the investor changed and when: switches, limits, assignments, account connections, channels and logins.
 function AuditList({ params }: { params: URLSearchParams }) {
   const group = params.get('kind') ?? ''
+  const [draftKind, setDraftKind] = useState(group)
+  const [words, setWords] = useState('')
   const [events, setEvents] = useState<AuditEvent[] | null>(null)
   const [next, setNext] = useState<string | null>(null)
   const [groups, setGroups] = useState<string[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  useEffect(() => setDraftKind(group), [group])
   const read = (before?: string) => {
     const query = new URLSearchParams()
     if (group) query.set('group', group)
@@ -157,25 +168,86 @@ function AuditList({ params }: { params: URLSearchParams }) {
     setEvents(null)
     read()
   }, [group])
+  function applyKind(kind: string) {
+    const query = new URLSearchParams(params)
+    if (kind) query.set('kind', kind)
+    else query.delete('kind')
+    location.replace('#/audit' + (query.size ? '?' + query : ''))
+  }
+  const dirty = draftKind !== group
+  const options: [string, string][] = [['', '전체'], ...(groups.length ? groups : Object.keys(groupNames)).map((g): [string, string] => [g, groupNames[g] ?? g])]
+  const term = words.trim().toLowerCase()
+  const visible = (events ?? []).filter((e) => {
+    if (!term) return true
+    const text = [stamp(e.occurred_at), actionOf(e), e.actor, e.outcome === 'succeeded' ? '성공' : '실패', accountOf(e), summary(e)].join(' ').toLowerCase()
+    return text.includes(term)
+  })
   return (
     <Frame screen="audit" title="감사 로그" params={params} caption="">
       <section className="card" aria-labelledby="audit-title">
-        <FilterBar
-          title="기록 조회"
-          label="기록 종류"
-          value={group}
-          options={[['', '전체'], ...(groups.length ? groups : Object.keys(groupNames)).map((g): [string, string] => [g, groupNames[g] ?? g])]}
-          onApply={(kind) => {
-            const query = new URLSearchParams(params)
-            if (kind) query.set('kind', kind)
-            else query.delete('kind')
-            location.replace('#/audit' + (query.size ? '?' + query : ''))
-          }}
-        />
-        <div className="list-head">
-          <h2 id="audit-title">변경 기록</h2>
-          {events && <small role="status">{events.length + '건' + (next ? ' 이상' : '')}</small>}
+        <div className="section-head">
+          <h2 id="audit-title">기록 조회</h2>
+          <div className="query-actions">
+            {dirty && (
+              <button type="button" className="quiet" onClick={() => setDraftKind(group)}>
+                변경 취소
+              </button>
+            )}
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => {
+                setWords('')
+                setDraftKind('')
+                if (group) applyKind('')
+              }}
+            >
+              조건 초기화
+            </button>
+          </div>
         </div>
+        <form
+          className="filter-form"
+          aria-label="기록 조회"
+          onSubmit={(event) => {
+            event.preventDefault()
+            applyKind(draftKind)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !event.nativeEvent.isComposing) setDraftKind(group)
+          }}
+        >
+          <div className="filterbar one-filter with-search">
+            <SearchField value={words} onSearch={setWords} label="기록 검색" placeholder="작업, 수행자, 계좌, 내용" />
+            <label>
+              기록 종류
+              <select value={draftKind} onChange={(event) => setDraftKind(event.target.value)}>
+                {options.map(([key, name]) => (
+                  <option key={key} value={key}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className="primary">
+              조회
+            </button>
+          </div>
+          <p className="query-hint" role="status">
+            {dirty ? '조회를 누르면 반영됩니다.' : ''}
+          </p>
+        </form>
+        {events && !error && (
+          <div className="summary" role="status" aria-live="polite" aria-atomic="true">
+            <strong>기록 {visible.length + '건' + (!term && next ? ' 이상' : '')}</strong>
+            {term && (
+              <>
+                {' '}
+                <span>불러온 {events.length}건 중</span>
+              </>
+            )}
+          </div>
+        )}
         {error && (
           <div className="empty-state">
             <p role="alert">{error}</p>
@@ -184,19 +256,24 @@ function AuditList({ params }: { params: URLSearchParams }) {
             </button>
           </div>
         )}
-        {events && !events.length && !error && (
+        {events && !visible.length && !error && (
           <div className="empty-state">
-            <p>{group ? '이 종류의 기록이 없습니다.' : '기록이 없습니다.'}</p>
+            <p>{term ? '검색어에 맞는 기록이 없습니다.' : group ? '이 종류의 기록이 없습니다.' : '기록이 없습니다.'}</p>
+            {term && (
+              <button type="button" onClick={() => setWords('')}>
+                검색어 지우기
+              </button>
+            )}
           </div>
         )}
-        {events && events.length > 0 && (
+        {events && visible.length > 0 && (
           <>
             <DataTable
               grid
               label="감사 로그"
               title={1}
               columns={[{ label: '발생 일시' }, { label: '작업' }, { label: '수행자' }, { label: '결과' }, { label: '계좌', detail: true }, { label: '내용', detail: true, wide: true }]}
-              rows={events.map((e) => {
+              rows={visible.map((e) => {
                 const href = onward('audit', 'auditDetails', params, { event: e.audit_id })
                 return {
                   key: e.audit_id,
@@ -288,7 +365,7 @@ function AuditRecord({ params }: { params: URLSearchParams }) {
               grid
               label="변경 전후 값"
               columns={[{ label: '항목' }, { label: '변경 전' }, { label: '변경 후' }]}
-              rows={fields.map((field) => ({ key: field, cells: [fieldNames[field] ?? field, valueText(field, entry.changes[field][0]), same(entry.changes[field]) ? valueText(field, entry.changes[field][1]) : <strong>{valueText(field, entry.changes[field][1])}</strong>] }))}
+              rows={fields.map((field) => ({ key: field, cells: [fieldLabel(entry.action, field), valueText(field, entry.changes[field][0], entry.action), same(entry.changes[field]) ? valueText(field, entry.changes[field][1], entry.action) : <strong>{valueText(field, entry.changes[field][1], entry.action)}</strong>] }))}
             />
           ) : (
             <p className="muted">이 작업은 바꾼 값이 없습니다.</p>
