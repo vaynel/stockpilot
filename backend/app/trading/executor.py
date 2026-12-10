@@ -19,9 +19,10 @@ from sqlalchemy.orm import Session
 
 from .. import brokers, notify, sync
 from ..auth import now
+from ..backtest import service as bt_service
 from ..brokers import BrokerError
 from ..brokers.base import KST
-from ..models import Account, AccountStop, AccountTradingSetting, Fill, Order, OrderIntent, Stock, StrategyAssignment, TradePlan, TradePlanEvent, TradingControl
+from ..models import Account, AccountStop, AccountTradingSetting, DaytradeConfig, Fill, Order, OrderIntent, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanEvent, TradingControl
 from ..security import decrypt_json
 from . import close_stop, reasons, sizing
 
@@ -143,6 +144,30 @@ def day_pnl(db: Session, account_id: int) -> Decimal:
     return total
 
 
+def _is_ws_daytrade(db: Session, version_id: int) -> bool:
+    ver = db.get(StrategyVersion, version_id)
+    strat = db.get(Strategy, ver.strategy_id) if ver else None
+    mod = bt_service.STRATEGIES.get(strat.key) if strat else None
+    return bool(mod and getattr(mod, "EXECUTION_MODE", "") == "ws_daytrade")
+
+
+def _limit_check(db: Session, plan: TradePlan, amount: Decimal, *, where, max_positions: int, budget_krw: Decimal) -> tuple[str, str] | None:
+    """Checks max_positions and budget_krw against other working plans matching `where`."""
+    # A plan whose buy is on its way or in doubt is working too: its seat is taken.
+    taken = select(OrderIntent.plan_id).where(OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown")))
+    others = db.scalars(select(TradePlan).where(*where, TradePlan.plan_id != plan.plan_id,
+                                                or_(TradePlan.state.in_(("entering", "holding", "exiting")), TradePlan.plan_id.in_(taken)))).all()
+    if len(others) >= max_positions:
+        return "hold", "max_positions"
+    # Money already working: what the open plans hold at cost, and what their entry orders may still buy.
+    pending = db.scalar(select(func.coalesce(func.sum(OrderIntent.limit_price_krw * (OrderIntent.qty - OrderIntent.applied_qty)), 0)).where(
+        OrderIntent.plan_id.in_([p.plan_id for p in others] or [0]), OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown", "accepted"))))
+    used = sum(((p.avg_entry_krw or 0) * p.held_qty for p in others), Decimal(0)) + pending
+    if used + amount > budget_krw:
+        return "hold", "over_budget"
+    return None
+
+
 def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) -> tuple[str, str] | None:
     """The checks right before an order leaves. Returns None to send, or (action, reason).
 
@@ -150,6 +175,7 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
     ends the plan: the reason will not go away.
     """
     entry = intent.purpose == "entry"
+    daytrade_cfg = None
     if entry:
         if plan.state != "waiting":
             return "drop", "plan_closed"
@@ -157,8 +183,17 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
             return "close", "entry_expired"
         if plan.version_id and intent.created_at < now() - ENTRY_LIFE:
             return "drop", "entry_expired"
-        if plan.assignment_id and not db.get(StrategyAssignment, plan.assignment_id, populate_existing=True).enabled:
-            return "drop", "assignment_off"
+        if plan.assignment_id:
+            if not db.get(StrategyAssignment, plan.assignment_id, populate_existing=True).enabled:
+                return "drop", "assignment_off"
+        elif plan.version_id:
+            cfg = db.scalar(select(DaytradeConfig).where(DaytradeConfig.user_id == account.user_id).limit(1))
+            if cfg and cfg.account_id == account.account_id and cfg.version_id == plan.version_id:
+                if not cfg.enabled or cfg.mode != "live":
+                    return "drop", "assignment_off"
+                daytrade_cfg = cfg
+            elif _is_ws_daytrade(db, plan.version_id):
+                return "drop", "assignment_off"
     if intent.reason == close_stop.REASON:
         verdict = close_stop.send_check(db, plan, intent, now())
         if verdict:
@@ -198,18 +233,27 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
             return "hold", "no_buying_power"
         if plan.assignment_id:
             assignment = db.get(StrategyAssignment, plan.assignment_id)
-            # A plan whose buy is on its way or in doubt is working too: its seat is taken.
-            taken = select(OrderIntent.plan_id).where(OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown")))
-            others = db.scalars(select(TradePlan).where(TradePlan.assignment_id == plan.assignment_id, TradePlan.plan_id != plan.plan_id,
-                                                        or_(TradePlan.state.in_(("entering", "holding", "exiting")), TradePlan.plan_id.in_(taken)))).all()
-            if len(others) >= assignment.max_positions:
-                return "hold", "max_positions"
-            # Money already working: what the open plans hold at cost, and what their entry orders may still buy.
-            pending = db.scalar(select(func.coalesce(func.sum(OrderIntent.limit_price_krw * (OrderIntent.qty - OrderIntent.applied_qty)), 0)).where(
-                OrderIntent.plan_id.in_([p.plan_id for p in others] or [0]), OrderIntent.purpose == "entry", OrderIntent.status.in_(("sending", "unknown", "accepted"))))
-            used = sum(((p.avg_entry_krw or 0) * p.held_qty for p in others), Decimal(0)) + pending
-            if used + amount > sizing.budget(db, assignment):
-                return "hold", "over_budget"
+            limit_hit = _limit_check(
+                db, plan, amount,
+                where=(TradePlan.assignment_id == plan.assignment_id,),
+                max_positions=assignment.max_positions,
+                budget_krw=sizing.budget(db, assignment),
+            )
+            if limit_hit:
+                return limit_hit
+        elif daytrade_cfg:
+            limit_hit = _limit_check(
+                db, plan, amount,
+                where=(
+                    TradePlan.account_id == account.account_id,
+                    TradePlan.assignment_id.is_(None),
+                    TradePlan.version_id == plan.version_id,
+                ),
+                max_positions=daytrade_cfg.max_positions,
+                budget_krw=daytrade_cfg.budget_krw,
+            )
+            if limit_hit:
+                return limit_hit
     else:
         # A plan sells what it bought and no more, and no more than the broker says can be sold.
         selling = db.scalar(select(func.coalesce(func.sum(OrderIntent.qty - OrderIntent.applied_qty), 0)).where(

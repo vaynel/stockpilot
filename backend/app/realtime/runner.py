@@ -169,58 +169,74 @@ def _record_and_dispatch(
         if mode == "live" and ev.kind in ("entry", "exit"):
             st = engine.states.get(ev.symbol)
             if ev.kind == "entry":
-                plan = TradePlan(
-                    account_id=spec.account_id,
-                    assignment_id=spec.assignment_id,
-                    version_id=spec.version_id,
-                    trade_date=trade_date,
-                    symbol=ev.symbol,
-                    name=ev.name,
-                    budget_krw=Decimal(str(round(spec.budget_krw / max(1, spec.max_positions)))),
-                    stop_pct=Decimal(str(round(ev.stop_pct, 3))),
-                    trail_pct=Decimal(str(round(ev.trail_pct, 3))),
-                    exit_time=str(spec.params.get("exit_time", "15:20")),
-                    hold_days=0,
-                    line_price_krw=Decimal(str(ev.trigger_price)),
-                    chase_limit_krw=Decimal(str(floor_price(ev.trigger_price * (1.0 + engine.chase_pct / 100.0)))),
-                )
-                db.add(plan)
-                db.flush()
-                if st:
-                    st.plan_id = plan.plan_id
-                limit_px = floor_price(min(ev.trigger_price * (1.0 + engine.chase_pct / 100.0), ev.quoted_price * 1.003))
-                intent = executor.new_intent(db, plan, "entry", ev.qty, limit_px, expected_price=ev.quoted_price,
-                                             why=reasons.for_entry(db, plan, ev.reason, line=ev.trigger_price))
-                db.commit()
-                if intent:
-                    executor.send(db, intent.intent_id)
-                    db.expire_all()
-                    checked = db.get(type(intent), intent.intent_id)
-                    if checked and checked.status not in ("accepted", "done", "sending", "unknown"):
-                        # Order was held or rejected by executor.gate/broker: free the in-memory slot cleanly.
-                        if st:
-                            st.state = "skipped"
-                            st.skip_reason = checked.hold_reason or checked.status
-                            st.qty = 0
-                            st.entry_price = None
-                            st.stop_price = None
-                            st.trail_price = None
-                            st.plan_id = None
-                        event_kind = "skip"
-                        event_reason = checked.hold_reason or checked.status
-                        event_qty = 0
-                        fill_px = None
-                else:
+                ver = db.get(StrategyVersion, spec.version_id)
+                strat = db.get(Strategy, ver.strategy_id) if ver else None
+                if not ver or ver.status != "passed" or not strat or strat.archived_at is not None:
                     if st:
                         st.state = "skipped"
-                        st.skip_reason = "duplicate_plan"
+                        st.skip_reason = "version_not_passed"
                         st.qty = 0
                         st.entry_price = None
+                        st.stop_price = None
+                        st.trail_price = None
                         st.plan_id = None
                     event_kind = "skip"
-                    event_reason = "duplicate_plan"
+                    event_reason = "version_not_passed"
                     event_qty = 0
                     fill_px = None
+                else:
+                    plan = TradePlan(
+                        account_id=spec.account_id,
+                        assignment_id=spec.assignment_id,
+                        version_id=spec.version_id,
+                        trade_date=trade_date,
+                        symbol=ev.symbol,
+                        name=ev.name,
+                        budget_krw=Decimal(str(round(spec.budget_krw / max(1, spec.max_positions)))),
+                        stop_pct=Decimal(str(round(ev.stop_pct, 3))),
+                        trail_pct=Decimal(str(round(ev.trail_pct, 3))),
+                        exit_time=str(spec.params.get("exit_time", "15:20")),
+                        hold_days=0,
+                        line_price_krw=Decimal(str(ev.trigger_price)),
+                        chase_limit_krw=Decimal(str(floor_price(ev.trigger_price * (1.0 + engine.chase_pct / 100.0)))),
+                    )
+                    db.add(plan)
+                    db.flush()
+                    if st:
+                        st.plan_id = plan.plan_id
+                    limit_px = floor_price(min(ev.trigger_price * (1.0 + engine.chase_pct / 100.0), ev.quoted_price * 1.003))
+                    intent = executor.new_intent(db, plan, "entry", ev.qty, limit_px, expected_price=ev.quoted_price,
+                                                 why=reasons.for_entry(db, plan, ev.reason, line=ev.trigger_price))
+                    db.commit()
+                    if intent:
+                        executor.send(db, intent.intent_id)
+                        db.expire_all()
+                        checked = db.get(type(intent), intent.intent_id)
+                        if checked and checked.status not in ("accepted", "done", "sending", "unknown"):
+                            # Order was held or rejected by executor.gate/broker: free the in-memory slot cleanly.
+                            if st:
+                                st.state = "skipped"
+                                st.skip_reason = checked.hold_reason or checked.status
+                                st.qty = 0
+                                st.entry_price = None
+                                st.stop_price = None
+                                st.trail_price = None
+                                st.plan_id = None
+                            event_kind = "skip"
+                            event_reason = checked.hold_reason or checked.status
+                            event_qty = 0
+                            fill_px = None
+                    else:
+                        if st:
+                            st.state = "skipped"
+                            st.skip_reason = "duplicate_plan"
+                            st.qty = 0
+                            st.entry_price = None
+                            st.plan_id = None
+                        event_kind = "skip"
+                        event_reason = "duplicate_plan"
+                        event_qty = 0
+                        fill_px = None
             elif ev.kind == "exit" and st and st.plan_id:
                 plan = db.get(TradePlan, st.plan_id)
                 if plan and (plan.state == "entering" or plan.held_qty == 0):
@@ -278,9 +294,13 @@ def _load_active_setup() -> tuple[DaytradeConfig | None, Account | None, list[Ac
 
         specs: list[ActiveAssignmentSpec] = []
         ws_account: Account | None = None
+        has_ws_assignment = False
         for assign, ver, strat, acct in rows:
             mod = bt_service.STRATEGIES.get(strat.key)
             if not mod or getattr(mod, "EXECUTION_MODE", "") != "ws_daytrade":
+                continue
+            has_ws_assignment = True
+            if ver.status != "passed" or strat.archived_at is not None:
                 continue
             if not assign.watch_group_id:
                 continue
@@ -306,12 +326,23 @@ def _load_active_setup() -> tuple[DaytradeConfig | None, Account | None, list[Ac
             )
 
         # Fallback to single legacy DaytradeConfig fields only if no ws_daytrade assignment exists yet.
-        if not specs and cfg.account_id and cfg.version_id and cfg.watch_group_id:
+        if not has_ws_assignment and cfg.account_id and cfg.version_id and cfg.watch_group_id:
             ver = db.get(StrategyVersion, cfg.version_id)
             strat = db.get(Strategy, ver.strategy_id) if ver else None
             acct = db.get(Account, cfg.account_id)
+            mod = bt_service.STRATEGIES.get(strat.key) if strat else None
             syms = list(db.scalars(select(WatchItem.symbol).where(WatchItem.group_id == cfg.watch_group_id).order_by(WatchItem.symbol)))
-            if ver and strat and acct and syms:
+            if (
+                ver
+                and strat
+                and acct
+                and acct.user_id == cfg.user_id
+                and strat.owner_user_id in (None, cfg.user_id)
+                and mod
+                and getattr(mod, "EXECUTION_MODE", "") == "ws_daytrade"
+                and (cfg.mode != "live" or (ver.status == "passed" and strat.archived_at is None))
+                and syms
+            ):
                 if acct.broker == "kis" and acct.connection_status == "connected" and acct.credential:
                     _ = acct.credential
                     ws_account = acct
