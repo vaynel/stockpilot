@@ -2704,6 +2704,12 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   await expect(report.getByRole('button', { name: '상세 지표', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(report.getByRole('heading', { name: /실적과 가치/ })).toBeVisible()
   await expect(report.locator('.stock-verdict')).toHaveText(body.conclusion)
+  // The indicators read in one table, each on one line. A cloud without its band is left out, not written as a blank.
+  const tech = report.getByRole('table', { name: '기술 지표 요약' })
+  await expect(tech.locator('tbody tr')).toHaveText(['지표이동평균 배열현재정배열판정오르는 추세', '지표RSI 14일현재85.5판정과열', '지표MACD 차이현재+512원판정시그널 위'])
+  await expect(report.locator('.tech-table')).not.toContainText('undefined')
+  for (const cell of await tech.locator('td span[title]').all()) expect(await cell.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth + 1)).toBe(true)
+  await expect(report.locator('.tech-table .grid-pagination')).toHaveCount(0)
   await report.getByRole('button', { name: '분석 본문', exact: true }).click()
   await expect(report.locator('.sr-head dd')).toHaveText(['이동평균 정배열, 외국인 6일 연속 순매수', 'RSI 85.5 과열'])
   await expect(report.locator('.sr-states .badge')).toHaveText(['투자주의'])

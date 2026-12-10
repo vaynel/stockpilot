@@ -56,10 +56,18 @@ interface StockFacts {
     series?: { date: string; stock: number; index: number }[]
   } | null
   technical?: {
-    order?: string | null
-    cloud?: { position: string; top_krw: number; bottom_krw: number; ahead: string; ahead_days: number; series: CloudPoint[] } | null
-    rsi?: { value: number; high: number; low: number; zone: string; series: { date: string; value: number | null }[] } | null
-    macd?: { value_krw: number; signal_krw: number; above: boolean; series: { date: string; macd: number | null; signal: number | null; hist: number | null }[] } | null
+    order?: 'rising' | 'falling' | 'mixed' | null
+    cloud?: { position: 'above' | 'below' | 'inside'; top_krw: number; bottom_krw: number; gap_pct?: number | null; ahead: 'rising' | 'falling'; ahead_days: number; series: CloudPoint[] } | null
+    rsi?: { value: number; high: number; low: number; zone: string; before5?: number | null; series: { date: string; value: number | null }[] } | null
+    macd?: {
+      value_krw: number
+      signal_krw: number
+      hist_krw?: number
+      above: boolean
+      cross?: { kind: 'golden' | 'dead'; days_ago: number } | null
+      series: { date: string; macd: number | null; signal: number | null; hist: number | null }[]
+    } | null
+    levels?: { above: Level | null; below: Level | null }
   } | null
   intraday?: {
     date: string
@@ -140,6 +148,53 @@ const brief = (c: Check, index: string) =>
       ? '종가가 ' + won(Math.round(c.threshold_krw ?? 0)) + ' 위'
       : '수익률이 ' + index + '보다 높음'
 const tone = (value: number | null | undefined) => (value ? (value > 0 ? 'buy' : 'sell') : undefined)
+
+interface Level {
+  name: string
+  price_krw: number
+  gap_pct: number
+}
+type Averages = Partial<Record<'ma5' | 'ma20' | 'ma60' | 'ma120', { value_krw: number; gap_pct: number; above: boolean } | null>>
+
+// One row per indicator: what it is now and how it reads. A verdict longer than the row is cut and kept whole on hover.
+function TechTable({ tech, averages }: { tech: NonNullable<StockFacts['technical']>; averages?: Averages | null }) {
+  const verdict = (text: string) => <span title={text}>{text}</span>
+  const orders = { rising: ['정배열', '오르는 추세'], falling: ['역배열', '내리는 추세'], mixed: ['엇갈림', '방향 없음'] } as const
+  const rows: { key: string; cells: ReactNode[] }[] = []
+  if (tech.order) rows.push({ key: 'order', cells: [<span title="5, 20, 60, 120일선의 순서">이동평균 배열</span>, orders[tech.order][0], verdict(orders[tech.order][1])] })
+  // The 120-day line is read in the order above and as the nearest price: ten rows would bring a pager.
+  for (const days of [20, 60] as const) {
+    const line = averages?.[('ma' + days) as 'ma20']
+    if (line) rows.push({ key: 'ma' + days, cells: [days + '일선', won(Math.round(line.value_krw)), verdict('종가 ' + Math.abs(line.gap_pct).toFixed(1) + '% ' + (line.above ? '위' : '아래'))] })
+  }
+  // An older report keeps only the cloud's series: the rows need its place and band.
+  if (tech.cloud?.position && tech.cloud.top_krw != null) {
+    const where = { above: '구름 위', below: '구름 아래', inside: '구름 안' }[tech.cloud.position]
+    const gap = tech.cloud.position !== 'inside' && tech.cloud.gap_pct != null ? ' ' + Math.abs(tech.cloud.gap_pct).toFixed(1) + '%' : ''
+    rows.push({ key: 'cloud', cells: ['일목 구름', won(Math.round(tech.cloud.bottom_krw)).replace('원', '') + '~' + won(Math.round(tech.cloud.top_krw)), verdict('종가 ' + where + gap)] })
+    rows.push({ key: 'ahead', cells: [tech.cloud.ahead_days + '일 뒤 구름', tech.cloud.ahead === 'rising' ? '양운' : '음운', verdict(tech.cloud.ahead === 'rising' ? '오르는 구름' : '내리는 구름')] })
+  }
+  if (tech.rsi) {
+    const zone = tech.rsi.value >= tech.rsi.high ? '과열' : tech.rsi.value <= tech.rsi.low ? '침체' : '중립'
+    rows.push({ key: 'rsi', cells: ['RSI 14일', tech.rsi.value.toFixed(1), verdict(zone + (tech.rsi.before5 != null ? ', 5일 전 ' + tech.rsi.before5.toFixed(1) : ''))] })
+  }
+  if (tech.macd) {
+    const hist = tech.macd.hist_krw ?? tech.macd.value_krw - tech.macd.signal_krw
+    const cross = tech.macd.cross ? (tech.macd.cross.kind === 'golden' ? '골든크로스 ' : '데드크로스 ') + (tech.macd.cross.days_ago ? tech.macd.cross.days_ago + '일 전' : '오늘') : '시그널 ' + ((tech.macd.above ?? hist > 0) ? '위' : '아래')
+    rows.push({ key: 'macd', cells: ['MACD 차이', <span className={tone(hist)}>{(hist > 0 ? '+' : '') + won(Math.round(hist))}</span>, verdict(cross)] })
+  }
+  for (const [key, label] of [['above', '바로 위 가격'], ['below', '바로 아래 가격']] as const) {
+    const level = tech.levels?.[key]
+    if (level) rows.push({ key, cells: [label, won(Math.round(level.price_krw)), verdict(level.name + ', ' + signedPct(level.gap_pct))] })
+  }
+  if (!rows.length) return null
+  return (
+    <div className="pr-block tech-table">
+      <h3 className="pr-sub">기술 지표 요약</h3>
+      <DataTable compact grid label="기술 지표 요약" columns={[{ label: '지표' }, { label: '현재', numeric: true }, { label: '판정' }]} rows={rows} />
+    </div>
+  )
+}
 const signedWon = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + won(Math.abs(Math.round(value)))
 const signedQty = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR') + '주'
 const signedMkrw = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toLocaleString('ko-KR')
@@ -350,6 +405,8 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
         {price ? (
           <>
             <Prose lines={trendProse} />
+
+            {tech && <TechTable tech={tech} averages={price.averages as Averages | undefined} />}
 
             <div className="pr-block">
               <h3 className="pr-sub">기간별 수익률</h3>
