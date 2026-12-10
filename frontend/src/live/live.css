@@ -357,8 +357,11 @@ dialog.strategy-archive-dialog { width: min(94vw, 560px); max-height: 92vh; over
   .filterbar.with-search > :first-child { grid-column: 1 / -1; }
 }
 /* Card-header actions sit at the right end, including the global halt button so its position never jumps across states. */
-.list-head > :is(button, a.button-link) { order: 9; margin-left: auto; }
+.list-head > :is(button, a.button-link, .list-head-actions) { order: 9; margin-left: auto; }
 .list-head > :is(button, a.button-link) ~ :is(button, a.button-link) { margin-left: 0; }
+.list-head-actions { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.list-head-actions > button { height: 40px; min-height: 40px; padding-inline: 16px; white-space: nowrap; }
+@media (max-width: 620px) { .list-head-actions > button { height: 44px; min-height: 44px; padding-inline: 12px; } }
 .work-form .work-actions, form > .work-actions { justify-content: flex-end; }
 .backtest-submit { justify-items: end; }
 .watch-head { margin-bottom: 16px; }

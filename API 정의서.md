@@ -6,9 +6,9 @@
 | --- | --- |
 | 문서 버전 | 2.4 |
 | 작성일 | 2026-12-10 |
-| 기준 커밋 | `5d80e63` |
+| 기준 커밋 | `45bdbe7` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 121개 |
+| 경로의 수 | 122개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출과 서버 안의 연동은 [아키텍처의 내부와 외부 연동](<아키텍처.md#내부와-외부-연동>)에 있다. 설계 때 정했지만 만들지 않은 화면 API는 [TODO](<TODO.md#만들지-않은-화면-api>)에 있다.
@@ -179,6 +179,7 @@
 | DELETE | [`/api/notifications/channels/{channel_id}`](#delete-apinotificationschannelschannel_id) | 채널을 지운다 |
 | POST | [`/api/notifications/channels/{channel_id}/test`](#post-apinotificationschannelschannel_idtest) | 지금 시험 글을 한 번 보낸다 |
 | POST | [`/api/notifications/{notification_id}/deliveries`](#post-apinotificationsnotification_iddeliveries) | 전송에 실패한 알림 한 건을 지금 다시 보낸다 |
+| POST | [`/api/notifications/daily-briefing`](#post-apinotificationsdaily-briefing) | 오늘 실행 중인 전략과 진행 현황 브리핑을 지금 알림 채널로 보낸다 |
 | GET | [`/api/settings/goal`](#get-apisettingsgoal) | 주간 목표 수익률이다 |
 | PUT | [`/api/settings/goal`](#put-apisettingsgoal) | 주간 목표 수익률을 정한다 |
 | GET | [`/api/settings/entry-filters`](#get-apisettingsentry-filters) | 자동매매가 매매 계획을 만들지 않을 조건이다 |
@@ -1681,6 +1682,16 @@
 - `failed` 상태의 알림만 다시 보낸다. 그 종류를 받는 켜진 채널이 없으면 `409 no_channel_for_kind`다.
 - 메시지만 다시 간다. 주문, 체결, 원장은 바뀌지 않는다.
 - 한 채널에라도 닿으면 `sent`가 된다. 모두 실패하면 `502 notification_failed`이고 알림은 `failed`로 남는다.
+
+### POST /api/notifications/daily-briefing
+
+오늘 실행 중인 전략과 진행 현황 브리핑을 지금 알림 채널로 보낸다.
+
+- **응답** `200` (성공): `notification_id`, `sent_channels`, `text`
+- **오류**: `409 no_active_channel`, `502 notification_failed`
+- `daily_briefing`을 구독한 켜진 채널로 보낸다. 구독한 채널이 아직 없으면 켜진 모든 채널로 보낸다.
+- 켜진 채널이 하나도 없으면 `409 no_active_channel`이다. 모든 채널 전송이 실패하면 `502 notification_failed`다.
+- 정기 브리핑은 거래일 장 시작(09:10)과 장 마감(15:35)에 `daily_briefing`을 구독한 채널로 자동 전송된다. 알림은 주문을 내지 않는다.
 
 ## 설정
 

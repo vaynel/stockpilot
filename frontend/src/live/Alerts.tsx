@@ -38,6 +38,7 @@ export const kindNames: Record<string, [string, string]> = {
   filled: ['체결', '자동 주문이 체결될 때마다. 부분 체결과 전량 체결을 나눠 적고, 청산이 끝나면 계획의 손익을 함께 보냅니다'],
   order_cancelled: ['주문 취소', '증권사에서 잔량 취소가 확정됐을 때. 취소된 수량과 이미 체결된 수량을 보냅니다'],
   account_stopped: ['계좌 자동 중지', '하루 손실 한도에 닿았거나 주문이 3회 연속 거절됐을 때'],
+  daily_briefing: ['오늘의 전략 브리핑', '거래일 장 시작(09:10)과 장 마감(15:35)에 실행 중인 전략과 오늘 진행 현황을 요약해 보냅니다'],
   job_failed: ['서버 작업 실패', '수집이나 백업이 실패하거나 일일 점검에서 누락을 발견했을 때. 메시지에 확인할 작업을 표시합니다'],
   watcher_stalled: ['감시 프로세스 멈춤', '장중에 감시가 3분 넘게 돌지 않을 때. 5분마다 확인합니다'],
   risk_disclosure: ['보유 종목 위험 공시', '보유 종목에 유상증자, 감자, 거래정지 같은 위험 공시가 접수됐을 때. DART 키가 있어야 하고 종목마다 6시간에 한 번 확인합니다'],
@@ -56,6 +57,7 @@ export function Alerts({ params }: { params: URLSearchParams }) {
   const [removing, setRemoving] = useState<Channel | null>(null)
   const [formError, setFormError] = useState<{ field: string; text: string } | null>(null)
   const [testing, setTesting] = useState('')
+  const [sendingBriefing, setSendingBriefing] = useState(false)
   const [resending, setResending] = useState('')
   const [sentMessage, setSentMessage] = useState<{ text: string; bad?: boolean } | null>(null)
   const load = () => api<Alerts>('GET', '/notifications').then((next) => (setData(next), setError('')), (reason) => setError(explain(reason)))
@@ -119,7 +121,20 @@ export function Alerts({ params }: { params: URLSearchParams }) {
     setResending('')
     await load()
   }
+  // Sends today's strategy briefing immediately so the user can check running strategies on demand.
+  async function sendBriefing() {
+    setSendingBriefing(true)
+    try {
+      const result = await api<{ notification_id: string; sent_channels: number; text: string }>('POST', '/notifications/daily-briefing')
+      setMessage({ text: '오늘의 전략 브리핑을 ' + result.sent_channels + '개 채널로 보냈습니다. 최근 알림에서도 내용을 확인할 수 있습니다.' })
+    } catch (reason) {
+      setMessage({ text: explain(reason), bad: true })
+    }
+    setSendingBriefing(false)
+    await load()
+  }
   const full = !!data && data.channels.length >= data.channel_limit
+  const hasEnabledChannel = !!data && data.channels.some((c) => c.enabled)
   return (
     <Frame screen="alerts" title="알림" params={params} caption="">
       {error && !data && (
@@ -137,10 +152,15 @@ export function Alerts({ params }: { params: URLSearchParams }) {
           <section className="card alert-list" aria-labelledby="channels-title">
             <div className="list-head">
               <h2 id="channels-title">알림 채널</h2>
-              <button type="button" className="primary" disabled={full} onClick={() => open()}>
-                <span className="plus" aria-hidden="true">+</span>채널 추가
-              </button>
               {full && <span className="muted">채널은 {data.channel_limit}개까지 등록할 수 있습니다.</span>}
+              <div className="list-head-actions">
+                <button type="button" disabled={sendingBriefing || !hasEnabledChannel} onClick={sendBriefing}>
+                  {sendingBriefing ? '브리핑 보내는 중…' : '지금 브리핑 보내기'}
+                </button>
+                <button type="button" className="primary" disabled={full} onClick={() => open()}>
+                  <span className="plus" aria-hidden="true">+</span>채널 추가
+                </button>
+              </div>
             </div>
             {message && (
               <p className={message.bad ? 'field-error' : undefined} role={message.bad ? 'alert' : 'status'}>
@@ -189,7 +209,7 @@ export function Alerts({ params }: { params: URLSearchParams }) {
                 <p>등록한 채널이 없습니다. Discord나 Slack의 웹훅 주소를 등록하면 주문, 체결, 자동 중지, 감시 멈춤을 그 채널로 보냅니다.</p>
               </div>
             )}
-            <p className="help">알림은 주문을 내지 않습니다. 같은 알림이 다시 가도 주문이 다시 나가지 않습니다.</p>
+            <p className="help">알림은 주문을 내지 않습니다. 같은 알림이 다시 가도 주문이 다시 나가지 않습니다. 채널에서 "오늘의 전략 브리핑"을 켜 두면 거래일 09:10과 15:35에 자동 전송됩니다.</p>
           </section>
           <section className="card alert-list" aria-labelledby="sent-title">
             <h2 id="sent-title">최근 알림</h2>

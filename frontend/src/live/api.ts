@@ -112,6 +112,7 @@ const messages: Record<string, string> = {
   notification_not_found: '알림을 찾을 수 없습니다.',
   notification_not_failed: '전송에 실패한 알림만 다시 보낼 수 있습니다.',
   no_channel_for_kind: '이 종류의 알림을 받는 켜진 채널이 없습니다. 채널의 받을 알림을 먼저 확인하세요.',
+  no_active_channel: '켜진 알림 채널이 없습니다. 채널을 등록하고 켜세요.',
   audit_not_found: '기록을 찾을 수 없습니다.',
   audit_admin_required: '관리자만 감사 로그를 열 수 있습니다.',
   read_only: '조회 전용 계정은 값을 바꾸거나 증권사에 요청을 보낼 수 없습니다.',

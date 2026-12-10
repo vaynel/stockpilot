@@ -30,7 +30,7 @@ from ..market import bars, feed, supply
 from ..market.bars import SLOTS, DayBars, slot_of
 from ..models import Account, AccountTradingSetting, OrderIntent, Strategy, StrategyVersion, TradePlan
 from ..strategy import common as sb
-from . import auction, close_stop, executor, planner, reasons, sizing
+from . import auction, briefing, close_stop, executor, planner, reasons, sizing
 from .ticks import floor_price
 
 # The watcher works from just before the opening call auction to just after the close. The collector covers the rest of the day.
@@ -397,6 +397,7 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
         if plan and plan.held_qty > 0:
             _warn(db, plan, f"failed:{local:%Y-%m-%d %H}", "이 종목의 감시에서 오류가 났습니다. 손절과 청산이 돌지 않을 수 있습니다. 서버의 stockpilot-trader 로그를 확인하세요.")
     executor.control(db).watcher_seen_at = moment
+    _guard(db, "daily briefing", lambda: briefing.emit_due(db, moment, open_market))
     db.commit()
     try:
         notify.deliver(db)

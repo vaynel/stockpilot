@@ -8,9 +8,11 @@ from sqlalchemy.orm import Session
 
 from .. import audit, notify
 from ..auth import current_user, now
+from ..brokers.base import KST
 from ..db import get_db
 from ..errors import ApiError
 from ..models import Notification, NotificationChannel, User
+from ..trading import briefing
 
 router = APIRouter()
 # One investor needs a channel or two. The limit keeps one event from fanning out without end.
@@ -153,3 +155,51 @@ def resend_notification(notification_id: str, user: User = Depends(current_user)
         raise ApiError(502, "notification_failed", "notification_id", retryable=True, detail=note.error)
     return {"notification_id": str(note.notification_id), "created_at": note.created_at, "kind": note.kind, "text": note.text, "status": note.status, "attempts": note.attempts,
             "sent_at": note.sent_at, "error": note.error}
+
+
+class BriefingSent(BaseModel):
+    notification_id: str
+    sent_channels: int = Field(description="브리핑을 보낸 활성 채널 수")
+    text: str = Field(description="전송한 브리핑 본문")
+
+
+@router.post("/notifications/daily-briefing", response_model=BriefingSent)
+def send_daily_briefing(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Builds today's strategy briefing and sends it immediately to active notification channels."""
+    enabled = db.scalars(
+        select(NotificationChannel)
+        .where(NotificationChannel.user_id == user.user_id, NotificationChannel.enabled.is_(True))
+        .order_by(NotificationChannel.channel_id)
+    ).all()
+    if not enabled:
+        raise ApiError(409, "no_active_channel", "channel_id")
+    subscribed = [c for c in enabled if "daily_briefing" in (c.events or [])]
+    targets = subscribed or enabled
+
+    sent_at = now()
+    text = briefing.build(db, user.user_id, sent_at.astimezone(KST).date(), "now")
+    delivered = 0
+    errors: list[str] = []
+    for channel in targets:
+        try:
+            notify.post(channel, text)
+            channel.last_sent_at, channel.last_error = sent_at, None
+            delivered += 1
+        except notify.NotifyError as error:
+            channel.last_error = str(error)
+            errors.append(str(error))
+
+    note = Notification(
+        user_id=user.user_id,
+        kind="daily_briefing",
+        text=text,
+        status="sent" if delivered else "failed",
+        attempts=1,
+        sent_at=sent_at if delivered else None,
+        error=errors[0] if errors else None,
+    )
+    db.add(note)
+    db.commit()
+    if not delivered:
+        raise ApiError(502, "notification_failed", "channel_id", retryable=True, detail=errors[0] if errors else None)
+    return {"notification_id": str(note.notification_id), "sent_channels": delivered, "text": text}

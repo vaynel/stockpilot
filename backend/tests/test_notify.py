@@ -1,15 +1,16 @@
 """Notifications: where they may go, what causes one, and that a channel that fails keeps the message."""
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import httpx
 import pytest
 from sqlalchemy import select
 
 from app import collect, notify
+from app.brokers.base import KST
 from app.db import session_factory
-from app.models import Notification, NotificationChannel
-from app.trading import executor
+from app.models import Notification, NotificationChannel, Strategy, StrategyAssignment, StrategyVersion, TradePlanSkip
+from app.trading import briefing, executor
 from tests.test_trading import MONDAY, desk, fill, plan_of  # noqa: F401  desk is a fixture
 
 DISCORD = "https://discord.com/api/webhooks/123456/abcdefWXYZ"
@@ -238,3 +239,59 @@ def test_a_failed_notification_is_sent_again_by_hand_and_nothing_else_happens(de
     channel = signed_in.get("/api/notifications").json()["channels"][0]
     signed_in.put(f"/api/notifications/channels/{channel['channel_id']}", json={"events": ["order_sent"], "enabled": True})
     assert signed_in.post(f"/api/notifications/{first.notification_id}/deliveries").json()["code"] == "no_channel_for_kind"
+
+
+def test_daily_briefing_emits_at_open_and_close_once_and_can_be_sent_now(desk, hooks, signed_in):
+    db, account = desk
+    # Without any enabled channel, manual briefing returns 409 no_active_channel.
+    none_yet = signed_in.post("/api/notifications/daily-briefing")
+    assert none_yet.status_code == 409 and none_yet.json()["code"] == "no_active_channel"
+
+    # Seed one active strategy assignment with a plan and one skip on MONDAY.
+    strat = Strategy(key="breakout_test", name="테스트 돌파", description="")
+    db.add(strat)
+    db.flush()
+    ver = StrategyVersion(strategy_id=strat.strategy_id, version_no=1, params={}, status="passed")
+    db.add(ver)
+    db.flush()
+    assign = StrategyAssignment(account_id=account.account_id, version_id=ver.version_id, universe="bars_all", budget_krw=1_000_000, max_positions=2, enabled=True)
+    db.add(assign)
+    db.flush()
+    plan = plan_of(db, account)
+    plan.assignment_id = assign.assignment_id
+    db.add(TradePlanSkip(account_id=account.account_id, assignment_id=assign.assignment_id, version_id=ver.version_id, symbol="000660", name="SK하이닉스", trade_date=MONDAY.date(), reason="not_near"))
+    db.commit()
+
+    # Add a channel subscribed to daily_briefing.
+    made = signed_in.post("/api/notifications/channels", json={"url": DISCORD, "events": ["daily_briefing"]})
+    assert made.status_code == 201
+
+    day = MONDAY.date()
+    # Closed market or before 09:10 emits nothing.
+    assert briefing.emit_due(db, datetime(day.year, day.month, day.day, 9, 15, tzinfo=KST), market_is_open=False) == 0
+    assert briefing.emit_due(db, datetime(day.year, day.month, day.day, 9, 5, tzinfo=KST), market_is_open=True) == 0
+
+    # At 09:10 emits open briefing once; repeating at 09:15 deduplicates.
+    assert briefing.emit_due(db, datetime(day.year, day.month, day.day, 9, 10, tzinfo=KST), market_is_open=True) == 1
+    assert briefing.emit_due(db, datetime(day.year, day.month, day.day, 9, 15, tzinfo=KST), market_is_open=True) == 0
+    db.commit()
+    assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0}
+    open_text = hooks["sent"][-1][1]
+    assert "[오늘의 전략 브리핑]" in open_text and "장 시작" in open_text
+    assert "테스트 돌파 v1" in open_text and "전체 1건" in open_text and "후보 제외 1건" in open_text
+    assert "\u00b7" not in open_text
+
+    # At 15:35 emits close briefing once; repeating at 15:36 deduplicates.
+    assert briefing.emit_due(db, datetime(day.year, day.month, day.day, 15, 35, tzinfo=KST), market_is_open=True) == 1
+    assert briefing.emit_due(db, datetime(day.year, day.month, day.day, 15, 36, tzinfo=KST), market_is_open=True) == 0
+    db.commit()
+    assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0}
+    assert "장 마감" in hooks["sent"][-1][1]
+
+    # Manual immediate send delivers right away and stores a sent notification record.
+    manual = signed_in.post("/api/notifications/daily-briefing")
+    assert manual.status_code == 200, manual.text
+    body = manual.json()
+    assert body["sent_channels"] == 1 and "[오늘의 전략 브리핑]" in body["text"] and "현황" in body["text"]
+    assert "\u00b7" not in body["text"]
+    assert hooks["sent"][-1] == ("discord.com", body["text"])
