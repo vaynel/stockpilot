@@ -3676,6 +3676,55 @@ test('백테스트 실행 기록은 긴 한글 전략명과 대상명에서도 P
   }
 })
 
+test('전략 배정 표는 긴 한글 전략명과 넓은 대상에서도 관리 버튼까지 가로로 잘리지 않는다', async ({ page }) => {
+  const row = (id: string, key: string, name: string, ver: number, status: 'passed' | 'failed', kind: 'watch_group' | 'bars_all', group: string | null, symbols: number, enabled: boolean) => ({
+    assignment_id: id, account_id: '7', account_alias: '한국투자증권', version_id: id,
+    strategy_key: key, strategy_name: name, version_no: ver, version_status: status,
+    universe_kind: kind, watch_group_id: group ? '1' : null, watch_group_name: group,
+    symbol_count: symbols, eligible_today_count: kind === 'bars_all' ? 0 : null,
+    budget_krw: '1000000', budget_pct: null, budget_applied_krw: '1000000',
+    max_positions: 3, enabled, plans_today: 0, plans_open: 0,
+  })
+  await serve(page, {
+    user: 'investor', signupOpen: false, accounts: [{}],
+    trading: {
+      halted: false, watcher_seen_at: '2026-11-30T02:59:30Z',
+      account: { account_id: '7', account_alias: '한국투자증권', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, auto_sell_enabled: true, max_order_krw: '500000', daily_loss_limit_krw: '200000', stop: null },
+      assignments: [
+        row('1', 'trend_breakout', '추세추종 돌파', 11, 'passed', 'bars_all', null, 1021, true),
+        row('2', 'low_vol', '글로벌 자산배분 ETF 로테이션', 1, 'passed', 'watch_group', '글로벌 자산배분 ETF', 5, true),
+        row('3', 'corp_buyback', '법인 자사주 매집 스윙', 2, 'failed', 'bars_all', null, 1021, false),
+        row('4', 'etf_ws_orb', '비과세 ETF 실시간 ORB 단타', 3, 'passed', 'watch_group', 'ETF 단타 1X 고변동 10종', 10, true),
+        row('5', 'etf_ws_vwap', '비과세 ETF 실시간 VWAP 추세 단타', 1, 'passed', 'watch_group', 'ETF 단타 1X 고변동 10종', 10, true),
+        row('6', 'etf_overnight', '비과세 ETF 동시호가 오버나잇', 1, 'passed', 'watch_group', 'ETF 오버나잇 핵심지수 2종', 2, true),
+      ],
+      plans: [],
+    },
+  })
+  await page.goto('/#/assign')
+  const main = page.locator('main[data-screen="assign"]')
+  const table = main.getByRole('table', { name: '전략 배정' })
+  const wrap = table.locator('..')
+  const widths = test.info().project.name === 'live-mobile' ? [390] : [1440, 1280, 1024, 768]
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await expect(table.locator('tbody tr')).toHaveCount(6)
+    await oneLine(table)
+    expect(await wrap.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    // Both gear and trash buttons and every numeric/switch cell stay completely inside the card.
+    const clipped = await table.evaluate(el => {
+      const box = el.parentElement!.getBoundingClientRect()
+      return [...el.querySelectorAll('th, td, td button')].filter(node => {
+        const style = getComputedStyle(node)
+        if (style.display === 'none') return false
+        return node.getBoundingClientRect().right > box.right + 1
+      }).length
+    })
+    expect(clipped).toBe(0)
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/assign-table-' + width + '.png', fullPage: true })
+  }
+})
+
 test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
     { group_id: '7', name: '지켜볼 종목', items: [{ symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: 10000, memo: null }] },

@@ -866,7 +866,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
             )}
           </section>
           <EntryFilterCard />
-          <section className="card" aria-labelledby="assign-title">
+          <section className="card assign-list-card" aria-labelledby="assign-title">
             <div className="list-head">
               <h2 id="assign-title">배정</h2>
               <span className="muted">
@@ -905,13 +905,16 @@ export function Assign({ params }: { params: URLSearchParams }) {
                 grid
                 label="전략 배정"
                 columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true, detail: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
-                rows={visibleAssignments.map((a) => ({
+                rows={visibleAssignments.map((a) => {
+                  const target = targetOf(a)
+                  return {
                   key: a.assignment_id,
                   cells: [
-                    <>
-                      <strong>
-                        {a.strategy_name} v{a.version_no}
+                    <span className="assign-strategy-cell" title={a.strategy_name + ' v' + a.version_no}>
+                      <strong className="assign-strategy-name">
+                        {a.strategy_name}
                       </strong>{' '}
+                      <strong className="assign-strategy-ver">v{a.version_no}</strong>{' '}
                       {isDaytrade(a) ? (
                         <Badge tone="ok">단타 WS</Badge>
                       ) : isOvernight(a) ? (
@@ -925,9 +928,9 @@ export function Assign({ params }: { params: URLSearchParams }) {
                           <Badge tone="bad">검증 미달</Badge>
                         </>
                       )}
-                    </>,
-                    a.account_alias,
-                    targetOf(a),
+                    </span>,
+                    <span className="assign-cell-clip" title={a.account_alias}>{a.account_alias}</span>,
+                    <span className="assign-cell-clip" title={target}>{target}</span>,
                     withShare(a.budget_applied_krw ?? a.budget_krw, a.budget_pct),
                     a.max_positions + '종목',
                     a.plans_today + '건',
@@ -944,7 +947,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                       </button>
                     </span>,
                   ],
-                }))}
+                }})}
               />
             ) : (
               <div className="empty-state">

@@ -169,6 +169,33 @@ dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: a
 /* Row tools inside data tables: labeled on desktop, compact icon buttons on phone so rows stay one line within 390px. */
 .row-tools { display: inline-flex; align-items: center; gap: 6px; }
 .data-table td .row-tools .icon-button { width: 36px; height: 36px; min-height: 0 !important; }
+/* Strategy assignments table: fixed layout so every column and both gear/trash buttons stay visible without horizontal scrolling on desktop. */
+.assign-list-card .data-table-wrap.grid .data-table { table-layout: fixed; width: 100%; min-width: 0; }
+.assign-list-card .data-table-wrap.grid .data-table :is(th, td) { padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; }
+.assign-list-card .data-table-wrap.grid .data-table :is(td.numeric + td, th.numeric + th) { padding-left: 12px; }
+.assign-list-card .data-table-wrap.grid .data-table tr > :first-child { padding-left: 8px; }
+.assign-list-card .data-table-wrap.grid .data-table tr > :nth-child(7) { overflow: visible; text-overflow: clip; }
+.assign-list-card .data-table-wrap.grid .data-table tr > :last-child { padding-left: 6px; padding-right: 6px; overflow: visible; text-overflow: clip; }
+.assign-list-card .data-table td.title > .cell { display: block; width: 100%; min-width: 0; overflow: hidden; }
+.assign-strategy-cell { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; white-space: nowrap; }
+.assign-strategy-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.assign-strategy-ver, .assign-strategy-cell .badge { flex: none; white-space: nowrap; }
+.assign-cell-clip { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assign-list-card .data-table thead th:nth-child(2) { width: 100px; }
+.assign-list-card .data-table thead th:nth-child(3) { width: 18%; }
+.assign-list-card .data-table thead th:nth-child(4) { width: 112px; }
+.assign-list-card .data-table thead th:nth-child(5) { width: 76px; }
+.assign-list-card .data-table thead th:nth-child(6) { width: 76px; }
+.assign-list-card .data-table thead th:nth-child(7) { width: 92px; }
+.assign-list-card .data-table thead th:nth-child(8) { width: 92px; }
+@container (max-width: 960px) {
+  .assign-list-card .data-table .col-detail { display: none; }
+}
+@container (max-width: 480px) {
+  .assign-list-card .data-table thead th:nth-child(7) { width: 84px; }
+  .assign-list-card .data-table thead th:nth-child(8) { width: 86px; }
+  .assign-strategy-cell .badge { display: none; }
+}
 @media (max-width: 620px) {
   .row-tools { gap: 4px; }
   .data-table td .row-tools .tool-button.compact { width: 34px; height: 34px; padding: 0; gap: 0; }
