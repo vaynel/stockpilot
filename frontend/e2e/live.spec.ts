@@ -1773,13 +1773,15 @@ test('audit log: the switch and its limits are found, a kind narrows the list, a
   await expect(main.getByRole('button', { name: '이전 기록 더 보기' })).toHaveCount(0)
   await oneLine(table)
   await shot(page, 'audit')
-  // The kind applies when the search button is pressed, and that button is at the right end of the search bar.
+  // The kind applies when the search button is pressed, and that button sits beside the select control.
   const search = main.getByRole('form', { name: '기록 조회' })
-  await main.getByLabel('기록 종류').selectOption({ label: '자동매매 스위치와 한도' })
+  const kind = main.getByLabel('기록 종류')
+  await kind.selectOption({ label: '자동매매 스위치와 한도' })
   await expect(search.getByRole('status')).toHaveText('조회를 누르면 반영됩니다.')
-  const bar = (await search.boundingBox())!
+  const field = (await kind.boundingBox())!
   const go = (await search.getByRole('button', { name: '조회' }).boundingBox())!
-  expect(Math.abs(go.x + go.width - (bar.x + bar.width))).toBeLessThanOrEqual(1)
+  expect(go.x - (field.x + field.width)).toBeGreaterThanOrEqual(8)
+  expect(go.x - (field.x + field.width)).toBeLessThan(40)
   await search.getByRole('button', { name: '조회' }).click()
   await expect(page).toHaveURL(/#\/audit\?kind=trading$/)
   await expect(table.locator('tbody tr')).toHaveCount(2)
@@ -2231,7 +2233,7 @@ test('rounds: the log lists plans, one opens its decision record, and its replay
   const main = page.locator('main[data-screen="log"]')
   await expect(page.getByRole('note')).toHaveCount(0)
   const table = main.getByRole('table', { name: '회차 실행 이력' })
-  await expect(main.getByRole('status').filter({ hasText: '건' })).toHaveText('2건, 매매한 회차 1건')
+  await expect(main.getByRole('status').filter({ hasText: '건' })).toHaveText('회차 2건 매매한 회차 1건')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('추적 청산')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('+630원')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('신호 없이 마감')
@@ -2843,9 +2845,10 @@ test('reports: a stock report without bars, statement or theme leaves those part
   await expect(report.locator('.sr-foot')).toContainText('저장된 일봉이 모자라')
 })
 
-test('watch: a stock opens its newest report, and one without a report makes it', async ({ page }) => {
+test('watch: list omits the report column and opens or makes the stock report from the stock detail', async ({ page }) => {
   const item = { memo: null, registered_price_krw: 70000, held: false, price_krw: 74100 }
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}], groups: [{ group_id: '1', name: '반도체', items: [{ symbol: '000001', name: '가나전자', ...item }, { symbol: '000002', name: '다라테크', ...item }] }] })
+  await page.route('**/api/stocks/*/daily-prices*', (route) => route.fulfill({ json: { symbol: '000001', name: '가나전자', market: 'KOSPI', trading_status: 'normal', days: [] } }))
   const { row, detail } = stockReport()
   const asked: unknown[] = []
   await page.route('**/api/reports**', (route) => {
@@ -2857,18 +2860,16 @@ test('watch: a stock opens its newest report, and one without a report makes it'
   })
   await page.goto('/#/watch?group=1')
   const main = page.locator('main[data-screen="watch"]')
-  // A phone keeps the columns that are compared, as in every grid.
-  if (test.info().project.name === 'live-mobile') return void (await expect(main.getByRole('link', { name: '가나전자 리포트 열기' })).toBeHidden())
-  await main.getByRole('link', { name: '가나전자 리포트 열기' }).click()
+  // The watchlist table compares stock metrics only; AI reports live inside the stock detail header.
+  await expect(main.getByRole('columnheader', { name: 'AI 리포트' })).toHaveCount(0)
+  await expect(main.getByRole('button', { name: '다라테크 리포트 만들기' })).toHaveCount(0)
+  await main.getByRole('link', { name: '가나전자 관심종목 상세' }).click()
+  await main.getByRole('link', { name: /분석 리포트 열기/ }).click()
   await expect(page).toHaveURL(/#\/stockReport\?.*report=11/)
   await page.locator('.back-button').click()
   await expect(page).toHaveURL(/#\/watch\?group=1/)
-  await main.getByRole('combobox', { name: '관심 그룹' }).selectOption('')
-  await expect(main.getByRole('table', { name: '전체 종목' })).toBeVisible()
-  await main.getByRole('link', { name: '가나전자 리포트 열기' }).click()
-  await page.locator('.back-button').click()
-  await expect(page).toHaveURL(/#\/watch$/)
-  await main.getByRole('button', { name: '다라테크 리포트 만들기' }).click()
+  await page.goto('/#/watch?group=1&stock=000002')
+  await main.getByRole('button', { name: 'AI 종목 분석' }).click()
   await expect(page).toHaveURL(/#\/stockReport\?.*report=12/)
   expect(asked).toEqual([{ kind: 'stock', symbol: '000002' }])
 })
@@ -3081,9 +3082,15 @@ test('backtest comparison: two finished runs are ticked in the list, laid side b
   // A third can not be ticked, and the rows stay one line with the tick column.
   await expect(list.getByRole('checkbox', { name: /4번 실행을 비교에 넣기/ })).toBeDisabled()
   await oneLine(list)
-  // The positive button is the last thing of its row.
-  const [title, button] = [await main.getByRole('heading', { name: '실행 기록' }).boundingBox(), await compareButton.boundingBox()]
-  expect(button!.x).toBeGreaterThan(title!.x + title!.width)
+  // Compare and New Backtest sit together in one right-aligned header row on desktop.
+  const [title, button, newButton] = [
+    await main.getByRole('heading', { name: '실행 기록' }).boundingBox(),
+    await compareButton.boundingBox(),
+    await main.getByRole('button', { name: '새 백테스트' }).boundingBox(),
+  ]
+  if (test.info().project.name !== 'live-mobile') expect(button!.x).toBeGreaterThan(title!.x + title!.width)
+  expect(Math.abs(button!.y - newButton!.y)).toBeLessThanOrEqual(2)
+  expect(button!.x + button!.width).toBeLessThan(newButton!.x)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/compare-pick-' + test.info().project.name + '.png', fullPage: true })
   await compareButton.click()
   // The earlier run is A whatever the order of the ticks, and the address holds both.
@@ -3493,7 +3500,7 @@ test('관심종목 상세에서 AI 종목 분석을 만들고, 이미 있는 분
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
     { group_id: '7', name: 'ETF', items: [{ symbol: '091160', name: 'KODEX 반도체', held: false, registered_price_krw: null, memo: null }, { symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: null, memo: null }] },
   ] })
-  await page.route('**/api/stocks/*/daily-prices*', (route) => route.fulfill({ json: { symbol: '091160', name: 'KODEX 반도체', market: 'KOSPI', trading_status: 'normal', days: [] } }))
+  await page.route('**/api/stocks/*/daily-prices*', (route) => route.fulfill({ json: { symbol: '091160', name: 'KODEX 반도체', market: 'KOSPI', trading_status: 'normal', days: [{ date: '2026-11-30', open_krw: 50000, high_krw: 51000, low_krw: 49500, close_krw: 50500, volume: 1000, ma20: null }] } }))
   const asked: unknown[] = []
   let refuse = true
   await page.route('**/api/reports**', async (route) => {
@@ -3507,30 +3514,63 @@ test('관심종목 상세에서 AI 종목 분석을 만들고, 이미 있는 분
       return route.fulfill({ json: { reports: [{ report_id: '9', kind: 'stock', symbol: '000660', title: 'SK하이닉스', status: 'done', created_at: '2026-12-08T01:00:00Z', finished_at: '2026-12-08T01:00:15Z', period_start: '2026-12-08', period_end: '2026-12-08' }] } })
     return route.fallback()
   })
-  // The list names the stock, not its code. A phone reaches the analysis from the stock's own screen.
+  // AI analysis sits inside the main stock quote card header (no separate floating card above the price).
   await page.goto('/#/watch?group=7')
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-list-' + test.info().project.name + '.png', fullPage: true })
   await page.getByRole('link', { name: 'KODEX 반도체 관심종목 상세' }).click()
-  const card = page.locator('section', { has: page.getByRole('heading', { name: 'AI 종목 분석' }) })
-  await expect(card.getByText('20초쯤 걸립니다')).toBeVisible()
-  // The action of this screen is on its first screen, also on a phone, above the chart.
-  expect((await card.getByRole('button', { name: '분석하기' }).boundingBox())!.y + 44).toBeLessThan(page.viewportSize()!.height)
-  // The title line holds the action at its right end.
-  const [title, make] = [(await card.getByRole('heading').boundingBox())!, (await card.getByRole('button', { name: '분석하기' }).boundingBox())!]
-  expect(Math.abs(title.y + title.height / 2 - (make.y + make.height / 2))).toBeLessThan(6)
-  expect(make.x).toBeGreaterThan(title.x + title.width)
+  const card = page.locator('section.ws-price')
+  const makeButton = card.getByRole('button', { name: 'AI 종목 분석' })
+  await expect(makeButton).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-stock-new-' + test.info().project.name + '.png', fullPage: true })
+  expect((await makeButton.boundingBox())!.y + 44).toBeLessThan(page.viewportSize()!.height)
+  if (test.info().project.name !== 'live-mobile') {
+    const [meta, make] = [(await card.locator('.ws-meta').boundingBox())!, (await makeButton.boundingBox())!]
+    expect(make.x).toBeGreaterThan(meta.x + meta.width)
+  }
   // A refusal says why and leaves the button to try again.
-  await card.getByRole('button', { name: '분석하기' }).click()
+  await makeButton.click()
   await expect(card.getByRole('alert')).toBeVisible()
-  await expect(card.getByRole('button', { name: '분석하기' })).toBeEnabled()
+  await expect(makeButton).toBeEnabled()
   refuse = false
-  await card.getByRole('button', { name: '분석하기' }).click()
+  await makeButton.click()
   await expect(page).toHaveURL(/#\/stockReport\?.*report=21/)
   expect(asked).toEqual([{ kind: 'stock', symbol: '091160' }, { kind: 'stock', symbol: '091160' }])
-  // A stock that has an analysis opens it by its date and can be analysed again.
+  // A stock that has an analysis opens it by its date and can be analysed again in the same header action bar.
   await page.goto('/#/watch?group=7&stock=000660')
   await expect(card.getByRole('button', { name: '다시 분석하기' })).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-stock-done-' + test.info().project.name + '.png', fullPage: true })
   await card.getByRole('link', { name: '2026.12.08 분석 리포트 열기' }).click()
   await expect(page).toHaveURL(/#\/stockReport\?.*report=9/)
+})
+
+test('전략 배정 전체 정지 버튼과 회차 실행 이력 조회바가 기준 레이아웃과 정렬을 유지한다', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}], trading: { halted: false, watcher_seen_at: '2026-11-30T02:59:30Z', account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '500000', daily_loss_limit_krw: '200000', stop: null }, assignments: [], plans: [] } })
+  // 1) 전략 배정: 전체 정지 빨간 버튼이 카드 헤더 오른쪽 끝에 정렬된다.
+  await page.goto('/#/assign')
+  const assignMain = page.locator('main[data-screen="assign"]')
+  const haltCard = assignMain.getByRole('region', { name: '전체 정지' })
+  const haltBtn = haltCard.getByRole('button', { name: '전체 정지', exact: true })
+  const addBtn = assignMain.getByRole('button', { name: '배정 추가' })
+  await expect(haltBtn).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/assign-' + test.info().project.name + '.png', fullPage: true })
+  if (test.info().project.name !== 'live-mobile') {
+    const [haltBox, addBox] = [(await haltBtn.boundingBox())!, (await addBtn.boundingBox())!]
+    expect(Math.abs((haltBox.x + haltBox.width) - (addBox.x + addBox.width))).toBeLessThanOrEqual(4)
+  }
+  // 2) 회차 실행 이력: 주문 이력과 같이 카드 제목, 조건 초기화, 시작일/종료일과 바로 붙은 조회 버튼을 유지한다.
+  await page.goto('/#/log')
+  const logMain = page.locator('main[data-screen="log"]')
+  await expect(logMain.getByRole('heading', { name: '회차 조회' })).toBeVisible()
+  await expect(logMain.getByRole('button', { name: '조건 초기화' })).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-log-' + test.info().project.name + '.png', fullPage: true })
+  if (test.info().project.name !== 'live-mobile') {
+    const [endBox, submitBox] = [
+      (await logMain.getByLabel('종료일').boundingBox())!,
+      (await logMain.getByRole('form', { name: '회차 조회' }).getByRole('button', { name: '조회' }).boundingBox())!,
+    ]
+    expect(submitBox.x - (endBox.x + endBox.width)).toBeLessThan(40)
+    expect(Math.abs((endBox.y + endBox.height) - (submitBox.y + submitBox.height))).toBeLessThanOrEqual(2)
+  }
 })
 
 test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', async ({ page }) => {

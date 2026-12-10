@@ -9,30 +9,32 @@ export function FilterBar({ title, label, value, options, search, onApply }: { t
   useEffect(() => setDraft(value), [value])
   return (
     <form
-      className={'filterbar one-filter' + (search ? ' with-search' : '')}
+      className="filter-form"
       aria-label={title}
       onSubmit={(event) => {
         event.preventDefault()
         onApply(draft)
       }}
     >
-      {search}
-      <label>
-        {label}
-        <select value={draft} onChange={(event) => setDraft(event.target.value)}>
-          {options.map(([key, name]) => (
-            <option key={key} value={key}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className={'filterbar one-filter' + (search ? ' with-search' : '')}>
+        {search}
+        <label>
+          {label}
+          <select value={draft} onChange={(event) => setDraft(event.target.value)}>
+            {options.map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="primary">
+          조회
+        </button>
+      </div>
       <p className="query-hint" role="status">
         {draft !== value ? '조회를 누르면 반영됩니다.' : ''}
       </p>
-      <button type="submit" className="primary">
-        조회
-      </button>
     </form>
   )
 }

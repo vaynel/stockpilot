@@ -242,7 +242,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
             <DataTable
               grid
               label={(current?.name ?? '전체') + ' 종목'}
-              columns={[{ label: '종목' }, { label: '현재가', numeric: true, detail: true }, { label: '최근 추이' }, { label: '오늘', numeric: true }, { label: '1주 대비', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true, detail: true }, { label: '보유', detail: true }, { label: 'AI 리포트', detail: true }, ...(editing && current ? [{ label: '관리', end: true }] : [])]}
+              columns={[{ label: '종목' }, { label: '현재가', numeric: true, detail: true }, { label: '최근 추이' }, { label: '오늘', numeric: true }, { label: '1주 대비', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true, detail: true }, { label: '보유', detail: true }, ...(editing && current ? [{ label: '관리', end: true }] : [])]}
               rows={items.map((item) => {
                 const href = '#/watch?' + new URLSearchParams({ ...(current ? { group: current.group_id } : {}), stock: item.symbol })
                 const move = item.price_krw && item.registered_price_krw ? (item.price_krw / item.registered_price_krw - 1) * 100 : null
@@ -262,18 +262,6 @@ export function Watch({ params }: { params: URLSearchParams }) {
                     item.registered_price_krw ? won(Math.round(item.registered_price_krw)) : none,
                     move === null ? none : <span className={move > 0 ? 'buy' : move < 0 ? 'sell' : undefined}>{(move > 0 ? '+' : '') + move.toFixed(2) + '%'}</span>,
                     item.held ? <Badge tone="none">보유 중</Badge> : none,
-                    reports[item.symbol] ? (
-                      <a className="text-link" href={openReport(reports[item.symbol].report_id)} aria-label={item.name + ' 리포트 열기'}>
-                        열기
-                      </a>
-                    ) : (
-                      <button type="button" className="icon-button" aria-label={item.name + ' 리포트 만들기'} title="종목 리포트 만들기" onClick={async () => {
-                        const failed = await makeReport(item.symbol)
-                        if (failed) (setUndo(null), setMessage(failed))
-                      }}>
-                        <Icon name="plus" />
-                      </button>
-                    ),
                     ...(editing && current ? [<button key="remove" type="button" className="icon-button danger" aria-label={'삭제 ' + item.name} title="관심종목에서 삭제" onClick={() => removeItem(current, item)}>
                       <Icon name="trash" />
                     </button>] : []),

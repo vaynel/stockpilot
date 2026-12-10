@@ -62,33 +62,35 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
     <Frame screen="watch" title={name} params={params} caption="">
       <div className="ws-detail">
         <a className="ws-back" href={group ? '#/watch?' + new URLSearchParams({ group }) : '#/watch'} >← 관심종목으로</a>
-        {/* The analysis comes before the chart: it is the action of this screen, and a phone reaches it without scrolling. */}
-        <section className="card ws-ai" aria-labelledby="ws-ai-title">
-          <div className="ws-ai-head">
-            <h2 id="ws-ai-title">AI 종목 분석</h2>
-            <button type="button" className="primary" onClick={analyse} disabled={asking || report?.status === 'writing'}>
-              {asking ? '요청하는 중' : report ? '다시 분석하기' : '분석하기'}
-            </button>
-          </div>
-          {report ? (
-            <p>
-              <a className="text-link" href={report.href}>
-                {report.status === 'writing' ? '분석을 쓰는 중입니다. 리포트 보기' : kst(report.created_at).date.replaceAll('-', '.') + ' 분석 리포트 열기'}
-              </a>
-            </p>
-          ) : (
-            <p className="muted">시세, 수급, 재무, 공시를 읽어 판단과 근거를 리포트로 씁니다. 20초쯤 걸립니다.</p>
-          )}
-          {refused && <p className="field-error" role="alert">{refused}</p>}
-        </section>
         <section className="card ws-price" aria-label="종목 시세">
-          <div className="ws-meta">{[quote?.market, symbol].filter(Boolean).join(' / ')} {quote && <StockState stock={quote} all />}</div>
-          {latest && <>
-            <div className="ws-close"><strong>{won(latest.close_krw)}</strong>
-              {delta !== null && previous && previous > 0 && <span className={delta > 0 ? 'buy' : delta < 0 ? 'sell' : ''}>전일 대비 {delta > 0 ? '+' : ''}{won(delta)} ({signedPct(delta / previous * 100)})</span>}
+          <div className="ws-price-head">
+            <div className="ws-price-summary">
+              <div className="ws-meta">{[quote?.market, symbol].filter(Boolean).join(' / ')} {quote && <StockState stock={quote} all />}</div>
+              {latest && <>
+                <div className="ws-close"><strong>{won(latest.close_krw)}</strong>
+                  {delta !== null && previous && previous > 0 && <span className={delta > 0 ? 'buy' : delta < 0 ? 'sell' : ''}>전일 대비 {delta > 0 ? '+' : ''}{won(delta)} ({signedPct(delta / previous * 100)})</span>}
+                </div>
+                <p className="muted">{latest.date} 종가 기준</p>
+              </>}
             </div>
-            <p className="muted">{latest.date} 종가 기준</p>
-          </>}
+            <div className="ws-ai-actions" aria-label="AI 종목 분석">
+              <button
+                key={report ? 'reanalyse' : 'analyse'}
+                type="button"
+                className={report ? undefined : 'primary'}
+                onClick={analyse}
+                disabled={asking || report?.status === 'writing'}
+              >
+                {asking ? '요청하는 중' : report ? '다시 분석하기' : 'AI 종목 분석'}
+              </button>
+              {report && (
+                <a className="button-link primary" href={report.href}>
+                  {report.status === 'writing' ? '분석 중, 리포트 보기' : kst(report.created_at).date.replaceAll('-', '.') + ' 분석 리포트 열기'}
+                </a>
+              )}
+            </div>
+          </div>
+          {refused && <p className="field-error ws-ai-error" role="alert">{refused}</p>}
           <div className="ws-chart-head"><h2>최근 주가</h2>
             {(quote || period) && <PricePeriod key={active.start + active.end} initial={active} onApply={setPeriod} />}
           </div>

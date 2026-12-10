@@ -532,19 +532,25 @@ export function Backtests({ params }: { params: URLSearchParams }) {
             </div>
           </dialog>
           <section className="card bt-history" aria-labelledby="backtest-runs">
-            {/* Ticking rows narrows nothing and fetches nothing, so the count and its action sit on the list itself. The action is the last of its row. */}
+            {/* Keep compare and new-run actions in one right-aligned header cluster so the toolbar stays single-row. */}
             <div className="bt-history-heading">
-              <h2 id="backtest-runs">실행 기록 <small>{runs?.length ?? 0}건</small></h2>
-              <button type="button" className="primary" ref={newRunButton} aria-haspopup="dialog" onClick={openRunDialog}>새 백테스트</button>
+              <div className="bt-history-title">
+                <h2 id="backtest-runs">실행 기록 <small>{runs?.length ?? 0}건</small></h2>
+                {!!runs?.length && (
+                  <span className="bt-compare-hint muted" aria-live="polite">
+                    {picked.length === 2 ? '비교할 실행 2건을 골랐습니다.' : picked.length === 1 ? '비교할 실행을 1건 더 고르세요.' : '끝난 실행 2건을 골라 비교합니다.'}
+                  </span>
+                )}
+              </div>
+              <div className="bt-history-actions">
+                {!!runs?.length && (
+                  <button type="button" disabled={picked.length !== 2} onClick={() => (location.hash = '#/backtests?compare=' + [...picked].sort((a, b) => Number(a) - Number(b)).join(','))}>
+                    두 실행 비교
+                  </button>
+                )}
+                <button type="button" className="primary" ref={newRunButton} aria-haspopup="dialog" onClick={openRunDialog}>새 백테스트</button>
+              </div>
             </div>
-            {!!runs?.length && <div className="bt-compare-actions">
-                <span className="muted" aria-live="polite">
-                  {picked.length === 2 ? '비교할 실행 2건을 골랐습니다.' : picked.length === 1 ? '비교할 실행을 1건 더 고르세요.' : '끝난 실행 2건을 골라 비교합니다.'}
-                </span>
-                <button type="button" disabled={picked.length !== 2} onClick={() => (location.hash = '#/backtests?compare=' + [...picked].sort((a, b) => Number(a) - Number(b)).join(','))}>
-                  두 실행 비교
-                </button>
-            </div>}
             {runs?.length ? (
               <DataTable
                 grid
@@ -554,6 +560,7 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                 rows={runs.map((run) => {
                   const href = '#/backtests?run=' + run.run_id
                   const on = picked.includes(run.run_id)
+                  const target = universeName(run)
                   return {
                     key: run.run_id,
                     href,
@@ -567,14 +574,16 @@ export function Backtests({ params }: { params: URLSearchParams }) {
                       ) : (
                         ''
                       ),
-                      <>
-                        <a className="text-link" href={href} aria-label={'백테스트 ' + run.run_id + '번 결과'}>
-                          <span className="bt-run-number">{run.run_id}번</span><span>{run.strategy_name}</span> v{run.version_no}
-                        </a>{' '}
-                        <small>{purposeNames[run.purpose]}</small>
-                      </>,
+                      <span className="bt-run-cell">
+                        <a className="text-link" href={href} aria-label={'백테스트 ' + run.run_id + '번 결과'} title={run.run_id + '번 ' + run.strategy_name + ' v' + run.version_no}>
+                          <span className="bt-run-number">{run.run_id}번</span>{' '}
+                          <span className="bt-run-name">{run.strategy_name}</span>{' '}
+                          <span className="bt-run-ver">v{run.version_no}</span>
+                        </a>
+                        <small className="bt-run-purpose">{purposeNames[run.purpose]}</small>
+                      </span>,
                       stamp(run.created_at).slice(0, 10),
-                      universeName(run),
+                      <span className="bt-universe" title={target}>{target}</span>,
                       run.start_date.replaceAll('-', '.') + ' ~ ' + run.end_date.replaceAll('-', '.'),
                       run.metrics ? run.metrics.trades.toLocaleString('ko-KR') + '건' : none,
                       run.metrics?.return_pct == null ? none : <span className={tone(run.metrics.return_pct)}>{percent(run.metrics.return_pct)}</span>,

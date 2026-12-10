@@ -157,6 +157,16 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
     }
   }, [start, end])
   const dirty = draft.start !== start || draft.end !== end
+  const isDefaultRange = start === defaultStart && end === today
+  function resetRange() {
+    setDraft({ start: defaultStart, end: today })
+    setRangeError('')
+    const query = new URLSearchParams(params)
+    query.delete('days')
+    query.delete('start')
+    query.delete('end')
+    location.replace('#/log' + (query.size ? '?' + query : ''))
+  }
   function applyRange(event: FormEvent) {
     event.preventDefault()
     if (!draft.start || !draft.end) {
@@ -190,8 +200,29 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="log" title="회차 실행 이력" params={params} caption="">
       <section className="card" aria-labelledby="plan-log-title">
+        <div className="section-head">
+          <h2 id="plan-log-title">회차 조회</h2>
+          <div className="query-actions">
+            {dirty && (
+              <button
+                type="button"
+                className="quiet"
+                onClick={() => {
+                  setDraft({ start, end })
+                  setRangeError('')
+                  endInput.current?.focus({ preventScroll: true })
+                }}
+              >
+                변경 취소
+              </button>
+            )}
+            <button type="button" className="quiet" onClick={resetRange}>
+              조건 초기화
+            </button>
+          </div>
+        </div>
         <form
-          className="filterbar date-range-filter"
+          className="filter-form"
           aria-label="회차 조회"
           noValidate
           onSubmit={applyRange}
@@ -202,45 +233,55 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
             }
           }}
         >
-          <label>
-            시작일
-            <input
-              ref={startInput}
-              type="date"
-              max={today}
-              value={draft.start}
-              aria-invalid={!!rangeError}
-              aria-describedby={rangeError ? errorId : undefined}
-              onChange={(event) => (setDraft((prev) => ({ ...prev, start: event.target.value })), setRangeError(''))}
-            />
-          </label>
-          <label>
-            종료일
-            <input
-              ref={endInput}
-              type="date"
-              max={today}
-              value={draft.end}
-              aria-invalid={!!rangeError}
-              aria-describedby={rangeError ? errorId : undefined}
-              onChange={(event) => (setDraft((prev) => ({ ...prev, end: event.target.value })), setRangeError(''))}
-            />
-          </label>
+          <div className="filterbar date-range-filter">
+            <label>
+              시작일
+              <input
+                ref={startInput}
+                type="date"
+                max={today}
+                value={draft.start}
+                aria-invalid={!!rangeError}
+                aria-describedby={rangeError ? errorId : undefined}
+                onChange={(event) => (setDraft((prev) => ({ ...prev, start: event.target.value })), setRangeError(''))}
+              />
+            </label>
+            <label>
+              종료일
+              <input
+                ref={endInput}
+                type="date"
+                max={today}
+                value={draft.end}
+                aria-invalid={!!rangeError}
+                aria-describedby={rangeError ? errorId : undefined}
+                onChange={(event) => (setDraft((prev) => ({ ...prev, end: event.target.value })), setRangeError(''))}
+              />
+            </label>
+            <button type="submit" className="primary">
+              조회
+            </button>
+          </div>
           <p className="query-hint" role="status">
-            {dirty ? '조회를 누르면 반영됩니다.' : ''}
+            {dirty ? (
+              <>
+                <strong>조회 전 변경 사항</strong> / 조회를 누르면 반영됩니다.
+              </>
+            ) : !isDefaultRange ? (
+              '조회 조건 적용됨: ' + start.replaceAll('-', '.') + ' ~ ' + end.replaceAll('-', '.')
+            ) : (
+              ''
+            )}
           </p>
-          <button type="submit" className="primary">
-            조회
-          </button>
           {rangeError && (
             <p id={errorId} className="date-error" role="alert">
               {rangeError}
             </p>
           )}
         </form>
-        <div className="list-head">
-          <h2 id="plan-log-title">회차</h2>
-          <small role="status">{plans === null ? '불러오는 중' : plans.length + '건, 매매한 회차 ' + traded + '건'}</small>
+        <div className="summary" role="status" aria-live="polite" aria-atomic="true">
+          <strong>회차 {plans === null ? '불러오는 중' : plans.length + '건'}</strong>
+          {plans !== null && <> <span>매매한 회차 {traded}건</span></>}
         </div>
         {error && (
           <p className="field-error" role="alert">
