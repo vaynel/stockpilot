@@ -31,9 +31,24 @@ def day_start(day: date) -> datetime:
 
 
 def realized_by_order(db: Session, order_ids: list[int]) -> dict[int, Decimal]:
+    """Profit closed by each sale. The broker reports profit per day and stock, not per order: a sale that was the only
+    sale of its stock in its account that day takes that day's figure. Sales that share a day get none of it."""
     if not order_ids:
         return {}
-    return dict(db.execute(select(RealizedMatch.exit_order_id, func.sum(RealizedMatch.net_pnl_krw)).where(RealizedMatch.exit_order_id.in_(order_ids)).group_by(RealizedMatch.exit_order_id)).all())
+    found = dict(db.execute(select(RealizedMatch.exit_order_id, func.sum(RealizedMatch.net_pnl_krw)).where(RealizedMatch.exit_order_id.in_(order_ids)).group_by(RealizedMatch.exit_order_id)).all())
+    rest = db.scalars(select(Order).where(Order.order_id.in_([i for i in order_ids if i not in found]), Order.side == "sell", Order.filled_qty > 0)).all()
+    for order in rest:
+        day = order.ordered_at.astimezone(KST).date()
+        window = (day_start(day), day_start(day + timedelta(days=1)))
+        sales = db.scalar(select(func.count()).where(Order.account_id == order.account_id, Order.symbol == order.symbol, Order.side == "sell", Order.filled_qty > 0,
+                                                     Order.ordered_at >= window[0], Order.ordered_at < window[1]))
+        if sales != 1:
+            continue
+        figure = db.scalar(select(func.sum(RealizedMatch.net_pnl_krw)).where(RealizedMatch.account_id == order.account_id, RealizedMatch.symbol == order.symbol,
+                                                                            RealizedMatch.exit_order_id.is_(None), RealizedMatch.exit_at >= window[0], RealizedMatch.exit_at < window[1]))
+        if figure is not None:
+            found[order.order_id] = figure
+    return found
 
 
 def intents_by_order(db: Session, order_ids: list[int]) -> dict[int, OrderIntent]:

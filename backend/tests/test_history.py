@@ -111,3 +111,30 @@ def test_sale_without_its_own_match_shows_the_brokers_day_figure(signed_in):
         db.commit()
     detail = signed_in.get(f"/api/orders/{sell}").json()
     assert detail["realized_by_day"] is True and Decimal(detail["realized_pnl_krw"]) == 7200
+
+
+def test_a_sale_alone_on_its_day_shows_the_profit_the_broker_reported_for_that_day(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    at = lambda text: datetime.fromisoformat(text).replace(tzinfo=KST)  # noqa: E731
+    with session_factory()() as db:
+        def sale(symbol, name, when, key):
+            order = Order(account_id=account, symbol=symbol, name=name, side="sell", source="auto", origin="broker", status="filled", ordered_at=at(when), order_price_krw=1000, order_qty=1, filled_qty=1,
+                          avg_fill_price_krw=1000, broker_order_no=key, broker_order_date=at(when).date())
+            db.add(order)
+            db.flush()
+            db.add(Fill(account_id=account, order_id=order.order_id, fill_key=key, executed_at=order.ordered_at, symbol=symbol, name=name, side="sell", qty=1, price_krw=1000, amount_krw=1000, source="auto", granularity="order_total"))
+        # The broker reports one figure per stock and day, stamped at the close, with no order of its own.
+        def day_profit(symbol, pnl):
+            db.add(RealizedMatch(account_id=account, symbol=symbol, exit_order_id=None, entry_source="unknown", exit_source="unknown", method="unknown", entry_at=at("2026-12-10T15:30:00"),
+                                 exit_at=at("2026-12-10T15:30:00"), entry_price_krw=0, exit_price_krw=0, qty=0, gross_pnl_krw=pnl, net_pnl_krw=pnl, fee_krw=0, tax_krw=0))
+        sale("035720", "카카오", "2026-12-10T10:46:08", "k1")
+        day_profit("035720", 694)
+        # Two sales of one stock on one day share the figure: neither row takes it.
+        sale("009150", "삼성전기", "2026-12-10T09:01:11", "s1")
+        sale("009150", "삼성전기", "2026-12-10T13:00:00", "s2")
+        day_profit("009150", -135794)
+        db.commit()
+    fills = signed_in.get("/api/fills", params={"start": "2026-12-10", "end": "2026-12-10"}).json()["fills"]
+    shown = {(f["name"], f["executed_at"][11:16]): f["realized_pnl_krw"] for f in fills}
+    assert Decimal(shown[("카카오", "01:46")]) == 694
+    assert shown[("삼성전기", "00:01")] is None and shown[("삼성전기", "04:00")] is None
