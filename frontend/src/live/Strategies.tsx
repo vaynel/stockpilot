@@ -6,6 +6,7 @@ import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { api, explain, stamp } from './api'
+import { readOnly } from './session'
 import { SearchField } from '../SearchField'
 import { Icon } from './icons'
 import { targetOf } from './Trading'
@@ -391,23 +392,31 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
   const [category, setCategory] = useState<ArchiveCategory>('no_alpha')
   const [reason, setReason] = useState('')
   const [archiving, setArchiving] = useState(false)
+  // A missing reason belongs to the field. A refusal of the server belongs to the dialog and leaves the field valid.
+  const [reasonError, setReasonError] = useState('')
   const [archiveError, setArchiveError] = useState('')
   const [restoreError, setRestoreError] = useState('')
+  // What the last archive action did, said once in words for a screen reader too.
+  const [archiveNote, setArchiveNote] = useState('')
+  const reasonField = useRef<HTMLTextAreaElement>(null)
+  const canArchive = !readOnly()
   const enabledHere = data && strategy ? data.assignments.some((a) => a.enabled && strategy.versions.some((v) => v.version_id === a.version_id)) : false
+  // The button that was pressed goes away with the result, so the focus is put where the result shows.
+  const focusAfterLoad = (selector: string) => requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus())
   const archive = () => {
-    if (!strategy) return
-    if (!reason.trim()) return setArchiveError('보관하는 근거를 적어 주세요.')
+    if (!strategy || archiving) return
+    if (!reason.trim()) return setReasonError('보관하는 근거를 적어 주세요.'), reasonField.current?.focus()
     setArchiving(true)
     api('PUT', '/strategies/' + strategy.strategy_id + '/archive', { category, reason: reason.trim() }).then(
-      () => (archiver.current?.close(), setArchiving(false), load()),
+      () => load().then(() => (archiver.current?.close(), setArchiving(false), setArchiveNote('보관함에 넣었습니다.'), focusAfterLoad('#strategy-archive-title'))),
       (why) => (setArchiving(false), setArchiveError(explain(why))),
     )
   }
   const unarchive = () => {
-    if (!strategy) return
+    if (!strategy || archiving) return
     setArchiving(true)
     api('DELETE', '/strategies/' + strategy.strategy_id + '/archive').then(
-      () => (setArchiving(false), setRestoreError(''), load()),
+      () => load().then(() => (setArchiving(false), setRestoreError(''), setArchiveNote('보관함에서 꺼냈습니다.'), focusAfterLoad('#strategy-title'))),
       (why) => (setArchiving(false), setRestoreError(explain(why))),
     )
   }
@@ -463,21 +472,24 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
             {chosen && <RuleArt name={strategy.name} entry={chosen.entry} art={chosen.art} />}
             <div className="strategy-hero-body">
               <div className="strategy-name">
-                <h2 id="strategy-title">{strategy.name}</h2>
+                <h2 id="strategy-title" tabIndex={-1}>
+                  {strategy.name}
+                </h2>
                 <span className="strategy-name-tools">
                   <span className="strategy-badges">
                     <Badge tone="none">{chosen?.style}</Badge>
                     {strategy.archive ? <Badge tone="none">보관</Badge> : <StatusBadge status={version.status} />}
                   </span>
-                  {!strategy.archive && (
+                  {/* A box alone reads as save or download, so the action carries its word too. A viewer can not write and does not see it. */}
+                  {!strategy.archive && canArchive && (
                     <button
                       type="button"
-                      className="icon-button"
+                      className="archive-button"
                       aria-label={strategy.name + ' 보관'}
-                      title="보관"
-                      onClick={() => (setArchiveError(''), setReason(''), setCategory('no_alpha'), archiver.current?.showModal())}
+                      onClick={() => (setArchiveError(''), setReasonError(''), setReason(''), setCategory('no_alpha'), archiver.current?.showModal())}
                     >
                       <Icon name="archive" />
+                      보관
                     </button>
                   )}
                   {/* Only a strategy the investor built can go. The button sits by the name it removes, away from the positive button of the row below. */}
@@ -492,29 +504,32 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
               {strategy.archive && (
                 <section className="strategy-archive" aria-labelledby="strategy-archive-title">
                   <div className="strategy-archive-head">
-                    <h3 id="strategy-archive-title">보관함에 있는 전략</h3>
-                    <button type="button" disabled={archiving} onClick={unarchive}>
-                      다시 꺼내기
-                    </button>
+                    <div>
+                      <h3 id="strategy-archive-title" tabIndex={-1}>
+                        보관함에 있는 전략
+                      </h3>
+                      <p className="strategy-archived-line">
+                        {day(strategy.archive.archived_at)} 보관, {archiveNames[strategy.archive.category]}
+                      </p>
+                    </div>
+                    {/* The pressed button keeps the focus while the request runs: it says busy instead of going disabled. */}
+                    {canArchive && (
+                      <button type="button" aria-disabled={archiving || undefined} onClick={unarchive}>
+                        다시 꺼내기
+                      </button>
+                    )}
                   </div>
-                  <dl className="work-facts">
-                    <div>
-                      <dt>보관한 날</dt>
-                      <dd>{day(strategy.archive.archived_at)}</dd>
-                    </div>
-                    <div>
-                      <dt>분류</dt>
-                      <dd>{archiveNames[strategy.archive.category]}</dd>
-                    </div>
-                  </dl>
-                  <p className="strategy-archive-reason">{strategy.archive.reason}</p>
                   {restoreError && (
                     <p className="field-error" role="alert">
                       {restoreError}
                     </p>
                   )}
+                  <p className="strategy-archive-reason">{strategy.archive.reason}</p>
                 </section>
               )}
+              <p className="visually-hidden" role="status">
+                {archiveNote}
+              </p>
               {chosen && <Rules c={chosen} />}
               {chosen && <Returns c={chosen} linked />}
               <div className="strategy-hero-actions">
@@ -637,19 +652,28 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
               <p className="muted">{version.status === 'passed' ? '이 버전은 아직 어느 계좌에도 배정되지 않았습니다.' : '정식 검증을 통과해야 계좌에 배정할 수 있습니다.'}</p>
             )}
           </section>
-          <dialog ref={archiver} className="strategy-archive-dialog" aria-labelledby="strategy-archive-dialog-title" aria-describedby="strategy-archive-dialog-text">
+          <dialog
+            ref={archiver}
+            className="strategy-archive-dialog"
+            aria-labelledby="strategy-archive-dialog-title"
+            aria-describedby={'strategy-archive-dialog-text' + (enabledHere ? ' strategy-archive-blocked' : '')}
+          >
             <h2 id="strategy-archive-dialog-title">{strategy.name} 보관</h2>
             <p id="strategy-archive-dialog-text">
               보관한 전략은 전략 목록의 보관함에만 나오고 배정할 수 없습니다. 버전과 백테스트 기록은 그대로 남고, 전략 상세에서 다시 꺼낼 수 있습니다.
             </p>
+            {/* Read with the dialog when it opens, as part of its description: an alert written before the dialog opened is not announced. */}
             {enabledHere && (
-              <p className="field-error" role="alert">
-                켜진 배정이 있어 보관할 수 없습니다. 자동매매 배정에서 먼저 끄세요.
+              <p id="strategy-archive-blocked" className="field-error">
+                이 전략을 쓰는 자동매매 배정이 켜져 있습니다. 배정을 끈 뒤 보관하세요.{' '}
+                <a className="text-link" href="#/assign">
+                  전략 배정
+                </a>
               </p>
             )}
             <label>
               분류
-              <select value={category} onChange={(event) => setCategory(event.target.value as ArchiveCategory)}>
+              <select value={category} disabled={enabledHere} onChange={(event) => setCategory(event.target.value as ArchiveCategory)}>
                 {(Object.keys(archiveNames) as ArchiveCategory[]).map((key) => (
                   <option key={key} value={key}>
                     {archiveNames[key]}
@@ -660,24 +684,35 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
             <label>
               근거
               <textarea
+                ref={reasonField}
                 rows={5}
                 maxLength={2000}
-                placeholder="검증 기간, 종목 수, 거래 수, 거래당 수익률처럼 다시 꺼낼 때 볼 수치"
+                disabled={enabledHere}
+                required
+                aria-required="true"
+                placeholder="결론을 먼저, 이어서 검증 기간, 종목 수, 거래 수, 거래당 수익률처럼 다시 꺼낼 때 볼 수치"
                 value={reason}
-                onChange={(event) => (setReason(event.target.value), setArchiveError(''))}
-                aria-invalid={archiveError ? true : undefined}
+                onChange={(event) => (setReason(event.target.value), setReasonError(''), setArchiveError(''))}
+                aria-invalid={reasonError ? true : undefined}
+                aria-describedby={reasonError ? 'strategy-archive-reason-error' : undefined}
               />
             </label>
+            {reasonError && (
+              <p id="strategy-archive-reason-error" className="field-error" role="alert">
+                {reasonError}
+              </p>
+            )}
             {archiveError && (
               <p className="field-error" role="alert">
                 {archiveError}
               </p>
             )}
+            {/* Archiving can be undone, so the dialog opens on its first field like any form, not on 취소. */}
             <div className="work-actions">
-              <button type="button" autoFocus onClick={() => archiver.current?.close()}>
+              <button type="button" onClick={() => archiver.current?.close()}>
                 취소
               </button>
-              <button type="button" className="primary" disabled={archiving || enabledHere} onClick={archive}>
+              <button type="button" className="primary" disabled={enabledHere} aria-disabled={archiving || undefined} onClick={archive}>
                 보관
               </button>
             </div>

@@ -3875,12 +3875,19 @@ test('strategies: a strategy is archived with its evidence, waits in the archive
   await taken
   await expect(archive).toHaveCount(0)
   await expect(page.locator('.strategy-hero .strategy-badges')).toHaveText('단타검증 전')
+  // The pressed button is gone, so the focus moves to the name of the strategy and the result is said.
+  await expect(page.locator('#strategy-title')).toBeFocused()
+  await expect(page.locator('.strategy-hero-body [role="status"]')).toHaveText('보관함에서 꺼냈습니다.')
   // Archiving asks for a category and the evidence, refuses empty evidence beside the button, and sends both.
   await page.getByRole('button', { name: '예시 고가 돌파 보관' }).click()
   const dialog = page.getByRole('dialog', { name: '예시 고가 돌파 보관' })
   await expect(dialog.getByLabel('분류')).toHaveValue('no_alpha')
   await dialog.getByRole('button', { name: '보관', exact: true }).click()
   await expect(dialog.getByRole('alert')).toHaveText('보관하는 근거를 적어 주세요.')
+  // The missing reason is tied to its field, and the focus goes there.
+  await expect(dialog.getByLabel('근거')).toBeFocused()
+  await expect(dialog.getByLabel('근거')).toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog.getByLabel('근거')).toHaveAccessibleDescription('보관하는 근거를 적어 주세요.')
   await dialog.getByLabel('분류').selectOption('superseded')
   await dialog.getByLabel('근거').fill('글로벌 ETF 로테이션이 같은 자리를 맡는다.')
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/strategies/2/archive') && r.method() === 'PUT')
@@ -3888,6 +3895,8 @@ test('strategies: a strategy is archived with its evidence, waits in the archive
   expect((await sent).postDataJSON()).toEqual({ category: 'superseded', reason: '글로벌 ETF 로테이션이 같은 자리를 맡는다.' })
   await expect(dialog).toBeHidden()
   await expect(page.getByRole('region', { name: '보관함에 있는 전략' })).toContainText('다른 전략으로 대체')
+  await expect(page.locator('#strategy-archive-title')).toBeFocused()
+  await expect(page.locator('.strategy-hero-body [role="status"]')).toHaveText('보관함에 넣었습니다.')
   // A refusal from the server is said in the dialog, and Cancel leaves the strategy as it was.
   await page.goto('/#/strategy?strategy=1')
   state.archiveRefused = 'strategy_in_use'
@@ -3896,7 +3905,23 @@ test('strategies: a strategy is archived with its evidence, waits in the archive
   await other.getByLabel('근거').fill('근거')
   await other.getByRole('button', { name: '보관', exact: true }).click()
   await expect(other.getByRole('alert')).toHaveText('켜진 배정이 있어 보관할 수 없습니다. 자동매매 배정에서 먼저 끄세요.')
+  // A refusal of the server is about the strategy, not the words typed: the field stays valid.
+  await expect(other.getByLabel('근거')).not.toHaveAttribute('aria-invalid', 'true')
   await other.getByRole('button', { name: '취소' }).click()
   await expect(other).toBeHidden()
   await expect(page.getByRole('region', { name: '보관함에 있는 전략' })).toHaveCount(0)
+})
+
+test('strategies: a read-only viewer reads the archive and its evidence but gets no button to change it', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', viewer: true, signupOpen: false, accounts: [], myfinRules: [], backtests: [],
+    archives: { 2: { archived_at: '2026-12-10T03:00:00Z', category: 'no_alpha', reason: '거래 120건, 거래당 -0.3%.' } },
+    trading: { halted: true, watcher_seen_at: null, plans: [], assignments: [], account: null } }
+  await serve(page, state)
+  await page.goto('/#/strategy?strategy=2')
+  const archive = page.getByRole('region', { name: '보관함에 있는 전략' })
+  await expect(archive).toContainText('거래 120건, 거래당 -0.3%.')
+  await expect(archive.getByRole('button')).toHaveCount(0)
+  await page.goto('/#/strategy?strategy=1')
+  await expect(page.locator('#strategy-title')).toHaveText('예시 시초 돌파')
+  await expect(page.getByRole('button', { name: '예시 시초 돌파 보관' })).toHaveCount(0)
 })
