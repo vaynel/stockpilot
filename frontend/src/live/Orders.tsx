@@ -36,6 +36,9 @@ interface OrderDetail {
   realized: { qty: number; entry_price_krw: string; exit_price_krw: string; net_pnl_krw: string; fee_krw: string; tax_krw: string }[]
   realized_pnl_krw: string | null
   realized_by_day: boolean
+  // Why StockPilot placed the order and the plan that placed it. Both null for an order placed by hand.
+  reason: string | null
+  plan_id: string | null
 }
 const statusNames: Record<string, string> = {
   sent: '전송됨', acceptance_pending: '접수 확인 중', accepted: '접수됨', rejected: '거절됨', partially_filled: '부분 체결', filled: '전량 체결',
@@ -93,6 +96,17 @@ function Detail({ id }: { id: string }) {
         </h2>
         <small>증권사 주문 번호 {order.broker_order_no ?? '없음'}</small>
       </div>
+      {order.reason && (
+        <div className="order-why">
+          <span className="order-why-label">주문 이유</span>
+          <p>{order.reason}</p>
+          {order.plan_id && (
+            <a className="text-link" href={'#/monitor?plan=' + order.plan_id}>
+              이 주문을 낸 매매 계획 보기
+            </a>
+          )}
+        </div>
+      )}
       <dl className="detail">
         <div>
           <dt>체결 금액</dt>
@@ -272,7 +286,7 @@ export function Orders({ shown }: { shown: boolean }) {
                 </span>
               )}
             </div>
-            <FillTable rows={rows.map(tableFill)} />
+            <FillTable rows={rows.map(tableFill)} why />
             {data && data.total > rows.length && <p className="help">최근 {rows.length}건만 표시했습니다. 기간을 좁히면 나머지를 볼 수 있습니다.</p>}
             {data && !rows.length && (
               <div className="empty-state">

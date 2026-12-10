@@ -3,6 +3,7 @@ import { useRef } from 'react'
 import type { MouseEvent } from 'react'
 import { Stamp } from './strategy/Table'
 import { won, type Fill } from './orders'
+import { profitClass, signedWon } from './portfolioData'
 
 export function TradeSide({ side }: Pick<Fill, 'side'>) {
   return <span className={side === '매수' ? 'buy' : 'sell'}>{side}</span>
@@ -16,6 +17,7 @@ export function FillTable({
   review,
   chart,
   href = (fill) => '#/orders/' + fill.id,
+  why,
 }: {
   rows: Fill[]
   label?: string
@@ -25,10 +27,15 @@ export function FillTable({
   onOpen?: (event: MouseEvent<HTMLAnchorElement>, fill: Fill) => void
   // Address of an order detail. The caller adds where the detail returns to.
   href?: (fill: Fill) => string
+  // The order history adds what a sale earned and why StockPilot placed the order. A phone keeps the profit and leaves
+  // the quantity, the amount and the reason to the detail: five numbers do not fit on one line of a phone.
+  why?: boolean
 }) {
   const columns: [string, string?][] = review
     ? [['체결 일시'], ['종목', 'title'], ['출처', 'col-detail'], ['매매 구분'], ['체결 금액', 'numeric']]
-    : [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
+    : why
+      ? [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric col-detail'], ['체결 금액', 'numeric col-detail'], ['실현손익', 'numeric'], ['이유', 'reason col-detail']]
+      : [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
   const { pageRows, pager } = usePagination(rows, row => row.id, label)
   const wrap = useRef<HTMLDivElement>(null)
   function activate(event: MouseEvent<HTMLTableRowElement>, fill: Fill) {
@@ -80,6 +87,26 @@ export function FillTable({
                 <TradeSide side={fill.side} />,
                 ...(review ? [] : [fill.quantity + '주']),
                 won(fill.amount),
+                ...(why
+                  ? [
+                      fill.side === '매도' && fill.realized !== undefined ? (
+                        <span className={profitClass(fill.realized)}>{signedWon(Math.round(fill.realized))}</span>
+                      ) : (
+                        <span className="muted empty-value" aria-label={fill.side === '매수' ? '매수라 손익 없음' : '손익 기록 없음'}>
+                          –
+                        </span>
+                      ),
+                      fill.reason ? (
+                        <span title={fill.reason}>{fill.reason}</span>
+                      ) : fill.source === '직접' ? (
+                        <span className="muted">직접 주문</span>
+                      ) : (
+                        <span className="muted empty-value" aria-label="이유 기록 없음">
+                          –
+                        </span>
+                      ),
+                    ]
+                  : []),
               ]
               return (
                 <tr role="row" key={fill.id} className={'row-link' + (review?.selected === fill.id || chart?.selected === fill.code ? ' review-selected' : '')} onClick={(event) => activate(event, fill)}>

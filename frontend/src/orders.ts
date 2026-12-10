@@ -11,6 +11,8 @@ export interface Fill {
   amount: number
   // Profit closed by a sell fill: (fill price - average cost) x quantity.
   realized?: number
+  // Why StockPilot placed the order. Missing for an order placed by hand.
+  reason?: string | null
 }
 
 export const sampleDate = '2026-11-27'

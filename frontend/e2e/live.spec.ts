@@ -721,8 +721,9 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(summary).toContainText('매수 800,000원, 매도 328,000원')
   const table = orders.getByRole('table', { name: '체결 내역' })
   await expect(table.locator('thead th').filter({ hasText: '매매 구분' })).toHaveCount(1)
-  await expect(table.locator('.buy')).toHaveText('매수')
-  await expect(table.locator('.sell')).toHaveText('매도')
+  // The side carries its colour. A profit takes the same red, so the side is picked by its word.
+  await expect(table.locator('.buy').filter({ hasText: /^매수$/ })).toHaveCount(1)
+  await expect(table.locator('.sell').filter({ hasText: /^매도$/ })).toHaveCount(1)
   // Times are Korean time: 05:00 UTC is 14:00.
   await expect(table.getByRole('row').nth(1)).toContainText('14:00')
   const heights = await table.locator('tbody tr').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
@@ -3339,6 +3340,42 @@ test('one look across the screens: a record that is not there says so, the save 
   const cell = fills.locator('tbody tr').first().locator('td').first()
   await expect(cell).toBeVisible()
   expect(await cell.evaluate((e) => { const range = document.createRange(); range.selectNodeContents(e); return new Set([...range.getClientRects()].map((r) => Math.round(r.bottom))).size })).toBe(1)
+})
+
+test('the order history says why StockPilot sold and what the sale earned, in the list and on the order', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  const why = '수익 보전 2단계, 평단 대비 +3%에 닿은 뒤 +1.5% 선 989,000원 아래로 내려옴, 보유의 50% 매도 (직접 산 주식)'
+  const row = (id: string, side: string, source: string, realized: number | null, reason: string | null) => ({ fill_id: id, order_id: id, account_id: '1', account_alias: '키움 주계좌', executed_at: '2026-12-10T00:01:11Z',
+    symbol: '009150', name: '삼성전기', side, source, qty: 4, price_krw: 991000, amount_krw: 3964000, granularity: 'order_total', realized_pnl_krw: realized, reason })
+  await page.route('**/api/fills?*', (route) => route.fulfill({ json: { total: 2, buy_amount_krw: 3964000, sell_amount_krw: 3964000, fills: [row('31', 'sell', 'auto', 44000, why), row('30', 'buy', 'personal', null, null), { ...row('29', 'sell', 'auto', -1244000, why), name: '미래에셋벤처투자', amount_krw: 13964000 }], accounts: [] } }))
+  await page.route('**/api/orders/31', (route) => route.fulfill({ json: {
+    order_id: '31', account_alias: '키움 주계좌', symbol: '009150', name: '삼성전기', side: 'sell', source: 'auto', origin: 'stockpilot', channel: null, status: 'filled', ordered_at: '2026-12-10T00:01:11Z',
+    order_price_krw: 972000, order_qty: 4, filled_qty: 4, avg_fill_price_krw: 991000, open_qty: 0, broker_order_no: '0000031',
+    fills: [{ fill_id: '31', executed_at: '2026-12-10T00:01:11Z', qty: 4, price_krw: 991000, amount_krw: 3964000, granularity: 'order_total' }],
+    realized: [], realized_pnl_krw: 44000, realized_by_day: false, reason: why, plan_id: '13' } }))
+  await page.goto('/#/orders')
+  const table = page.getByRole('table', { name: '체결 내역' })
+  const [sale, buy] = [table.locator('tbody tr').nth(0), table.locator('tbody tr').nth(1)]
+  await expect(sale).toContainText('+44,000원')
+  // The new columns stay inside the card at every width.
+  expect(await table.evaluate((t) => t.getBoundingClientRect().right <= t.parentElement!.getBoundingClientRect().right + 1)).toBe(true)
+  if (page.viewportSize()!.width >= 1200) {
+    // The reason is cut to keep the row on one line. The whole sentence is on hover.
+    await expect(sale.getByTitle(why)).toBeVisible()
+    await expect(buy).toContainText('직접 주문')
+    expect(await sale.locator('td.reason .cell').evaluate((e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(1.5)
+  } else {
+    await expect(table.getByRole('columnheader', { name: '이유' })).toBeHidden()
+    // The profit is the last column a phone shows, and it is not cut at the edge.
+    const fits = await table.evaluate((t) => [...t.querySelectorAll('td:nth-child(8)')].every((c) => c.getBoundingClientRect().right <= t.parentElement!.getBoundingClientRect().right + 1))
+    expect(fits).toBe(true)
+    await expect(table.locator('tbody tr').nth(2)).toContainText('-1,244,000원')
+  }
+  await sale.getByRole('link', { name: '삼성전기 체결 상세' }).click()
+  const order = page.locator('main.orders')
+  await expect(order.getByRole('heading', { level: 1 })).toHaveText('주문 상세')
+  await expect(order.locator('.order-why')).toContainText('주문 이유' + why)
+  await expect(order.getByRole('link', { name: '이 주문을 낸 매매 계획 보기' })).toHaveAttribute('href', '#/monitor?plan=13')
 })
 
 test('nothing is cut on a phone: the state of a halted stock, the delete of an assignment, the delete of a rule, and the example note', async ({ page }) => {

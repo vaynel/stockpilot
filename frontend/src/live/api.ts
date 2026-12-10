@@ -188,6 +188,7 @@ export interface FillRow {
   price_krw: string
   amount_krw: string
   realized_pnl_krw: string | null
+  reason: string | null
 }
 export const sourceNames = { auto: '자동', personal: '직접', unknown: '미확인' } as const
 // Korean calendar date and clock time of an instant, for the tables that show them apart.
@@ -208,6 +209,7 @@ export const tableFill = (f: FillRow) => ({
   quantity: f.qty,
   amount: Math.round(Number(f.amount_krw)),
   realized: f.realized_pnl_krw === null ? undefined : Number(f.realized_pnl_krw),
+  reason: f.reason,
 })
 // Enter that ends a Korean composition must not submit the form it is in.
 export function noComposingEnter(event: { key: string; nativeEvent: { isComposing: boolean; keyCode: number }; preventDefault: () => void }) {
