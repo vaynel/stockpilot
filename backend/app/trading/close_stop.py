@@ -51,7 +51,7 @@ def available_quantity(db, plan, moment):
         Order.side == "sell", Order.broker_order_date == market_day, Order.status.in_(("accepted", "partially_filled"))))
     reserved = sum(max(0, executor._left_open(order)) for order in orders)
     room = min(target_left - reserved, pos.sellable_qty, rule.get("retry_left", target_left))
-    if plan.profit_guard:
+    if plan.profit_guard or plan.version_id:
         room = min(room, plan.held_qty)
     return room if room > 0 else None
 
@@ -112,7 +112,7 @@ def advance(db, plan, day, last, moment, discount):
             return
         row = db.get(PositionDaily, (plan.account_id, prior, plan.symbol))
         if not row or row.position_qty <= 0:
-            if plan.profit_guard:
+            if plan.profit_guard or plan.version_id:
                 plan.close_stop = None
             else:
                 executor.close(db, plan, "manual")
@@ -157,7 +157,7 @@ def advance(db, plan, day, last, moment, discount):
     if (not account.auto_sell_enabled or account.connection_status != "connected"
             or brokers.orders_blocked(account.broker) or executor.control(db).halted):
         return
-    if not plan.profit_guard:
+    if not plan.profit_guard and not plan.version_id:
         # This plan follows the account holding, including purchases made since activation.
         snapshot = sync.latest_snapshot(db, plan.account_id)
         pos = next(p for p in snapshot.positions if p.symbol == plan.symbol)

@@ -455,10 +455,10 @@ def update_daytrade_config(
 
     if body.version_id is not None:
         ver = db.get(StrategyVersion, body.version_id)
-        if not ver:
+        strat = db.get(Strategy, ver.strategy_id) if ver else None
+        if not ver or not strat or strat.owner_user_id not in (None, user.user_id):
             raise ApiError(404, "version_not_found", field="version_id")
-        strat = db.get(Strategy, ver.strategy_id)
-        mod = bt_service.STRATEGIES.get(strat.key) if strat else None
+        mod = bt_service.STRATEGIES.get(strat.key)
         if not mod or getattr(mod, "EXECUTION_MODE", "") != "ws_daytrade":
             raise ApiError(422, "invalid_input", field="version_id")
         if body.mode == "live" and ver.status != "passed":

@@ -166,3 +166,52 @@ def test_sent_and_working_manual_sales_reduce_the_same_target(desk):
     # The balance rose after an additional buy. Count the two fills only once and reserve the outstanding share.
     assert available_quantity(db, plan, MONDAY) == 2
     assert available_quantity(db, plan, MONDAY + timedelta(minutes=10)) is None
+
+
+def test_strategy_plan_with_close_stop_keeps_time_exit_and_survives_disable(desk, signed_in, fake):
+    from app.backtest import service
+    from app.models import Strategy
+    from app.routers.trading import schedule
+    from tests.test_watcher import at
+
+    db, account = desk
+    service.ensure_strategies(db)
+    version = db.scalar(select(Strategy).where(Strategy.key == "example_high")).versions[0]
+    plan = TradePlan(
+        account_id=account.account_id,
+        version_id=version.version_id,
+        trade_date=MONDAY.date(),
+        symbol="005930",
+        name="삼성전자",
+        state="holding",
+        budget_krw=100_000,
+        stop_pct=4,
+        trail_pct=9,
+        exit_time="15:20",
+        hold_days=0,
+        held_qty=10,
+        avg_entry_krw=10_000,
+        highest_krw=10_000,
+        bought_krw=100_000,
+        close_stop={"enabled_at": MONDAY.isoformat(), "loss_pct": "8", "sell_pct": 50, "pending": False},
+    )
+    db.add(plan)
+    db.commit()
+
+    # Strategy plan with close_stop must still report and execute its scheduled closing time exit.
+    sched = schedule(db, plan, None)
+    assert sched["exit_day"] == MONDAY.date() and sched["exit_time"] == "15:20"
+
+    # Disabling close_stop on a strategy plan clears close_stop without closing the strategy plan.
+    path = f"/api/trading/close-stops/{account.account_id}/005930"
+    res = signed_in.put(path, json={"enabled": False})
+    assert res.status_code == 200 and res.json()["enabled"] is False
+    db.refresh(plan)
+    assert plan.state == "holding" and plan.close_stop is None
+
+    # Re-attach close_stop and verify watcher still fires the strategy's 15:20 time exit.
+    plan.close_stop = {"enabled_at": MONDAY.isoformat(), "loss_pct": "8", "sell_pct": 50, "pending": False}
+    db.commit()
+    watcher.advance(db, plan, Bars(flat_day(MONDAY.date(), price=10_000)), at("15:20"))
+    intent = db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == "exit"))
+    assert intent is not None and intent.reason == "time" and plan.state == "exiting"

@@ -210,3 +210,50 @@ def test_breakeven_and_two_step_profit_lock_exits():
     cand3 = engine.Candidate(loss_day, "AAA111", 10, 11, 10_000, stop=5.0, trail=0.0)
     fill3 = engine.simulate([cand3], ProfitParams(), engine.Account(slippage_pct=0, fee_pct=0)).loc[0]
     assert int(fill3.exit) == 30 and float(fill3.exit_price) == pytest.approx(9_500.0)
+
+
+def test_other_user_cannot_touch_private_composed_strategy(client, fake):
+    from app.security import hash_password
+    from app.db import session_factory
+    from app.models import StrategyVersion, User
+    from tests.test_accounts import KIS
+
+    # User A builds a composed strategy.
+    assert client.post("/api/users", json={"username": "owner_a", "password": "long-enough-password"}).status_code == 201
+    built = client.post(
+        "/api/strategies",
+        json={"name": "내 조합 전략", "rules": [{"factor": "cond.trend_up"}], "high_days": 20, "hold_days": 0},
+    )
+    assert built.status_code == 201, built.text
+    strategy_id = built.json()["strategy_id"]
+    version_id = built.json()["version_id"]
+    with session_factory()() as db:
+        db.get(StrategyVersion, int(version_id)).status = "passed"
+        db.add(User(login_name="owner_b", password_hash=hash_password("long-enough-password")))
+        db.commit()
+
+    # Log in as User B.
+    assert client.delete("/api/sessions/current").status_code == 204
+    assert client.post("/api/sessions", json={"username": "owner_b", "password": "long-enough-password"}).status_code == 201
+
+    # User B must not add versions to, backtest, or assign User A's composed strategy.
+    v_res = client.post(f"/api/strategies/{strategy_id}/versions", json={"params": {"chase_pct": 2.0}})
+    assert v_res.status_code == 404 and v_res.json()["code"] == "strategy_not_found"
+
+    bt_res = client.post(
+        "/api/backtests",
+        json={
+            "version_id": version_id,
+            "start_date": "2026-11-02",
+            "end_date": "2026-11-02",
+            "universe": {"kind": "symbols", "symbols": ["005930"]},
+        },
+    )
+    assert bt_res.status_code == 404 and bt_res.json()["code"] == "version_not_found"
+
+    acct_id = client.post("/api/accounts", json=KIS).json()["account_id"]
+    assign_res = client.post(
+        "/api/assignments",
+        json={"account_id": acct_id, "version_id": version_id, "universe": "bars_all", "budget_krw": 1_000_000, "max_positions": 1},
+    )
+    assert assign_res.status_code == 404 and assign_res.json()["code"] == "version_not_found"

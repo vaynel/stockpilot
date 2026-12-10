@@ -145,9 +145,9 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
             if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
                 executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
-        # Holding protection plans (`profit_guard`) stay open across days without a forced time exit. A guard laid over
-        # a strategy's plan does not take away the strategy's closing day.
-        kept = (plan.profit_guard and not plan.version_id) or plan.close_stop
+        # Holding protection plans (`profit_guard`, `close_stop`) stay open across days without a forced time exit.
+        # A protection rule laid over a strategy's plan does not take away the strategy's own exits or closing day.
+        kept = bool((plan.profit_guard or plan.close_stop) and not plan.version_id)
         last_day = False if kept else planner.sessions_since(db, plan.trade_date, local.date()) >= plan.hold_days
         exit_slot = closing if last_day else SLOTS + 1
         if not last_day and plan.version_id and local.date() > plan.trade_date:
@@ -155,7 +155,7 @@ def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None
             if early is not None:
                 exit_slot = early
         if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
-            if plan.profit_guard or not plan.close_stop:
+            if plan.version_id or plan.profit_guard or not plan.close_stop:
                 _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
         if plan.close_stop and tradable:
             executor._lock(db, plan.account_id)

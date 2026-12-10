@@ -78,7 +78,8 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
         "breakeven_from_krw": round(entry * (1 + be / 100)) if entry and be > 0 else None,
         "step2_from_krw": round(entry * (1 + step2 / 100)) if entry and step2 > 0 else None, "step2_trail_pct": step2_trail if step2 > 0 else None,
         "guard_floor_krw": guard_floor, "guard_next_krw": guard_next,
-        "exit_day": None if plan.profit_guard or plan.close_stop else last_day(db, plan.trade_date, plan.hold_days), "exit_time": None if plan.profit_guard or plan.close_stop else plan.exit_time,
+        "exit_day": None if (plan.profit_guard or plan.close_stop) and not plan.version_id else last_day(db, plan.trade_date, plan.hold_days),
+        "exit_time": None if (plan.profit_guard or plan.close_stop) and not plan.version_id else plan.exit_time,
     }
 
 
@@ -355,15 +356,18 @@ def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, St
     version = db.get(StrategyVersion, int(body.version_id)) if body.version_id.isdigit() else None
     if not version:
         raise ApiError(404, "version_not_found", "version_id")
+    strategy = db.get(Strategy, version.strategy_id)
+    if not strategy or strategy.owner_user_id not in (None, user.user_id):
+        raise ApiError(404, "version_not_found", "version_id")
     # The backtest is the gate: only a version whose formal backtest passed may trade.
     if version.status != "passed":
         raise ApiError(422, "version_not_passed", "version_id")
     # An archived strategy was put away on evidence. It is taken out of the archive before it trades again.
-    if db.get(Strategy, version.strategy_id).archived_at is not None:
+    if strategy.archived_at is not None:
         raise ApiError(409, "strategy_archived", "version_id")
     if body.universe == "bars_all":
         # A wide assignment plans only stocks near their line, so the strategy must know its line before the open.
-        if not screen.supports(service.STRATEGIES[db.get(Strategy, version.strategy_id).key]):
+        if not screen.supports(service.STRATEGIES[strategy.key]):
             raise ApiError(422, "wide_not_supported", "universe")
         return account, version, None
     group = db.get(WatchGroup, int(body.watch_group_id)) if (body.watch_group_id or "").isdigit() else None
@@ -766,7 +770,7 @@ def set_close_stop(account_id: str, symbol: str, body: CloseStopInput, user: Use
             plan.close_stop = rule
         else:
             plan.close_stop = None
-            if not plan.profit_guard:
+            if not plan.profit_guard and not plan.version_id:
                 executor.close(db, plan, "manual")
         audit.record(db, action="trading.close_stop", outcome="succeeded", user_id=user.user_id,
                      target_type="trade_plan", target_id=str(plan.plan_id), account_id=account.account_id,

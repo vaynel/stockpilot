@@ -283,9 +283,7 @@ class VersionInput(BaseModel):
 @router.post("/strategies/{strategy_id}/versions", status_code=201)
 def add_version(strategy_id: str, body: VersionInput, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """A new version from changed numbers. It starts untested."""
-    strategy = db.get(Strategy, int(strategy_id)) if strategy_id.isdigit() else None
-    if not strategy:
-        raise ApiError(404, "strategy_not_found", "strategy_id")
+    strategy = visible_strategy(db, user, strategy_id)
     try:
         params = service.clean_params(strategy.key, body.params)
     except (ValueError, TypeError) as error:
@@ -345,6 +343,9 @@ def request_backtest(body: BacktestInput, user: User = Depends(current_user), db
     version = db.get(StrategyVersion, int(body.version_id)) if body.version_id.isdigit() else None
     if not version:
         raise ApiError(404, "version_not_found", "version_id")
+    strategy = db.get(Strategy, version.strategy_id)
+    if not strategy or strategy.owner_user_id not in (None, user.user_id):
+        raise ApiError(404, "version_not_found", "version_id")
     if body.purpose not in ("research", "formal"):
         raise ApiError(422, "invalid_purpose", "purpose")
     if body.start_date > body.end_date or body.end_date > date.today():
@@ -366,7 +367,7 @@ def request_backtest(body: BacktestInput, user: User = Depends(current_user), db
     db.add(run)
     db.commit()
     service.start(run.run_id)
-    return run_body(run, version, db.get(Strategy, version.strategy_id))
+    return run_body(run, version, strategy)
 
 
 @router.get("/backtests")
