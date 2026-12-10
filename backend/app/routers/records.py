@@ -249,11 +249,15 @@ def held_symbols(db: Session, user: User) -> dict[str, Decimal]:
 
 def group_body(group: WatchGroup, held: dict[str, Decimal], closes: dict[str, tuple[float, str]] | None = None, trends: dict | None = None) -> dict:
     """A held stock shows the price of the balance. Any other shows the close of its newest collected minute bar, with the time of that bar."""
-    states = sync.stock_states(object_session(group), [i.symbol for i in group.items])
+    db = object_session(group)
+    states = sync.stock_states(db, [i.symbol for i in group.items])
+    # An item stored without a name, such as the ETF groups made outside the screens, takes the name of the stock list.
+    missing = [i.symbol for i in group.items if not i.name]
+    names = dict(db.execute(select(Stock.symbol, Stock.name).where(Stock.symbol.in_(missing))).all()) if missing else {}
     closes = closes or {}
     trends = trends or {}
     return {"group_id": str(group.group_id), "name": group.name,
-            "items": [{"symbol": i.symbol, "name": i.name or i.symbol, "memo": i.memo, "registered_price_krw": i.registered_price_krw, "added_at": i.added_at,
+            "items": [{"symbol": i.symbol, "name": i.name or names.get(i.symbol) or i.symbol, "memo": i.memo, "registered_price_krw": i.registered_price_krw, "added_at": i.added_at,
                        "trend": trends.get(i.symbol), "held": i.symbol in held, "price_krw": held.get(i.symbol) or (closes[i.symbol][0] if i.symbol in closes else None),
                        "price_at": None if i.symbol in held or i.symbol not in closes else closes[i.symbol][1], **states[i.symbol]}
                       for i in sorted(group.items, key=lambda i: (i.sort_order, i.added_at))]}

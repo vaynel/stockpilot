@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.db import session_factory
-from app.models import JournalDay, JournalReview, PositionDaily, Stock, WatchGroup
+from app.models import JournalDay, JournalReview, PositionDaily, Stock, WatchGroup, WatchItem
 from tests.test_history import KIWOOM, seed
 
 KST = timezone(timedelta(hours=9))
@@ -116,6 +116,12 @@ def test_watch_groups(signed_in, fake):
     assert signed_in.delete(f"/api/watch-groups/{group['group_id']}").status_code == 204
     assert signed_in.delete("/api/watch-groups/99999").json()["code"] == "group_not_found"
     assert [g["name"] for g in signed_in.get("/api/watch-groups").json()["groups"]] == ["x"]
+    # An item stored without a name shows the name of the stock list, not its code.
+    with session_factory()() as db:
+        db.add(Stock(symbol="091160", name="KODEX 반도체", market="KOSPI"))
+        db.add(WatchItem(group_id=other.group_id, symbol="091160", name=None, sort_order=1))
+        db.commit()
+    assert [i["name"] for i in signed_in.get("/api/watch-groups").json()["groups"][0]["items"]] == ["KODEX 반도체"]
 
 
 def test_history_of_one_holding(signed_in):
