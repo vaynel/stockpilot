@@ -3496,6 +3496,45 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
   await expect(main.getByRole('table', { name: '그룹1 종목' })).toContainText('SK하이닉스')
 })
 
+test('관심종목 목록에서 종목명과 코드로 즉시 검색하고 지울 수 있다', async ({ page }) => {
+  const extra = Array.from({ length: 14 }, (_, i) => ({ symbol: String(200000 + i), name: '추가종목' + (i + 1), memo: null, registered_price_krw: 10000, held: false, price_krw: 10200 + i * 10 }))
+  await serve(page, {
+    user: 'investor', signupOpen: false, accounts: [], groups: [
+      {
+        group_id: '1', name: '핵심 종목', items: [
+          { symbol: '078890', name: '가온그룹', memo: null, registered_price_krw: null, held: false, price_krw: 3675 },
+          { symbol: '000500', name: '가온전선', memo: null, registered_price_krw: null, held: false, price_krw: 265500 },
+          { symbol: '399720', name: '가온칩스', memo: null, registered_price_krw: 55600, held: false, price_krw: 35900 },
+          { symbol: '037710', name: '광주신세계', memo: null, registered_price_krw: 49800, held: false, price_krw: 36300 },
+          ...extra,
+        ],
+      },
+    ],
+  })
+  await page.goto('/#/watch')
+  const main = page.locator('main[data-screen="watch"]')
+  const search = main.getByRole('searchbox', { name: '관심종목 검색' })
+  const table = main.getByRole('table', { name: '전체 종목' })
+  await expect(search).toBeVisible()
+  await expect(table.locator('tbody tr')).toHaveCount(10)
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-search-idle-' + test.info().project.name + '.png', fullPage: true })
+  // Name search narrows across pages immediately and shows match count.
+  await search.fill('가온')
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(main.locator('.watch-search-summary')).toHaveText('검색 결과 3종목 전체 18종목 중')
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-search-match-' + test.info().project.name + '.png', fullPage: true })
+  // Code search finds exact symbol.
+  await search.fill('037710')
+  await expect(table.locator('tbody tr')).toHaveCount(1)
+  await expect(table).toContainText('광주신세계')
+  // Empty result offers a clear reset button.
+  await search.fill('없는종목XYZ')
+  await expect(main).toContainText('검색어에 맞는 관심종목이 없습니다.')
+  await main.getByRole('button', { name: '검색어 지우기' }).last().click()
+  await expect(search).toHaveValue('')
+  await expect(table.locator('tbody tr')).toHaveCount(10)
+})
+
 test('관심종목 상세에서 AI 종목 분석을 만들고, 이미 있는 분석은 날짜로 연다', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
     { group_id: '7', name: 'ETF', items: [{ symbol: '091160', name: 'KODEX 반도체', held: false, registered_price_krw: null, memo: null }, { symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: null, memo: null }] },

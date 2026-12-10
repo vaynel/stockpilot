@@ -334,15 +334,29 @@ dialog.strategy-archive-dialog { width: min(94vw, 560px); max-height: 92vh; over
 .list-head > :is(button, a.button-link) ~ :is(button, a.button-link) { margin-left: 0; }
 .work-form .work-actions, form > .work-actions { justify-content: flex-end; }
 .backtest-submit { justify-items: end; }
-.watch-toolbar, .watch-group-actions { display: flex; align-items: center; gap: 8px; }
-.watch-toolbar select { flex: 0 1 20rem; width: 0; min-width: 0; margin: 0 auto 0 0; text-overflow: ellipsis; font-weight: 600; }
+.watch-toolbar, .watch-group-actions, .watch-toolbar-actions { display: flex; align-items: center; gap: 8px; }
+.watch-toolbar { gap: 10px; }
+.watch-toolbar > select { flex: 0 1 15rem; width: 0; min-width: 9.5rem; margin: 0; text-overflow: ellipsis; font-weight: 600; }
+.watch-search { flex: 1 1 13rem; max-width: 20rem; min-width: 9.5rem; }
+.watch-search label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.watch-search .search-field { margin-top: 0; }
+.watch-search .search-field svg { top: 50%; transform: translateY(-50%); }
+.watch-search .search-field .clear-search { top: 50%; transform: translateY(-50%); }
+.watch-toolbar-actions { flex: none; margin-left: auto; }
 .watch-toolbar button, .watch-group-actions button { flex: none; white-space: nowrap; }
 .watch-group-actions button.danger { margin-left: 0; }
 .watch-toolbar:empty { display: none; }
+.watch-search-summary { margin: 12px 0 8px; }
 .watch-panel .status-row:not(:has(button)):has(p:empty) { margin: 0; min-height: 0; }
 @media (max-width: 1024px) {
-  main .watch-toolbar :is(select, button), main .watch-group-actions button, main .watch-panel .icon-button { min-height: 44px; }
+  main .watch-toolbar :is(select, button, input[type="search"]), main .watch-group-actions button, main .watch-panel .icon-button { min-height: 44px; }
   main .watch-panel .icon-button { min-width: 44px; }
+}
+@media (max-width: 680px) {
+  .watch-toolbar { flex-wrap: wrap; gap: 8px; }
+  .watch-toolbar > select { order: 1; flex: 1 1 0; min-width: 0; }
+  .watch-toolbar-actions { order: 1; margin-left: 0; }
+  .watch-search { order: 2; flex: 1 0 100%; max-width: none; min-width: 0; }
 }
 /* The strategy list's head is a card of its own above the cards it filters. */
 .strategy-list-head { max-width: none; margin-bottom: 16px; }

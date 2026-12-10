@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { won } from '../orders'
+import { SearchField } from '../SearchField'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
@@ -51,6 +52,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
   const undoButton = useRef<HTMLButtonElement>(null)
   const [name, setName] = useState('')
   const [nameError, setNameError] = useState('')
+  const [query, setQuery] = useState('')
   const [find, setFind] = useState('')
   const [found, setFound] = useState<Found[]>([])
   const [picked, setPicked] = useState<Found[]>([])
@@ -102,6 +104,8 @@ export function Watch({ params }: { params: URLSearchParams }) {
     const known = prices.get(item.symbol)
     return { ...item, registered_price_krw: known?.size === 1 ? [...known][0] : null }
   }).sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const term = query.trim().toLowerCase()
+  const visible = term ? items.filter((item) => item.name.toLowerCase().includes(term) || item.symbol.toLowerCase().includes(term)) : items
   const destination = current ?? groups?.find(g => g.group_id === destinationId)
   // A message about one group does not stay under another.
   const shownGroup = current?.group_id
@@ -188,14 +192,21 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   <option value="">전체 ({unique.size})</option>
                   {groups.map((g) => <option key={g.group_id} value={g.group_id}>{g.name} ({g.items.length})</option>)}
                 </select>
-                <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? '완료' : '편집'}</button>
-                <button type="button" className="primary" disabled={!!current && room <= 0} onClick={() => {
-                  setDestinationId(groups.length === 1 ? groups[0].group_id : '')
-                  setFind('')
-                  setPicked([])
-                  setAddError('')
-                  adder.current?.showModal()
-                }}>종목 추가</button>
+                {items.length > 0 && (
+                  <div className="watch-search">
+                    <SearchField value={query} onSearch={setQuery} label="관심종목 검색" placeholder="종목명 또는 코드 검색" />
+                  </div>
+                )}
+                <div className="watch-toolbar-actions">
+                  <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? '완료' : '편집'}</button>
+                  <button type="button" className="primary" disabled={!!current && room <= 0} onClick={() => {
+                    setDestinationId(groups.length === 1 ? groups[0].group_id : '')
+                    setFind('')
+                    setPicked([])
+                    setAddError('')
+                    adder.current?.showModal()
+                  }}>종목 추가</button>
+                </div>
               </>
             )}
           </div>
@@ -236,14 +247,19 @@ export function Watch({ params }: { params: URLSearchParams }) {
               </button>
             )}
           </div>
+          {term && items.length > 0 && (
+            <div className="summary watch-search-summary" role="status" aria-live="polite" aria-atomic="true">
+              <strong>검색 결과 {visible.length}종목</strong> <span>{(current?.name ?? '전체') + ' ' + items.length + '종목 중'}</span>
+            </div>
+          )}
           {!groups.length ? (
             <p className="muted">그룹이 없습니다. 그룹을 만들고 종목을 넣으세요.</p>
-          ) : items.length ? (
+          ) : visible.length ? (
             <DataTable
               grid
               label={(current?.name ?? '전체') + ' 종목'}
               columns={[{ label: '종목' }, { label: '현재가', numeric: true, detail: true }, { label: '최근 추이' }, { label: '오늘', numeric: true }, { label: '1주 대비', numeric: true }, { label: '등록가', numeric: true, detail: true }, { label: '등록 후', numeric: true, detail: true }, { label: '보유', detail: true }, ...(editing && current ? [{ label: '관리', end: true }] : [])]}
-              rows={items.map((item) => {
+              rows={visible.map((item) => {
                 const href = '#/watch?' + new URLSearchParams({ ...(current ? { group: current.group_id } : {}), stock: item.symbol })
                 const move = item.price_krw && item.registered_price_krw ? (item.price_krw / item.registered_price_krw - 1) * 100 : null
                 return {
@@ -271,7 +287,12 @@ export function Watch({ params }: { params: URLSearchParams }) {
             />
           ) : (
             <div className="empty-state">
-              <p>{current ? '이 그룹에 종목이 없습니다.' : '등록한 관심종목이 없습니다.'}</p>
+              <p>{items.length ? '검색어에 맞는 관심종목이 없습니다.' : current ? '이 그룹에 종목이 없습니다.' : '등록한 관심종목이 없습니다.'}</p>
+              {items.length > 0 && term && (
+                <button type="button" onClick={() => setQuery('')}>
+                  검색어 지우기
+                </button>
+              )}
             </div>
           )}
           {!!items.length && <p className="help watch-note">추이는 최근 최대 20거래일의 가격입니다. 오늘은 전 거래일 종가 대비, 1주는 마지막 시세와 7일 전 종가를 비교합니다. 휴장일에는 직전 거래일 종가를 씁니다.</p>}
