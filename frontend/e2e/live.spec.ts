@@ -3765,6 +3765,94 @@ test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', as
   await expect(page).toHaveURL(/#\/watch\?group=7$/)
 })
 
+test('관심종목 상세는 기간별 수익률, 기술 지표, 수급, 소속 테마, 최근 공시, 등록가 대비 변동을 함께 보여 준다', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
+    { group_id: '7', name: '지켜볼 종목', items: [{ symbol: '023590', name: '다우기술', held: false, registered_price_krw: 35350, memo: '배당과 자회사 가치 확인' }] },
+  ] })
+  const days = Array.from({ length: 20 }, (_, i) => ({
+    date: '2026-11-' + String(i + 1).padStart(2, '0'), open_krw: 31000 + i * 200, high_krw: 31500 + i * 200,
+    low_krw: 30500 + i * 200, close_krw: 31250 + i * 200, volume: 65000 + i * 500, ma20: 32000 + i * 50,
+  }))
+  await page.route('**/api/stocks/023590/daily-prices*', (route) => route.fulfill({
+    json: { symbol: '023590', name: '다우기술', market: 'KOSPI', trading_status: 'normal', is_managed: false, caution: null, days, previous_close_krw: 35100 },
+  }))
+  await page.route('**/api/stocks/023590/summary', (route) => route.fulfill({
+    json: {
+      symbol: '023590', name: '다우기술', market: 'KOSPI', as_of: '2026-11-20',
+      price: {
+        as_of: '2026-11-20', bars: 250, close_krw: 35050,
+        returns_pct: { d1: -0.14, d5: 4.94, d20: 12.16, d60: 18.4, d120: 24.5 },
+        averages: {
+          ma5: { value_krw: 34800, above: true, gap_pct: 0.72 },
+          ma20: { value_krw: 32950, above: true, gap_pct: 6.37 },
+          ma60: { value_krw: 30800, above: true, gap_pct: 13.8 },
+          ma120: { value_krw: 28900, above: true, gap_pct: 21.28 },
+        },
+        volatility: { daily_pct: 2.1, atr_pct: 3.2 },
+        range_52w: { high_krw: 36200, high_date: '2026-11-18', low_krw: 24100, low_date: '2026-01-12', position_pct: 90.5, from_high_pct: -3.18, bars: 250, complete: true },
+        turnover: { last_krw: 2540000000, avg20_krw: 1820000000, ratio: 1.4 },
+      },
+      market_versus: {
+        index: 'kospi', name: '코스피', as_of: '2026-11-20',
+        index_returns_pct: { d5: 1.2, d20: 3.1, d60: 5.4 },
+        excess_pct: { d5: 3.74, d20: 9.06, d60: 13.0 },
+      },
+      technical: {
+        order: 'rising',
+        cloud: { top_krw: 31500, bottom_krw: 29800, position: 'above', gap_pct: 11.3, ahead_days: 26, ahead: 'rising' },
+        rsi: { days: 14, value: 64.2, before5: 58.1, high: 70, low: 30, zone: 'middle' },
+        macd: { value_krw: 620, signal_krw: 410, hist_krw: 210, above: true, cross: { kind: 'golden', days_ago: 4 } },
+        levels: { above: { name: '52주 최고가', price_krw: 36200, gap_pct: 3.28 }, below: { name: '20일선', price_krw: 32950, gap_pct: -5.99 } },
+      },
+      supply: {
+        as_of: '2026-11-20', days: 20,
+        foreign: { d5_qty: 12000, d20_qty: 34000, d5_mkrw: 420, d20_mkrw: 1180, streak_days: 3 },
+        institution: { d5_qty: -4000, d20_qty: 8000, d5_mkrw: -140, d20_mkrw: 260, streak_days: -2 },
+        rows: [
+          { date: '2026-11-18', foreign_qty: 3000, institution_qty: 1000, foreign_mkrw: 105, institution_mkrw: 35 },
+          { date: '2026-11-19', foreign_qty: 4000, institution_qty: -1500, foreign_mkrw: 140, institution_mkrw: -52 },
+          { date: '2026-11-20', foreign_qty: 5000, institution_qty: -2500, foreign_mkrw: 175, institution_mkrw: -88 },
+        ],
+      },
+      themes: {
+        as_of: '2026-11-20', day: '2026-11-20', count: 2,
+        rows: [
+          { theme_code: 'T1', name: '금융 IT', change_pct: 2.35, stock_count: 14 },
+          { theme_code: 'T2', name: '클라우드', change_pct: -0.45, stock_count: 21 },
+        ],
+      },
+      disclosures: {
+        as_of: '2026-11-20T06:00:00Z', days: 30, count: 1, risk_count: 0,
+        rows: [
+          { rcept_no: '20261115000123', date: '2026-11-15', report_nm: '분기보고서 (2026.09)', filer_name: '다우기술', is_risk: false, risk_words: [], url: 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261115000123' },
+        ],
+      },
+      trades: { days: 90, count: 2, wins: 2, losses: 0, win_rate_pct: 100, avg_return_pct: 4.5, pnl_krw: 95000 },
+      watch_groups: [{ group_id: '7', name: '지켜볼 종목', registered_price_krw: 35350, memo: '배당과 자회사 가치 확인' }],
+    },
+  }))
+  await page.goto('/#/watch?group=7&stock=023590')
+  const main = page.locator('main[data-screen="watch"]')
+  await expect(main.getByRole('heading', { name: '기간별 수익률' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '기술 지표 요약' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '외국인과 기관 수급' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '소속 테마' })).toBeVisible()
+  await expect(main.getByRole('heading', { name: '최근 30일 공시' })).toBeVisible()
+  await expect(main).toContainText('정배열')
+  await expect(main).toContainText('3일 연속 순매수')
+  await expect(main).toContainText('금융 IT')
+  await expect(main).toContainText('분기보고서 (2026.09)')
+  await expect(main).toContainText('등록 후 −0.8%')
+  await expect(main).toContainText('+95,000원')
+  // Cards stay within viewport width and tables keep one-line rows.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
+  await oneLine(main.getByRole('table', { name: '기간별 수익률' }))
+  await oneLine(main.getByRole('table', { name: '기술 지표 요약' }))
+  await oneLine(main.getByRole('table', { name: '최근 일별 외국인 기관 수급' }))
+  await oneLine(main.getByRole('table', { name: '최근 공시' }))
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/watch-stock-rich-' + test.info().project.name + '.png', fullPage: true })
+})
+
 for (const viewer of [true, false]) {
   test(`audit permission: ${viewer ? 'viewer' : 'ordinary owner'} cannot open audit pages`, async ({ page }) => {
     await serve(page, { user: 'restricted', viewer, auditAdmin: false, signupOpen: false, accounts: [] })
