@@ -363,9 +363,6 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
               </div>
 
               <div className="dt-actions">
-                <a className="head-link" href="#/assign?kind=daytrade">
-                  단타 배정 관리
-                </a>
                 {!viewer && (
                   <button type="button" onClick={openModeDialog}>
                     실행 모드
@@ -421,44 +418,6 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                 <dd className={pnlNum !== 0 ? signClass(pnlText) : undefined}>{pnlText}</dd>
               </div>
             </dl>
-
-            <div className="dt-assign-bar">
-              <div className="dt-assign-bar-head">
-                <span className="dt-subhead">실행 중인 단타 배정</span>
-                <span className="dt-live-note">여러 단타 전략을 전략 배정에서 동시에 켜고 끌 수 있습니다</span>
-              </div>
-              {assignments.length > 0 ? (
-                <ul className="dt-assign-list">
-                  {assignments.map((a) => (
-                    <li key={a.assignment_id} className={a.enabled ? 'on' : 'off'}>
-                      <div className="dt-assign-main">
-                        <Badge tone={a.enabled ? 'ok' : 'none'}>{a.enabled ? '켜짐' : '꺼짐'}</Badge>
-                        <strong>
-                          {a.strategy_name} v{a.version_no}
-                        </strong>
-                        <span className="muted">
-                          {a.watch_group_name ? `${a.watch_group_name} (${a.symbol_count}종목)` : '그룹 없음'}, {won(Number(a.budget_krw))}, 최대 {a.max_positions}슬롯
-                        </span>
-                      </div>
-                      <div className="dt-assign-links">
-                        {a.backtest_run_id && (
-                          <a className="text-link" href={'#/backtests?run=' + a.backtest_run_id}>
-                            백테스트{a.backtest_return_pct != null ? ` (${a.backtest_return_pct > 0 ? '+' : ''}${a.backtest_return_pct}%)` : ''}
-                          </a>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted dt-empty-inline">
-                  배정된 단타 전략이 없습니다.{' '}
-                  <a className="text-link" href="#/assign?kind=daytrade">
-                    전략 배정에서 단타 전략 추가
-                  </a>
-                </p>
-              )}
-            </div>
           </section>
 
           <section className="card" aria-labelledby="dt-watch-title">
@@ -618,6 +577,68 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
             ) : (
               <div className="empty-state">
                 <p>선택한 날짜에 기록된 단타 신호나 체결이 없습니다.</p>
+              </div>
+            )}
+          </section>
+
+          <section className="card dt-assign-card" aria-labelledby="dt-assign-title">
+            <div className="list-head dt-assign-head">
+              <div>
+                <h2 id="dt-assign-title">
+                  실행 중인 단타 배정 <small>{enabledAssignments.length}개 켜짐, 전체 {assignments.length}개</small>
+                </h2>
+              </div>
+              <a className="button-link" href="#/assign?kind=daytrade">
+                단타 배정 관리
+              </a>
+            </div>
+            {assignments.length > 0 ? (
+              <DataTable
+                label="실행 중인 단타 배정 목록"
+                grid
+                compact
+                title={1}
+                columns={[
+                  { label: '상태' },
+                  { label: '전략' },
+                  { label: '대상', detail: true },
+                  { label: '예산', numeric: true, detail: true },
+                  { label: '최대 슬롯', numeric: true, detail: true },
+                  { label: '백테스트', end: true },
+                ]}
+                rows={assignments.map((a) => {
+                  const groupText = a.watch_group_name ? `${a.watch_group_name} (${a.symbol_count}종목)` : '그룹 없음'
+                  return {
+                    key: a.assignment_id,
+                    cells: [
+                      <Badge key="st" tone={a.enabled ? 'ok' : 'none'}>
+                        {a.enabled ? '켜짐' : '꺼짐'}
+                      </Badge>,
+                      <strong key="nm" className="dt-assign-name" title={`${a.strategy_name} v${a.version_no}`}>
+                        {a.strategy_name} v{a.version_no}
+                      </strong>,
+                      <span key="grp" className="dt-assign-group" title={groupText}>
+                        {groupText}
+                      </span>,
+                      won(Number(a.budget_krw)),
+                      `${a.max_positions}슬롯`,
+                      a.backtest_run_id ? (
+                        <a key="bt" className="text-link" href={'#/backtests?run=' + a.backtest_run_id}>
+                          {a.backtest_return_pct != null ? `${a.backtest_return_pct > 0 ? '+' : ''}${a.backtest_return_pct}%` : '결과 보기'}
+                        </a>
+                      ) : (
+                        none
+                      ),
+                    ],
+                  }
+                })}
+              />
+            ) : (
+              <div className="empty-state">
+                <p>배정된 단타 전략이 없습니다.</p>
+                <a className="button-link" href="#/assign?kind=daytrade">
+                  전략 배정에서 단타 전략 추가
+                </a>
               </div>
             )}
           </section>

@@ -3964,6 +3964,15 @@ test('실시간 단타 화면은 단타 전략 두 개와 감시 종목 20개에
   const filters = page.getByRole('group', { name: '감시 상태 필터' })
   await expect(filters.getByRole('button', { name: /유효 감시 \(20\)/ })).toBeVisible()
   await expect(page.getByRole('combobox', { name: '단타 전략 필터' })).toBeVisible()
+  // Active daytrade assignments sit in their own card below the monitoring and log cards, not inside the engine KPI card.
+  const overview = page.getByRole('region', { name: 'WebSocket 단타 엔진' })
+  const watchCard = page.getByRole('region', { name: /실시간 감시 종목/ })
+  const assignCard = page.getByRole('region', { name: /실행 중인 단타 배정/ })
+  await expect(overview.getByText('실행 중인 단타 배정')).toHaveCount(0)
+  await expect(assignCard.getByRole('link', { name: '단타 배정 관리' })).toBeVisible()
+  expect((await assignCard.boundingBox())!.y).toBeGreaterThan((await watchCard.boundingBox())!.y)
+  await oneLine(assignCard.getByRole('table', { name: '실행 중인 단타 배정 목록' }))
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/daytrade-' + test.info().project.name + '.png', fullPage: true })
   for (const width of [320, 360, 390, page.viewportSize()!.width]) {
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'page wider than ' + width).toBeLessThanOrEqual(0)
