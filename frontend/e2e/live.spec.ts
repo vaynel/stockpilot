@@ -3573,6 +3573,57 @@ test('전략 배정 전체 정지 버튼과 회차 실행 이력 조회바가 �
   }
 })
 
+test('백테스트 실행 기록은 긴 한글 전략명과 대상명에서도 PC와 모바일에서 가로로 잘리지 않는다', async ({ page }) => {
+  const base = { or_minutes: 30, volume_basis: 'day', ratio: 1.5, chase_pct: 1, entry_until: '11:00', atr_days: 14, stop_atr_mult: 1, stop_min: 1.5, stop_max: 6, trail_atr_mult: 0.75, trail_min: 1, trail_max: 6, hold_days: 0, exit_time: '15:20', risk_pct: 1 }
+  const item = (id: string, name: string, ver: number, universe: string, count: number, trades: number, ret: number, dd: number, pf: number, status: 'succeeded' | 'running' = 'succeeded', verdict: 'passed' | 'failed' | null = 'passed') => ({
+    run_id: id, version_id: String(ver), strategy_key: 'example_range', strategy_name: name, version_no: ver,
+    purpose: 'formal', status, progress_pct: status === 'succeeded' ? 100 : 40, error: null,
+    start_date: '2025-09-01', end_date: '2026-12-08',
+    universe: { kind: 'watch_group', name: universe, symbol_count: count }, supply_filter: false,
+    account: { budget_krw: 1000000, max_order_krw: 300000, max_positions: 2 },
+    criteria: { min_trades: 30, min_return_pct: 0, min_profit_factor: 1.1, max_drawdown_pct: 10 },
+    metrics: status === 'succeeded' ? { trades, trading_days: 260, return_pct: ret, net_pnl_krw: 100000, win_rate_pct: 52.3, profit_factor: pf, max_drawdown_pct: dd } : null,
+    verdict: status === 'succeeded' ? verdict : null, verdict_detail: [],
+    created_at: '2026-12-10T01:00:00Z', fixed: true, params: base,
+  })
+  await serve(page, {
+    user: 'investor', signupOpen: false, accounts: [], backtests: [
+      item('95', '비과세 ETF 동시호가 오버나잇', 1, 'ETF 오버나잇 핵심지수 2종', 2, 106, 13.18, 2.19, 2.01),
+      item('94', '비과세 ETF 동시호가 오버나잇', 1, 'ETF 오버나잇 비과세 9종', 9, 312, 13.94, 3.11, 1.55),
+      item('92', '법인 자사주 매집 스윙', 2, '직접 고른 종목', 266, 94, -0.96, 12.59, 0.98, 'succeeded', 'failed'),
+      item('91', '비과세 ETF 실시간 VWAP 추세 단타', 2, 'ETF 단타 1X 고변동 10종', 10, 256, 30.74, 4.94, 1.88),
+      item('88', '비과세 ETF 실시간 ORB 단타', 2, 'ETF 단타 2X 레버리지 3종', 3, 334, 45.21, 6.21, 1.65),
+      item('85', '비과세 ETF 실시간 ORB 단타', 3, 'ETF 단타 1X 고변동 10종', 10, 0, 0, 0, 0, 'running', null),
+    ],
+  })
+  await page.goto('/#/backtests')
+  const main = page.locator('main[data-screen="backtests"]')
+  const list = main.getByRole('table', { name: '백테스트 실행 기록' })
+  const wrap = list.locator('..')
+  const widths = test.info().project.name === 'live-mobile' ? [390] : [1440, 1280, 1024, 768]
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 })
+    await expect(list.locator('tbody tr')).toHaveCount(6)
+    await oneLine(list)
+    expect(await wrap.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    // Every visible cell stays inside the card, and dates, metrics, and verdicts never truncate.
+    const clipped = await list.evaluate(table => {
+      const box = table.parentElement!.getBoundingClientRect()
+      return [...table.querySelectorAll('th, td')].filter(cell => {
+        const style = getComputedStyle(cell)
+        if (style.display === 'none') return false
+        const r = cell.getBoundingClientRect()
+        if (r.right > box.right + 1) return true
+        const col = (cell as HTMLTableCellElement).cellIndex
+        if (col !== 1 && col !== 3 && cell.scrollWidth > cell.clientWidth + 1) return true
+        return false
+      }).length
+    })
+    expect(clipped).toBe(0)
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/bt-long-' + width + '.png', fullPage: true })
+  }
+})
+
 test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
     { group_id: '7', name: '지켜볼 종목', items: [{ symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: 10000, memo: null }] },

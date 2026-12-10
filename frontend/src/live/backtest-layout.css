@@ -22,15 +22,31 @@
 .bt-run-sheet .backtest-form label.check { display: grid; grid-template-columns: 18px 1fr; align-content: center; gap: 2px 8px; }
 .bt-run-sheet label.check small { grid-column: 2; }
 .bt-run-sheet .backtest-form label.check input { min-height: 0; }
-.bt-history .bt-run-cell { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; white-space: nowrap; }
-.bt-history .text-link { display: inline-flex; align-items: baseline; gap: 3px; max-width: 100%; min-width: 0; white-space: nowrap; overflow: hidden; }
-.bt-history .bt-run-name { overflow: hidden; text-overflow: ellipsis; max-width: 22ch; }
+.bt-history .data-table-wrap.grid .data-table { table-layout: fixed; width: 100%; min-width: 0; }
+.bt-history .data-table-wrap.grid .data-table :is(th, td) { padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; }
+.bt-history .data-table-wrap.grid .data-table :is(td.numeric + td, th.numeric + th) { padding-left: 10px; }
+.bt-history .data-table-wrap.grid .data-table tr > :first-child { padding-left: 6px; padding-right: 4px; overflow: visible; text-overflow: clip; }
+.bt-history .data-table-wrap.grid .data-table tr > :last-child { padding-left: 6px; padding-right: 6px; overflow: visible; text-overflow: clip; }
+.bt-history .data-table td.title > .cell { display: block; width: 100%; min-width: 0; overflow: hidden; }
+.bt-history .bt-run-cell { display: flex; align-items: baseline; gap: 6px; width: 100%; min-width: 0; white-space: nowrap; }
+.bt-history .bt-run-cell .text-link { display: flex; align-items: baseline; gap: 4px; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+.bt-history .bt-run-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bt-history .bt-run-ver, .bt-history .bt-run-purpose { flex: none; white-space: nowrap; }
-.bt-history .bt-run-number { flex: none; color: var(--secondary); font-weight: 400; font-size: 12px; margin-right: 2px; }
-.bt-history .bt-universe { display: inline-block; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.bt-history .bt-run-number { flex: none; color: var(--secondary); font-weight: 400; font-size: 12px; }
+.bt-history .bt-universe { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bt-history .data-table .cell { white-space: nowrap; }
-@container (min-width: 961px) {
-  .bt-history .data-table :is(th, td) { padding-inline: 8px; }
+.bt-history .data-table thead th:nth-child(1) { width: 44px; }
+.bt-history .data-table thead th:nth-child(3) { width: 96px; }
+.bt-history .data-table thead th:nth-child(4) { width: 14%; }
+.bt-history .data-table thead th:nth-child(5) { width: 188px; }
+.bt-history .data-table thead th:nth-child(6) { width: 62px; }
+.bt-history .data-table thead th:nth-child(7) { width: 80px; }
+.bt-history .data-table thead th:nth-child(8) { width: 74px; }
+.bt-history .data-table thead th:nth-child(9) { width: 58px; }
+.bt-history .data-table thead th:nth-child(10) { width: 96px; }
+@container (960px < width <= 1100px) {
+  /* Narrow desktop windows drop 실행일 first so the strategy name stays readable without horizontal scrolling. */
+  .bt-history .data-table tr > :nth-child(3) { display: none; }
 }
 @container (max-width: 960px) {
   .bt-history .data-table .col-detail { display: none; }
@@ -38,9 +54,13 @@
 @container (520px < width <= 960px) {
   .bt-history .data-table tr > :nth-child(3) { display: table-cell; }
 }
-@container (max-width: 400px) {
+@container (max-width: 420px) {
   /* At phone widths the result includes the drawdown and the list gives the strategy name more room. */
   .bt-history .data-table tr > :nth-last-child(3) { display: none; }
+  .bt-history .data-table thead th:nth-child(1) { width: 38px; }
+  .bt-history .data-table thead th:nth-child(7) { width: 74px; }
+  .bt-history .data-table thead th:nth-child(10) { width: 96px; }
+  .bt-history .bt-run-purpose { display: none; }
 }
 @media (max-width: 620px) {
   .bt-history-actions { margin-left: 0; width: 100%; }
