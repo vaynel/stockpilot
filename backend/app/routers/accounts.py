@@ -60,7 +60,7 @@ def summary(account: Account, snapshot: AccountSnapshot | None) -> dict:
         "sync_status": account.sync_status,
         "sync_error": account.sync_error,
         "last_successful_sync_at": snapshot.as_of if snapshot else None,
-        # Automatic trading is not built yet. The field is here because IF-003 has it.
+        # Always false here. The real per-account switch is auto_enabled in GET /api/trading.
         "auto_enabled": False,
     }
 

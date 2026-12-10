@@ -8,7 +8,7 @@
 
 실시간 단타 경로는 증권사 WebSocket의 시세 틱을 받아 조건을 평가한다. LIVE 모드에서 적용 대상 매수 신호가 계좌·예산·중복 검사를 통과하면 주문 처리 함수를 직접 호출한다. 이 경로의 청산 룰은 등록 후 장중 1분 주기 감시 작업이 평가한다. 1분은 설정된 평가 간격이며, 실제 신호→전송·전송→접수 지연은 측정하지 않았다. [틱 수신과 신호 전달](https://github.com/vaynel/myfin/blob/eaec47bcdaee916d2cdcb211b3b88ade5bc6acd5/backend/app/services/realtime/consumer.py#L142-L179) · [진입과 청산 분기](https://github.com/vaynel/myfin/blob/eaec47bcdaee916d2cdcb211b3b88ade5bc6acd5/backend/app/services/auto_trading/intraday_scalp.py#L1370-L1412) · [감시 주기](https://github.com/vaynel/myfin/blob/eaec47bcdaee916d2cdcb211b3b88ade5bc6acd5/backend/app/worker/celery_app.py#L252-L262)
 
-MyFin 감시 작업에는 지정가 전송 중 예외가 나면 시장가로 재시도하는 분기도 있다. StockPilot은 최초 전송의 접수 여부가 불명확할 때 같은 의도를 보류하고 증권사 내역과 대조한다. [MyFin 전송 예외 분기](https://github.com/vaynel/myfin/blob/eaec47bcdaee916d2cdcb211b3b88ade5bc6acd5/backend/app/worker/tasks/rule_watcher.py#L610-L626) · [StockPilot 주문 대조](<인터페이스 정의서.md#if-042>)
+MyFin 감시 작업에는 지정가 전송 중 예외가 나면 시장가로 재시도하는 분기도 있다. StockPilot은 최초 전송의 접수 여부가 불명확할 때 같은 의도를 보류하고 증권사 내역과 대조한다. [MyFin 전송 예외 분기](https://github.com/vaynel/myfin/blob/eaec47bcdaee916d2cdcb211b3b88ade5bc6acd5/backend/app/worker/tasks/rule_watcher.py#L610-L626), [StockPilot 주문 대조](<아키텍처.md#내부와-외부-연동>)
 
 ## 1. 어디부터 읽을까
 
@@ -44,7 +44,7 @@ MyFin 감시 작업에는 지정가 전송 중 예외가 나면 시장가로 재
 
 ## 5. 현재 StockPilot 설계와의 차이
 
-2026-11-26에 MyFin 원격 main이 기존 조사 기준과 같은 `db6fdd3`임을 확인했다. 해당 커밋의 웹 라우트, 서버에 등록된 API, 서비스 코드와 테스트 정의를 현재 서버의 [StockPilot 기능 정의서](<기능 정의서.md>), [인터페이스 정의서](<인터페이스 정의서.md>), [전략·운용 규칙서](<전략·운용 규칙서.md>), [업무 흐름·상태 전이서](<업무 흐름·상태 전이서.md>)와 비교했다. 표의 현재 상태는 최초 대조 당시의 기록이며 우선순위는 다음 테이블 정의에 미치는 영향을 기준으로 제안한다. 실계좌 호출, 서비스 기동, 테스트 실행은 이번 비교 범위에 포함하지 않았다.
+2026-11-26에 MyFin 원격 main이 기존 조사 기준과 같은 `db6fdd3`임을 확인했다. 해당 커밋의 웹 라우트, 서버에 등록된 API, 서비스 코드와 테스트 정의를 현재 서버의 [StockPilot 기능 정의서](<기능 정의서.md>), 인터페이스 정의서(2026-12-10에 지웠다), 전략과 운용 규칙서, 업무 흐름과 상태 전이서(둘 다 2026-12-10에 [자동매매 설계](<자동매매 설계.md>)에 합쳤다)와 비교했다. 표의 현재 상태는 최초 대조 당시의 기록이며 우선순위는 다음 테이블 정의에 미치는 영향을 기준으로 제안한다. 실계좌 호출, 서비스 기동, 테스트 실행은 이번 비교 범위에 포함하지 않았다.
 
 ### 테이블을 정하기 전에 논의할 항목
 
@@ -77,4 +77,4 @@ MyFin 감시 작업에는 지정가 전송 중 예외가 나면 시장가로 재
 
 계좌별 자동매매 ON/OFF와 정액·비율 한도, AI가 사용자 기준 안에서 실제 수량을 정하고 전송 직전에 재검증하는 절차, 부분 체결·취소 경합, 중복 체결 처리와 알림 재시도는 StockPilot 문서에 있다. MyFin의 네 회차 구성을 가져올 필요 없이 거래일 확인과 실행 이력만 현재의 세 회차에 적용할 수 있다. MyFin의 관심종목 관리는 StockPilot 제품 범위에 포함됐다. 종목 리서치 전용 화면과 실시간 단타 레이더의 채택 여부는 미정이다. [MyFin 화면 경로](https://github.com/vaynel/myfin/blob/db6fdd3549aa14fb30ec9cd113e7f19083e12aa7/frontend_v2/src/App.tsx#L1) · [MyFin 서버 라우터 등록](https://github.com/vaynel/myfin/blob/db6fdd3549aa14fb30ec9cd113e7f19083e12aa7/backend/app/main.py#L1)
 
-[테이블 정의서](<테이블 정의서.md>)를 검토할 때는 계좌별 주문 출처와 매매 방식별 실현손익, 회차별 후보 종목과 제외 사유, 계좌·회차 실행 이력과 주문 의도의 식별 관계부터 검토한다. 이미 합의한 인터페이스에 새 필드가 필요하면 채택 시 해당 문서에도 반영한다. 한도값·시간 간격·손익 계산식은 개발 단계에서 정한다.
+[데이터 설계서](<데이터 설계서.md>)를 검토할 때는 계좌별 주문 출처와 매매 방식별 실현손익, 회차별 후보 종목과 제외 사유, 계좌와 회차의 실행 이력과 주문 의도의 식별 관계부터 검토한다. 이미 합의한 인터페이스에 새 필드가 필요하면 채택 시 해당 문서에도 반영한다. 한도값, 시간 간격, 손익 계산식은 개발 단계에서 정한다.

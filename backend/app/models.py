@@ -1,6 +1,6 @@
 """Tables of the first slice: users, sessions, broker accounts and their balance snapshots.
 
-Column names follow 테이블 정의서.md. Columns that document does not have yet are marked "added".
+데이터 설계서.md is generated from these models by scripts/docgen/data.py. Columns marked "added" were not in the first design.
 """
 from datetime import date, datetime
 from decimal import Decimal

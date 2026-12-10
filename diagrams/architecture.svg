@@ -25,7 +25,7 @@
 <rect x="490" y="250" width="200" height="150" rx="8" fill="#fff7ed" stroke="#9a3412" stroke-width="1.5"/>
 <text x="504" y="274" font-size="14" font-weight="700" fill="#0f172a">감시 프로세스</text>
 <text x="504" y="294" font-size="12" fill="#475569">stockpilot-trader</text>
-<text x="504" y="311" font-size="12" fill="#475569">08:55부터 15:40, 1분마다</text>
+<text x="504" y="311" font-size="12" fill="#475569">08:52부터 15:40, 1분마다</text>
 <text x="504" y="328" font-size="12" fill="#475569">계획, 진입과 청산 판단</text>
 <text x="504" y="345" font-size="12" fill="#475569">주문 전송, 체결 확인</text>
 <text x="504" y="362" font-size="12" fill="#475569">장중 수급, 알림 전송</text>
@@ -38,14 +38,14 @@
 <text x="734" y="362" font-size="12" fill="#475569">감시 멈춤 확인, 알림 전송</text>
 <rect x="260" y="520" width="310" height="120" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
 <text x="274" y="544" font-size="14" font-weight="700" fill="#0f172a">PostgreSQL</text>
-<text x="274" y="564" font-size="12" fill="#475569">표 39개. 계좌, 주문과 체결, 전략과</text>
+<text x="274" y="564" font-size="12" fill="#475569">표 65개. 계좌, 주문과 체결, 전략과</text>
 <text x="274" y="581" font-size="12" fill="#475569">백테스트, 매매 계획, 알림, 시장 자료</text>
 <text x="274" y="598" font-size="12" fill="#475569">컨테이너. 127.0.0.1에서만 받는다</text>
 <rect x="610" y="520" width="310" height="120" rx="8" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.5"/>
 <text x="624" y="544" font-size="14" font-weight="700" fill="#0f172a">Elasticsearch</text>
 <text x="624" y="564" font-size="12" fill="#475569">1분봉 (myfin-ohlcv-min-YYYYMM)</text>
 <text x="624" y="581" font-size="12" fill="#475569">백테스트와 감시가 읽는 과거 자료</text>
-<text x="624" y="598" font-size="12" fill="#475569">127.0.0.1에서만 받는다</text>
+<text x="624" y="598" font-size="12" fill="#475569">컨테이너. 9200 (HTTP), 9300 (노드 간)</text>
 <rect x="40" y="668" width="150" height="92" rx="8" fill="#ffffff" stroke="#0f172a" stroke-width="1.5"/>
 <text x="54" y="692" font-size="14" font-weight="700" fill="#0f172a">운영자의 명령</text>
 <text x="54" y="712" font-size="12" fill="#475569">마이그레이션</text>

@@ -4,14 +4,14 @@
 
 | 항목 | 값 |
 | --- | --- |
-| 문서 버전 | 2.2 |
+| 문서 버전 | 2.4 |
 | 작성일 | 2026-12-10 |
-| 기준 커밋 | `b66d503` |
+| 기준 커밋 | `31a15d9` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 118개 |
+| 경로의 수 | 120개 |
 | 서버 | FastAPI |
 
-이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 설계 단계의 계획은 [인터페이스 정의서](<인터페이스 정의서.md>)에 있고, 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출은 이 문서의 범위가 아니다.
+이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출과 서버 안의 연동은 [아키텍처의 내부와 외부 연동](<아키텍처.md#내부와-외부-연동>)에 있다. 설계 때 정했지만 만들지 않은 화면 API는 [TODO](<TODO.md#만들지-않은-화면-api>)에 있다.
 
 ## 공통 규칙
 
@@ -22,6 +22,8 @@
 - 금액과 가격, 수익률, 개수는 JSON 숫자로 온다 (`4428000`). 원 단위의 정수는 정수로, 소수가 있는 값은 실수로 온다.
 - 날짜는 `YYYY-MM-DD`, 시각은 시간대가 붙은 ISO 8601이다. 장중 시각은 `HH:MM`이다.
 - 번호(`account_id`, `run_id` 등)는 문자열로 온다.
+- 주문의 `status`는 `sent`, `acceptance_pending`, `accepted`, `rejected`, `partially_filled`, `filled`, `cancel_pending`, `cancelled`, `expired`(장 마감까지 체결되지 않음), `send_failed`(증권사에 닿지 못함) 가운데 하나다.
+- 증권사 키와 외부 서비스 키는 저장한 뒤 원문으로 돌려주지 않는다. 마지막 네 글자만 남긴 값(`masked_key`, `key_hint`)이 온다.
 - API에 버전 표시가 없다. 화면과 서버를 함께 배포하므로 호환을 깨는 변경도 같은 배포에 넣는다.
 
 ### 로그인
@@ -124,6 +126,8 @@
 | POST | [`/api/strategies`](#post-apistrategies) | 팩터 조건을 묶어 내 전략을 만든다 |
 | GET | [`/api/strategies/builder`](#get-apistrategiesbuilder) | 전략을 조립할 때 고를 수 있는 팩터와 기본 숫자다 |
 | DELETE | [`/api/strategies/{strategy_id}`](#delete-apistrategiesstrategy_id) | 내가 만든 전략을 지운다 |
+| PUT | [`/api/strategies/{strategy_id}/archive`](#put-apistrategiesstrategy_idarchive) | 전략을 보관함에 넣고 분류와 근거를 남긴다 |
+| DELETE | [`/api/strategies/{strategy_id}/archive`](#delete-apistrategiesstrategy_idarchive) | 전략을 보관함에서 꺼낸다 |
 | POST | [`/api/strategies/{strategy_id}/versions`](#post-apistrategiesstrategy_idversions) | 숫자를 바꾼 새 버전을 만든다 |
 | POST | [`/api/backtests`](#post-apibacktests) | 백테스트를 요청한다 |
 | GET | [`/api/backtests`](#get-apibacktests) | 백테스트 실행의 목록이다 |
@@ -853,7 +857,8 @@
 
 전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다.
 
-- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `screen`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
+- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `archive`, `screen`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
+- `archive`는 보관한 전략에만 있다(`archived_at`, `category`, `reason`). 보관하지 않은 전략은 `null`이다.
 - `screen`은 화면이 전략을 설명하는 글과 값의 이름이다(`entry`, `art`, `fields[]`). 규칙은 저장소 밖의 폴더에 있고, 그 모듈이 없으면 `null`이다.
 - `backtest`는 버전마다 가장 최근에 끝난 실행 가운데 수익률이 가장 높은 것이다. 정식 검증이 연구 실행보다 먼저다.
 - `real`은 그 전략의 버전이 만든 닫힌 계획의 합이다. 수수료와 세금을 빼기 전이다.
@@ -898,6 +903,38 @@
 - 대기 중이거나 돌고 있는 백테스트가 있으면 끝난 뒤에 지운다 (`backtest_running`).
 - 코드에 있는 전략은 지울 수 없다 (`strategy_built_in`).
 - 감사 로그에 전략의 이름, 지운 버전 수와 백테스트 실행 수가 남는다.
+
+### PUT /api/strategies/{strategy_id}/archive
+
+전략을 보관함에 넣고 분류와 근거를 남긴다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `strategy_id` | 경로 | string | 필수 | |
+| `category` | 본문 | string | 필수 |  |
+| `reason` | 본문 | string | 필수 | 최소 길이 1, 최대 길이 2000 |
+
+- **응답** `200` (성공): `strategy_id`, `archived_at`, `category`, `reason`
+- **오류**: `409 strategy_in_use`, `404 strategy_not_found`
+- `category`는 `no_alpha`(검증에서 우위가 없음), `superseded`(다른 전략이 같은 일을 함), `other` 가운데 하나다.
+- 켜진 배정이 있으면 거절한다 (`strategy_in_use`). 배정을 먼저 끈다. 꺼 둔 배정은 그대로 남는다.
+- 이미 보관한 전략에 다시 보내면 분류와 근거만 바뀌고 `archived_at`은 처음 보관한 시각을 유지한다.
+- 보관한 전략의 버전은 새로 배정하거나 배정을 켤 수 없다 (`strategy_archived`).
+- 감사 로그에 바뀐 분류와 근거가 남는다.
+
+### DELETE /api/strategies/{strategy_id}/archive
+
+전략을 보관함에서 꺼낸다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `strategy_id` | 경로 | string | 필수 | |
+
+- **응답** `204` (성공, 본문 없음): 본문 없음
+- **오류**: `404 strategy_not_found`
+- 버전의 검증 상태는 그대로다.
+- 보관하지 않은 전략에 보내도 `204`다.
+- 감사 로그에 꺼내기 전의 분류와 근거가 남는다.
 
 ### POST /api/strategies/{strategy_id}/versions
 
@@ -1371,7 +1408,7 @@
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
 - **응답** `201` (만듦): 만든 배정
-- **오류**: `409 assignment_exists`, `404 version_not_found`, `422 version_not_passed`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
+- **오류**: `409 assignment_exists`, `404 version_not_found`, `422 version_not_passed`, `409 strategy_archived`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
 - 정식 검증을 통과한 버전만 배정할 수 있다 (`version_not_passed`).
 - `universe`가 `watch_group`이면 `watch_group_id`가 필요하다. `bars_all`이면 분봉이 있는 모든 종목이 대상이고 `watch_group_id`는 보내지 않는다.
 - 같은 계좌, 같은 버전, 같은 대상의 배정을 두 번 만들 수 없다 (`assignment_exists`).
@@ -1395,7 +1432,7 @@
 | `enabled` | 본문 | boolean | 선택 | 기본값 `true` |
 
 - **응답** `200` (성공): 바뀐 배정
-- **오류**: `422 assignment_fixed`, `404 assignment_not_found`, `404 version_not_found`, `422 version_not_passed`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
+- **오류**: `422 assignment_fixed`, `404 assignment_not_found`, `404 version_not_found`, `422 version_not_passed`, `409 strategy_archived`, `422 wide_not_supported`, `404 group_not_found`, `422 group_empty`, `422 group_too_large`, `404 account_not_found`
 - 계좌와 버전은 바꿀 수 없다. 다른 버전은 다른 배정이다 (`assignment_fixed`).
 - `budget_pct`를 보내면 예산이 계좌 평가액의 그 비율이 되고, 보내지 않으면 비율을 지우고 `budget_krw`를 쓴다. 바꾼 예산은 그 뒤에 만드는 계획부터 적용한다. 이미 만든 계획의 예산은 그대로다.
 
@@ -1816,3 +1853,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 2.1 | 2026-12-02 | 공시 목록(`GET /disclosures`)과 위험 공시 종목 제외(`GET`, `PUT /settings/entry-filters`)를 더했다. 계획이 되지 않은 후보의 사유에 `risk_disclosure`, 알림의 종류에 `risk_disclosure`가 생겼다. 리포트의 `facts`에 테마별 비중, 공시, 움직인 까닭, 뉴스에서 찾은 다음 주 일정이 생겼고 `sources`에 읽은 공시와 뉴스가 온다. |
 | 2.2 | 2026-12-02 | 경로 21개를 더해 105개가 됐다. `POST /reports`가 종목 리포트(`stock`, `symbol`)를 받고 `GET /report-checks`가 확인할 조건과 판정을 준다. 설명과 복기 질문의 경로 6개(`/trading/plans/{plan_id}/explanations`, `/trading/days/{day}/explanations`, `/journal/days/{day}/questions`의 `GET`과 `POST`), 증권사 잔고 대조(`GET /trading/reconciliation`), 내 팩터(`POST /factors`, `DELETE /factors/{key}`), 규칙 조합 시험(`/combination-trials`의 경로 4개), 연구 후보와 검증표(`/research-candidates`의 경로 7개)를 더했다. 계좌 설정에 `max_order_pct`, 배정에 `budget_pct`, `budget_applied_krw`, `used_krw`, `available_krw`가 생겼다. 키움 주문 스위치가 꺼져 있으면 키움 계좌의 자동매매를 켤 때 `kiwoom_orders_disabled`로 거절한다. |
 | 2.3 | 2026-12-02 | 종목 리포트의 `facts`에 `technical`, `intraday`, `finance`, `peers`, `strategy`, `past`를 더했다. `body`의 `summary`와 `chapters`를 `signals`와 `lines`로 바꿨다. 경로는 그대로다. |
+| 2.4 | 2026-12-10 | 설계 때의 인터페이스 정의서를 지웠다. 공통 규칙에 주문의 `status` 값과 키를 가려서 준다는 규칙을 옮겼다. 서버 안의 연동은 아키텍처를, 만들지 않은 화면 API는 TODO를 가리킨다. |
