@@ -11,3 +11,7 @@
 .ws-detail figcaption { margin: 8px 0 16px; }
 .ws-values { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(128px,100%),1fr)); gap: 12px; margin: 16px 0 0; }
 .ws-values dd { margin: 3px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ws-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.ws-ai-head button { min-height: 40px; }
+.ws-ai p { margin: 12px 0 0; }
+.ws-ai .text-link { display: inline-flex; align-items: center; min-height: 40px; }

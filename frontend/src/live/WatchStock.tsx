@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { won } from '../orders'
 import { Frame } from '../workspace/Frame'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
-import { api, explain, todayKst } from './api'
+import { api, explain, kst, todayKst } from './api'
+import type { ReportRow } from './Reports'
 import { Key, PriceChart, signedPct, type PricePoint } from './StockCharts'
 import { StockState, type TradingState } from './StockState'
 import './watch-stock.css'
@@ -19,16 +20,26 @@ interface Quote extends TradingState {
   previous_close_krw?: number | null
 }
 
-export function WatchStock({ symbol, params, item, reportHref }: {
+export function WatchStock({ symbol, params, item, report, onMakeReport }: {
   symbol: string
   params: URLSearchParams
-  reportHref?: string
+  // The newest stock report of this stock, and how to ask for a new one. The answer is null when it was asked.
+  report?: ReportRow & { href: string }
+  onMakeReport: () => Promise<string | null>
   item?: { name: string; held: boolean; registered_price_krw: number | null; memo: string | null }
 }) {
   const [quote, setQuote] = useState<Quote>()
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [period, setPeriod] = useState<TradingPeriod>()
+  const [asking, setAsking] = useState(false)
+  const [refused, setRefused] = useState('')
+  async function analyse() {
+    setAsking(true)
+    setRefused('')
+    const failed = await onMakeReport()
+    if (failed) (setRefused(failed), setAsking(false))
+  }
   useEffect(() => {
     let active = true
     setError('')
@@ -51,6 +62,25 @@ export function WatchStock({ symbol, params, item, reportHref }: {
     <Frame screen="watch" title={name} params={params} caption="">
       <div className="ws-detail">
         <a className="ws-back" href={group ? '#/watch?' + new URLSearchParams({ group }) : '#/watch'} >← 관심종목으로</a>
+        {/* The analysis comes before the chart: it is the action of this screen, and a phone reaches it without scrolling. */}
+        <section className="card ws-ai" aria-labelledby="ws-ai-title">
+          <div className="ws-ai-head">
+            <h2 id="ws-ai-title">AI 종목 분석</h2>
+            <button type="button" className="primary" onClick={analyse} disabled={asking || report?.status === 'writing'}>
+              {asking ? '요청하는 중' : report ? '다시 분석하기' : '분석하기'}
+            </button>
+          </div>
+          {report ? (
+            <p>
+              <a className="text-link" href={report.href}>
+                {report.status === 'writing' ? '분석을 쓰는 중입니다. 리포트 보기' : kst(report.created_at).date.replaceAll('-', '.') + ' 분석 리포트 열기'}
+              </a>
+            </p>
+          ) : (
+            <p className="muted">시세, 수급, 재무, 공시를 읽어 판단과 근거를 리포트로 씁니다. 20초쯤 걸립니다.</p>
+          )}
+          {refused && <p className="field-error" role="alert">{refused}</p>}
+        </section>
         <section className="card ws-price" aria-label="종목 시세">
           <div className="ws-meta">{[quote?.market, symbol].filter(Boolean).join(' / ')} {quote && <StockState stock={quote} all />}</div>
           {latest && <>
@@ -78,7 +108,7 @@ export function WatchStock({ symbol, params, item, reportHref }: {
         {item && <section className="card"><h2>관심종목 정보</h2><dl className="ws-values">
           <div><dt>등록가</dt><dd>{item.registered_price_krw == null ? '기록 없음' : won(item.registered_price_krw)}</dd></div>
           <div><dt>보유 상태</dt><dd>{item.held ? <a href={'#/portfolio?' + new URLSearchParams({ stock: symbol })}>보유 중</a> : '미보유'}</dd></div>
-        </dl>{reportHref && <p><a href={reportHref}>최근 종목 분석 리포트</a></p>}{item.memo && <p>{item.memo}</p>}</section>}
+        </dl>{item.memo && <p>{item.memo}</p>}</section>}
       </div>
     </Frame>
   )

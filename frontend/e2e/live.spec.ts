@@ -3470,6 +3470,50 @@ test('watch groups: on one column the groups are one picker, and the stocks of t
   await expect(main.getByRole('table', { name: '그룹1 종목' })).toContainText('SK하이닉스')
 })
 
+test('관심종목 상세에서 AI 종목 분석을 만들고, 이미 있는 분석은 날짜로 연다', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
+    { group_id: '7', name: 'ETF', items: [{ symbol: '091160', name: 'KODEX 반도체', held: false, registered_price_krw: null, memo: null }, { symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: null, memo: null }] },
+  ] })
+  await page.route('**/api/stocks/*/daily-prices*', (route) => route.fulfill({ json: { symbol: '091160', name: 'KODEX 반도체', market: 'KOSPI', trading_status: 'normal', days: [] } }))
+  const asked: unknown[] = []
+  let refuse = true
+  await page.route('**/api/reports**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST') {
+      asked.push(request.postDataJSON())
+      if (refuse) return route.fulfill({ status: 403, json: { code: 'read_only', field: null, retryable: false } })
+      return route.fulfill({ json: { report_id: '21', kind: 'stock', symbol: '091160', title: 'KODEX 반도체', status: 'writing', created_at: '2026-12-10T11:00:00Z', finished_at: null, period_start: '2026-12-10', period_end: '2026-12-10' } })
+    }
+    if (new URL(request.url()).pathname.endsWith('/reports'))
+      return route.fulfill({ json: { reports: [{ report_id: '9', kind: 'stock', symbol: '000660', title: 'SK하이닉스', status: 'done', created_at: '2026-12-08T01:00:00Z', finished_at: '2026-12-08T01:00:15Z', period_start: '2026-12-08', period_end: '2026-12-08' }] } })
+    return route.fallback()
+  })
+  // The list names the stock, not its code. A phone reaches the analysis from the stock's own screen.
+  await page.goto('/#/watch?group=7')
+  await page.getByRole('link', { name: 'KODEX 반도체 관심종목 상세' }).click()
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'AI 종목 분석' }) })
+  await expect(card.getByText('20초쯤 걸립니다')).toBeVisible()
+  // The action of this screen is on its first screen, also on a phone, above the chart.
+  expect((await card.getByRole('button', { name: '분석하기' }).boundingBox())!.y + 44).toBeLessThan(page.viewportSize()!.height)
+  // The title line holds the action at its right end.
+  const [title, make] = [(await card.getByRole('heading').boundingBox())!, (await card.getByRole('button', { name: '분석하기' }).boundingBox())!]
+  expect(Math.abs(title.y + title.height / 2 - (make.y + make.height / 2))).toBeLessThan(6)
+  expect(make.x).toBeGreaterThan(title.x + title.width)
+  // A refusal says why and leaves the button to try again.
+  await card.getByRole('button', { name: '분석하기' }).click()
+  await expect(card.getByRole('alert')).toBeVisible()
+  await expect(card.getByRole('button', { name: '분석하기' })).toBeEnabled()
+  refuse = false
+  await card.getByRole('button', { name: '분석하기' }).click()
+  await expect(page).toHaveURL(/#\/stockReport\?.*report=21/)
+  expect(asked).toEqual([{ kind: 'stock', symbol: '091160' }, { kind: 'stock', symbol: '091160' }])
+  // A stock that has an analysis opens it by its date and can be analysed again.
+  await page.goto('/#/watch?group=7&stock=000660')
+  await expect(card.getByRole('button', { name: '다시 분석하기' })).toBeVisible()
+  await card.getByRole('link', { name: '2026.12.08 분석 리포트 열기' }).click()
+  await expect(page).toHaveURL(/#\/stockReport\?.*report=9/)
+})
+
 test('미보유 관심종목의 최근 일봉과 원래 그룹으로 복귀', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [], groups: [
     { group_id: '7', name: '지켜볼 종목', items: [{ symbol: '000660', name: 'SK하이닉스', held: false, registered_price_krw: 10000, memo: null }] },

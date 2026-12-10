@@ -66,21 +66,23 @@ export function Watch({ params }: { params: URLSearchParams }) {
     load()
   }, [])
   // The newest stock report of each stock. Without the list the column offers to make one, which is always possible.
-  const [reports, setReports] = useState<Record<string, string>>({})
+  const [reports, setReports] = useState<Record<string, ReportRow>>({})
   useEffect(() => {
     api<{ reports: ReportRow[] }>('GET', '/reports?kind=stock&limit=200').then(
-      (r) => setReports(Object.fromEntries([...r.reports].reverse().map((one) => [one.symbol ?? '', one.report_id]))),
+      (r) => setReports(Object.fromEntries([...r.reports].reverse().map((one) => [one.symbol ?? '', one]))),
       () => undefined,
     )
   }, [])
   const openReport = (id: string) => onward('watch', 'stockReport', new URLSearchParams(current ? { group: current.group_id } : {}), { report: id })
-  async function makeReport(item: Item) {
+  // Asks the server to write a stock report and opens it. The report screen shows it while it is being written.
+  // Returns the reason when it can not be made, for the place that asked to show.
+  async function makeReport(symbol: string): Promise<string | null> {
     try {
-      const made = await api<ReportRow>('POST', '/reports', { kind: 'stock', symbol: item.symbol })
+      const made = await api<ReportRow>('POST', '/reports', { kind: 'stock', symbol })
       location.hash = openReport(made.report_id).slice(1)
+      return null
     } catch (reason) {
-      setUndo(null)
-      setMessage(explain(reason))
+      return explain(reason)
     }
   }
   const current = groups?.find((g) => g.group_id === params.get('group'))
@@ -159,7 +161,7 @@ export function Watch({ params }: { params: URLSearchParams }) {
   const have = new Set(destination?.items.map((i) => i.symbol))
   const room = limit - (destination?.items.length ?? 0)
   const symbol = params.get('stock')
-  if (symbol) return <WatchStock key={symbol} symbol={symbol} params={params} reportHref={reports[symbol] ? openReport(reports[symbol]) : undefined} item={items.find(item => item.symbol === symbol)} />
+  if (symbol) return <WatchStock key={symbol} symbol={symbol} params={params} report={reports[symbol] ? { ...reports[symbol], href: openReport(reports[symbol].report_id) } : undefined} onMakeReport={() => makeReport(symbol)} item={items.find(item => item.symbol === symbol)} />
   return (
     <Frame screen="watch" title="관심종목" params={params} caption="">
       {loadError && (
@@ -261,11 +263,14 @@ export function Watch({ params }: { params: URLSearchParams }) {
                     move === null ? none : <span className={move > 0 ? 'buy' : move < 0 ? 'sell' : undefined}>{(move > 0 ? '+' : '') + move.toFixed(2) + '%'}</span>,
                     item.held ? <Badge tone="none">보유 중</Badge> : none,
                     reports[item.symbol] ? (
-                      <a className="text-link" href={openReport(reports[item.symbol])} aria-label={item.name + ' 리포트 열기'}>
+                      <a className="text-link" href={openReport(reports[item.symbol].report_id)} aria-label={item.name + ' 리포트 열기'}>
                         열기
                       </a>
                     ) : (
-                      <button type="button" className="icon-button" aria-label={item.name + ' 리포트 만들기'} title="종목 리포트 만들기" onClick={() => makeReport(item)}>
+                      <button type="button" className="icon-button" aria-label={item.name + ' 리포트 만들기'} title="종목 리포트 만들기" onClick={async () => {
+                        const failed = await makeReport(item.symbol)
+                        if (failed) (setUndo(null), setMessage(failed))
+                      }}>
                         <Icon name="plus" />
                       </button>
                     ),
