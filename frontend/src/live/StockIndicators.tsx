@@ -301,13 +301,16 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
   const hasRiskFilings = !!(f.disclosures?.risk && f.disclosures.risk.length > 0)
 
   return (
-    <>
-      <div className="pr-doc-head">
+    <article className="card pr-doc sr-doc">
+      <header className="pr-doc-head" aria-labelledby="sr-conclusion">
         {states && (
           <p className="sr-states">
             <StockState stock={f.stock} all />
           </p>
         )}
+        <h2 id="sr-conclusion" className="pr-conclusion stock-verdict">
+          {String(body.conclusion ?? report.title)}
+        </h2>
         {summaryText && <p className="pr-summary">{summaryText}</p>}
 
         <dl className="wk-kpi-strip">
@@ -344,7 +347,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
               {f.holding
                 ? (f.holding.return_pct != null ? signedPct(f.holding.return_pct) : '수익률 미확인') + (f.holding.weight_pct != null ? ', 비중 ' + f.holding.weight_pct.toFixed(1) + '%' : '')
                 : f.trades
-                  ? '최근 ' + f.trades.days + '일 청산 ' + f.trades.count + '건'
+                  ? '최근 ' + f.trades.days + '일 청산 ' + (f.trades.count ?? f.trades.rows?.length ?? 0) + '건'
                   : '보유 및 거래 없음'}
             </small>
           </div>
@@ -393,7 +396,7 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
             4. 내 보유, 전략과 점검 조건
           </button>
         </nav>
-      </div>
+      </header>
 
       {/* Section 1: Price trend, period returns, hero visx chart, paired oscillators/relative flow. */}
       <StockSection
@@ -763,7 +766,10 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
 
           {closedTrades.length > 0 && (
             <figure className="pr-figure">
-              <h4 className="pr-sub">최근 {f.trades!.days}일 청산 수익률 ({f.trades!.wins}승 {f.trades!.losses}패)</h4>
+              <h4 className="pr-sub">
+                최근 {f.trades!.days}일 청산 수익률
+                {f.trades!.wins != null && f.trades!.losses != null ? ` (${f.trades!.wins}승 ${f.trades!.losses}패)` : ` (${closedTrades.length}건)`}
+              </h4>
               <StockReturnBars rows={closedTrades.map((t, i) => ({ key: t.date + i, name: koreanDay(t.date), value: t.return_pct }))} />
             </figure>
           )}
@@ -894,6 +900,6 @@ export function StockIndicators({ report }: { report: ReportDetail }) {
           숫자는 서버가 계산했고 문장은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '와 서버의 규칙이'} 썼습니다. 사거나 팔라는 권유가 아닙니다. 작성 {stamp(report.finished_at)}.
         </p>
       </footer>
-    </>
+    </article>
   )
 }

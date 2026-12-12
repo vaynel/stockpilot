@@ -2495,6 +2495,18 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
   await expect(page).toHaveURL(/#\/weekly\?report=7/)
   const report = page.locator('main[data-screen="weekly"]')
   await expect(report.getByRole('heading', { level: 1 })).toHaveText(row.title)
+  // All three report types open on 상세 지표 first and keep the same card width when switching to 분석 본문.
+  await expect(report.getByRole('button', { name: '상세 지표', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(report.getByRole('heading', { name: /내 매매와 전략 복기/ })).toBeVisible()
+  const indCard = (await report.locator('.pr-doc').boundingBox())!
+  if (process.env.SHOTS) {
+    await page.evaluate(async () => { window.scrollTo({ top: 0, behavior: 'instant' }); await document.fonts.ready })
+    await page.screenshot({ path: process.env.SHOTS + '/weekly-indicators-' + test.info().project.name + '.png', fullPage: true })
+  }
+  await report.getByRole('button', { name: '분석 본문', exact: true }).click()
+  const briefCard = (await report.locator('.weekly-brief').boundingBox())!
+  expect(Math.abs(briefCard.x - indCard.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(briefCard.width - indCard.width)).toBeLessThanOrEqual(1)
   await expect(report.locator('#weekly-result .wb-verdict')).toHaveText('계좌 수익률은 +2.40%로 목표보다 0.6%p 낮았습니다. 코스피보다 1.3%p 높은 수익률을 기록했습니다.')
   await expect(report.locator('.wb-chapter > h2')).toHaveText(['시장을 이끈 테마와 종목', '자동매매는 어디에 참여했나', '계좌에 남은 성과', '보유 종목과 하락 테마', '다음 주 확인할 일'])
   await expect(report.getByRole('img', { name: '내 계좌 +2.40%, 코스피 +1.10%' })).toBeVisible()
@@ -2512,9 +2524,6 @@ test('reports: a weekly report is asked for from the list, and opens in the fram
   await expect(report.locator('.wb-cases li').filter({hasText: '예시전기'})).toContainText('매수가 체결되지 않았습니다')
   await expect(report.locator('.wb-cases li').filter({hasText: '예시전기'})).toContainText('실현손익은 −300원')
   await expect(report.locator('.wb-cases li').filter({hasText: '예시광학'})).toContainText('자동매매 계획과 매수 체결 기록은 없습니다')
-  await report.getByRole('button', { name: '상세 지표', exact: true }).click()
-  await expect(report.getByRole('heading', { name: /내 매매와 전략 복기/ })).toBeVisible()
-  await report.getByRole('button', { name: '분석 본문', exact: true }).click()
   const unfold = async (name: string) => {
     const summary = report.getByText(name, { exact: true })
     await summary.focus()
@@ -2611,6 +2620,17 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   await expect(page).toHaveURL(/#\/holdingsReport\?report=9/)
   const report = page.locator('main[data-screen="holdingsReport"]')
   await expect(report.getByRole('heading', { level: 1 })).toHaveText(row.title)
+  await expect(report.getByRole('button', { name: '상세 지표', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(report.getByRole('heading', { name: /보유 구성과 성과/ })).toBeVisible()
+  const indCard = (await report.locator('.pr-doc').boundingBox())!
+  if (process.env.SHOTS) {
+    await page.evaluate(async () => { window.scrollTo({ top: 0, behavior: 'instant' }); await document.fonts.ready })
+    await page.screenshot({ path: process.env.SHOTS + '/portfolio-indicators-' + test.info().project.name + '.png', fullPage: true })
+  }
+  await report.getByRole('button', { name: '분석 본문', exact: true }).click()
+  const briefCard = (await report.locator('.pf-report').boundingBox())!
+  expect(Math.abs(briefCard.x - indCard.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(briefCard.width - indCard.width)).toBeLessThanOrEqual(1)
   await expect(report.getByRole('heading', { name: body.priority })).toBeVisible()
   await expect(report.locator('.pf-totals')).toContainText('+22,000원')
   await expect(report.getByRole('figure', { name: '상황별 가정 손실' })).toContainText('최대 테마 10% 하락60,000원')
@@ -2632,9 +2652,6 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   await expect(report.getByText('신주 발행 결정을 공시했습니다.')).toBeVisible()
   const source = report.getByRole('link', { name: '마바제약 유상증자 결정' })
   await expect(source).toBeVisible()
-  await report.getByRole('button', { name: '상세 지표', exact: true }).click()
-  await expect(report.getByRole('heading', { name: /보유 구성과 성과/ })).toBeVisible()
-  await report.getByRole('button', { name: '분석 본문', exact: true }).click()
   const riskBar = report.getByRole('figure', { name: '상황별 가정 손실' }).locator('.pf-bar').filter({ hasText: '최대 테마 10% 하락' })
   await riskBar.hover()
   await expect(page.getByRole('tooltip')).toHaveText('최대 테마 10% 하락 60,000원')
@@ -2657,6 +2674,7 @@ test('reports: a portfolio report is asked for by its kind, and opens with its r
   await expect(list).toBeVisible()
   legacy = true
   await page.goto('/#/holdingsReport?report=10')
+  await report.getByRole('button', { name: '분석 본문', exact: true }).click()
   await expect(report.getByRole('heading', { name: body.conclusion })).toBeVisible()
   const scenarios = report.getByRole('figure', { name: '상황별 가정 손실' })
   await expect(scenarios).toContainText('코스피 5% 하락0원')
@@ -2742,7 +2760,15 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
   await expect(report.locator('.tech-table')).not.toContainText('undefined')
   for (const cell of await tech.locator('td span[title]').all()) expect(await cell.evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth + 1)).toBe(true)
   await expect(report.locator('.tech-table .grid-pagination')).toHaveCount(0)
+  const stockIndCard = (await report.locator('.pr-doc').boundingBox())!
+  if (process.env.SHOTS) {
+    await page.evaluate(async () => { window.scrollTo({ top: 0, behavior: 'instant' }); await document.fonts.ready })
+    await page.screenshot({ path: process.env.SHOTS + '/stock-indicators-' + test.info().project.name + '.png', fullPage: true })
+  }
   await report.getByRole('button', { name: '분석 본문', exact: true }).click()
+  const stockBriefCard = (await report.locator('.report-brief').boundingBox())!
+  expect(Math.abs(stockBriefCard.x - stockIndCard.x)).toBeLessThanOrEqual(1)
+  expect(Math.abs(stockBriefCard.width - stockIndCard.width)).toBeLessThanOrEqual(1)
   await expect(report.locator('.sr-head dd')).toHaveText(['이동평균 정배열, 외국인 6일 연속 순매수', 'RSI 85.5 과열'])
   await expect(report.locator('.sr-states .badge')).toHaveText(['투자주의'])
   await expect(report.getByRole('table', { name: '기간별 수익률' }).locator('tbody tr')).toHaveText(['수익률+3.3%−5.6%+11.1%없음', '코스피 대비−5.4%p+10.8%p'])
@@ -2786,7 +2812,7 @@ test('reports: a stock report is asked for by searching its stock, and reads as 
     await page.setViewportSize({ width, height: 900 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
     const figures = report.locator('figure:has(.sr-plot)')
-    const first = await figures.first().boundingBox()
+    const first = await figures.first().locator('svg').boundingBox()
     for (const figure of await figures.all()) {
       const box = await figure.locator('svg').boundingBox()
       expect(box!.x).toBeCloseTo(first!.x, 0)
@@ -2948,6 +2974,7 @@ test('reports: a report is laid out for a phone, a tablet and a desktop', async 
     title: titles.goal, status: 'done', created_at: '2026-11-30T02:59:00Z', finished_at: '2026-11-30T03:00:00Z', facts, body: { titles }, sources: null, checks: null, warnings: [], writer: 'rule', ai_model: null, error: null }) }))
   await page.goto('/#/weekly?report=7')
   const report = page.locator('main[data-screen="weekly"]')
+  await report.getByRole('button', { name: '분석 본문', exact: true }).click()
   await expect(report.locator('#weekly-result')).toContainText('같은 기간의 계좌와 코스피 기록을 확인할 수 없어')
   await expect(report.locator('.wb-intro')).toContainText('이전 리포트에는 대표 종목별 자동매수 대조 기록이 없습니다')
   await expect(report.locator('.wb-intro')).not.toContainText('코스피보다')
@@ -2957,7 +2984,7 @@ test('reports: a report is laid out for a phone, a tablet and a desktop', async 
     await expect(report.locator('.wb-chapter > h2')).toHaveCount(5)
     const chart = report.locator('.wb-spread figure').first()
     const rect = await chart.boundingBox()
-    expect(rect!.width).toBeLessThanOrEqual(370)
+    expect(rect!.width).toBeLessThanOrEqual(520)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   }
   await page.goto('/#/weekly?report=7&tab=next')
@@ -3478,6 +3505,7 @@ test('weekly reports with an incomplete account history show the measurement gap
       plans: { total: 0, bought: 0, open: 0, missed_line: 0, chased: 0, other: 0, exits: {}, account_stops: 0, watcher_stalls: 0 }, journal: [], next: { start: '2026-11-30', schedule: [], night_futures_pct: null, carry: null } },
     body: { titles: { goal: 'a', weeks: 'b', market: 'c', movers: 'd', trades: 'e', next: 'f' } }, sources: null, checks: null, warnings: [], writer: 'rule', ai_model: null, error: null } }))
   await page.goto('/#/weekly?report=7')
+  await page.locator('main[data-screen="weekly"]').getByRole('button', { name: '분석 본문', exact: true }).click()
   const intro = page.locator('main[data-screen="weekly"] .wb-intro')
   await expect(intro).toContainText('주중 집계')
   await expect(page.locator('#weekly-result')).toContainText('계좌 기록이 부족해 이번 주 수익률을 계산할 수 없습니다.')

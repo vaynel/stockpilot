@@ -405,8 +405,25 @@ dialog.strategy-archive-dialog { width: min(94vw, 560px); max-height: 92vh; over
 .report-make select { width: auto; min-width: 0; }
 .report-make button { white-space: nowrap; }
 @media (max-width: 620px) { .report-make select { height: 44px; min-height: 44px; } }
-/* The portfolio report: aligns with the 1200px app container on 1920px desktop, and stacks cleanly on tablet and phone. */
-.pr-doc { max-width: none; padding: 36px 40px; }
+/* Shared report shell & editorial brief surface across weekly, portfolio, and stock reports. */
+.report-view-bar { margin-bottom: 16px; }
+.work-page .report-brief {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  padding: clamp(20px, 3vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  color: var(--text);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.rb-dateline { display: flex; flex-wrap: wrap; gap: 5px 14px; margin: 0 0 10px; color: var(--secondary); font-size: 13px; }
+.rb-headline { margin: 0; max-width: 34em; font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; line-height: 1.38; letter-spacing: -0.03em; text-wrap: balance; }
+/* The portfolio, weekly, and stock indicator reports share one 1200px analytical document sheet (.pr-doc). */
+.pr-doc { max-width: none; padding: clamp(20px, 3vw, 40px); }
 .pr-doc th, .pr-doc .badge, .pr-doc small { font-size: 13px; }
 .pr-doc .data-table-wrap.grid .data-table th, .pr-doc .data-table-wrap.grid .data-table td { font-size: 13px; }
 .work-page .pr-doc > * + * { margin-top: 0; }
@@ -894,30 +911,29 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .wr-ranks li > span:first-child { white-space: normal; }
 .wr-ranks small { display: block; font-size: 14px; color: var(--secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* The stock report: a document with one small figure beside its sentences, one column on a phone. */
-main[data-screen="stockReport"] { max-width: 960px; }
-.sr { padding: 32px; max-width: none; }
-.sr h2 { margin: 0 0 8px; font-size: 16px; font-weight: 700; }
-.sr h3 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+/* The stock report narrative brief: shares the 1200px .report-brief frame and 2-column prose + shaded figure split. */
+.sr > section h2 { margin: 0 0 12px; font-size: 20px; font-weight: 700; line-height: 1.4; letter-spacing: -0.02em; }
+.sr h3 { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
 .sr p { margin: 0; font-size: 15px; line-height: 1.75; word-break: keep-all; }
 .sr-head { border: 0; background: none; }
-.sr-head h2 { font-size: 17px; line-height: 1.6; margin: 0; }
+.sr-head .rb-headline { margin: 0 0 10px; font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; line-height: 1.38; letter-spacing: -0.03em; }
 .sr-states { display: flex; gap: 8px; margin-bottom: 8px !important; }
-.sr-head dl { margin: 12px 0 0; }
-.sr-head dl > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; padding: 3px 0; line-height: 1.6; }
-.sr-head dt { font-size: 14px; }
+.sr-head dl { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--divider); }
+.sr-head dl > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 4px 0; line-height: 1.6; }
+.sr-head dt { font-size: 13.5px; color: var(--secondary); }
 .sr-head dd { margin: 0; font-size: 15px; word-break: keep-all; }
-.sr .sr-returns { width: 100%; max-width: 560px; min-width: 0; margin-top: 12px; table-layout: fixed; }
-.sr-returns :is(th, td) { height: 32px; padding: 0; text-align: right; font-size: 14px; }
-.sr-returns th { font-size: 12px; }
+.sr .sr-returns { width: 100%; max-width: 560px; min-width: 0; margin-top: 14px; table-layout: fixed; }
+.sr-returns :is(th, td) { height: 34px; padding: 0; text-align: right; font-size: 14px; }
+.sr-returns th { font-size: 12.5px; color: var(--secondary); }
 .sr-returns tr > :first-child { width: 76px; text-align: left; }
-.sr-returns td { font-weight: 600; }
-.sr > section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
-.sr-part { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
+.sr-returns td { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sr > section { margin-top: 28px; padding-top: 28px; border-top: 1px solid var(--border); }
+.sr-part { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); gap: 20px 36px; align-items: start; }
 .sr-part + .sr-part { margin-top: 24px; }
-.sr-words p + p { margin-top: 6px; }
-.sr-part figure { margin: 0; min-width: 0; }
-.sr-part figcaption { margin-top: 4px; font-size: 12px; color: var(--secondary); }
+.sr-words { max-width: 68ch; }
+.sr-words p + p { margin-top: 8px; }
+.sr-part figure { box-sizing: border-box; margin: 0; min-width: 0; padding: 16px 18px; border: 1px solid var(--divider); border-radius: 10px; background: var(--canvas); }
+.sr-part figcaption { margin-top: 8px; font-size: 12.5px; color: var(--secondary); }
 .sr-plot { position: relative; }
 .sr-plot svg { display: block; width: 100%; overflow: visible; touch-action: pan-y; border-radius: 6px; }
 .sr-plot svg:focus-visible { outline: 2px solid #0d9488; outline-offset: 4px; }
@@ -964,15 +980,14 @@ main[data-screen="stockReport"] { max-width: 960px; }
 .sr-list time { flex: none; width: 44px; color: var(--secondary); }
 .sr-list li > :is(a, span:not(.badge)) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr .sr-note { font-size: 13px; color: var(--secondary); }
-.sr-foot { margin-top: 24px; border: 0; background: none; }
-.sr .sr-foot p, .sr-foot summary { font-size: 13px; color: var(--secondary); line-height: 1.7; }
+.sr-foot { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border); background: none; }
+.sr .sr-foot p, .sr-foot summary { font-size: 13.5px; color: var(--secondary); line-height: 1.7; }
 .sr-foot summary { cursor: pointer; min-height: 32px; display: list-item; padding-block: 4px; }
-@media (max-width: 899px) { .sr-part { grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; } }
+@media (max-width: 899px) { .sr-part { grid-template-columns: minmax(0, 1fr) 280px; gap: 20px 24px; } }
 @media (max-width: 767px) {
-  .sr { padding: 16px; }
   .sr-part { display: block; }
-  .sr-part figure { margin-top: 12px; }
-  .sr > section { margin-top: 20px; padding-top: 20px; }
+  .sr-part figure { margin-top: 12px; padding: 14px; }
+  .sr > section { margin-top: 22px; padding-top: 22px; }
   .sr-foot summary { min-height: 44px; padding-block: 10px; }
 }
 @media (max-width: 374px) { .sr-returns td { font-size: 12px; } }
@@ -1144,20 +1159,4 @@ main[data-screen="stockReport"] { max-width: 960px; }
   .data-table[aria-label="계좌별 자동매매"] td.title { width: 100%; max-width: 0; }
 }
 
-/* Keep the view controls in the same place when switching report layouts. */
-.work-page .stock-sheet { padding: clamp(16px, 3vw, 40px); }
-.stock-sheet-head { background: transparent; border: 0; }
-.stock-sheet-toolbar { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 8px 12px; }
-.stock-sheet-toolbar > [role="group"] { justify-self: end; }
-.stock-sheet-toolbar h2 { margin: 0; font-size: 19px; line-height: 1.4; }
-.stock-sheet .stock-verdict {
-  margin: 12px 0 18px; max-width: 64ch; color: var(--text);
-  font-size: 18px; line-height: 1.75; font-weight: 450; word-break: keep-all; overflow-wrap: anywhere;
-}
-@media (max-width: 850px) {
-  .stock-sheet .stock-verdict { font-size: 16px; }
-}
-.stock-sheet .wk-kpi-strip small { white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 380px) {
-  .stock-sheet-toolbar { gap: 6px; }
-}
+.sr-doc .wk-kpi-strip small { white-space: normal; overflow-wrap: anywhere; }

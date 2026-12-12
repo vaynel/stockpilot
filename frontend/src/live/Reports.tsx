@@ -1013,7 +1013,7 @@ function Weekly({ report, params }: { report: ReportDetail; params: URLSearchPar
     if (selectedTab) document.getElementById('weekly-' + selectedTab)?.scrollIntoView({ block: 'start' })
   }, [selectedTab, report.report_id])
   return (
-    <article className="weekly-report weekly-brief" aria-label="주간 운용 본문">
+    <article className="card report-brief weekly-report weekly-brief" aria-label="주간 운용 본문">
       {report.body?.summary && <p className="wb-prose">{report.body.summary}</p>}
       <WeeklyLeaders f={f} analysis={analysis} />
       <section className="wb-chapter" id="weekly-result" aria-labelledby="wb-result">
@@ -1160,10 +1160,18 @@ export function ReportState({ report, failed, none, name }: { report: ReportDeta
 export function WeeklyReport({ params }: { params: URLSearchParams }) {
   const { report, failed, none } = useOpened('weekly', params)
   const facts = report?.kind === 'weekly' ? report.facts : null
+  const caption = facts ? [short(facts.week.start) + ' ~ ' + short(facts.week.until), facts.week.complete ? '주간 결산' : '주중 집계'].join(', ') : ''
   return (
-    <Frame screen="weekly" title={report?.kind === 'weekly' ? report.title : '주간 운용 리포트'} params={params} caption="">
+    <Frame screen="weekly" title={report?.kind === 'weekly' ? report.title : '주간 운용 리포트'} params={params} caption={caption}>
       <ReportState report={report} failed={failed} none={none} name="주간 리포트" />
-      {report?.status === 'done' && facts && <ReportView key={report.report_id} article={<Weekly report={report} params={params} />} indicators={<WeeklyIndicators report={report} />} />}
+      {report?.status === 'done' && facts && (
+        <ReportView
+          key={report.report_id}
+          defaultDetailed={!params.get('tab')}
+          article={<Weekly report={report} params={params} />}
+          indicators={<WeeklyIndicators report={report} />}
+        />
+      )}
     </Frame>
   )
 }

@@ -1,90 +1,77 @@
 .weekly-report.weekly-brief {
-  box-sizing: border-box;
   display: block;
-  width: 100%;
-  max-width: 950px;
-  min-width: 0;
-  margin-inline: auto;
-  padding: clamp(20px, 3.7vw, 52px);
-  border-radius: 14px;
-  background: var(--card);
-  color: var(--text);
-  word-break: keep-all;
-  overflow-wrap: anywhere;
 }
 .weekly-brief .wb-intro {
-  border-left: 3px solid #0d9488;
-  border-bottom: 0;
-  padding-left: clamp(14px, 2vw, 24px);
-  margin-bottom: clamp(28px, 4vw, 44px);
+  border: 0;
+  padding: 0;
+  margin-bottom: clamp(24px, 3vw, 32px);
 }
 .weekly-brief .wb-dateline {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 5px 14px;
   align-items: baseline;
-  margin: 0 0 12px;
-  color: var(--text);
-  font-weight: 650;
-  font-size: 14px;
+  margin: 0 0 10px;
+  color: var(--secondary);
+  font-weight: 500;
+  font-size: 13px;
 }
 .weekly-brief .wb-dateline span { color: var(--secondary); font-weight: 450; }
-.weekly-brief .wb-intro h2 { margin: 0; max-width: 32em; font-size: clamp(22px, 2.3vw, 32px); line-height: 1.45; letter-spacing: -0.04em; text-wrap: pretty; }
+.weekly-brief .wb-intro h2 { margin: 0; max-width: 34em; font-size: clamp(22px, 2.2vw, 28px); font-weight: 800; line-height: 1.38; letter-spacing: -0.03em; text-wrap: balance; }
 .weekly-brief .wb-intro > p:last-child, .weekly-brief .wb-note { margin: 10px 0 0; color: var(--secondary); font-size: 14px; line-height: 1.65; }
-.weekly-brief .wb-chapter { padding: clamp(22px, 3vw, 34px) 0; border-top: 1px solid var(--divider); scroll-margin-top: 20px; }
-.weekly-brief .wb-chapter > h2 { margin: 0 0 14px; font-size: clamp(19px, 2vw, 24px); line-height: 1.4; letter-spacing: -0.035em; }
-.weekly-brief .wb-prose { max-width: 44em; margin: 0 0 8px; font-size: 16px; line-height: 1.72; }
-.weekly-brief .wb-spread { display: grid; align-items: start; gap: 12px 30px; }
+.weekly-brief .wb-chapter { padding: 28px 0; border-top: 1px solid var(--border); scroll-margin-top: 20px; }
+.weekly-brief .wb-chapter > h2 { margin: 0 0 12px; font-size: 20px; font-weight: 700; line-height: 1.4; letter-spacing: -0.02em; }
+.weekly-brief .wb-prose { max-width: 68ch; margin: 0 0 10px; font-size: 15px; line-height: 1.75; }
+.weekly-brief .wb-spread { display: grid; align-items: start; gap: 16px 36px; }
 .weekly-brief .wb-spread > * { min-width: 0; }
-.weekly-brief figure { box-sizing: border-box; width: 100%; max-width: 370px; margin: 0; padding: 12px 14px; border-radius: 8px; background: var(--canvas); }
-.weekly-brief figcaption { font-size: 14px; font-weight: 600; }
-.weekly-brief .wr-chart { width: 100%; max-width: 370px; height: auto; }
+.weekly-brief figure { box-sizing: border-box; width: 100%; margin: 0; padding: 16px 18px; border: 1px solid var(--divider); border-radius: 10px; background: var(--canvas); }
+.weekly-brief figcaption { font-size: 14px; font-weight: 650; }
+.weekly-brief .wr-chart { width: 100%; max-width: 440px; height: auto; }
 .weekly-brief .wr-chart text { font-size: 13px; }
 .weekly-brief .wr-chart .wr-goal { stroke: #839399; stroke-width: 1.25px; }
 .weekly-brief .wr-bars .wb-own { fill: #0d9488; }
 .weekly-brief .wb-evidence { margin-top: 18px; color: var(--text); }
 .weekly-brief .wb-evidence > summary, .weekly-brief .wr-articles > summary { width: fit-content; max-width: 100%; padding: 6px 0; font-size: 14px; font-weight: 600; color: var(--secondary); cursor: pointer; }
 .weekly-brief .wb-evidence > summary:focus-visible, .weekly-brief .wr-articles > summary:focus-visible { outline: 2px solid #0d9488; outline-offset: 3px; }
-.weekly-brief .wb-evidence .wr-rows, .weekly-brief .wb-evidence .wr-grid, .weekly-brief .wr-schedule, .weekly-brief .wr-rows { max-width: 620px; }
-.weekly-brief .wb-source { max-width: 620px; border-left: 2px solid var(--divider); margin: 14px 0; padding: 0 0 0 15px; }
+.weekly-brief .wb-evidence .wr-rows, .weekly-brief .wb-evidence .wr-grid, .weekly-brief .wr-schedule, .weekly-brief .wr-rows { max-width: 680px; }
+.weekly-brief .wb-source { max-width: 68ch; border-left: 2px solid var(--border); margin: 16px 0 0; padding: 0 0 0 14px; }
 .weekly-brief .wb-source > b { font-size: 14px; }
-.weekly-brief .wb-source .wr-reason p { margin: 4px 0; font-size: 16px; line-height: 1.6; }
+.weekly-brief .wb-source .wr-reason p { margin: 4px 0; font-size: 15px; line-height: 1.65; }
 .weekly-brief .wr-grid-quotes small { display: block; font-size: 13px; font-weight: 400; color: var(--secondary); }
 .weekly-brief .wr-article a, .weekly-brief .wr-reason a, .weekly-brief .wr-articles a { text-underline-offset: 3px; }
-.weekly-brief .wr-foot { padding-top: 16px; border-top: 1px solid var(--divider); }
+.weekly-brief .wr-foot { padding-top: 20px; border-top: 1px solid var(--border); font-size: 13.5px; }
 .weekly-brief .wr-foot > p { margin: 10px 0 0; }
 .weekly-brief .wr-grid-4 { max-height: 420px; overflow-y: auto; }
 .weekly-brief .wk-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
-@media (min-width: 760px) {
-  .weekly-brief .wb-spread:has(figure) { grid-template-columns: minmax(0, 1fr) minmax(230px, 42%); }
+@media (min-width: 800px) {
+  .weekly-brief .wb-spread:has(figure) { grid-template-columns: minmax(0, 1.25fr) minmax(300px, 1fr); }
 }
 @media (max-width: 560px) {
-  .weekly-report.weekly-brief { padding: 20px 16px; }
   .weekly-brief .wr-grid-quotes li { grid-template-columns: minmax(0, 1fr) 22px 62px 56px; gap: 5px; }
   .weekly-brief .wr-grid .wr-named { flex-wrap: wrap; }
 }
-.weekly-brief .wb-intro .wb-lede { color: var(--text); font-size: clamp(16px, 1.6vw, 19px); line-height: 1.7; max-width: 43em; }
+.weekly-brief .wb-intro .wb-lede { color: var(--secondary); font-size: 15.5px; line-height: 1.7; max-width: 68ch; margin-top: 10px; }
 .weekly-brief .wb-verdict { font-weight: 650; }
 .weekly-brief .wb-chart-pair, .weekly-brief .wb-market-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 28px; align-items: start; }
 .weekly-brief .wb-chart-pair figure { max-width: none; }
-.weekly-brief .wb-bars { padding: 16px; }
+.weekly-brief .wb-bars { padding: 16px 18px; }
 .weekly-brief .wb-bars ol, .weekly-brief .wb-cases { list-style: none; margin: 0; padding: 0; }
 .weekly-brief .wb-bars li { margin-top: 12px; }
 .weekly-brief .wb-bars li > div:first-child { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: 14px; }
 .weekly-brief .wb-bars li b { white-space: nowrap; }
 .weekly-brief .wb-bars p { margin: 12px 0 0; font-size: 13px; line-height: 1.55; color: var(--secondary); }
-.weekly-brief .wb-track { display: block; width: 100%; height: 6px; border-radius: 6px; background: #e1e9eb; margin-top: 4px; }
+.weekly-brief .wb-track { display: block; width: 100%; height: 6px; border-radius: 6px; background: var(--divider); margin-top: 4px; }
 .weekly-brief .wb-teal { fill: #0d9488; }
 .weekly-brief .wb-slate { fill: #788b9c; }
 .weekly-brief .wb-cases { margin-top: 10px; }
 .weekly-brief .wb-cases li { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--divider); }
-.weekly-brief .wb-cases h3 { margin: 0 0 4px; font-size: 17px; }
-.weekly-brief .wb-cases h3 span { display: inline-block; margin-left: 4px; color: var(--secondary); font-weight: 450; font-size: 14px; }
-.weekly-brief .wb-cases p { margin: 3px 0; line-height: 1.65; font-size: 15px; }
+.weekly-brief .wb-cases h3 { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.weekly-brief .wb-cases h3 span { display: inline-block; margin-left: 6px; color: var(--secondary); font-weight: 450; font-size: 13.5px; }
+.weekly-brief .wb-cases p { margin: 3px 0; line-height: 1.68; font-size: 15px; }
 .weekly-brief .wb-market-grid > div { min-width: 0; }
-@media (min-width: 760px) {
+@media (min-width: 800px) {
   .weekly-brief .wb-chart-pair, .weekly-brief .wb-market-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .weekly-brief .wb-source-date { font-size: 13px; color: var(--secondary); }
-.weekly-brief .wb-featured { font-size: 17px; font-weight: 600; }
+.weekly-brief .wb-featured { font-size: 15.5px; font-weight: 600; }
 .weekly-brief .wr-grid .wr-named, .weekly-brief .wr-named > span { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }

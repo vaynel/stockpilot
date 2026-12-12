@@ -195,7 +195,7 @@ function Portfolio({ report }: { report: ReportDetail }) {
   const hasState = f.specific.some(s => (s.states ?? s.reasons).length > 0)
   const threshold = limits.daily_loss_limit_krw
   const usableLimit = threshold != null && threshold > 0 && limits.limited_accounts === f.accounts
-  return <article className="pf-report">
+  return <article className="card report-brief pf-report">
     <header className="pf-lead">
       <p className="pf-dateline">{f.as_of ? '잔고 기준 ' + stamp(f.as_of) : '잔고 기준일 미확인'}<span>계좌 {f.accounts}개 합산</span></p>
       <h2>{body.priority ?? body.conclusion}</h2>
@@ -256,7 +256,9 @@ function Portfolio({ report }: { report: ReportDetail }) {
 export function PortfolioReport({ params }: { params: URLSearchParams }) {
   const { report, failed, none: nothing } = useOpened('portfolio', params)
   const ready = report?.status === 'done' && report.kind === 'portfolio' && report.facts && report.body
-  return <Frame screen="holdingsReport" title={ready ? report.title : '포트폴리오 종합 리포트'} params={params} caption="">
+  const facts = ready ? (report.facts as unknown as Facts) : null
+  const caption = facts ? [facts.as_of ? '잔고 기준 ' + stamp(facts.as_of) : '잔고 기준일 미확인', '계좌 ' + facts.accounts + '개 합산'].join(', ') : ''
+  return <Frame screen="holdingsReport" title={ready ? report.title : '포트폴리오 종합 리포트'} params={params} caption={caption}>
     <ReportState report={report} failed={failed} none={nothing} name="포트폴리오 리포트" />
     {ready && <ReportView key={report.report_id} article={<Portfolio report={report} />} indicators={<PortfolioIndicators report={report} />} />}
   </Frame>

@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { ReportTabs } from '../workspace/Tabs'
+import type { ReactNode } from 'react'
+import { ReportView } from './ReportView'
 import { StockIndicators } from './StockIndicators'
 import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
@@ -102,9 +102,18 @@ function Stock({ report }: { report: ReportDetail }) {
   const trades = (f.trades?.rows ?? []).filter((t): t is { date: string; return_pct: number } => t.return_pct !== null).slice(-6)
   const values = price?.series.map((p, i) => ({ ...p, rsi: tech?.rsi?.series[i - price.series.length + tech.rsi.series.length]?.value ?? null, macd: tech?.macd?.series[i - price.series.length + tech.macd.series.length]?.macd ?? null })) ?? []
   const states = [f.stock.trading_status !== 'normal' && f.stock.trading_status, f.stock.is_managed, f.stock.caution].some(Boolean)
+  const dateline = [f.stock.symbol, f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : f.stock.market, price && '기준일 ' + day(price.as_of), price && '종가 ' + won(Math.round(price.close_krw))].filter(Boolean)
   return (
-    <>
+    <article className="card report-brief sr" aria-label="종목 분석 본문">
       <header className="sr-head">
+        {!!dateline.length && (
+          <p className="rb-dateline">
+            {dateline.map((part, idx) => (
+              <span key={idx}>{part}</span>
+            ))}
+          </p>
+        )}
+        <h2 className="rb-headline">{body.conclusion}</h2>
         {states && (
           <p className="sr-states">
             <StockState stock={f.stock} all />
@@ -313,24 +322,6 @@ function Stock({ report }: { report: ReportDetail }) {
           숫자는 서버가 계산했고 문장은 {report.writer === 'rule' || !report.writer ? '서버의 규칙이' : (writerNames[report.writer] ?? report.writer) + '와 서버의 규칙이'} 썼다. 사거나 팔라는 권유가 아니다. 작성 {stamp(report.finished_at)}.
         </p>
       </footer>
-    </>
-  )
-}
-
-function StockSheet({ report }: { report: ReportDetail }) {
-  const [view, setView] = useState<'indicators' | 'article'>('indicators')
-  const hasArticle = Boolean(report.body?.lines)
-  const detailed = view === 'indicators' || !hasArticle
-  return (
-    <article className={'card stock-sheet ' + (detailed ? 'pr-doc sr-doc' : 'sr')}>
-      <header className="stock-sheet-head">
-        <div className="stock-sheet-toolbar">
-          <h2>종합 판단</h2>
-          {hasArticle && <ReportTabs detailed={detailed} onChange={on => setView(on ? 'indicators' : 'article')} />}
-        </div>
-        <p className="stock-verdict">{String(report.body?.conclusion ?? report.title)}</p>
-      </header>
-      {detailed ? <StockIndicators report={report} /> : <Stock report={report} />}
     </article>
   )
 }
@@ -338,12 +329,19 @@ function StockSheet({ report }: { report: ReportDetail }) {
 export function StockReport({ params }: { params: URLSearchParams }) {
   const { report, failed, none: nothing } = useOpened('stock', params)
   const ready = report?.status === 'done' && report.kind === 'stock' && report.facts
+  const hasArticle = Boolean(ready && report.body?.lines)
   const f = ready ? (report.facts as unknown as Facts) : null
   const caption = f ? [f.stock.symbol, f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : null, f.price && '종가 ' + won(Math.round(f.price.close_krw)), f.price && '기준일 ' + day(f.price.as_of)].filter(Boolean).join(', ') : ''
   return (
     <Frame screen="stockReport" title={report?.title ?? '종목 분석 리포트'} params={params} caption={caption}>
       <ReportState report={report} failed={failed} none={nothing} name="종목 리포트" />
-      {ready && <StockSheet key={report.report_id} report={report} />}
+      {ready && (
+        <ReportView
+          key={report.report_id}
+          article={hasArticle ? <Stock report={report} /> : undefined}
+          indicators={<StockIndicators report={report} />}
+        />
+      )}
     </Frame>
   )
 }
