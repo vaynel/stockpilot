@@ -1,0 +1,10 @@
+# A document written or changed in the repository is on the wiki within ten minutes.
+[Unit]
+Description=StockPilot documents to Docmost every ten minutes
+
+[Timer]
+OnCalendar=*:0/10
+Persistent=false
+
+[Install]
+WantedBy=timers.target

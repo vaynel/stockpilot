@@ -1,0 +1,12 @@
+# Sends the repository's Markdown documents to the Docmost wiki. Started by stockpilot-docmost-sync.timer.
+# Install: cp deploy/stockpilot-docmost-sync.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-docmost-sync.timer
+[Unit]
+Description=StockPilot documents to Docmost
+After=docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/root/stockpilot/backend/run.sh python ../scripts/docmost_sync.py
+TimeoutStartSec=900
