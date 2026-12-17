@@ -10,13 +10,13 @@
 #   bash scripts/worktree.sh prune
 #
 # A worktree lives in ../stockpilot-wt/<last part of the branch>. It gets links to the main checkout's .claude/skills,
-# .agents/skills (what Codex and Antigravity read) and backend/.venv, none of which git tracks.
+# .agents/skills (what Codex and Antigravity read), backend/.venv and frontend/node_modules, none of which git tracks.
 # Remove stops the tmux session, refuses a worktree with uncommitted changes, and --delete-branch deletes only a merged branch.
 set -euo pipefail
 
 main_root="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 tree_root="${STOCKPILOT_WORKTREES:-$(dirname "$main_root")/stockpilot-wt}"
-LINKS=(".claude/skills" ".agents/skills" "backend/.venv")
+LINKS=(".claude/skills" ".agents/skills" "backend/.venv" "frontend/node_modules")
 
 usage() {
     sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
