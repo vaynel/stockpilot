@@ -1,9 +1,9 @@
 name: StockPilot backend
+# Runs on every push and pull request, so the job can be a required check. The changes job skips the work
+# when nothing under backend/ or this workflow changed: GitHub counts a skipped job as passed.
 on:
   push:
-    paths: ['backend/**', '.github/workflows/backend.yml']
   pull_request:
-    paths: ['backend/**', '.github/workflows/backend.yml']
 
 permissions:
   contents: read
@@ -13,7 +13,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - '.github/workflows/backend.yml'
+
   tests:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The tests create and drop every table, so they get a database of their own. No broker and no Elasticsearch:

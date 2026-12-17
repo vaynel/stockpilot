@@ -65,7 +65,9 @@ def test_collector_finishes_remaining_jobs_after_failure(monkeypatch):
     monkeypatch.setattr(collect, "collect", lambda db: {"failed": 1})
     monkeypatch.setattr(collect, "check_watcher", lambda *args: False)
     monkeypatch.setattr(notify, "deliver", lambda *args: {})
-    for module in (collect.daily, collect.cashflow, collect.series, collect.disclosures, collect.investors, collect.themes):
+    # Every job of run_jobs except the one under test. A job added to run_jobs must be added here too.
+    for module in (collect.daily, collect.open_money, collect.cashflow, collect.series, collect.disclosures, collect.investors,
+                   collect.intraday_supply, collect.themes):
         monkeypatch.setattr(module, "collect_due", lambda *args: 0)
     monkeypatch.setattr(collect.checks, "judge_due", lambda *args: 0)
     monkeypatch.setattr(collect.planner, "prune_skips", lambda *args: 0)
