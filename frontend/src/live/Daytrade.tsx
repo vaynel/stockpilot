@@ -6,6 +6,7 @@ import { Frame } from '../workspace/Frame'
 import { Tabs } from '../workspace/Tabs'
 import { ApiError, api, explain, kst, todayKst } from './api'
 import { Icon } from './icons'
+import { sideOf } from './Plans'
 import { readOnly } from './session'
 import './daytrade.css'
 
@@ -121,7 +122,7 @@ interface DaytradeData {
 }
 
 const statusMeta: Record<DaytradeSession['status'], { label: string; cls: string }> = {
-  connected: { label: 'WebSocket 연결됨', cls: 'dt-pill ok' },
+  connected: { label: '실시간 시세 연결됨', cls: 'dt-pill ok' },
   connecting: { label: '연결 중', cls: 'dt-pill warn' },
   reconnecting: { label: '재연결 중', cls: 'dt-pill warn' },
   idle: { label: '장외 대기', cls: 'dt-pill idle' },
@@ -145,7 +146,7 @@ const reasonLabel: Record<string, string> = {
   trail: '추적 청산',
   time_1520: '15:20 일괄 청산',
   chase_exceeded: '추격 상한 초과',
-  max_positions: '최대 슬롯 도달',
+  max_positions: '동시 보유 수 도달',
   gap_out_of_range: '시가 갭 이탈',
   entry_cutoff: '진입 마감 경과',
   narrow_or: '변동폭 미달',
@@ -189,6 +190,37 @@ const pct = (v: number | string | null | undefined) => {
   const text = (n > 0 ? '+' : '') + n.toFixed(2) + '%'
   return <span className={signClass(text)}>{text}</span>
 }
+// How far a simulated fill landed from the price the signal saw. The server stores it in basis points, positive when worse,
+// and only for 모의 실행: a live order has no fill price in this record.
+const slip = (bps: number | string | null | undefined) => (bps == null ? none : sideOf(Number(bps) / 100, 0.01, (size) => size.toFixed(2) + '%'))
+const unknown = <span className="muted">미확인</span>
+const modeName = (mode: 'shadow' | 'live') => (mode === 'live' ? '실전 주문' : '모의 실행')
+// The engine reports which mode it runs and whether it stopped. A saved setting is not applied until the engine says so.
+const engineOff = (session: DaytradeSession) => session.status === 'stopped'
+// The server returns at most this many records of a day (backend/app/routers/daytrade.py, `limit(200)`).
+const eventLimit = 200
+interface Target {
+  enabled: boolean
+  mode: 'shadow' | 'live'
+}
+const reached = (session: DaytradeSession, target: Target) => (target.enabled ? !engineOff(session) && session.active_mode === target.mode : engineOff(session))
+
+// Why the watch list is empty. The switch and the connection come first: the clock only matters to an engine that is on.
+// Holidays are the server's to know, so in market hours an idle engine names both possible causes.
+function emptyWatchText(session: DaytradeSession, config: DaytradeConfig, enabledCount: number) {
+  if (!config.enabled) return '실시간 단타가 꺼져 있어 감시하지 않습니다.'
+  if (!enabledCount) return '켜진 단타 배정이 없습니다. 아래 단타 배정 관리에서 배정을 켜면 장중에 감시합니다.'
+  if (session.status === 'error') return '실시간 시세에 연결하지 못해 감시하지 못하고 있습니다. 위의 알림을 확인하세요.'
+  if (session.status === 'connecting' || session.status === 'reconnecting') return '실시간 시세에 연결하는 중입니다.'
+  if (session.status === 'connected') return '지금 감시 조건에 맞는 종목이 없습니다. 제외에서 빠진 종목과 사유를 봅니다.'
+  const next = '08:55에 시세 연결을 시작하고 09:00 정규장부터 감시합니다.'
+  const now = kst(new Date().toISOString())
+  const weekday = new Date(now.date + 'T00:00:00Z').getUTCDay()
+  if (weekday === 0 || weekday === 6) return '주말이라 장이 열리지 않습니다. 다음 거래일 ' + next
+  if (now.time < '08:55') return '장 시작 전입니다. 거래일이면 ' + next
+  if (now.time >= '15:30') return '장이 끝났습니다. 다음 거래일 ' + next
+  return '장 시간이지만 감시를 시작하지 않았습니다. 휴장일이거나 감시 프로그램이 아직 새 설정을 읽지 않은 경우입니다.'
+}
 
 export function Daytrade({ params }: { params: URLSearchParams }) {
   const viewer = readOnly()
@@ -204,14 +236,27 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
   const [watchFilter, setWatchFilter] = useState<'active' | 'holding' | 'excluded' | 'all'>('active')
   const [assignFilter, setAssignFilter] = useState<string>('all')
   const [draftMode, setDraftMode] = useState<'shadow' | 'live'>('shadow')
+  // What the last save asked the engine to do, and the last request sent before the save returned.
+  // Only an answer to a later request can say the engine applied it: an earlier one predates the save.
+  const [awaiting, setAwaiting] = useState<(Target & { after: number }) | null>(null)
+  // The setting the engine was seen to apply. Its notice shows only while the engine still reports it.
+  const [applied, setApplied] = useState<Target | null>(null)
+  // Requests are numbered so that an answer overtaken by a later one is dropped, and the shown answer keeps its number.
+  const sent = useRef(0)
+  const shown = useRef(0)
+  const [dataSeq, setDataSeq] = useState(0)
 
   const load = useCallback(async (spin = false) => {
     if (spin) setRefreshing(true)
     try {
       const q = new URLSearchParams({ trade_date: day })
       if (eventModeFilter !== 'all') q.set('mode', eventModeFilter)
+      const seq = ++sent.current
       const res = await api<DaytradeData>('GET', '/daytrade?' + q)
+      if (seq < shown.current) return
+      shown.current = seq
       setData(res)
+      setDataSeq(seq)
       setError(null)
     } catch (e) {
       setError(explain(e))
@@ -236,6 +281,8 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
     setSaving(true)
     setFormError(null)
     setNotice(null)
+    setApplied(null)
+    setAwaiting(null)
     setError(null)
     try {
       await api<DaytradeConfig>('PUT', '/daytrade/config', {
@@ -250,9 +297,10 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
       modeDialogRef.current?.close()
       setNotice(
         nextEnabled
-          ? `실시간 단타 엔진을 ${nextMode === 'live' ? '실전 주문' : '섀도우 검증'} 모드로 적용했습니다.`
-          : '실시간 단타 엔진을 중지했습니다.',
+          ? `실시간 단타를 ${modeName(nextMode)}으로 저장했습니다. 감시 프로그램이 적용하면 위의 상태 표시가 바뀝니다.`
+          : '실시간 단타를 멈추도록 저장했습니다. 감시 프로그램이 멈추면 위의 상태 표시가 바뀝니다.',
       )
+      setAwaiting({ enabled: nextEnabled, mode: nextMode, after: sent.current })
       await load(false)
     } catch (err) {
       const msg = err instanceof ApiError ? explain(err) : '설정을 저장하지 못했습니다.'
@@ -275,6 +323,14 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
     if (!data) return
     void saveMaster(data.config.enabled, draftMode)
   }
+
+  // The engine has caught up with the last save, in an answer to a request sent after the save.
+  useEffect(() => {
+    if (!data || !awaiting || dataSeq <= awaiting.after || !reached(data.session, awaiting)) return
+    setNotice(null)
+    setApplied({ enabled: awaiting.enabled, mode: awaiting.mode })
+    setAwaiting(null)
+  }, [data, dataSeq, awaiting])
 
   const assignments = data?.assignments ?? []
   const enabledAssignments = assignments.filter((a) => a.enabled)
@@ -307,6 +363,20 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
           : allRows
 
   const st = data ? statusMeta[data.session.status] : { label: '연결 확인 중', cls: 'dt-pill idle' }
+  // The pills show what the engine runs. A saved setting it has not picked up yet is named beside them.
+  const pending = !data
+    ? ''
+    : data.config.enabled && engineOff(data.session)
+      ? '켜는 중'
+      : !data.config.enabled && !engineOff(data.session)
+        ? '멈추는 중'
+        : data.config.mode !== data.session.active_mode
+          ? modeName(data.config.mode) + '으로 바꾸는 중'
+          : ''
+  // The server sums the profit of simulated sells only, and only over the records it returned: the mode filter
+  // and its newest 200 apply first. So the label names that range, and under the live filter there is nothing to sum.
+  const pnlLabel = (data?.events.length ?? 0) >= eventLimit ? `최근 ${eventLimit}건 기록 내 모의 손익` : '조회 기록 내 모의 손익'
+  const simulatedExit = !!data?.events.some((e) => e.mode === 'shadow' && e.event_type === 'exit')
   const pnlNum = data ? Number(data.summary.net_pnl_krw) : 0
   const pnlText = (pnlNum > 0 ? '+' : '') + won(pnlNum)
   const hb = data?.session.heartbeat_at ? kst(data.session.heartbeat_at) : null
@@ -316,21 +386,21 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
       screen="daytrade"
       title="실시간 단타"
       params={params}
-      caption={hb ? `데몬 하트비트 ${hb.date} ${hb.time}` : ''}
+      caption={hb ? `감시 프로그램 마지막 응답 ${hb.date} ${hb.time}` : ''}
     >
       {error && (
         <p className="notice warn" role="alert">
           {error}
         </p>
       )}
-      {notice && (
+      {(notice || (applied && data && reached(data.session, applied))) && (
         <p className="notice" role="status">
-          {notice}
+          {notice ?? (applied!.enabled ? `실시간 단타가 ${modeName(applied!.mode)}으로 적용됐습니다.` : '실시간 단타가 멈췄습니다.')}
         </p>
       )}
       {data?.session.last_error && (
         <p className="notice warn" role="alert">
-          WebSocket 데몬 알림: {data.session.last_error}
+          실시간 시세 연결 알림: {data.session.last_error}
         </p>
       )}
 
@@ -350,15 +420,16 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
           <section className="card dt-overview" aria-labelledby="dt-overview-title">
             <div className="list-head dt-overview-head">
               <div className="dt-title-group">
-                <h2 id="dt-overview-title">WebSocket 단타 엔진</h2>
+                <h2 id="dt-overview-title">실시간 단타 운용</h2>
                 <div className="dt-pills">
                   <span className={st.cls}>
                     <span className="dt-dot" aria-hidden="true" />
                     {st.label}
                   </span>
-                  <span className={data.config.mode === 'live' ? 'dt-pill danger' : 'dt-pill warn'}>
-                    {data.config.mode === 'live' ? '실전 주문' : '섀도우 검증'}
+                  <span className={data.session.active_mode === 'live' ? 'dt-pill danger' : 'dt-pill warn'}>
+                    {modeName(data.session.active_mode)}
                   </span>
+                  {pending && <span className="dt-pill idle">{pending}</span>}
                 </div>
               </div>
 
@@ -375,7 +446,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                     disabled={saving}
                     onClick={() => void saveMaster(!data.config.enabled, data.config.mode)}
                   >
-                    {data.config.enabled ? '엔진 중지' : '엔진 켜기'}
+                    {data.config.enabled ? '실시간 단타 멈추기' : '실시간 단타 켜기'}
                   </button>
                 )}
                 <button
@@ -396,7 +467,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                 <dd>{enabledAssignments.length}개</dd>
               </div>
               <div>
-                <dt>구독 종목</dt>
+                <dt>시세 받는 종목</dt>
                 <dd>{data.session.subscribed_count} / 40</dd>
               </div>
               <div>
@@ -406,17 +477,19 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                 </dd>
               </div>
               <div>
-                <dt>수신 틱</dt>
+                <dt>받은 시세 수</dt>
                 <dd>{data.session.tick_count.toLocaleString('ko-KR')}</dd>
               </div>
               <div>
-                <dt>실측 슬리피지</dt>
-                <dd>{data.summary.avg_slippage_bps != null ? `${data.summary.avg_slippage_bps.toFixed(1)} bp` : none}</dd>
+                <dt>모의 평균 가격 차이</dt>
+                <dd>{slip(data.summary.avg_slippage_bps)}</dd>
               </div>
-              <div>
-                <dt>당일 손익</dt>
-                <dd className={pnlNum !== 0 ? signClass(pnlText) : undefined}>{pnlText}</dd>
-              </div>
+              {eventModeFilter !== 'live' && (
+                <div>
+                  <dt>{pnlLabel}</dt>
+                  <dd className={pnlNum !== 0 ? signClass(pnlText) : undefined}>{simulatedExit ? pnlText : none}</dd>
+                </div>
+              )}
             </dl>
           </section>
 
@@ -510,7 +583,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                     ? '현재 보유 중인 단타 포지션이 없습니다.'
                     : watchFilter === 'excluded'
                       ? '조건 이탈이나 마감으로 제외된 종목이 없습니다.'
-                      : '현재 유효 감시 대상 종목이 없습니다. 단타 배정이 켜져 있는지 확인하세요.'}
+                      : emptyWatchText(data.session, data.config, enabledAssignments.length)}
                 </p>
               </div>
             )}
@@ -518,12 +591,13 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
 
           <section className="card" aria-labelledby="dt-log-title">
             <div className="list-head dt-log-head">
-              <h2 id="dt-log-title">신호와 실측 슬리피지 기록</h2>
+              <h2 id="dt-log-title">신호와 체결 기록</h2>
               <div className="dt-log-controls">
                 <Tabs
                   label="기록 모드 필터"
                   views={[
                     { label: '전체', selected: eventModeFilter === 'all', select: () => setEventModeFilter('all') },
+                    // scripts/check-tabs.mjs presses this tab by the name 섀도우. Rename it to 모의 together with that check.
                     { label: '섀도우', selected: eventModeFilter === 'shadow', select: () => setEventModeFilter('shadow') },
                     { label: '실전', selected: eventModeFilter === 'live', select: () => setEventModeFilter('live') },
                   ]}
@@ -533,31 +607,35 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
             </div>
 
             {data.events.length > 0 ? (
+              <>
               <DataTable
                 label="단타 신호와 체결 기록"
                 grid
                 compact
                 columns={[
                   { label: '시각' },
-                  { label: '모드', detail: true },
+                  { label: '실행 모드', detail: true },
                   { label: '종목' },
                   { label: '구분' },
                   { label: '사유', detail: true },
                   { label: '기준가', numeric: true, detail: true },
                   { label: '체결가', numeric: true, detail: true },
-                  { label: '슬리피지', numeric: true },
-                  { label: '지연', numeric: true, detail: true },
+                  { label: '가격 차이', numeric: true },
+                  { label: '신호 판단 시간', numeric: true, detail: true },
                   { label: '손익', numeric: true, detail: true },
                 ]}
                 rows={data.events.map((ev) => {
                   const [tLabel, tTone] = eventTypeLabel[ev.event_type] ?? [ev.event_type, 'none' as const]
                   const evPnl = ev.pnl_krw != null ? Number(ev.pnl_krw) : null
                   const evPnlText = evPnl != null ? (evPnl > 0 ? '+' : '') + Math.round(evPnl).toLocaleString('ko-KR') : null
+                  // A live order's fill is in the order history, not here. Its quote is not a fill price.
+                  const live = ev.mode === 'live'
                   return {
                     key: ev.event_id,
                     cells: [
-                      kst(ev.created_at).time,
-                      ev.mode === 'live' ? '실전' : '섀도우',
+                      // Minutes are enough to place an event in the day, and the phone needs the seconds' width for the price difference.
+                      kst(ev.created_at).time.slice(0, 5),
+                      ev.mode === 'live' ? '실전' : '모의',
                       <span className="dt-stock-name" key="nm" title={`${ev.name} (${ev.symbol})`}>
                         {ev.name || ev.symbol}
                       </span>,
@@ -566,14 +644,18 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                       </Badge>,
                       reasonLabel[ev.reason] ?? (ev.reason || '-'),
                       num(ev.trigger_price_krw),
-                      num(ev.fill_price_krw ?? ev.quoted_price_krw),
-                      ev.slippage_bps != null ? `${Number(ev.slippage_bps).toFixed(1)}bp` : none,
+                      live && ev.fill_price_krw == null ? unknown : num(ev.fill_price_krw),
+                      live && ev.slippage_bps == null ? unknown : slip(ev.slippage_bps),
                       ev.latency_ms != null ? `${ev.latency_ms}ms` : none,
-                      evPnlText ? <span className={signClass(evPnlText)}>{evPnlText}</span> : none,
+                      evPnlText ? <span className={signClass(evPnlText)}>{evPnlText}</span> : live && ev.event_type === 'exit' ? unknown : none,
                     ],
                   }
                 })}
               />
+              <p className="help">
+                모의 기록의 체결가는 신호 때의 호가로 가정한 값입니다. 실전 주문의 체결가와 손익은 이 기록에 남지 않아 미확인으로 두었고, <a className="text-link" href="#/orders">주문 이력</a>에서 봅니다. 신호 판단 시간은 시세를 받고 신호를 낼 때까지의 시간이고 주문 전송 시간은 들어가지 않습니다.
+              </p>
+              </>
             ) : (
               <div className="empty-state">
                 <p>선택한 날짜에 기록된 단타 신호나 체결이 없습니다.</p>
@@ -593,6 +675,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
               </a>
             </div>
             {assignments.length > 0 ? (
+              <>
               <DataTable
                 label="실행 중인 단타 배정 목록"
                 grid
@@ -603,7 +686,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                   { label: '전략' },
                   { label: '대상', detail: true },
                   { label: '예산', numeric: true, detail: true },
-                  { label: '최대 슬롯', numeric: true, detail: true },
+                  { label: '동시 보유 수', numeric: true, detail: true },
                   { label: '백테스트', end: true },
                 ]}
                 rows={assignments.map((a) => {
@@ -621,7 +704,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                         {groupText}
                       </span>,
                       won(Number(a.budget_krw)),
-                      `${a.max_positions}슬롯`,
+                      `${a.max_positions}종목`,
                       a.backtest_run_id ? (
                         <a key="bt" className="text-link" href={'#/backtests?run=' + a.backtest_run_id}>
                           {a.backtest_return_pct != null ? `${a.backtest_return_pct > 0 ? '+' : ''}${a.backtest_return_pct}%` : '결과 보기'}
@@ -633,6 +716,10 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                   }
                 })}
               />
+              {assignments.some((a) => a.backtest_return_pct != null) && (
+                <p className="help">백테스트 열의 수익률은 그 백테스트 기간 전체의 손익을 백테스트 예산으로 나눈 값입니다. 숫자를 누르면 기간과 거래 수를 봅니다.</p>
+              )}
+              </>
             ) : (
               <div className="empty-state">
                 <p>배정된 단타 전략이 없습니다.</p>
@@ -654,16 +741,16 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
               value={draftMode}
               onChange={(e) => setDraftMode(e.target.value as 'shadow' | 'live')}
             >
-              <option value="shadow">섀도우 검증 (주문 미전송, 실틱과 슬리피지 기록)</option>
+              <option value="shadow">모의 실행 (주문을 보내지 않고 실제 시세로 신호와 체결가 차이를 기록)</option>
               <option value="live">실전 주문 (켜진 모든 단타 배정에서 실제 주문 전송)</option>
             </select>
           </label>
           <p className="help">
-            개별 단타 전략의 추가, 예산, 슬롯, 사용 여부는 <a className="text-link" href="#/assign?kind=daytrade">전략 배정</a>에서 관리합니다.
+            개별 단타 전략의 추가, 예산, 동시 보유 수, 사용 여부는 <a className="text-link" href="#/assign?kind=daytrade">전략 배정</a>에서 관리합니다.
           </p>
           {draftMode === 'live' && (
             <p className="notice warn">
-              실전 주문 모드는 실제 계좌로 주문을 보냅니다. 최소 3거래일 섀도우 검증으로 실측 슬리피지를 확인한 뒤 전환하세요.
+              실전 주문 모드는 실제 계좌로 주문을 보냅니다. 최소 3거래일 모의 실행으로 체결가 차이를 확인한 뒤 전환하세요.
             </p>
           )}
           {formError && (

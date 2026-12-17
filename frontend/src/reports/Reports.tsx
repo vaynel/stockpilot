@@ -1,3 +1,4 @@
+import { demo } from '../live/api'
 import { Frame } from '../workspace/Frame'
 import { journalLink, onward, orderLink } from '../workspace/nav'
 import { useWorkspaceValues } from '../workspace/state'
@@ -129,7 +130,7 @@ export function MarketReport({ params }: { params: URLSearchParams }) {
       <div className="card-row work-panels">
         <section className="card report-body" aria-labelledby="market-body">
           <h2 id="market-body">09:30에 거래량이 기준을 넘었습니다</h2>
-          <p>예시 분봉에서 관측한 거래량은 비교 기준의 1.8배로, 거래량 돌파 전략에 설정한 1.5배를 넘었습니다. 이후 실제 계좌에서 2주가 체결됐습니다.</p>
+          <p>예시 분봉에서 관측한 거래량은 비교 기준의 1.8배로, 거래량 돌파 전략에 설정한 1.5배를 넘었습니다. 이후 예시 계좌에서 2주가 체결됐습니다.</p>
           <p>이 해석은 당일 분봉만 근거로 합니다. 공시와 수급 자료는 반영하지 않았습니다.</p>
         </section>
         <section className="card" aria-labelledby="market-facts">
@@ -148,18 +149,25 @@ export function MarketReport({ params }: { params: URLSearchParams }) {
               <dd>다음 거래일까지</dd>
             </div>
           </dl>
-          <ul className="link-list">
-            <li>
-              <a className="text-link" href={onward('market', 'decision', params, { run: 'r-1' })}>
-                09:30 회차 판단 기록
-              </a>
-            </li>
-            <li>
-              <a className="text-link" href={orderLink('market', params, 'sp-1127-01')}>
-                09:32:05 체결의 주문 상세
-              </a>
-            </li>
-          </ul>
+          {/* The round and the order cited here exist only in the sample data. Outside it the links would open "not found". */}
+          {demo ? (
+            <ul className="link-list">
+              <li>
+                <a className="text-link" href={onward('market', 'decision', params, { run: 'r-1' })}>
+                  09:30 회차 판단 기록
+                </a>
+              </li>
+              <li>
+                <a className="text-link" href={orderLink('market', params, 'sp-1127-01')}>
+                  09:32:05 체결의 주문 상세
+                </a>
+              </li>
+            </ul>
+          ) : (
+            <p className="help">
+              예시 리포트라서 근거로 든 09:30 회차와 09:32:05 체결은 실제 기록에 없습니다. 실제 회차는 <a className="text-link" href="#/log">회차 실행 이력</a>에서 봅니다.
+            </p>
+          )}
         </section>
       </div>
     </Frame>

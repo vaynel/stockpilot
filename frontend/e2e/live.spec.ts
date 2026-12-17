@@ -262,7 +262,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
     if (assignment && method === 'PUT') return Object.assign(assignment, { enabled: request.postDataJSON().enabled, budget_krw: String(request.postDataJSON().budget_krw) }), json(200, assignment)
     if (assignment && method === 'DELETE') return (t.assignments = t.assignments.filter((a: unknown) => a !== assignment)), route.fulfill({ status: 204 })
     // The record of plans: one traded round and one that never got a signal, and the replay of the first.
-    const planRows = [
+    const planRows: Record<string, any>[] = (state as Record<string, any>).planRows ?? [
       { plan_id: '31', trade_date: '2026-11-30', account_id: '7', account_alias: '한투 계좌', symbol: '005930', name: '삼성전자', strategy_name: '예시 추세', version_no: 10, state: 'closed', close_reason: 'trail', signal_at: '09:21', entry_qty: 9, bought_krw: 91980, sold_krw: 92610, pnl_krw: 630, closed_at: '2026-11-30T01:10:00Z' },
       { plan_id: '32', trade_date: '2026-11-30', account_id: '7', account_alias: '한투 계좌', symbol: '000660', name: 'SK하이닉스', strategy_name: '예시 추세', version_no: 10, state: 'closed', close_reason: 'expired', signal_at: null, entry_qty: 0, bought_krw: 0, sold_krw: 0, pnl_krw: null, closed_at: '2026-11-30T05:30:00Z' },
     ]
@@ -2321,7 +2321,7 @@ test('rounds: the log lists plans, one opens its decision record, and its replay
   await expect(main.getByRole('status').filter({ hasText: '건' })).toHaveText('회차 2건 매매한 회차 1건')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('추적 청산')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('+630원')
-  await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('신호 없이 마감')
+  await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('진입 없이 마감')
   await oneLine(table)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-log-' + test.info().project.name + '.png', fullPage: true })
   // The period is a fetch condition: it applies on 조회 and stays in the address.
@@ -3411,8 +3411,8 @@ test('the plan log lays the fills of automatic orders beside the price the decis
   await page.goto('/#/log')
   const main = page.locator('main[data-screen="log"]')
   const card = main.getByRole('region', { name: '체결 가격 차이' })
-  await expect(card.locator('.list-head small')).toHaveText('체결 3건, 견준 체결 2건')
-  await expect(card).toContainText('차이의 +는 불리한 쪽입니다.')
+  await expect(card.locator('.list-head small')).toHaveText('체결 3건, 가격을 비교한 체결 2건')
+  await expect(card).toContainText('불리는 매수에서 더 비싸게 산 만큼, 매도에서 더 싸게 판 만큼이고 유리는 그 반대입니다.')
   const desktop = test.info().project.name.endsWith('desktop')
   // Each strategy version has its sum. A plan made by hand has no price to compare with.
   const versions = card.getByRole('table', { name: '전략 버전별 체결 가격 차이' })
@@ -3421,15 +3421,15 @@ test('the plan log lays the fills of automatic orders beside the price the decis
   await expect(version).toContainText('0.00%')
   if (desktop) await expect(version).toContainText('18주')
   await expect(versions.getByRole('row').filter({ hasText: '직접 만든 계획' })).toContainText('비교 불가')
-  // Each fill shows its own difference: bought cheaper than expected is a minus, sold cheaper is a plus.
+  // Each fill says its difference in words: bought cheaper than expected is 유리, sold cheaper is 불리.
   const fills = card.getByRole('table', { name: '체결별 가격 차이' })
   await expect(fills.getByRole('row')).toHaveCount(4)
   const bought = fills.getByRole('row').filter({ hasText: '09:22' })
   await expect(bought).toContainText('10,200원')
-  await expect(bought).toContainText('-10원')
+  await expect(bought).toContainText('유리 10원')
   if (desktop) await expect(bought).toContainText('진입 매수')
   if (desktop) await expect(bought).toContainText('10,210원')
-  await expect(fills.getByRole('row').filter({ hasText: '10:11' })).toContainText('+10원')
+  await expect(fills.getByRole('row').filter({ hasText: '10:11' })).toContainText('불리 10원')
   await expect(fills.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('비교 불가')
   await expect(card).toContainText('비교 불가 1건: 주문에 판단할 때의 가격이 남아 있지 않습니다.')
   await oneLine(versions)
@@ -4216,7 +4216,7 @@ test('실시간 단타 화면은 단타 전략 두 개와 감시 종목 20개에
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [] }
   await serve(page, state)
   await page.goto('/#/daytrade')
-  await expect(page.getByRole('heading', { name: '실시간 단타' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '실시간 단타', exact: true })).toBeVisible()
   // Two strategies over ten stocks: the strategy picker and four filters with two-digit counts share one row.
   const base = state.daytrade
   const second = { ...base.assignments[0], assignment_id: '16', strategy_key: 'etf_ws_vwap', strategy_name: '비과세 ETF 실시간 VWAP 추세 단타', version_no: 1 }
@@ -4228,7 +4228,7 @@ test('실시간 단타 화면은 단타 전략 두 개와 감시 종목 20개에
   await expect(filters.getByRole('button', { name: /유효 감시 \(20\)/ })).toBeVisible()
   await expect(page.getByRole('combobox', { name: '단타 전략 필터' })).toBeVisible()
   // Active daytrade assignments sit in their own card below the monitoring and log cards, not inside the engine KPI card.
-  const overview = page.getByRole('region', { name: 'WebSocket 단타 엔진' })
+  const overview = page.getByRole('region', { name: '실시간 단타 운용' })
   const watchCard = page.getByRole('region', { name: /실시간 감시 종목/ })
   const assignCard = page.getByRole('region', { name: /실행 중인 단타 배정/ })
   await expect(overview.getByText('실행 중인 단타 배정')).toHaveCount(0)
@@ -4245,10 +4245,11 @@ test('실시간 단타 화면은 단타 전략 두 개와 감시 종목 20개에
 })
 
 test('실시간 단타 화면은 유효 감시 종목을 우선 보여주고 제외 종목과 모드를 전환한다', async ({ page }) => {
-  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [] }
+  await serve(page, state)
   await page.goto('/#/daytrade')
-  await expect(page.getByRole('heading', { name: '실시간 단타' })).toBeVisible()
-  await expect(page.getByText('WebSocket 연결됨')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '실시간 단타', exact: true })).toBeVisible()
+  await expect(page.getByText('실시간 시세 연결됨')).toBeVisible()
   // Default filter is 유효 감시: actionable KODEX 반도체 visible, skipped SOL 조선TOP3플러스 hidden.
   await expect(page.getByText('KODEX 반도체').first()).toBeVisible()
   await expect(page.getByText('SOL 조선TOP3플러스')).toHaveCount(0)
@@ -4262,7 +4263,14 @@ test('실시간 단타 화면은 유효 감시 종목을 우선 보여주고 제
   await expect(dialog).toBeVisible()
   await dialog.getByLabel('실행 모드').selectOption('live')
   await dialog.getByRole('button', { name: '저장' }).click()
-  await expect(page.getByRole('status')).toContainText('적용했습니다')
+  // Saving changes the setting only. The pill keeps the mode the engine runs until the engine reports the new one.
+  await expect(page.getByRole('status')).toContainText('실전 주문으로 저장했습니다')
+  const pills = page.locator('.dt-pills')
+  await expect(pills).toContainText('모의 실행')
+  await expect(pills).toContainText('실전 주문으로 바꾸는 중')
+  state.daytrade.session.active_mode = 'live'
+  await expect(page.getByRole('status')).toContainText('실시간 단타가 실전 주문으로 적용됐습니다', { timeout: 10_000 })
+  await expect(pills).not.toContainText('바꾸는 중')
   await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '실전' }).click()
   await expect(page.getByText('선택한 날짜에 기록된 단타 신호나 체결이 없습니다.')).toBeVisible()
 })
@@ -4487,4 +4495,164 @@ test('today: with automatic selling off, a pending buy whose answer is not known
   await expect(timeline).toContainText('목표는 마감 때 보유 수량의 50%(소수점 아래 버림)이고, 마감 뒤에 이미 판 수량은 목표에서 뺍니다.')
   await expect(timeline).toContainText('실제 주문 수량은 서버가 그때 정하며 0주일 수 있습니다')
   await expect(timeline).not.toContainText('보유 수량의 50%를 팝니다')
+})
+
+test('rounds: a stop is a grey result whatever its profit, an all-empty signal column is hidden, and result names are explained without a mouse', async ({ page }) => {
+  const row = (id: string, extra: Record<string, unknown>) => ({ plan_id: id, trade_date: '2026-11-30', account_id: '7', account_alias: '한투 계좌', symbol: '005930', name: '삼성전자', strategy_name: '예시 추세', version_no: 10,
+    state: 'closed', close_reason: 'stop', signal_at: null, entry_qty: 9, bought_krw: 91980, sold_krw: 92100, pnl_krw: 120, closed_at: '2026-11-30T01:10:00Z', ...extra })
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [],
+    planRows: [row('41', {}), row('42', { symbol: '000660', name: 'SK하이닉스', close_reason: 'expired', entry_qty: 0, bought_krw: 0, sold_krw: 0, pnl_krw: null })] }
+  await serve(page, state)
+  await page.goto('/#/log')
+  const main = page.locator('main[data-screen="log"]')
+  const table = main.getByRole('table', { name: '회차 실행 이력' })
+  // A stop that ended in profit: no green check, and the profit column carries the gain.
+  const stopped = table.getByRole('row').filter({ hasText: '삼성전자' })
+  await expect(stopped.locator('.badge')).toHaveText('손절')
+  await expect(stopped.locator('.badge')).toHaveClass(/\bnone\b/)
+  await expect(stopped).toContainText('+120원')
+  // No round had a signal time, so the column is not drawn.
+  await expect(table.getByRole('columnheader', { name: '신호 시각' })).toHaveCount(0)
+  // The names on screen open their meaning by keyboard.
+  await main.getByText('결과 이름의 뜻').focus()
+  await page.keyboard.press('Enter')
+  const meaning = main.locator('details')
+  await expect(meaning).toContainText('가격이 손절선에 닿아 낸 매도 주문으로 끝났습니다.')
+  await expect(meaning).toContainText('진입 없이 마감')
+  await oneLine(table)
+})
+
+test('the plan log keeps the direction of a price difference smaller than the unit shown, and sums that are not zero', async ({ page }) => {
+  const fillOf = (id: number, extra: Record<string, unknown>) => ({ fill_id: String(id), order_id: String(100 + id), plan_id: '31', executed_at: '2026-11-30T00:22:10Z', account_alias: '한투 계좌', symbol: '005930', name: '삼성전자',
+    purpose: 'entry', reason: null, strategy_name: '예시 추세', version_no: 10, limit_price_krw: 10260, granularity: 'order_total', missing: null, ...extra })
+  const prices = [
+    fillOf(2, { purpose: 'exit', reason: 'trail', executed_at: '2026-11-30T01:11:05Z', expected_price_krw: 10300, fill_price_krw: 10299.6, fill_qty: 9, diff_krw: 0.4, diff_pct: 0.004, cost_krw: 3.6 }),
+    fillOf(1, { expected_price_krw: 10210, fill_price_krw: 10200, fill_qty: 9, diff_krw: -10, diff_pct: -0.098, cost_krw: -90 }),
+  ]
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], prices } as any)
+  await page.goto('/#/log')
+  const card = page.locator('main[data-screen="log"]').getByRole('region', { name: '체결 가격 차이' })
+  await expect(card).toContainText('주문을 정할 때 기록한 예상가와 실제 체결가를 비교합니다.')
+  const fills = card.getByRole('table', { name: '체결별 가격 차이' })
+  // 0.4원 worse per share is still worse: it is not rounded to 0원.
+  await expect(fills.getByRole('row').filter({ hasText: '10:11' })).toContainText('불리 1원 미만')
+  await expect(fills.getByRole('row').filter({ hasText: '09:22' })).toContainText('유리 10원')
+  const version = card.getByRole('table', { name: '전략 버전별 체결 가격 차이' }).getByRole('row').filter({ hasText: '예시 추세 v10' })
+  await expect(version).toContainText('유리 86원')
+})
+
+test('실시간 단타는 실전 주문의 호가를 체결가로 보이지 않고, 꺼짐과 연결과 장 시간을 구분해 빈 감시 목록을 설명한다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [] }
+  await serve(page, state)
+  // A Wednesday at 10:00 KST: market hours on a weekday.
+  await page.clock.setFixedTime(new Date('2026-12-09T01:00:00Z'))
+  await page.goto('/#/daytrade')
+  await expect(page.getByRole('heading', { name: '실시간 단타', exact: true })).toBeVisible()
+  const base = state.daytrade
+  // A live buy has a quote and no fill: the record says 미확인, not the quote.
+  base.events = [{ event_id: '11', trade_date: '2026-12-09', symbol: '091160', name: 'KODEX 반도체', mode: 'live', event_type: 'entry', reason: 'or_breakout', trigger_price_krw: '92300', quoted_price_krw: '92400',
+    fill_price_krw: null, slippage_bps: null, qty: 10, pnl_krw: null, return_pct: null, latency_ms: 9, created_at: '2026-12-09T00:40:00Z' }]
+  await page.reload()
+  const log = page.getByRole('table', { name: '단타 신호와 체결 기록' })
+  const live = log.getByRole('row').filter({ hasText: 'KODEX 반도체' })
+  await expect(live).toContainText('미확인')
+  await expect(live).not.toContainText('92,400')
+  await expect(page.getByRole('region', { name: '신호와 체결 기록' })).toContainText('실전 주문의 체결가와 손익은 이 기록에 남지 않아')
+  // The engine switched off: the empty list says so, whatever the hour.
+  const watch = page.getByRole('region', { name: /실시간 감시 종목/ })
+  base.session = { ...base.session, status: 'stopped', ws_connected: false, watchlist_state: [] }
+  base.config = { ...base.config, enabled: false }
+  await page.reload()
+  await expect(watch).toContainText('실시간 단타가 꺼져 있어 감시하지 않습니다.')
+  // Switched on but idle in market hours: a holiday or a setting not read yet, not a cause the screen can not know.
+  base.config = { ...base.config, enabled: true }
+  base.session = { ...base.session, status: 'idle' }
+  await page.reload()
+  await expect(watch).toContainText('휴장일이거나 감시 프로그램이 아직 새 설정을 읽지 않은 경우입니다.')
+  // A connection error is named as the cause.
+  base.session = { ...base.session, status: 'error' }
+  await page.reload()
+  await expect(watch).toContainText('실시간 시세에 연결하지 못해')
+  // Saturday: no market.
+  base.session = { ...base.session, status: 'idle' }
+  await page.clock.setFixedTime(new Date('2026-12-12T01:00:00Z'))
+  await page.reload()
+  await expect(watch).toContainText('주말이라 장이 열리지 않습니다. 다음 거래일 08:55에 시세 연결을 시작하고 09:00 정규장부터 감시합니다.')
+  // Saved on while the engine still reports stopped: the pill says it is waiting.
+  base.session = { ...base.session, status: 'stopped' }
+  await page.reload()
+  await expect(page.locator('.dt-pills')).toContainText('켜는 중')
+})
+
+test('the sample market report does not link to a round and an order that the real records do not have', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  await page.goto('/#/market')
+  const main = page.locator('main[data-screen="market"]')
+  await expect(main).toContainText('이후 예시 계좌에서 2주가 체결됐습니다.')
+  await expect(main.getByRole('link', { name: '09:30 회차 판단 기록' })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: '09:32:05 체결의 주문 상세' })).toHaveCount(0)
+  await expect(main.getByRole('link', { name: '회차 실행 이력' })).toHaveAttribute('href', '#/log')
+})
+
+test('실시간 단타는 저장 전의 응답으로 실행 모드 적용을 알리지 않고, 엔진 상태와 다른 적용 안내를 지운다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [] }
+  await serve(page, state)
+  // The screen polls only when the test moves the clock, so it can hold an answer older than the engine.
+  await page.clock.install()
+  await page.goto('/#/daytrade')
+  await expect(page.getByText('실시간 시세 연결됨')).toBeVisible()
+  const pills = page.locator('.dt-pills')
+  const status = page.getByRole('status').filter({ hasText: '실시간 단타' })
+  const save = async (mode: 'shadow' | 'live') => {
+    await page.getByRole('button', { name: '실행 모드' }).click()
+    const dialog = page.getByRole('dialog', { name: '실시간 단타 실행 모드' })
+    await dialog.getByLabel('실행 모드').selectOption(mode)
+    await dialog.getByRole('button', { name: '저장' }).click()
+    await expect(dialog).toBeHidden()
+  }
+  await save('live')
+  await expect(status).toContainText('실전 주문으로 저장했습니다')
+  // The engine switches to live while the screen still holds the answer where it ran 모의 실행. The user saves 모의 실행 again.
+  state.daytrade.session.active_mode = 'live'
+  await save('shadow')
+  await expect(status).toContainText('모의 실행으로 저장했습니다')
+  await expect(status).not.toContainText('적용됐습니다')
+  await expect(pills).toContainText('실전 주문')
+  await expect(pills).toContainText('모의 실행으로 바꾸는 중')
+  // The engine applies it, and the next answer says so.
+  state.daytrade.session.active_mode = 'shadow'
+  await page.clock.runFor(3100)
+  await expect(status).toContainText('실시간 단타가 모의 실행으로 적용됐습니다')
+  // The engine runs live again: an applied notice that no longer holds is taken down.
+  state.daytrade.session.active_mode = 'live'
+  await page.clock.runFor(3100)
+  await expect(pills).toContainText('실전 주문')
+  await expect(page.getByText('모의 실행으로 적용됐습니다')).toHaveCount(0)
+})
+
+test('실시간 단타의 모의 손익은 조회한 기록의 범위를 이름에 밝히고 실전 기록 필터에서는 보이지 않는다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [] }
+  await serve(page, state)
+  await page.goto('/#/daytrade')
+  await expect(page.getByRole('heading', { name: '실시간 단타', exact: true })).toBeVisible()
+  const exitOf = (id: number, pnl: number) => ({ event_id: String(id), trade_date: '2026-12-09', symbol: '091160', name: 'KODEX 반도체', mode: 'shadow', event_type: 'exit', reason: 'stop',
+    trigger_price_krw: '92300', quoted_price_krw: '92000', fill_price_krw: '92000', slippage_bps: '1.2', qty: 10, pnl_krw: String(pnl), return_pct: null, latency_ms: 10, created_at: '2026-12-09T01:00:00Z' })
+  // A simulated loss of 50,000원 on the day.
+  state.daytrade.events = [exitOf(20, -50000)]
+  state.daytrade.summary = { ...state.daytrade.summary, exits: 1, net_pnl_krw: '-50000' }
+  await page.reload()
+  const metrics = page.getByRole('region', { name: '실시간 단타 운용' })
+  await expect(metrics).toContainText('조회 기록 내 모의 손익')
+  await expect(metrics).toContainText('-50,000원')
+  // The live filter leaves no simulated record to sum: the figure is not shown as nothing.
+  await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '실전' }).click()
+  await expect(metrics).not.toContainText('모의 손익')
+  await expect(metrics).not.toContainText('-50,000원')
+  // A day past the server's 200 records: the figure names the newest 200, not the day.
+  await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '전체' }).click()
+  state.daytrade.events = Array.from({ length: 200 }, (_, n) => exitOf(100 + n, 50))
+  state.daytrade.summary = { ...state.daytrade.summary, exits: 200, net_pnl_krw: '10000' }
+  await page.reload()
+  await expect(metrics).toContainText('최근 200건 기록 내 모의 손익')
+  await expect(metrics).not.toContainText('조회 기록 내 모의 손익')
 })

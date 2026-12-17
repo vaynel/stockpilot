@@ -59,12 +59,32 @@ const money = (value: number | null) => (value === null ? none : won(Math.round(
 const signed = (value: number) => (value > 0 ? '+' : value < 0 ? '-' : '') + won(Math.abs(Math.round(value)))
 const strategyOf = (p: PlanRow) => (p.strategy_name ? p.strategy_name + ' v' + p.version_no : '직접 만든 계획')
 const titleOf = (p: PlanRow) => p.name + ', ' + day(p.trade_date) + ' 회차'
-// What became of a plan, in one word for the list.
+// Names this screen needs beyond the shared ones. `expired` also covers an entry withdrawn or never found at the broker,
+// so it does not say that no signal came. `time_1520` is the daytrade engine's own time exit.
+const ownCloseNames: Record<string, string> = { expired: '진입 없이 마감', time_1520: '시간 청산' }
+const closeName = (reason: string | null) => ownCloseNames[reason ?? ''] ?? closeNames[reason ?? ''] ?? '종료'
+// What a result name means. Each sentence says only what the close code guarantees:
+// the reason the order was sent, not the price it filled at. The profit column says whether it gained or lost.
+const closeHelp: Record<string, string> = {
+  expired: '산 수량 없이 진입 기회가 끝났습니다. 신호가 나지 않았거나, 진입 주문을 거두었거나, 증권사에서 주문을 찾지 못한 경우입니다.',
+  unfilled: '진입 주문이 끝났지만 한 주도 체결되지 않았습니다. 취소와 주문 만료가 여기에 들어갑니다.',
+  stop: '가격이 손절선에 닿아 낸 매도 주문으로 끝났습니다. 체결가에 따라 손익은 달라집니다.',
+  trail: '산 뒤의 고점을 따라 올린 청산선에 닿아 낸 매도 주문으로 끝났습니다. 본전 보호와 수익 보전 단계도 여기에 들어갑니다.',
+  time: '정한 청산 시각에 낸 매도 주문으로 끝났습니다.',
+  time_1520: '실시간 단타의 15:20 일괄 청산 주문으로 끝났습니다.',
+  close_stop: '종가 기준 마감 손절 규칙이 낸 매도 주문으로 끝났습니다.',
+  manual: '전략의 청산 규칙이 아닌 일로 끝났습니다. 배정 삭제, 보호 규칙 해제, 계좌의 수량이 0이 된 경우 등입니다.',
+  refused: '주문이 계좌 설정이나 한도에 막혀 회차가 끝났습니다.',
+  chase: '신호 뒤 가격이 추격 상한보다 높아 사지 않았습니다.',
+  size: '예산과 손절 폭, 주문 한도로 계산한 수량이 0주라 사지 않았습니다.',
+}
+// What became of a plan, in one word for the list. A closed round is grey whatever its end:
+// a stop is not a success and not a fault either, and the profit column beside it carries the direction in colour.
 function outcome(p: PlanRow) {
   if (p.state !== 'closed') return <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>
-  return <Badge tone={p.entry_qty ? 'ok' : 'none'}>{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge>
+  return <Badge tone="none">{closeName(p.close_reason)}</Badge>
 }
-const reasonName = (text: string) => closeNames[text] ?? text
+const reasonName = (text: string) => ownCloseNames[text] ?? closeNames[text] ?? text
 const missingNames: Record<string, string> = { no_version: '직접 만든 계획이라 다시 돌릴 전략 버전이 없습니다.', no_bars: '그날의 분봉이 저장돼 있지 않습니다.' }
 const maxPeriodDays = 92
 const isoDate = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '')
@@ -197,6 +217,9 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
     location.replace('#/log' + (query.size ? '?' + query : ''))
   }
   const traded = (plans ?? []).filter((p) => p.entry_qty > 0).length
+  // A column whose every value is empty says nothing, and "없음" down a signal column reads as trades without a signal.
+  const anySignal = (plans ?? []).some((p) => p.signal_at)
+  const results = [...new Set((plans ?? []).filter((p) => p.state === 'closed' && closeHelp[p.close_reason ?? '']).map((p) => p.close_reason!))]
   return (
     <Frame screen="log" title="회차 실행 이력" params={params} caption="">
       <section className="card" aria-labelledby="plan-log-title">
@@ -283,6 +306,8 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
           <strong>회차 {plans === null ? '불러오는 중' : plans.length + '건'}</strong>
           {plans !== null && <> <span>매매한 회차 {traded}건</span></>}
         </div>
+        {/* A phone cuts the caption line short, so the meaning of a round sits in the card it explains. */}
+        <p className="muted skip-meaning">회차는 전략 하나가 하루에 종목 하나를 두고 세운 매매 계획입니다.</p>
         {error && (
           <p className="field-error" role="alert">
             {error}
@@ -293,7 +318,7 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
           <DataTable
             grid
             label="회차 실행 이력"
-            columns={[{ label: '날짜' }, { label: '종목' }, { label: '전략', detail: true }, { label: '계좌', detail: true }, { label: '결과' }, { label: '신호', detail: true }, { label: '수량', numeric: true, detail: true }, { label: '손익', numeric: true }]}
+            columns={[{ label: '날짜' }, { label: '종목' }, { label: '전략', detail: true }, { label: '계좌', detail: true }, { label: '결과' }, ...(anySignal ? [{ label: '신호 시각', detail: true }] : []), { label: '산 수량', numeric: true, detail: true }, { label: '손익', numeric: true }]}
             rows={plans.map((p) => ({
               key: p.plan_id,
               href: onward('log', 'decision', params, { run: p.plan_id }),
@@ -305,12 +330,25 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
                 strategyOf(p),
                 p.account_alias,
                 outcome(p),
-                p.signal_at ?? none,
+                ...(anySignal ? [p.signal_at ?? none] : []),
                 p.entry_qty ? p.entry_qty.toLocaleString('ko-KR') + '주' : none,
                 p.pnl_krw === null ? none : <span className={p.pnl_krw > 0 ? 'buy' : p.pnl_krw < 0 ? 'sell' : undefined}>{signed(p.pnl_krw)}</span>,
               ],
             }))}
           />
+        )}
+        {/* The meaning of each result name in the list, readable without a mouse. Only the names on screen are listed. */}
+        {results.length > 0 && (
+          <details className="help">
+            <summary>결과 이름의 뜻</summary>
+            <ul>
+              {results.map((reason) => (
+                <li key={reason}>
+                  <strong>{closeName(reason)}</strong> {closeHelp[reason]}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
       </section>
       <DayNote key={range.start + range.end} start={range.start} end={range.end} />
@@ -378,8 +416,16 @@ interface PriceList {
   versions: (PriceTotal & { version_id: string | null; strategy_name: string | null; version_no: number | null })[]
   comparisons: PriceRow[]
 }
-const percent = (value: number | null) => (value === null ? none : (value > 0 ? '+' : value < 0 ? '-' : '') + Math.abs(Number(value)).toFixed(2) + '%')
-const cost = (value: number | null) => (value === null ? none : signed(Number(value)))
+// A difference is said as a word: 불리 when the fill was worse than the decided price, 유리 when better.
+// A plus sign would read as a gain, which is the opposite of what a positive difference means here.
+// The raw value sets the word and only its size is rounded, so a difference smaller than the unit keeps its direction.
+export function sideOf(value: number, unit: number, format: (size: number) => string) {
+  if (!value) return format(0)
+  const size = Math.round(Math.abs(value) / unit) * unit
+  return (value > 0 ? '불리 ' : '유리 ') + (size ? format(size) : format(unit) + ' 미만')
+}
+const percent = (value: number | null) => (value === null ? none : sideOf(Number(value), 0.01, (size) => size.toFixed(2) + '%'))
+const cost = (value: number | null) => (value === null ? none : sideOf(Number(value), 1, won))
 const missingPrice = '주문에 판단할 때의 가격이 남아 있지 않습니다. 직접 만든 계획의 주문이 그렇습니다.'
 
 // How far the fills landed from the price the strategy decided on, by strategy version. It follows the period of the rounds above.
@@ -403,21 +449,21 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
     <section className="card" aria-labelledby="price-title">
       <div className="list-head">
         <h2 id="price-title">체결 가격 차이</h2>
-        <small>{!total ? '불러오는 중' : '체결 ' + total.fills.toLocaleString('ko-KR') + '건, 견준 체결 ' + total.compared.toLocaleString('ko-KR') + '건'}</small>
+        <small>{!total ? '불러오는 중' : '체결 ' + total.fills.toLocaleString('ko-KR') + '건, 가격을 비교한 체결 ' + total.compared.toLocaleString('ko-KR') + '건'}</small>
       </div>
       {error && (
         <p className="field-error" role="alert">
           {error}
         </p>
       )}
-      {total && !total.fills && !error && <p className="muted">이 기간에 자동 주문의 체결이 없습니다. 회차가 주문을 내고 체결되면 판단할 때 본 가격과 체결가의 차이가 여기에 남습니다.</p>}
+      {total && !total.fills && !error && <p className="muted">이 기간에 자동 주문의 체결이 없습니다. 회차가 주문을 내고 체결되면 주문을 정할 때 기록한 예상가와 체결가의 차이가 여기에 남습니다.</p>}
       {!!total?.fills && (
         <>
-          <p className="muted skip-meaning">전략이 주문을 정한 분의 종가와 실제 체결가를 견줍니다. 차이의 +는 불리한 쪽입니다. 매수는 더 비싸게 산 만큼, 매도는 더 싸게 판 만큼입니다.</p>
+          <p className="muted skip-meaning">주문을 정할 때 기록한 예상가와 실제 체결가를 비교합니다. 불리는 매수에서 더 비싸게 산 만큼, 매도에서 더 싸게 판 만큼이고 유리는 그 반대입니다.</p>
           <DataTable
             grid
             label="전략 버전별 체결 가격 차이"
-            columns={[{ label: '전략' }, { label: '체결', numeric: true, detail: true }, { label: '견준 수량', numeric: true, detail: true }, { label: '차이 금액', numeric: true }, { label: '차이 비율', numeric: true }]}
+            columns={[{ label: '전략' }, { label: '체결', numeric: true, detail: true }, { label: '비교한 수량', numeric: true, detail: true }, { label: '차이 금액', numeric: true }, { label: '차이 비율', numeric: true }]}
             rows={list!.versions.map((v) => ({
               key: v.version_id ?? 'manual',
               cells: [
@@ -446,7 +492,7 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
                 money(r.expected_price_krw),
                 money(r.fill_price_krw),
                 r.fill_qty.toLocaleString('ko-KR') + '주',
-                r.diff_krw === null ? <span title={missingPrice}>비교 불가</span> : signed(Number(r.diff_krw)),
+                r.diff_krw === null ? <span title={missingPrice}>비교 불가</span> : cost(r.diff_krw),
                 cost(r.cost_krw),
               ],
             }))}
@@ -536,6 +582,7 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
           {error}
         </p>
       )}
+      {!!list?.total && <p className="muted skip-meaning">배정이 살펴봤지만 회차를 만들지 않은 종목과 그 사유입니다. 넘어야 한 선은 가격이 그 위로 올라가면 사도록 전략이 정한 가격입니다.</p>}
       {list !== null && !list.total && !error && <p className="muted">이 기간에 계획이 되지 않은 후보가 없습니다. 배정이 돈 날에 넘긴 종목과 그 사유가 여기에 남습니다.</p>}
       {reason && <p className="muted skip-meaning">{skipNames[reason]?.[1]}</p>}
       {reason && !rows.length && <p className="muted skip-meaning">불러온 종목에는 이 사유가 없습니다.</p>}
@@ -580,6 +627,7 @@ export function PlanDecision({ params }: { params: URLSearchParams }) {
           <h2 id="decision-title">
             {titleOf(plan)} {outcome(plan)}
           </h2>
+          {plan.state === 'closed' && closeHelp[plan.close_reason ?? ''] && <p className="help">{closeHelp[plan.close_reason ?? '']}</p>}
           <div className="work-metric">
             <small>산 수량</small>
             <strong>{plan.entry_qty ? plan.entry_qty.toLocaleString('ko-KR') + '주' : '사지 않음'}</strong>
@@ -609,6 +657,7 @@ export function PlanDecision({ params }: { params: URLSearchParams }) {
               ['배정 예산', money(plan.budget_krw)],
             ]}
           />
+          <p className="help">넘어야 한 선은 가격이 그 위로 올라가면 사도록 전략이 정한 가격입니다. 추격 상한은 신호 뒤 이 가격보다 비싸면 사지 않는 선입니다.</p>
           <div className="work-actions">
             {order && <a href={'#/orders/' + order.order_id}>주문 상세</a>}
             <a href={onward('decision', 'replay', params, { run: id })}>전략 연구에서 회차 재생</a>
