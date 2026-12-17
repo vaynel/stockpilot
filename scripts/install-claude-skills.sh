@@ -71,6 +71,9 @@ install_skill unslop cursor/plugins eb4db2b55b2b7dec3d9282754cddf0a56bf4ff10 pst
 superpowers_revision=22f0b463e7a5e579904dd6211a520321035526f7
 install_skill finishing-a-development-branch obra/superpowers "$superpowers_revision" skills/finishing-a-development-branch
 install_skill verification-before-completion obra/superpowers "$superpowers_revision" skills/verification-before-completion
+install_skill using-git-worktrees obra/superpowers "$superpowers_revision" skills/using-git-worktrees
+install_skill writing-plans obra/superpowers "$superpowers_revision" skills/writing-plans
+install_skill subagent-driven-development obra/superpowers "$superpowers_revision" skills/subagent-driven-development
 
 install_skill wireframe paperclipai/paperclip dadbc495b3cbdc171fddc40d09aafcc3e9206305 packages/skills-catalog/catalog/bundled/product/wireframe
 

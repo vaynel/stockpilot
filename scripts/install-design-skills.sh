@@ -31,3 +31,8 @@ install_skill wireframe paperclipai/paperclip dadbc495b3cbdc171fddc40d09aafcc3e9
 install_skill playwright openai/skills 49f948faa9258a0c61caceaf225e179651397431 skills/.curated/playwright
 install_skill web-design-guidelines vercel-labs/agent-skills ba46938889d4e58635362fb8f618e1178ac3ec46 skills/web-design-guidelines
 install_skill design-system-starter softaworks/agent-toolkit 3027f20f3181758385a1bb8c022d4041dfb4de84 skills/design-system-starter
+
+superpowers_revision=22f0b463e7a5e579904dd6211a520321035526f7
+for skill in using-git-worktrees writing-plans subagent-driven-development finishing-a-development-branch verification-before-completion; do
+    install_skill "$skill" obra/superpowers "$superpowers_revision" "skills/$skill"
+done

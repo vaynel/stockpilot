@@ -8,9 +8,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The tests create and drop every table, so they get a database of their own. No broker and no Elasticsearch:
+    # conftest.py answers broker calls with FakeBrokers and replaces the bar search.
     services:
       postgres:
         image: postgres:16-alpine
@@ -26,11 +33,14 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql+psycopg://stockpilot:stockpilot@127.0.0.1:5432/stockpilot_test
       DATABASE_URL: postgresql+psycopg://stockpilot:stockpilot@127.0.0.1:5432/stockpilot_test
+      BAR_CACHE_DIR: /tmp/stockpilot-bars
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
       - run: alembic upgrade head
         env:
@@ -38,4 +48,8 @@ jobs:
       - run: alembic downgrade base
         env:
           CREDENTIAL_KEY: tNw8sVn0Qx2lH3dQe0k5aC0mY4r7b1uJ9pZ6fXcGk3E=
-      - run: pytest -q
+      # The API document check first: a new route without its text in apidoc.py fails here, before the long suite.
+      - name: API document check
+        run: pytest -q tests/test_apidoc.py
+      - name: All other tests
+        run: pytest -q --ignore=tests/test_apidoc.py

@@ -1,6 +1,10 @@
 /best_prectice/
-.claude/skills/
-backend/.venv/
+.claude/skills
+backend/.venv
 __pycache__/
 .pytest_cache/
 frontend/dist/
+
+# Research results with strategy rules and real values stay out of git. Docmost still syncs them.
+# Name them 연구-YYYYMMDD-주제.md. The two multi-AI guides do not match this pattern and stay tracked.
+/연구-*.md

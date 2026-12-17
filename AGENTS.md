@@ -164,6 +164,7 @@ Claude에서는 아래 네 가지가 Codex와 다르다.
 | `figma-designer` | `elayadesign/ai-design-skills` | 원본이다. |
 | `accessibility-review`, `design-code-parity`, `grade-generation` | `southleft/figma-console-mcp` | 원본이다. |
 | `api-design-principles`, `postgresql-table-design`, `incident-runbook-templates` | `wshobson/agents` | 원본이다. Codex와 같은 커밋을 쓴다. |
+| `using-git-worktrees`, `writing-plans`, `subagent-driven-development`, `finishing-a-development-branch`, `verification-before-completion` | `obra/superpowers` | 원본이다. Codex와 같은 커밋을 쓴다. 2026-12-17에 앞의 세 개를 더했다. 쓰는 방법은 [멀티 AI 개발 협업 가이드](<멀티 AI 개발 협업 가이드.md>)에 있다. |
 | `wicked-garden-product-acceptance-criteria`, `wireframe`, `web-design-guidelines`, `design-system-starter` | 각각 `mikeparcewski/wicked-garden`, `paperclipai/paperclip`, `vercel-labs/agent-skills`, `softaworks/agent-toolkit` | 원본이다. Codex와 같은 커밋을 쓴다. `design-system-starter`의 저장소는 3월 이후 갱신이 없다. |
 
 ## 작업별 스킬과 산출물
