@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Runs the StockPilot AI team: one long-lived session per role, kept inside its context window.
+"""Runs the StockPilot AI team: chats per role across Claude, Codex and Antigravity, kept inside their context windows.
 
 The user talks only to the integrator (the Claude Code session in the main checkout). The integrator hands tasks to
 roles with this tool and reads the answers. Roles and their AI are in roles.json next to this file.
 
-    python3 scripts/ai/team.py run <role> "<task>" [--branch feat/x] [--base main]
-    python3 scripts/ai/team.py status            # every role: AI, session, turns, context use, last task
-    python3 scripts/ai/team.py board [-n 20]     # the newest lines of the work board
-    python3 scripts/ai/team.py notes <role>      # the role's last handoff note
-    python3 scripts/ai/team.py reset <role>      # start the role's next task in a new session
+    python3 scripts/ai/team.py run <role> "<task>" [--chat <name>] [--new] [--branch feat/x] [--base main]
+    python3 scripts/ai/team.py chats [--all]       # every chat: role, AI, title, context use, how to open it in that AI
+    python3 scripts/ai/team.py status              # one line per role
+    python3 scripts/ai/team.py board [-n 20]       # the newest lines of the work board
+    python3 scripts/ai/team.py notes <chat>        # the chat's last handoff note
+    python3 scripts/ai/team.py close <chat>        # stop using a chat; it stays readable in its AI
+    python3 scripts/ai/team.py handoff "<note>"    # the integrator's own handoff before the user opens a new chat
 
-Sessions. A role keeps one session (Claude session id, Codex thread id, or Antigravity conversation id) and each task
-continues it, so the role remembers the code it has read. Every answer ends with a handoff note, saved per role. When
-the context of the last turn passes rotate_ratio of the AI's window, the next task opens a new session that starts
-from the role brief and that note. The integrator recovers its own place from the board after its context is summarized.
+Chats. A chat is one conversation of one role, named "<role>/<name>". The name is --chat, or the branch's last part,
+or "main". Several chats of one role can run at once, one task at a time each. --new starts the chat again in a new
+conversation. Every conversation carries the title "SP <no>. <role> | <name>", so it is found under the same name in
+the Claude resume list, the Codex thread list and the Antigravity conversation list, and can be continued there.
 
-State lives outside git in /root/stockpilot-wt/.ai-sessions: <role>.json, <role>.notes.md, board.md, runs/.
+Context. Every answer ends with a handoff note, saved per chat. When the last call of a chat passes rotate_ratio of
+its AI's window, the next task opens a new conversation for the chat that starts from the role brief and that note.
+
+State lives outside git in /root/stockpilot-wt/.ai-sessions: chats/<role>--<name>.json and .notes.md, board.md, runs/.
 """
 import argparse
 import fcntl
@@ -35,6 +40,7 @@ MAIN = Path(subprocess.run(["git", "-C", str(HERE), "rev-parse", "--path-format=
 TREES = Path(os.environ.get("STOCKPILOT_WORKTREES", MAIN.parent / "stockpilot-wt"))
 STATE = TREES / ".ai-sessions"
 RUNS = STATE / "runs"
+CHATS = STATE / "chats"
 CONFIG = json.loads((HERE / "roles.json").read_text(encoding="utf-8"))
 ROLES = {r["id"]: r for r in CONFIG["roles"]}
 KST = ZoneInfo("Asia/Seoul")
@@ -48,28 +54,13 @@ RULES = f"""StockPilot 작업 규칙이다. 모든 작업에서 지킨다.
 4. 증권사 키, 토큰, 비밀번호와 /srv/stockpilot-infra/api.env의 값을 출력하거나 파일에 쓰지 않는다.
 5. 내 역할의 담당 경로 밖은 고치지 않는다. 밖의 변경이 필요하면 보고에 적어 통합 담당에게 넘긴다.
 6. 답변은 한국어로, 아래 순서로 쓴다: 결과 요약, 읽은 스킬과 그것으로 정한 것, 바꾼 파일, 실행한 검증과 결과, 남은 일과 확인하지 못한 것.
-7. 답변의 맨 끝에 "{HANDOFF}" 절을 둔다. 다음 작업이나 새 세션의 내가 이어받을 수 있게 15줄 이내로 적는다: 진행 중인 일, 알게 된 코드와 사실, 다음에 할 일, 주의할 점."""
+7. 답변의 맨 끝에 "{HANDOFF}" 절을 둔다. 다음 작업이나 새 대화의 내가 이어받을 수 있게 15줄 이내로 적는다: 진행 중인 일, 알게 된 코드와 사실, 다음에 할 일, 주의할 점.
+8. 팀의 진행 상황은 작업 보드 {STATE}/board.md에 있다. 다른 역할의 일과 겹치는지 확인할 때 읽는다.
+9. 사용자가 이 대화를 이 AI의 앱에서 직접 이어 쓸 수도 있다. 그때도 같은 역할과 규칙으로 일하고, 답변 끝에 인계 메모를 남긴다."""
 
 
 def now() -> datetime:
     return datetime.now(KST)
-
-
-def state_path(role: str) -> Path:
-    return STATE / f"{role}.json"
-
-
-def load_state(role: str) -> dict:
-    try:
-        return json.loads(state_path(role).read_text())
-    except (OSError, ValueError):
-        return {}
-
-
-def save_state(role: str, data: dict) -> None:
-    tmp = state_path(role).with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-    tmp.replace(state_path(role))
 
 
 def board(line: str) -> None:
@@ -105,10 +96,9 @@ def worktree(branch: str, base: str) -> Path:
 
 # Each runner returns (session id, answer text, context tokens of the last turn).
 
-def run_claude(prompt: str, cwd: Path, session: str | None, log: Path) -> tuple[str, str, int]:
+def run_claude(prompt: str, cwd: Path, session: str | None, log: Path, title: str) -> tuple[str, str, int]:
     cmd = ["claude", "-p", "--output-format", "json", "--permission-mode", "auto"]
-    if session:
-        cmd += ["--resume", session]
+    cmd += ["--resume", session] if session else ["--name", title]
     with open(log, "w") as err:
         done = subprocess.run(cmd + [prompt], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True)
     try:
@@ -215,13 +205,63 @@ def run_antigravity(prompt: str, title: str, session: str | None, log: Path) -> 
     raise SystemExit(f"Antigravity gave no final answer in time. It may wait for approval in the app (conversation {session}).")
 
 
+def chat_key(role: str, name: str) -> str:
+    return f"{role}--{re.sub(r'[^0-9A-Za-z가-힣._-]', '-', name)}"
+
+
+def chat_file(key: str, suffix: str = ".json") -> Path:
+    return CHATS / f"{key}{suffix}"
+
+
+def load_chat(key: str) -> dict:
+    try:
+        return json.loads(chat_file(key).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_chat(key: str, data: dict) -> None:
+    tmp = chat_file(key, ".json.tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    tmp.replace(chat_file(key))
+
+
+def all_chats() -> list[dict]:
+    return [json.loads(p.read_text()) for p in sorted(CHATS.glob("*.json"))]
+
+
+def find_chat(name: str) -> str:
+    """A chat by key ("frontend--ui-x"), by "role/name", or by its name alone when only one role has it."""
+    if chat_file(name).exists():
+        return name
+    if "/" in name:
+        key = chat_key(*name.split("/", 1))
+        if chat_file(key).exists():
+            return key
+    hits = [c["key"] for c in all_chats() if c.get("name") == name]
+    if len(hits) == 1:
+        return hits[0]
+    sys.exit(f"No single chat called {name}. See: team.py chats")
+
+
+def open_hint(chat: dict) -> str:
+    """How to open the conversation in its own AI."""
+    if not chat.get("session"):
+        return "-"
+    if chat["ai"] == "claude":
+        return f"cd {chat['cwd']} && claude --resume {chat['session']}"
+    if chat["ai"] == "codex":
+        return f"codex resume {chat['session']}"
+    return f"Antigravity 앱의 대화 \"{chat['title']}\""
+
+
 def run(args) -> None:
     role = ROLES.get(args.role) or sys.exit(f"Unknown role {args.role}. Roles: {', '.join(ROLES)}")
     if role["ai"] == "self":
         sys.exit(f"{role['name']} is the Claude Code session that talks to the user. It does this work itself.")
-    if role["write"] and role["ai"] != "antigravity" and not args.branch and not role["owns"][0].startswith("/"):
-        sys.exit(f"{role['name']} writes files: give it --branch so it works in its own worktree, never on main.")
     outside = role["owns"] and role["owns"][0].startswith("/")
+    if role["write"] and role["ai"] != "antigravity" and not args.branch and not outside:
+        sys.exit(f"{role['name']} writes files: give it --branch so it works in its own worktree, never on main.")
     if args.branch:
         cwd = worktree(args.branch, args.base)
         where = f"{cwd} (브랜치 {args.branch})"
@@ -231,75 +271,98 @@ def run(args) -> None:
     else:
         cwd = MAIN
         where = f"{cwd} (main, 읽기 전용으로 다룬다)"
-    STATE.mkdir(parents=True, exist_ok=True)
+    name = args.chat or (args.branch.split("/", 1)[-1] if args.branch else "main")
+    key = chat_key(role["id"], name)
+    CHATS.mkdir(parents=True, exist_ok=True)
     RUNS.mkdir(exist_ok=True)
-    lock = open(STATE / f"{role['id']}.lock", "w")
+    lock = open(chat_file(key, ".lock"), "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        sys.exit(f"{role['name']} is already working on a task. Wait for it, or check: team.py status")
+        sys.exit(f"Chat {role['id']}/{name} is already working on a task. Give another --chat to run in parallel.")
 
-    state = load_state(role["id"])
-    window = state.get("window_tokens") or CONFIG["ai"][role["ai"]]["window_tokens"]
+    chat = load_chat(key)
+    window = chat.get("window_tokens") or CONFIG["ai"][role["ai"]]["window_tokens"]
     limit = int(window * CONFIG["ai"][role["ai"]]["rotate_ratio"])
-    notes_file = STATE / f"{role['id']}.notes.md"
+    notes_file = chat_file(key, ".notes.md")
     notes = notes_file.read_text() if notes_file.exists() else ""
-    session = state.get("session")
-    if session and state.get("ai") != role["ai"]:
+    session = None if args.new or chat.get("closed") else chat.get("session")
+    label = f"{role['no']}. {role['name']} | {name}"
+    if session and chat.get("ai") != role["ai"]:
         session = None
-    # Claude keeps sessions per working folder, so another worktree means a new session that starts from the note.
-    if session and role["ai"] == "claude" and state.get("cwd") != str(cwd):
-        board(f"{role['name']}: 작업 폴더가 바뀌어 새 Claude 세션을 연다. 인계 메모로 시작한다.")
+    # Claude keeps sessions per working folder, so another worktree means a new conversation that starts from the note.
+    if session and role["ai"] == "claude" and chat.get("cwd") != str(cwd):
+        board(f"{label}: 작업 폴더가 바뀌어 새 Claude 대화를 연다. 인계 메모로 시작한다.")
         session = None
-    if session and state.get("context_tokens", 0) >= limit:
-        board(f"{role['name']}: 맥락 {state['context_tokens']:,} 토큰이 한도 {limit:,}를 넘어 새 세션으로 교체한다. 인계 메모로 시작한다.")
+    if session and chat.get("context_tokens", 0) >= limit:
+        board(f"{label}: 맥락 {chat['context_tokens']:,} 토큰이 한도 {limit:,}를 넘어 새 대화로 교체한다. 인계 메모로 시작한다.")
         session = None
-    prompt = next_prompt(args.task, where) if session else first_prompt(role, args.task, where, notes)
+    generation = chat.get("generation", 0) + (0 if session else 1)
+    title = f"SP {label}" + (f" ({generation})" if generation > 1 else "")
+    # Codex shows the first line of the first message as the thread title, so the title leads the message.
+    prompt = next_prompt(args.task, where) if session else f"{title}\n\n" + first_prompt(role, args.task, where, notes)
 
     stamp = now().strftime("%Y%m%d-%H%M%S")
-    out, log = RUNS / f"{stamp}-{role['id']}.md", RUNS / f"{stamp}-{role['id']}.log"
-    title = f"{role['no']}. {role['name']}"
-    print(f"{title} ({role['ai']}) {'continues session ' + session[:8] if session else 'starts a new session'} in {cwd}", file=sys.stderr)
-    board(f"{title} ({role['ai']}) 시작: {args.task.splitlines()[0][:100]}" + (f" [브랜치 {args.branch}]" if args.branch else ""))
+    out, log = RUNS / f"{stamp}-{key}.md", RUNS / f"{stamp}-{key}.log"
+    print(f"{title} ({role['ai']}) {'continues ' + session[:8] if session else 'starts a new conversation'} in {cwd}", file=sys.stderr)
+    board(f"{label} ({role['ai']}) 시작: {args.task.splitlines()[0][:100]}" + (f" [브랜치 {args.branch}]" if args.branch else ""))
+    save_chat(key, {**chat, "key": key, "role": role["id"], "name": name, "ai": role["ai"], "title": title, "cwd": str(cwd),
+                    "branch": args.branch or "", "running": True, "closed": False, "updated_at": now().isoformat(timespec="seconds")})
     started = time.time()
     try:
         if role["ai"] == "claude":
-            session, answer, context = run_claude(prompt, cwd, session, log)
+            session, answer, context = run_claude(prompt, cwd, session, log, title)
         elif role["ai"] == "codex":
             session, answer, context = run_codex(prompt, cwd, session, role["write"], log, out)
         else:
             session, answer, context = run_antigravity(prompt, title, session, log)
-    except SystemExit as failure:
-        board(f"{title} 실패: {failure}")
+    except BaseException as failure:
+        save_chat(key, {**load_chat(key), "running": False})
+        board(f"{label} 실패: {failure}")
         raise
     window = CONFIG["ai"][role["ai"]]["window_tokens"]  # Codex reports its real window during the run.
     out.write_text(answer.rstrip() + "\n", encoding="utf-8")
     match = re.search(rf"^{re.escape(HANDOFF)}.*", answer, re.S | re.M)
     if match:
         notes_file.write_text(match.group(0).strip() + "\n", encoding="utf-8")
-    fresh = session != state.get("session")
-    save_state(role["id"], {
-        "role": role["id"], "ai": role["ai"], "session": session, "branch": args.branch or "", "cwd": str(cwd),
-        "started_at": now().isoformat(timespec="seconds") if fresh else state.get("started_at"),
-        "turns": 1 if fresh else state.get("turns", 0) + 1, "context_tokens": context, "window_tokens": window,
+    fresh = session != chat.get("session")
+    history = chat.get("history", []) + ([chat["session"]] if fresh and chat.get("session") else [])
+    save_chat(key, {
+        "key": key, "role": role["id"], "name": name, "ai": role["ai"], "title": title, "session": session, "history": history,
+        "generation": generation, "branch": args.branch or "", "cwd": str(cwd), "running": False, "closed": False,
+        "started_at": now().isoformat(timespec="seconds") if fresh else chat.get("started_at"),
+        "turns": 1 if fresh else chat.get("turns", 0) + 1, "context_tokens": context, "window_tokens": window,
         "last_task": args.task.splitlines()[0][:120], "last_answer": str(out), "updated_at": now().isoformat(timespec="seconds"),
     })
     use = f"{context:,}/{window:,} 토큰({context / window:.0%})" if context else "토큰 미확인"
-    board(f"{title} 끝: {int(time.time() - started)}초, 맥락 {use}, 답변 {out}" + ("" if match else " (인계 메모 없음)"))
-    print(f"\n===== {title} answer ({out}) =====\n{answer.rstrip()}\n\n[session {session}, context {use}]")
+    board(f"{label} 끝: {int(time.time() - started)}초, 맥락 {use}, 답변 {out}" + ("" if match else " (인계 메모 없음)"))
+    print(f"\n===== {title} answer ({out}) =====\n{answer.rstrip()}\n\n[{role['ai']} {session}, context {use}]\n[열기: {open_hint(load_chat(key))}]")
+
+
+def chats(args) -> None:
+    rows = [c for c in all_chats() if args.all or not c.get("closed")]
+    if not rows:
+        print("(대화 없음)")
+        return
+    for c in sorted(rows, key=lambda c: (ROLES.get(c["role"], {}).get("no", 99), c["name"])):
+        window = c.get("window_tokens") or CONFIG["ai"][c["ai"]]["window_tokens"]
+        used = f"{c.get('context_tokens', 0):,} ({c.get('context_tokens', 0) / window:.0%})" if c.get("context_tokens") else "-"
+        state = "작업 중" if c.get("running") else ("닫음" if c.get("closed") else "대기")
+        print(f"{c['title']}\n  {c['role']}/{c['name']}  {c['ai']}  {state}  작업 {c.get('turns', 0)}회  맥락 {used}"
+              f"  교체 {len(c.get('history', []))}회\n  마지막 작업: {c.get('last_task', '')}\n  열기: {open_hint(c)}")
 
 
 def status(_args) -> None:
-    print(f"{'역할':<22} {'AI':<12} {'세션':<10} {'작업 수':>6} {'맥락 사용':>16}  마지막 작업")
+    open_chats = [c for c in all_chats() if not c.get("closed")]
+    print(f"{'역할':<22} {'AI':<12} {'대화':>4} {'작업 중':>6}  가장 최근 작업")
     for role in CONFIG["roles"]:
-        s = load_state(role["id"])
         name = f"{role['no']}. {role['name']}"
         if role["ai"] == "self":
-            print(f"{name:<22} {'claude(나)':<12} {'-':<10} {'-':>6} {'-':>16}  사용자와 대화하는 세션")
+            print(f"{name:<22} {'claude(나)':<12} {'-':>4} {'-':>6}  사용자와 대화하는 세션. 인계: team.py notes integrator")
             continue
-        window = s.get("window_tokens") or CONFIG["ai"][role["ai"]]["window_tokens"]
-        used = f"{s.get('context_tokens', 0):,} ({s.get('context_tokens', 0) / window:.0%})" if s.get("context_tokens") else "-"
-        print(f"{name:<22} {role['ai']:<12} {(s.get('session') or '-')[:8]:<10} {s.get('turns', 0):>6} {used:>16}  {s.get('last_task', '')[:60]}")
+        mine = [c for c in open_chats if c["role"] == role["id"]]
+        latest = max(mine, key=lambda c: c.get("updated_at", ""), default={})
+        print(f"{name:<22} {role['ai']:<12} {len(mine):>4} {sum(1 for c in mine if c.get('running')):>6}  {latest.get('last_task', '')[:60]}")
     try:
         limit = json.loads((STATE / "codex-limit.json").read_text())
         print(f"\nCodex 사용 한도 소진: {limit['used_percent']}% ({limit['at']} 기준)")
@@ -314,39 +377,53 @@ def show_board(args) -> None:
 
 
 def notes(args) -> None:
-    path = STATE / f"{args.role}.notes.md"
+    path = STATE / "integrator.notes.md" if args.chat == "integrator" else chat_file(find_chat(args.chat), ".notes.md")
     print(path.read_text(encoding="utf-8") if path.exists() else "(인계 메모 없음)")
 
 
-def reset(args) -> None:
-    ROLES.get(args.role) or sys.exit(f"Unknown role {args.role}")
-    state = load_state(args.role)
-    if state:
-        state["session"], state["context_tokens"] = None, 0
-        save_state(args.role, state)
-    board(f"{ROLES[args.role]['name']}: 사용자 요청으로 다음 작업부터 새 세션을 연다.")
-    print(f"{args.role}: the next task starts a new session with the last handoff note.")
+def close(args) -> None:
+    key = find_chat(args.chat)
+    chat = load_chat(key)
+    save_chat(key, {**chat, "closed": True, "running": False})
+    board(f"{chat['title']}: 대화를 닫았다. {chat['ai']}에서는 계속 열어 볼 수 있다.")
+    print(f"closed {key}. Open it again in {chat['ai']}: {open_hint(chat)}")
+
+
+def handoff(args) -> None:
+    """The integrator's note for the next Claude Code chat with the user, when this one is too long."""
+    text = f"## 통합 관리 인계 메모 ({now():%Y-%m-%d %H:%M})\n{args.note.strip()}\n"
+    (STATE / "integrator.notes.md").write_text(text, encoding="utf-8")
+    board("5. 통합 관리: 인계 메모를 남겼다. 새 Claude Code 대화는 team.py notes integrator부터 읽는다.")
+    print(text)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[1])
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("run")
     p.add_argument("role")
     p.add_argument("task")
+    p.add_argument("--chat", help="the chat name; several chats of one role can run at once")
+    p.add_argument("--new", action="store_true", help="start this chat again in a new conversation")
     p.add_argument("--branch")
     p.add_argument("--base", default="main")
     p.set_defaults(func=run)
+    p = sub.add_parser("chats")
+    p.add_argument("--all", action="store_true", help="also closed chats")
+    p.set_defaults(func=chats)
     sub.add_parser("status").set_defaults(func=status)
     p = sub.add_parser("board")
     p.add_argument("-n", type=int, default=20)
     p.set_defaults(func=show_board)
-    for name, func in (("notes", notes), ("reset", reset)):
+    for name, func in (("notes", notes), ("close", close)):
         p = sub.add_parser(name)
-        p.add_argument("role")
+        p.add_argument("chat")
         p.set_defaults(func=func)
+    p = sub.add_parser("handoff")
+    p.add_argument("note")
+    p.set_defaults(func=handoff)
     args = parser.parse_args()
-    STATE.mkdir(parents=True, exist_ok=True)
+    CHATS.mkdir(parents=True, exist_ok=True)
     args.func(args)
 
 

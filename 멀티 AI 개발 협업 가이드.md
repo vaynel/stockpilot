@@ -23,11 +23,13 @@ StockPilot 저장소에서 Claude Code, Codex, Antigravity를 함께 사용해 �
 2026-12-17에 사용자가 정했다. 사용자는 Claude Code에게만 지시한다. 사용자와 대화하는 Claude Code 세션이 5번 역할(통합 관리)이고, 나머지 역할에게는 [팀 도구](scripts/ai/team.py)로 일을 맡긴다. 결과를 읽고 검증해 사용자에게 정리해 보고하는 것도 통합 관리가 한다.
 
 ```bash
-python3 scripts/ai/team.py run <역할> "<작업>" [--branch feat/x] [--base main]
-python3 scripts/ai/team.py status          # 역할별 AI, 세션, 작업 수, 맥락 사용, 마지막 작업, Codex 한도 소진율
-python3 scripts/ai/team.py board -n 20     # 작업 보드의 최근 기록
-python3 scripts/ai/team.py notes <역할>    # 그 역할의 마지막 인계 메모
-python3 scripts/ai/team.py reset <역할>    # 다음 작업부터 새 세션
+python3 scripts/ai/team.py run <역할> "<작업>" [--chat <이름>] [--new] [--branch feat/x] [--base main]
+python3 scripts/ai/team.py chats [--all]       # 대화마다 제목, 상태, 맥락 사용, 그 AI에서 여는 방법
+python3 scripts/ai/team.py status              # 역할별 열린 대화 수, 작업 중인 대화 수, Codex 한도 소진율
+python3 scripts/ai/team.py board -n 20         # 작업 보드의 최근 기록
+python3 scripts/ai/team.py notes <대화>        # 그 대화의 마지막 인계 메모. integrator는 통합 관리의 인계 메모
+python3 scripts/ai/team.py close <대화>        # 대화를 목록에서 닫는다. 그 AI에서는 계속 열 수 있다.
+python3 scripts/ai/team.py handoff "<메모>"    # 통합 관리의 인계 메모를 남긴다
 ```
 
 - 파일을 고치는 역할은 `--branch`를 줘야 한다. 그 브랜치의 워크트리(`/root/stockpilot-wt/<이름>`)에서만 일한다. 퀀트 실험은 저장소 밖 `/root/stockpilot-research`에서 일한다.
@@ -58,22 +60,25 @@ python3 scripts/ai/team.py reset <역할>    # 다음 작업부터 새 세션
 
 한 기능은 이렇게 흐른다. 11번이 응답 형식과 완료 기준을 정한다. 6번(API)과 2번(화면)이 각자의 브랜치에서 동시에 만들고, 8번이 테스트를 보강한다. 10번이 Claude가 만든 변경을, 12번이 화면의 사용성을, 5번이 Codex가 만든 변경을 검토한다. 5번이 공유 파일을 반영하고 합친 뒤 사용자에게 보고한다.
 
-## 세션과 맥락 관리
+## 대화와 맥락 관리
 
-AI마다 한 대화에 담을 수 있는 분량(컨텍스트 윈도우)이 정해져 있다. 팀 도구는 역할마다 세션 하나를 두고 아래 규칙으로 관리한다.
+AI마다 한 대화에 담을 수 있는 분량(컨텍스트 윈도우)이 정해져 있다. 한 대화가 무거워지면 새 대화를 열어 나눠 진행한다. 팀 도구는 대화를 아래 규칙으로 만들고 관리한다.
 
 | 항목 | 방법 |
 | --- | --- |
-| 이어 쓰기 | 역할의 다음 작업은 같은 세션에 보낸다. 앞에서 읽은 코드와 결정을 기억한다. Claude는 `--resume`, Codex는 `codex exec resume`, Antigravity는 `agentapi send-message`를 쓴다. |
+| 대화 | 한 역할의 대화 하나를 "역할/이름"으로 부른다. 이름은 `--chat`으로 주고, 없으면 브랜치 이름의 마지막 구간, 그것도 없으면 `main`이다. 한 역할이 대화를 여러 개 가질 수 있다. |
+| 동시 실행 | 서로 다른 대화는 동시에 돈다. 같은 역할의 일도 대화 이름을 다르게 주면 나란히 돌릴 수 있다. 한 대화는 한 번에 한 작업만 받는다. |
+| 이어 쓰기 | 같은 대화의 다음 작업은 같은 대화에 보낸다. 앞에서 읽은 코드와 결정을 기억한다. Claude는 `--resume`, Codex는 `codex exec resume`, Antigravity는 `agentapi send-message`를 쓴다. |
+| 제목 | 모든 대화의 제목은 `SP <번호>. <역할> \| <이름>`이다. Claude는 `claude --resume` 목록에, Codex는 스레드 목록에, Antigravity는 대화 목록에 같은 제목으로 보인다. 사용자는 그 AI의 앱에서 대화를 직접 열어 이어 쓸 수 있고, 그때도 역할과 규칙이 대화 안에 남아 있다. `team.py chats`가 AI마다 여는 방법을 보인다. |
 | 맥락 측정 | 마지막 모델 호출의 크기를 잰다. Claude는 JSON 결과의 마지막 `iterations`, Codex는 세션 기록(`~/.codex/sessions`)의 `last_token_usage`와 `model_context_window`, Antigravity는 대화 기록의 `input_tokens`와 `cache_read_tokens`다. |
-| 인계 메모 | 모든 답변 끝에 "## 인계 메모"(15줄 이내)를 쓰게 하고 역할별로 저장한다. |
-| 교체 | 맥락이 윈도우의 50%(`roles.json`의 `rotate_ratio`)를 넘으면 다음 작업은 새 세션에서 역할 소개와 인계 메모로 시작한다. Claude 작업자는 작업 폴더가 바뀔 때도 새 세션을 연다. Claude 세션은 폴더별로 저장되기 때문이다. |
-| 동시 실행 | 한 역할은 한 번에 한 작업만 받는다. 다른 역할끼리는 동시에 돌 수 있다. |
-| 작업 보드 | 시작, 끝, 실패, 교체를 모두 `board.md`에 적는다. 통합 관리의 맥락이 요약되거나 새 세션이 열리면 `team.py status`와 `team.py board`로 이어서 할 일을 찾는다. |
+| 인계 메모 | 모든 답변 끝에 "## 인계 메모"(15줄 이내)를 쓰게 하고 대화별로 저장한다. |
+| 새 대화 | 맥락이 윈도우의 50%(`roles.json`의 `rotate_ratio`)를 넘으면 다음 작업은 새 대화에서 역할 소개와 인계 메모로 시작한다. `--new`를 주면 바로 새 대화를 연다. 새 대화의 제목에는 `(2)`, `(3)` 순번이 붙는다. Claude 작업자는 작업 폴더가 바뀔 때도 새 대화를 연다. Claude 대화는 폴더별로 저장되기 때문이다. |
+| 작업 보드 | 시작, 끝, 실패, 새 대화, 닫기를 모두 `board.md`에 적는다. 각 AI의 역할 소개에도 이 파일의 위치를 넣어, 그 AI의 대화 안에서도 팀의 진행 상황을 읽게 한다. |
+| 통합 관리의 새 대화 | 사용자와 대화하는 Claude Code 대화가 길어지면 통합 관리가 `team.py handoff`로 인계 메모를 남기고, 사용자는 새 Claude Code 대화를 연다. 새 대화는 `team.py notes integrator`, `team.py chats`, `team.py board`로 이어서 할 일을 찾는다. |
 
-상태 파일은 git 밖 `/root/stockpilot-wt/.ai-sessions/`에 있다. 역할별 세션(`<역할>.json`), 인계 메모(`<역할>.notes.md`), `board.md`, 답변과 로그(`runs/`)가 들어 있다.
+상태 파일은 git 밖 `/root/stockpilot-wt/.ai-sessions/`에 있다. 대화별 상태(`chats/<역할>--<이름>.json`), 인계 메모(`chats/<역할>--<이름>.notes.md`), 통합 관리의 인계 메모(`integrator.notes.md`), `board.md`, 답변과 로그(`runs/`)가 들어 있다.
 
-2026-12-17에 세 AI 모두 시험했다. 같은 세션으로 두세 번 작업을 이어 받았고, 앞 작업의 질문과 답을 기억했다. Codex 맥락을 한도 위로 바꿔 놓자 새 세션이 열려 인계 메모를 이어받았다. 시험 당시 측정값은 Codex 35,806/258,400토큰, Antigravity 23,259/500,000토큰, Claude 작업자 56,458/1,000,000토큰이었다.
+2026-12-17과 18일에 세 AI 모두 시험했다. 같은 대화로 두세 번 작업을 이어 받았고, 앞 작업의 질문과 답을 기억했다. Codex 맥락을 한도 위로 바꿔 놓자 새 대화가 열려 인계 메모를 이어받았다. Codex 대화 두 개를 동시에 돌렸고, 같은 대화에 일을 겹쳐 보내면 거절했다. 세 AI의 대화 목록에서 `SP` 제목을 확인했다. 시험 당시 측정값은 Codex 35,806/258,400토큰, Antigravity 23,259/500,000토큰, Claude 작업자 56,458/1,000,000토큰이었다.
 
 ### 충돌이 잦은 공유 파일
 
@@ -258,6 +263,6 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 | 스킬 설치 범위 | 메인 저장소의 `.claude/skills`에 한 번 설치한다. Codex와 Antigravity는 같은 폴더를 가리키는 `.agents/skills`를 읽는다. 워크트리는 두 폴더를 심볼릭 링크로 공유한다. 전역 설치는 하지 않는다. |
 | `gstack` 도입 | 보류한다. 10번 역할(적대적 리뷰어)의 교차 리뷰를 1주 운영한 뒤 다시 정한다. |
 | 지시 경로 | 사용자는 Claude Code에게만 지시한다. Claude Code(5번 통합 관리)가 `scripts/ai/team.py`로 나머지 11개 역할에게 일을 맡긴다. |
-| 역할과 세션 | 12개 역할을 `scripts/ai/roles.json`에 두고, 역할마다 세션을 이어 쓰다 맥락이 윈도우의 50%를 넘으면 인계 메모로 새 세션을 연다. |
+| 역할과 대화 | 12개 역할을 `scripts/ai/roles.json`에 둔다. 한 역할이 이름 붙은 대화를 여러 개 가질 수 있고, 대화마다 맥락이 윈도우의 50%를 넘으면 인계 메모로 새 대화를 연다. 모든 대화는 세 AI의 앱에서 같은 `SP` 제목으로 보인다. |
 | 설치 스크립트 반영 | `obra/superpowers`의 세 스킬을 두 설치 스크립트와 `scripts/skills/rules.json`에 넣었다. |
 | 전역 도구 설치 | `openai/codex-plugin-cc`는 설치하지 않는다. Codex CLI는 2026-12-17에 0.178.0으로 올렸다. |
