@@ -1,5 +1,7 @@
 /best_prectice/
 .claude/skills
+.claude/worktrees/
+.agents/skills
 backend/.venv
 __pycache__/
 .pytest_cache/

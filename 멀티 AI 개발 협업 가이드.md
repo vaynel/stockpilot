@@ -79,22 +79,27 @@ Claude Code와 Codex 계정을 모두 보유하고 있으므로 `openai/codex-pl
 - **적용 우선순위.** `backend/app/trading/` 주문 로직, `backend/alembic/` 스키마 변경, 인증과 권한 코드 변경에 우선 사용한다.
 - **실행 방식.** 사람이 두 터미널 사이에서 diff를 복사해 옮기지 않아도 같은 세션에서 교차 검증이 끝난다.
 
-### 3. 멀티 AI 병렬 실행 관리 (`vibe-kanban`)
+### 3. 병렬 세션 관리 (`scripts/worktree.sh`와 tmux)
 
-Claude Code와 Codex 세션을 여러 개 동시에 띄울 때는 `BloopAI/vibe-kanban`을 쓴다. 2026-12-17에 웹 칸반 보드로 정했다.
-
-| 도구 | 형태 | 하는 일 | 상태 |
-| --- | --- | --- | --- |
-| `BloopAI/vibe-kanban` | 로컬 웹 칸반 보드 | 할 일 카드마다 Claude Code, Codex, Gemini CLI 세션을 붙이고 diff와 머지 상태를 보드로 본다. | 채택. 사용자가 전역으로 설치한다. |
-| `smtg-ai/claude-squad` | 터미널(TUI) | SSH 접속만으로 여러 워크트리 세션을 관리한다. | 채택하지 않았다. |
-
-vibe-kanban은 카드마다 워크트리를 직접 만든다. 이 워크트리에는 `.claude/skills`가 없다. 카드의 세션을 시작하기 전에 워크트리 안에서 아래 명령으로 링크를 만든다. vibe-kanban 프로젝트 설정에 설정 스크립트(setup script) 항목이 있으면 이 명령을 넣어 둔다. 이 항목은 설치한 버전의 설정 화면에서 확인한다.
+Claude Code와 Codex 세션을 여러 개 동시에 띄울 때는 별도 도구를 설치하지 않는다. [워크트리 스크립트](scripts/worktree.sh)의 `start`가 워크트리를 만들고, 그 폴더에서 에이전트를 tmux 세션으로 띄운다. SSH 접속을 끊어도 세션은 계속 돈다.
 
 ```bash
-ln -sfn /root/stockpilot/.claude/skills .claude/skills
+bash scripts/worktree.sh start feat/api-weekly-report claude   # tmux 세션 wt-api-weekly-report
+bash scripts/worktree.sh start test/report-cases codex         # tmux 세션 wt-report-cases
+bash scripts/worktree.sh list                                  # 워크트리, 브랜치, 돌고 있는 세션
+bash scripts/worktree.sh attach feat/api-weekly-report         # 그 세션으로 다시 들어간다
 ```
 
-Antigravity 안에서 여러 조사나 문서 작업을 병렬로 처리할 때는 별도 도구 없이 `/teamwork` 명령을 사용한다.
+tmux 세션에서 나올 때는 `Ctrl+B`를 누른 뒤 `D`를 누른다. 에이전트는 계속 돈다. tmux 안에서 다른 세션으로 옮길 때는 `Ctrl+B`를 누른 뒤 `S`를 누르고 고른다.
+
+Antigravity는 tmux가 아니라 자기 앱에서 워크트리 폴더(`/root/stockpilot-wt/<이름>`)를 연다. Antigravity 안에서 여러 조사나 문서 작업을 병렬로 처리할 때는 `/teamwork` 명령을 사용한다.
+
+검토했다가 쓰지 않은 도구는 다음과 같다.
+
+| 도구 | 쓰지 않는 이유 |
+| --- | --- |
+| `BloopAI/vibe-kanban` | 2026-12-17에 설치해 시험했다. 개발사가 2026년 4월에 문을 닫아 칸반 보드와 이슈 기능은 별도 클라우드 서버 없이 동작하지 않는다. 자체 로그인이 없어 사내망에 열려면 nginx 인증을 따로 둬야 한다. 같은 날 nginx 설정과 함께 지웠다. |
+| `smtg-ai/claude-squad` | 같은 일을 `scripts/worktree.sh start`와 tmux로 할 수 있어 도구를 늘리지 않았다. |
 
 ### 4. 선택 도입 및 제외 항목
 
@@ -134,9 +139,12 @@ bash scripts/worktree.sh prune
 
 | 명령 | 하는 일 |
 | --- | --- |
-| `new <브랜치> [기준]` | 워크트리를 만들고 메인 저장소의 `.claude/skills`를 심볼릭 링크로 연결한다. 브랜치가 이미 있으면 그 브랜치로 만든다. 백엔드 가상환경 링크와 `npm ci` 명령을 안내한다. |
-| `remove <브랜치나 경로> [--delete-branch]` | 링크를 지운 뒤 워크트리를 지운다. 커밋하지 않은 변경이 있으면 지우지 않는다. 메인 저장소는 지우지 않는다. |
-| `list`, `prune` | `git worktree list`, `git worktree prune -v`와 같다. |
+| `start <브랜치> claude\|codex [기준]` | 워크트리가 없으면 만들고, 그 폴더에서 Claude Code나 Codex를 tmux 세션 `wt-<이름>`으로 띄운다. 세션이 이미 있으면 그 세션으로 들어간다. |
+| `new <브랜치> [기준]` | 워크트리만 만든다. 브랜치가 이미 있으면 그 브랜치로 만든다. 메인 저장소의 `.claude/skills`, `.agents/skills`, `backend/.venv`를 심볼릭 링크로 연결한다. |
+| `attach <브랜치>` | 그 워크트리의 tmux 세션으로 들어간다. |
+| `remove <브랜치나 경로> [--delete-branch]` | tmux 세션을 끝내고 링크를 지운 뒤 워크트리를 지운다. 커밋하지 않은 변경이 있으면 지우지 않는다. 메인 저장소는 지우지 않는다. |
+| `list` | 워크트리마다 경로, 브랜치, 돌고 있는 tmux 세션을 보인다. |
+| `prune` | `git worktree prune -v`와 같다. |
 
 워크트리를 둘 폴더는 `STOCKPILOT_WORKTREES` 환경 변수로 바꿀 수 있다. 기본값은 `/root/stockpilot-wt`다.
 
@@ -144,8 +152,8 @@ bash scripts/worktree.sh prune
 
 Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되지 않는다. 새 워크트리에서 Claude Code나 테스트를 돌리기 전에 아래 항목을 확인한다.
 
-1. **`.claude/skills`.** 이 폴더는 gitignore 대상이다. 메인 저장소에만 설치하고 워크트리는 심볼릭 링크로 공유한다. `scripts/worktree.sh new`가 링크를 만든다.
-2. **`backend/.venv`.** 가상환경도 git에 없다. 워크트리의 `backend`에서 `ln -s /root/stockpilot/backend/.venv .venv`로 메인 저장소의 가상환경을 연결한다. 의존성을 바꾸는 작업이면 연결하지 말고 워크트리에서 새 가상환경을 만든다.
+1. **`.claude/skills`와 `.agents/skills`.** 두 폴더는 gitignore 대상이다. 스킬은 메인 저장소의 `.claude/skills`에만 설치하고, `.agents/skills`는 그 폴더를 가리킨다. 워크트리는 두 폴더를 심볼릭 링크로 공유한다. `scripts/worktree.sh`의 `new`와 `start`가 링크를 만든다.
+2. **`backend/.venv`.** 가상환경도 git에 없다. `scripts/worktree.sh`가 메인 저장소의 가상환경을 링크로 연결한다. 의존성을 바꾸는 작업이면 링크를 지우고 워크트리에서 새 가상환경을 만든다.
 3. **`frontend/node_modules`.** 프런트엔드 워크트리에서는 `npm ci`를 실행해 의존성을 설치한다. Playwright 브라우저 바이너리는 사용자 캐시(`~/.cache/ms-playwright`)를 공유하므로 워크트리마다 다시 설치하지 않아도 된다.
 4. **데이터베이스와 배포.** 워크트리 안에서 `./run.sh pytest -q`는 테스트 전용 DB와 가짜 증권사를 쓰므로 병렬 실행해도 안전하다. 실제 DB 마이그레이션과 `bash scripts/deploy-web.sh` 배포는 `main`으로 합친 뒤 메인 저장소(`/root/stockpilot`)에서만 실행한다.
 5. **시크릿 파일.** `/srv/stockpilot-infra/api.env`는 어느 워크트리에도 복사하지 않고 커밋하지 않는다.
@@ -192,15 +200,24 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 | 1 | 백엔드 CI([backend.yml](.github/workflows/backend.yml)) | 이미 있던 CI를 보강했다. `backend/**`가 바뀐 푸시와 PR에서 PostgreSQL 16 서비스 컨테이너를 띄우고, Alembic 업그레이드와 다운그레이드를 확인한 뒤 `tests/test_apidoc.py`를 먼저, 나머지 `pytest`를 다음에 실행한다. |
 | 2 | 가운뎃점(U+00B7) 유입과 시크릿 패턴 검사 | 아직 없다. 지금은 PR 템플릿의 확인 명령으로 사람이 검사한다. |
 | 3 | PR 템플릿([pull_request_template.md](.github/pull_request_template.md)) | 추가했다. 작성 AI 도구, 읽은 스킬, 검증 결과, 가운뎃점 미사용, 문서 갱신 체크리스트를 채운다. |
-| 4 | `main` 브랜치 보호 규칙 | 사용자가 GitHub 설정에서 건다. 아래 순서를 따른다. |
+| 4 | `main` 브랜치 보호 규칙 | 2026-12-17에 규칙 집합 `main-protection`을 만들었다. 필수 검사는 아직 켜지 않았다. |
 
-브랜치 보호 규칙은 GitHub 저장소의 **Settings**, **Branches**(또는 **Rules**, **Rulesets**)에서 `main`을 대상으로 만든다.
+규칙 집합 `main-protection`은 GitHub 저장소의 **Settings**, **Rules**, **Rulesets**에 있다.
 
-1. **Require a pull request before merging**을 켠다.
-2. **Require status checks to pass**를 켜고 `tests`(StockPilot backend)와 `browser`(StockPilot frontend)를 고른다. 두 검사는 한 번 이상 실행된 뒤에 목록에 나온다.
-3. **Block force pushes**를 켠다.
+| 규칙 | 상태 |
+| --- | --- |
+| Restrict deletions | 켰다. |
+| Require a pull request before merging | 켰다. 필요한 승인 수는 0이다. |
+| Block force pushes | 켰다. |
+| Require status checks to pass | 아직 켜지 않았다. 켤 준비는 끝났다. |
+| 예외(Bypass) | Repository admin, Always allow. 저장소 관리자는 `main`에 직접 push할 수 있다. |
 
-두 CI는 바뀐 경로에 해당할 때만 돈다. 필수 검사로 걸면 문서만 바꾼 PR은 검사가 돌지 않아 머지가 막힐 수 있다. 이런 PR이 잦으면 필수 검사 대신 규칙 집합(ruleset)의 경로 조건을 쓴다.
+필수 검사를 막던 두 문제는 2026-12-17에 고쳤다.
+
+1. `tests/test_jobwatch.py`가 `run_jobs`에 나중에 더한 두 작업(`open_money`, `intraday_supply`)을 가짜로 바꾸지 않아 실패했다. 테스트에 두 작업을 더했다.
+2. 두 CI는 `backend/**`나 `frontend/**`가 바뀔 때만 돌아서, 문서만 바꾼 PR에서는 검사가 시작되지 않았다. 지금은 모든 push와 PR에서 돌고, 앞의 `changes` 작업이 경로를 보고 해당 없으면 `tests`나 `browser`를 건너뛴다. GitHub는 건너뛴 작업을 통과로 센다.
+
+필수 검사를 켜려면 `main-protection`을 열어 **Require status checks to pass**를 켜고 `tests`와 `browser`를 더한다. 두 이름은 바뀐 CI가 한 번 돈 뒤에 목록에 나온다.
 
 ## 결정한 사항
 
@@ -208,8 +225,8 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 
 | 항목 | 결정 |
 | --- | --- |
-| 병렬 세션 관리 도구 | 웹 칸반 보드인 `BloopAI/vibe-kanban`을 쓴다. `smtg-ai/claude-squad`는 쓰지 않는다. |
-| 스킬 설치 범위 | 메인 저장소의 `.claude/skills`에 설치하고 워크트리는 심볼릭 링크로 공유한다. `~/.claude/skills` 전역 설치는 하지 않는다. |
+| 병렬 세션 관리 도구 | `scripts/worktree.sh start`와 tmux를 쓴다. `vibe-kanban`은 시험한 뒤 지웠고 `claude-squad`는 쓰지 않는다. |
+| 스킬 설치 범위 | 메인 저장소의 `.claude/skills`에 한 번 설치한다. Codex와 Antigravity는 같은 폴더를 가리키는 `.agents/skills`를 읽는다. 워크트리는 두 폴더를 심볼릭 링크로 공유한다. 전역 설치는 하지 않는다. |
 | `gstack` 도입 | 보류한다. `openai/codex-plugin-cc` 교차 리뷰를 1주 운영한 뒤 다시 정한다. |
 | 설치 스크립트 반영 | `obra/superpowers`의 세 스킬을 두 설치 스크립트와 `scripts/skills/rules.json`에 넣었다. |
-| 전역 도구 설치 | `vibe-kanban`과 `openai/codex-plugin-cc`는 사용자가 직접 설치한다. 저장소 스크립트는 설치하지 않는다. |
+| 전역 도구 설치 | `openai/codex-plugin-cc`는 사용자가 Claude Code 안에서 직접 설치한다. 저장소 스크립트는 설치하지 않는다. |

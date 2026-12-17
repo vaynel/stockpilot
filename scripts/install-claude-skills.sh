@@ -66,7 +66,10 @@ toolkit_revision=3027f20f3181758385a1bb8c022d4041dfb4de84
 install_skill design-system-starter softaworks/agent-toolkit "$toolkit_revision" skills/design-system-starter
 install_skill commit-work softaworks/agent-toolkit "$toolkit_revision" skills/commit-work
 
-install_skill unslop cursor/plugins eb4db2b55b2b7dec3d9282754cddf0a56bf4ff10 pstack/skills/unslop
+pstack_revision=eb4db2b55b2b7dec3d9282754cddf0a56bf4ff10
+install_skill unslop cursor/plugins "$pstack_revision" pstack/skills/unslop
+# Claude also gets technical-writing from the pstack plugin. The copy here is for Codex and Antigravity.
+install_skill technical-writing cursor/plugins "$pstack_revision" pstack/skills/technical-writing
 
 superpowers_revision=22f0b463e7a5e579904dd6211a520321035526f7
 install_skill finishing-a-development-branch obra/superpowers "$superpowers_revision" skills/finishing-a-development-branch
@@ -95,3 +98,10 @@ install_skill auth-implementation-patterns wshobson/agents "$agents_revision" pl
 install_skill e2e-testing-patterns wshobson/agents "$agents_revision" plugins/developer-essentials/skills/e2e-testing-patterns
 install_skill github-actions-templates wshobson/agents "$agents_revision" plugins/cicd-automation/skills/github-actions-templates
 install_skill wicked-garden-product-acceptance-criteria mikeparcewski/wicked-garden f96ec1981b8d96345a36e88ffac73630a05d4e3c skills/product/acceptance-criteria
+
+# Codex and Antigravity read <repository>/.agents/skills. Point it at the same skills, so the three AIs read one set.
+if [[ "$destination" == "$repo_root/.claude/skills" ]]; then
+    mkdir -p "$repo_root/.agents"
+    ln -sfn ../.claude/skills "$repo_root/.agents/skills"
+    printf 'Linked .agents/skills -> .claude/skills\n'
+fi

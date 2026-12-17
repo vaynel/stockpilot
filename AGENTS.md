@@ -20,7 +20,7 @@ StockPilot 작업에서 작성하거나 수정하는 모든 텍스트에는 가�
 2. 파일을 고치기 전에 그 스킬을 Skill 도구로 읽는다. 목록에 없는 스킬(`technical-writing`, `unslop`)은 `SKILL.md`를 직접 읽는다.
 3. 보고에 읽은 스킬과 그 스킬로 정한 것을 적는다. 읽지 않은 스킬은 적지 않는다.
 
-Codex에서는 작업을 시작할 때 [스킬 정의서](<스킬 정의서.md>)를 직접 연다. 고칠 파일과 사용자 요청을 두 규칙 표에서 찾아 해당 스킬의 지침을 읽는다. 작업 폴더에 스킬이 없으면 저장소의 설치본도 확인한다. 화면 폭을 고칠 때는 브라우저에서 대상 기기별 화면을 캡처해 눈으로 확인하고 본문과 차트의 양쪽 경계를 잰다.
+Codex와 Antigravity에서는 작업을 시작할 때 [스킬 정의서](<스킬 정의서.md>)를 직접 연다. 고칠 파일과 사용자 요청을 두 규칙 표에서 찾아 해당 스킬의 `SKILL.md`를 읽는다. 두 도구는 저장소의 `.agents/skills`에서 스킬을 찾는다. 이 폴더는 `.claude/skills`를 가리키는 링크라서 세 AI가 같은 스킬을 읽는다. 링크가 없으면 저장소 루트에서 `bash scripts/install-claude-skills.sh`를 실행한다. 두 도구에는 훅이 없으므로, 보고에 읽은 스킬과 가운뎃점 검사 결과를 직접 적는다. 화면 폭을 고칠 때는 브라우저에서 대상 기기별 화면을 캡처해 눈으로 확인하고 본문과 차트의 양쪽 경계를 잰다.
 
 Claude Code에서는 [프로젝트 설정](.claude/settings.json)의 훅이 이 규칙을 강제한다. 문서, 화면 코드, API 경로, 테이블 파일은 필요한 스킬을 읽기 전에는 고칠 수 없다. 훅이 수정을 거절하면 알려 준 스킬을 읽고 다시 한다. Bash로 파일을 써서 훅을 피하지 않는다. 규칙을 바꾸려면 `scripts/skills/rules.json`을 고치고 스킬 정의서를 다시 만든다.
 
@@ -122,7 +122,9 @@ npm run test:e2e
 
 ## 새 환경에서 설계 스킬 복원
 
-StockPilot 저장소 루트에서 아래 명령을 실행한다. Python 3, GitHub 접속, Codex 기본 스킬인 `skill-installer`가 필요하다. 설치기는 각 스킬의 지침과 함께 예제, 참조 파일, 스크립트도 복원한다.
+세 AI가 쓰는 스킬은 한 번의 설치로 복원한다. 저장소 루트에서 `bash scripts/install-claude-skills.sh`를 실행하면 `.claude/skills`에 설치하고 `.agents/skills` 링크를 만든다. Claude Code는 `.claude/skills`를, Codex와 Antigravity는 `.agents/skills`를 읽는다. 2026-12-17에 Codex가 이 링크로 스킬을 읽는 것을 확인했다.
+
+아래의 Codex 전용 설치는 이 저장소 밖에서 Codex를 쓸 때만 필요하다. Python 3, GitHub 접속, Codex 기본 스킬인 `skill-installer`가 필요하다. 설치기는 각 스킬의 지침과 함께 예제, 참조 파일, 스크립트도 복원한다.
 
 ```bash
 bash scripts/install-design-skills.sh
