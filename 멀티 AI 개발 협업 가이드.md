@@ -18,6 +18,21 @@ StockPilot 저장소에서 Claude Code, Codex, Antigravity를 함께 사용해 �
 3. **공유 인프라 충돌.** API 서버(8000), PostgreSQL(5434), Elasticsearch(9200), nginx는 서버 한 대에서 하나씩만 돈다([아키텍처](<아키텍처.md>)). 여러 AI가 동시에 마이그레이션을 실행하거나 웹을 배포하면 실행 중인 서비스가 깨진다.
 4. **대화 맥락 단절.** 세 도구는 대화 기록을 공유하지 않는다. 구두 지시 대신 Git 브랜치, PR 설명, 저장소 문서로 작업을 넘겨야 한다.
 
+## 지시 경로
+
+2026-12-17에 사용자가 정했다. 사용자는 Claude Code에게만 지시한다. Codex와 Antigravity에게는 Claude Code가 아래 두 스크립트로 일을 맡기고, 결과를 읽어 사용자에게 정리해 보고한다.
+
+| 스크립트 | 하는 일 | 쓰기 권한 |
+| --- | --- | --- |
+| `bash scripts/ai/codex.sh ask "<질문>"` | 메인 저장소에서 Codex에게 묻는다. | 읽기만 |
+| `bash scripts/ai/codex.sh review <브랜치> ["<중점>"]` | 그 브랜치를 `main`과 비교해 리뷰하게 한다. 워크트리가 없으면 만든다. | 읽기만 |
+| `bash scripts/ai/codex.sh implement <브랜치> "<작업>" [기준]` | 그 브랜치의 워크트리에서 구현하고 검증하게 한다. 커밋은 하지 않는다. | 워크트리 안에서만 쓴다. 테스트 DB 접속을 위해 네트워크를 연다. |
+| `bash scripts/ai/antigravity.sh [--model pro] "<작업>"` | 서버의 Antigravity에게 설계, 조사, 검토를 맡긴다. 대화는 `stockpilot` 프로젝트에 묶여 AGENTS.md와 스킬을 읽는다. | 읽기만. 결과는 답변 글로 받는다. |
+
+두 스크립트는 지시 앞에 저장소 규칙을 붙인다. 규칙은 AGENTS.md와 스킬 읽기, 가운뎃점 금지, 커밋과 push와 배포 금지, 비밀 값 출력 금지, 보고 형식이다. 결과는 `/root/stockpilot-wt/.ai-runs/`에 남는다. Antigravity 대화는 Antigravity 앱 목록에도 "Claude 요청 <날짜-시각>"으로 남는다.
+
+Codex가 구현한 변경은 Claude Code가 diff를 읽고 검증한 뒤 커밋한다. Antigravity는 이 경로에서 파일을 고치지 않는다. 파일 수정과 명령 실행은 Antigravity 앱의 승인을 기다리기 때문이다.
+
 ## 도구별 역할 분담
 
 세 계정의 강점과 훅 지원 여부에 따라 주 담당 영역을 나눈다. 한 작업의 구현과 검증은 서로 다른 AI에 배정해 모델 편향을 줄이고 계정별 사용량을 분산한다.
@@ -72,12 +87,12 @@ StockPilot은 이미 101개 스킬(`python3 scripts/skills/guard.py doc`의 스�
 
 Codex 설치 스크립트([설계 스킬 복원 스크립트](scripts/install-design-skills.sh))도 같은 커밋에서 `using-git-worktrees`, `writing-plans`, `subagent-driven-development`, `finishing-a-development-branch`, `verification-before-completion`을 설치한다.
 
-### 2. 모델 간 교차 리뷰 (`openai/codex-plugin-cc`)
+### 2. 모델 간 교차 리뷰 (`scripts/ai/codex.sh review`)
 
-Claude Code와 Codex 계정을 모두 보유하고 있으므로 `openai/codex-plugin-cc`를 연결한다. Claude Code에서 구현을 마친 뒤 같은 세션 안에서 `/codex:review` 또는 `/codex:adversarial-review`를 실행해 Codex가 diff를 비판적으로 검토하게 한다.
+Claude Code가 구현을 마치면 `bash scripts/ai/codex.sh review <브랜치>`로 Codex가 diff를 비판적으로 검토하게 한다. Claude Code가 결과를 읽고 고칠 것을 고친다. `openai/codex-plugin-cc`는 같은 일을 Claude Code 화면 안에서 하는 플러그인인데, 사용자가 Claude Code하고만 대화하기로 해서 설치하지 않았다.
 
 - **적용 우선순위.** `backend/app/trading/` 주문 로직, `backend/alembic/` 스키마 변경, 인증과 권한 코드 변경에 우선 사용한다.
-- **실행 방식.** 사람이 두 터미널 사이에서 diff를 복사해 옮기지 않아도 같은 세션에서 교차 검증이 끝난다.
+- **실행 방식.** 사람이 두 도구 사이에서 diff를 옮기지 않는다. Claude Code가 리뷰를 맡기고 결과를 받아 정리한다.
 
 ### 3. 병렬 세션 관리 (`scripts/worktree.sh`와 tmux)
 
@@ -103,7 +118,7 @@ Antigravity는 tmux가 아니라 자기 앱에서 워크트리 폴더(`/root/sto
 
 ### 4. 선택 도입 및 제외 항목
 
-- **`garrytan/gstack` 보류.** 2026-12-17에 넣지 않기로 했다. `openai/codex-plugin-cc` 교차 리뷰를 1주 운영한 뒤 리뷰와 QA 스킬만 골라 들일지 다시 정한다.
+- **`garrytan/gstack` 보류.** 2026-12-17에 넣지 않기로 했다. `scripts/ai/codex.sh review` 교차 리뷰를 1주 운영한 뒤 리뷰와 QA 스킬만 골라 들일지 다시 정한다.
 - **`bmad-code-org/BMAD-METHOD`와 `github/spec-kit` 도입 제외.** 두 도구는 자체 명세 디렉터리와 문서 양식을 만든다. StockPilot은 이미 [기능 정의서](<기능 정의서.md>), [화면 정의서](<화면 정의서.md>), [API 정의서](<API 정의서.md>), [데이터 설계서](<데이터 설계서.md>)와 Docmost 자동 동기화 구조를 운영하므로 중복 관리 비용이 커진다.
 
 ## Git 워크트리와 브랜치 운영 절차
@@ -165,7 +180,7 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 1. **설계와 분해 (Antigravity).** [TODO](TODO.md)와 관련 설계 문서를 읽고 변경 범위, API 계약, 공유 파일 순서를 정한다. 스키마나 API 계약 변경이 있으면 먼저 작은 브랜치로 분리한다.
 2. **선행 계약 반영 (Claude Code).** DB 모델이나 API 응답 스키마 변경을 먼저 구현하고 테스트 통과 후 `main`에 합친다.
 3. **병렬 구현 (Claude Code와 Codex).** 각자 별도 워크트리에서 맡은 영역을 구현한다. 예를 들어 Claude Code는 화면과 라우터를, Codex는 테스트 스위트나 독립 모듈을 작성한다.
-4. **교차 리뷰 (Codex 또는 Claude Code).** 구현하지 않은 모델로 diff를 검토한다. Claude Code 작업은 `/codex:adversarial-review`로, Codex 작업은 Claude Code나 Antigravity로 확인한다.
+4. **교차 리뷰 (Codex 또는 Claude Code).** 구현하지 않은 모델로 diff를 검토한다. Claude Code 작업은 `scripts/ai/codex.sh review`로 Codex가, Codex 작업은 Claude Code가 직접 확인한다. 설계 관점의 검토가 필요하면 `scripts/ai/antigravity.sh`로 Antigravity에게도 묻는다.
 5. **통합 검증과 시각 검수 (Antigravity 및 CI).** 각 브랜치에서 아래 검증 명령을 모두 통과시킨다. 화면 변경은 Antigravity가 1440px와 390px 브라우저에서 동선과 잘림을 확인한다.
 6. **머지, 문서 동기화, 정리.** `main`으로 합치고 관련 설계 문서와 `TODO.md`를 갱신한다. 워크트리를 제거하고 메인 저장소에서 필요 시 `bash scripts/deploy-web.sh`로 배포한다.
 
@@ -227,6 +242,7 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 | --- | --- |
 | 병렬 세션 관리 도구 | `scripts/worktree.sh start`와 tmux를 쓴다. `vibe-kanban`은 시험한 뒤 지웠고 `claude-squad`는 쓰지 않는다. |
 | 스킬 설치 범위 | 메인 저장소의 `.claude/skills`에 한 번 설치한다. Codex와 Antigravity는 같은 폴더를 가리키는 `.agents/skills`를 읽는다. 워크트리는 두 폴더를 심볼릭 링크로 공유한다. 전역 설치는 하지 않는다. |
-| `gstack` 도입 | 보류한다. `openai/codex-plugin-cc` 교차 리뷰를 1주 운영한 뒤 다시 정한다. |
+| `gstack` 도입 | 보류한다. `scripts/ai/codex.sh review` 교차 리뷰를 1주 운영한 뒤 다시 정한다. |
+| 지시 경로 | 사용자는 Claude Code에게만 지시한다. Claude Code가 `scripts/ai/`의 스크립트로 Codex와 Antigravity에게 일을 맡긴다. |
 | 설치 스크립트 반영 | `obra/superpowers`의 세 스킬을 두 설치 스크립트와 `scripts/skills/rules.json`에 넣었다. |
-| 전역 도구 설치 | `openai/codex-plugin-cc`는 사용자가 Claude Code 안에서 직접 설치한다. 저장소 스크립트는 설치하지 않는다. |
+| 전역 도구 설치 | `openai/codex-plugin-cc`는 설치하지 않는다. Codex CLI는 2026-12-17에 0.178.0으로 올렸다. |

@@ -22,6 +22,8 @@ StockPilot 작업에서 작성하거나 수정하는 모든 텍스트에는 가�
 
 Codex와 Antigravity에서는 작업을 시작할 때 [스킬 정의서](<스킬 정의서.md>)를 직접 연다. 고칠 파일과 사용자 요청을 두 규칙 표에서 찾아 해당 스킬의 `SKILL.md`를 읽는다. 두 도구는 저장소의 `.agents/skills`에서 스킬을 찾는다. 이 폴더는 `.claude/skills`를 가리키는 링크라서 세 AI가 같은 스킬을 읽는다. 링크가 없으면 저장소 루트에서 `bash scripts/install-claude-skills.sh`를 실행한다. 두 도구에는 훅이 없으므로, 보고에 읽은 스킬과 가운뎃점 검사 결과를 직접 적는다. 화면 폭을 고칠 때는 브라우저에서 대상 기기별 화면을 캡처해 눈으로 확인하고 본문과 차트의 양쪽 경계를 잰다.
 
+사용자는 Claude Code에게만 지시한다. Claude Code는 Codex와 Antigravity에게 `scripts/ai/codex.sh`와 `scripts/ai/antigravity.sh`로 일을 맡기고 결과를 검증해 보고한다. 쓰는 방법은 [멀티 AI 개발 협업 가이드](<멀티 AI 개발 협업 가이드.md#지시-경로>)에 있다.
+
 Claude Code에서는 [프로젝트 설정](.claude/settings.json)의 훅이 이 규칙을 강제한다. 문서, 화면 코드, API 경로, 테이블 파일은 필요한 스킬을 읽기 전에는 고칠 수 없다. 훅이 수정을 거절하면 알려 준 스킬을 읽고 다시 한다. Bash로 파일을 써서 훅을 피하지 않는다. 규칙을 바꾸려면 `scripts/skills/rules.json`을 고치고 스킬 정의서를 다시 만든다.
 
 ## 문서 작성 방법
