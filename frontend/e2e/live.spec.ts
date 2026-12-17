@@ -1446,7 +1446,7 @@ test('today: the holdings of the plans are shown next to the broker balance, wit
   const summary = page.getByLabel('매매 계획 현황')
   await expect(summary.locator('dt')).toHaveText(['계좌', '보유 중', '오늘 새 계획', '오늘 종료', '오늘 실현손익', '보유 평가손익'])
   // The held plan has no last price, so what it is worth now is not known.
-  await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '1건', '0건 08.30 이후 만든 계획', '0원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
+  await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '1건', '0건', '0원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
   const check = page.locator('main[data-screen="monitor"]').getByRole('region', { name: '증권사 잔고 대조' })
   await expect(check.getByText('차이 1종목')).toBeVisible()
   const rows = check.getByRole('table').locator('tbody tr')
@@ -1514,8 +1514,10 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   const summary = main.getByLabel('매매 계획 현황')
   // Held: NAVER. New today: 삼성전자, LG전자 and SK하이닉스. Closed today: SK하이닉스 and the earlier plan from the record.
   // NAVER is held without a last price, so its value now is unknown. The realized profit is the dashboard's.
-  await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '3건', '2건 08.30 이후 만든 계획', '+13,000원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
+  await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '3건', '2건', '+13,000원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
   await expect(main.getByText('표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다.')).toBeVisible()
+  // The summary holds only the count; the period it covers is said in words under the table.
+  await expect(main.getByText('오늘 종료는 최근 92일 안에 만든 계획 가운데 오늘 끝난 계획만 셉니다.')).toBeVisible()
   // A sell order already with the broker is the next thing, and a plan sold today by its own orders has a known profit.
   await expect(table.getByRole('row').filter({ hasText: 'NAVER' })).toContainText('지금, 매도 체결 대기')
   await expect(table.getByRole('row').filter({ hasText: 'NAVER' })).toContainText('미확인')
@@ -1664,6 +1666,11 @@ test('an assignment can take every stock with bars when its strategy knows its l
   const row = assign.getByRole('row').filter({ hasText: '예시 시초 돌파 v1' })
   if (test.info().project.name === 'desktop') await expect(row).toContainText('넓은 대상 1,020종목, 오늘 후보 37종목')
   await oneLine(assign.getByRole('table'))
+  // Every column title of the list is read whole, 오늘 새 계획 too, where it is shown.
+  for (const head of await assign.getByRole('columnheader').all()) {
+    if (await head.isVisible()) expect(await head.evaluate((el) => el.scrollWidth - el.clientWidth), await head.textContent() ?? '').toBeLessThanOrEqual(0)
+  }
+  if (test.info().project.name.endsWith('desktop')) await expect(assign.getByRole('columnheader', { name: '오늘 새 계획' })).toBeVisible()
   // Switching it off keeps it wide.
   const changed = page.waitForRequest((r) => /\/api\/assignments\/\d+$/.test(r.url()) && r.method() === 'PUT')
   await row.getByRole('switch').click()
@@ -2000,8 +2007,8 @@ test('strategies: a version shows its status and the backtest behind it, the det
 test('strategies: the detail of the assigned version shows the budget in force, not the fixed amount, when the budget is a share of the account', async ({ page }) => {
   // v1 and v2 passed and only v2 is given to an account. Its budget is 30% of a 10,000,000 won valuation over a fixed 500,000 won.
   const base = { or_minutes: 30, volume_basis: 'day', ratio: 1.5, chase_pct: 1, entry_until: '11:00', exit_time: '15:20' }
-  const versions = [{ version_id: '1', version_no: 1, status: 'passed', note: '', params: base }, { version_id: '2', version_no: 2, status: 'passed', note: '', params: { ...base, ratio: 2 } }]
-  const assignment = { assignment_id: '1', account_id: '7', account_alias: '한투 계좌', version_id: '2', strategy_name: '예시 시초 돌파', version_no: 2, version_status: 'passed', watch_group_id: '1', watch_group_name: '반도체 대형', symbol_count: 1,
+  const versions = [{ version_id: '1', version_no: 1, status: 'passed', note: '', params: base }, { version_id: '2', version_no: 11, status: 'passed', note: '', params: { ...base, ratio: 2, hold_days: 5 } }]
+  const assignment = { assignment_id: '1', account_id: '7', account_alias: '한투 계좌', version_id: '2', strategy_name: '예시 시초 돌파', version_no: 11, version_status: 'passed', watch_group_id: '1', watch_group_name: '반도체 대형', symbol_count: 1,
     budget_krw: '500000', budget_pct: '30', budget_applied_krw: '3000000', max_positions: 2, enabled: true, plans_today: 0, plans_open: 0 }
   const trading = { halted: false, watcher_seen_at: null, plans: [], assignments: [assignment], account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: null, daily_loss_limit_krw: null, stop: null } }
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [], versions, backtests: [], trading }
@@ -2010,6 +2017,21 @@ test('strategies: the detail of the assigned version shows the budget in force, 
   await page.locator('main[data-screen="strategies"]').getByRole('link', { name: '예시 시초 돌파', exact: true }).click()
   const detail = page.locator('main[data-screen="strategy"]')
   await expect(detail.getByLabel('버전', { exact: true })).toHaveValue('2')
+  // The chosen version is read whole in its field: a two-digit number, a swing style, its verdict and its switched-on assignment.
+  const picker = detail.getByLabel('버전', { exact: true })
+  await expect(picker.locator('option:checked')).toHaveText('v11 스윙 5일 통과, 배정 켜짐')
+  expect(await picker.evaluate((el: HTMLSelectElement) => {
+    const probe = document.createElement('span')
+    const style = getComputedStyle(el)
+    // The shorthand reads empty in Chromium for a select, so the font is copied part by part.
+    Object.assign(probe.style, { fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight, letterSpacing: style.letterSpacing })
+    probe.style.whiteSpace = 'pre'
+    probe.textContent = el.selectedOptions[0].textContent
+    document.body.append(probe)
+    const text = probe.getBoundingClientRect().width
+    probe.remove()
+    return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - text
+  })).toBeGreaterThanOrEqual(0)
   const assigned = detail.getByRole('table', { name: '버전의 배정' })
   const row = assigned.getByRole('row').filter({ hasText: '한투 계좌' })
   await expect(row).toContainText('3,000,000원 (평가액의 30%)')
@@ -4392,6 +4414,37 @@ test('today: with two accounts and long names the profit column stays in view, a
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/monitor-accounts-' + test.info().project.name + '.png', fullPage: true })
 })
 
+test('today: a long strategy name and a long next step are cut in their cells, and the stop and take-profit prices stay inside the card', async ({ page }) => {
+  const schedule = { line_krw: null, entry_from: null, entry_until: null, price_krw: 1004000, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 1000000, estimated: false, stop_price_krw: '960000', trail_price_krw: null,
+    breakeven_from_krw: null, step2_from_krw: '1038007', step2_trail_pct: '3', guard_floor_krw: null, guard_next_krw: '1038007', exit_day: null, exit_time: null }
+  // A stock bought by hand under both guards: the longest strategy name a row has, and a next step with a seven-digit price.
+  const guarded = { plan_id: '31', trade_date: '2026-11-27', strategy_name: null, version_no: null, account_id: '7', symbol: '000660', name: 'SK하이닉스', state: 'holding', close_reason: null, closed_at: null, held_qty: 12, avg_entry_krw: '1000000', bought_krw: '12000000', sold_krw: '0',
+    stop_pct: '4.000', trail_pct: '3.000', exit_time: '15:20', profit_guard: { steps: [{ trigger_pct: 5, floor_pct: 2, sell_pct: 40 }] }, close_stop_sell_pct: 30, schedule, orders: [], events: [] }
+  const other = { ...guarded, plan_id: '32', account_id: '8', symbol: '207940', name: '삼성바이오로직스', strategy_name: '시초 돌파 추세 추종과 거래량 확인', version_no: 12, profit_guard: null, close_stop_sell_pct: null }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], planRows: [], trading: { halted: false, watcher_seen_at: new Date().toISOString(), plans: [guarded, other], assignments: [],
+    account: { account_id: '7', account_alias: '한국투자증권 연금저축 장기 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } })
+  await page.goto('/#/monitor')
+  const card = page.locator('main[data-screen="monitor"]').getByRole('region', { name: /오늘의 매매 계획/ })
+  const table = card.getByRole('table', { name: '오늘의 매매 계획' })
+  const row = table.getByRole('row').filter({ hasText: 'SK하이닉스' })
+  await expect(row.getByTitle('직접 매수, 수익 보전과 마감 손절')).toBeVisible()
+  await expect(row.getByTitle('1,038,007원 닿으면, 수익 보전 시작')).toBeAttached()
+  await expect(row).toContainText('960,000')
+  await oneLine(table)
+  if (test.info().project.name.endsWith('desktop')) {
+    // Every column, the last two prices too, sits inside the card without scrolling the table sideways.
+    const cardBox = (await card.boundingBox())!
+    for (const name of ['손절가', '익절가']) {
+      const head = (await table.getByRole('columnheader', { name }).boundingBox())!
+      expect(head.x + head.width).toBeLessThanOrEqual(cardBox.x + cardBox.width)
+    }
+    expect(await table.locator('..').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+    const cell = row.getByRole('cell').filter({ hasText: '960,000' }).last()
+    await expect(cell).toBeInViewport({ ratio: 1 })
+  }
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/monitor-long-' + test.info().project.name + '.png' })
+})
+
 test('assign: an archived strategy is not offered for a new assignment, and the chosen version is the one sent and shown', async ({ page }) => {
   const versions = [{ version_id: '1', version_no: 1, status: 'passed', note: '', params: {} }, { version_id: '5', version_no: 3, status: 'passed', note: '', params: {} }]
   const sent: string[] = []
@@ -4421,7 +4474,7 @@ test('today: a day whose only plan was an earlier one that closed still shows it
   await page.goto('/#/monitor')
   const summary = page.getByLabel('매매 계획 현황')
   await expect(summary.locator('dt')).toHaveText(['보유 중', '오늘 새 계획', '오늘 종료', '오늘 실현손익', '보유 평가손익'])
-  await expect(summary.locator('dd')).toHaveText(['0건', '0건', '1건 08.30 이후 만든 계획', '+5,000원 모든 매매, 수수료와 세금 뺀 값', '0원'])
+  await expect(summary.locator('dd')).toHaveText(['0건', '0건', '1건', '+5,000원 모든 매매, 수수료와 세금 뺀 값', '0원'])
   await expect(page.getByText('오늘 만든 매매 계획이 없습니다.')).toBeVisible()
 })
 
@@ -4643,6 +4696,10 @@ test('실시간 단타의 모의 손익은 조회한 기록의 범위를 이름�
   await page.reload()
   const metrics = page.getByRole('region', { name: '실시간 단타 운용' })
   await expect(metrics).toContainText('조회 기록 내 모의 손익')
+  await expect(metrics).toContainText('-50,000원')
+  // The filter names the simulated records 모의, the word the rows and the figures use.
+  await expect(page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button')).toHaveText(['전체', '모의', '실전'])
+  await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '모의' }).click()
   await expect(metrics).toContainText('-50,000원')
   // The live filter leaves no simulated record to sum: the figure is not shown as nothing.
   await page.getByRole('group', { name: '기록 모드 필터' }).getByRole('button', { name: '실전' }).click()
