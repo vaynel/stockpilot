@@ -15,11 +15,11 @@ export function RecommendedStocks({ snapshot }: { snapshot?: RecommendationSnaps
   return (
     <section className="card recommended-stocks" aria-labelledby="recommend-title">
       <div className="section-head">
-        <h2 id="recommend-title">오늘의 추천 종목</h2>
+        <h2 id="recommend-title">돈이 몰린 종목</h2>
         {snapshot?.date && <small>{snapshot.date.slice(5).replace('-', '.')} {time ? time + ' 기준' : '09:30 회차'}</small>}
       </div>
       {stocks.length > 0 ? <>
-        <table aria-label="주도 테마별 추천 종목">
+        <table aria-label="주도 테마별 돈이 몰린 종목">
           <thead><tr><th scope="col">종목과 테마</th><th scope="col">09:30까지 거래대금</th><th scope="col">등락률</th></tr></thead>
           <tbody>{stocks.map(stock => {
             const rate = stock.change_pct === null ? null : Number(stock.change_pct)
@@ -31,7 +31,7 @@ export function RecommendedStocks({ snapshot }: { snapshot?: RecommendationSnaps
             </tr>
           })}</tbody>
         </table>
-        <small>주도 테마마다, 평소보다 2배 넘게 돈이 몰린 종목 가운데 거래대금이 가장 큰 종목입니다.</small>
+        <small>주도 테마마다, 종목의 거래대금이 그 종목 평소의 2배를 넘은 종목 가운데 가장 큰 종목입니다. 매수 추천이 아닙니다.</small>
       </> : <p className="muted">{snapshot?.ready ? '이날은 평소보다 돈이 몰린 테마가 없습니다.' : '09:30 회차의 종목별 거래대금 자료를 기다리고 있습니다.'}</p>}
     </section>
   )

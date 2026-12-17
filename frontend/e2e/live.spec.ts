@@ -701,7 +701,7 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(tip).toHaveCount(0)
   // The dashboard no longer lists the holdings. The recommendation uses the stock-level turnover and price change from its dated snapshot.
   await expect(board.getByRole('table', { name: '보유 종목 리스트' })).toHaveCount(0)
-  const recommend = board.getByRole('region', { name: '오늘의 추천 종목' })
+  const recommend = board.getByRole('region', { name: '돈이 몰린 종목' })
   await expect(recommend).toContainText('11.30 09:32 기준')
   const leader = recommend.getByRole('row').filter({ hasText: '예시 대장주' })
   await expect(leader).toContainText('반도체 후공정')
@@ -1356,7 +1356,7 @@ test('a new version: it starts from the chosen one, refuses unchanged and wrong 
   await expect(dialog).toBeHidden()
   await expect(main.getByRole('status')).toHaveText('예시 시초 돌파 v2을 만들었습니다. 이 버전으로 백테스트를 실행할 수 있습니다.')
   await expect(main.locator('select[name="version"]')).toHaveValue('2')
-  await expect(main.locator('select[name="version"]').locator('option:checked')).toHaveText('예시 시초 돌파 v2 (검증 전)')
+  await expect(main.locator('select[name="version"]').locator('option:checked')).toHaveText('예시 시초 돌파 v2 (미검증)')
   // The result of a run shows the numbers of the version it used.
   await main.getByRole('button', { name: '백테스트 실행' }).click()
   const result = main.getByRole('region', { name: /예시 시초 돌파 v2/ })

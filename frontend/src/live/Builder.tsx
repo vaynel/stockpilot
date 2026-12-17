@@ -149,7 +149,7 @@ export function Builder({ params }: { params: URLSearchParams }) {
               <input name="hold_days" type="text" inputMode="numeric" value={grouped(hold)} onChange={(e) => (setHold(ungrouped(e.target.value)), setError(null))} {...invalid('hold_days')} />
             </label>
           </div>
-          <p className="help">손절 폭과 추적 폭은 ATR로 정하고 15:20에 청산합니다. 이 숫자들은 만든 뒤 백테스트 화면에서 새 버전으로 바꿉니다. 만든 전략은 검증 전 상태로 목록에 나오고, 정식 검증을 통과해야 계좌에 배정할 수 있습니다.</p>
+          <p className="help">손절 폭과 추적 폭은 ATR로 정하고 15:20에 청산합니다. 이 숫자들은 만든 뒤 백테스트 화면에서 새 버전으로 바꿉니다. 만든 전략은 미검증 상태로 목록에 나오고, 정식 검증을 통과해야 계좌에 배정할 수 있습니다.</p>
           <p className="notice" role="status">
             {rules.length ? '전날까지 ' + rules.map(text).join(', 그리고 ') + '인 종목이 ' + (highDays === '1' ? '전날 고가' : highDays + '일 최고가') + '를 넘으면 매수' : '조건이 없습니다'}
           </p>
