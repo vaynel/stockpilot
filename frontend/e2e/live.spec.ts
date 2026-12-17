@@ -1886,24 +1886,24 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await expect(card.getByRole('img')).toHaveAccessibleName(/시초 구간의 고가를 넘을 때 사고/)
   const returns = card.getByRole('group', { name: '예시 시초 돌파 수익률' })
   await expect(returns).toContainText('백테스트 수익률+5.20%')
-  await expect(returns).toContainText('실제 수익률+1.00%')
-  await expect(returns).toContainText('기간 전체, 정식 검증, 거래 41건, 손익비 1.30, 최대 낙폭 4%. 실제 거래 2건')
+  await expect(returns).toContainText('실현 수익률(전 버전)+1.00%')
+  await expect(returns).toContainText('기간 전체, 정식 검증, 거래 41건, 손익비 1.30, 최대 낙폭 4%. 종료된 매매 계획 2건, 모든 버전 합계')
   // A rule without a backtest or a real trade says so instead of showing a zero.
   const other = main.getByRole('link', { name: '예시 고가 돌파', exact: true })
-  await expect(other.locator('.strategy-badges')).toHaveText('단타검증 전')
-  await expect(other).toContainText('아직 백테스트를 돌리지 않았습니다. 실제 거래는 아직 없습니다')
+  await expect(other.locator('.strategy-badges')).toHaveText('단타미검증')
+  await expect(other).toContainText('아직 백테스트를 돌리지 않았습니다. 종료된 매매 계획이 없습니다')
   // A rule that was validated before it was moved here is a card of the same shape. Its earlier pass is a record, not a verification.
   const old = main.getByRole('link', { name: '예시 예전 룰', exact: true })
-  await expect(old.locator('.strategy-badges')).toHaveText('스윙검증 전')
+  await expect(old.locator('.strategy-badges')).toHaveText('스윙미검증')
   await expect(main).not.toContainText('MyFin')
   await expect(old.getByRole('img')).toHaveAccessibleName(/눌렸다가 다시 오를 때 사고/)
-  await expect(old).toContainText('백테스트 수익률+2.00%')
-  await expect(old).toContainText('거래당 평균, 예전 일봉 검증 통과, 거래 1,000건, 손익비 1.50. 실제 거래는 아직 없습니다')
+  await expect(old).toContainText('백테스트 수익률없음')
+  await expect(old).toContainText('예전 일봉 검증 통과, 거래당 평균 +2.00%, 거래 1,000건, 손익비 1.50. 실제 거래는 아직 없습니다')
   // Every card has a picture, and verified rules come before the others.
   const cards = main.locator('.strategy-card')
   await expect(cards).toHaveCount(4)
   await expect(cards.getByRole('img')).toHaveCount(4)
-  await expect(cards.locator('.strategy-badges > :last-child')).toHaveText(['통과', '검증 전', '검증 전', '검증 전'])
+  await expect(cards.locator('.strategy-badges > :last-child')).toHaveText(['통과', '미검증', '미검증', '미검증'])
   // The slots of the cards in a row start at the same height, whatever the length of their text.
   if (!test.info().project.name.includes('mobile')) {
     const tops = (part: string) => cards.evaluateAll((found, selector) => found.map((c) => [Math.round(c.getBoundingClientRect().top), Math.round(c.querySelector(selector)!.getBoundingClientRect().top), Math.round(c.getBoundingClientRect().height)]), part)
@@ -1915,7 +1915,7 @@ test('strategies: a version shows its status and the backtest behind it, the det
   }
   const filter = main.getByRole('search', { name: '전략 조회' })
   const choose = filter.getByLabel('구분')
-  await expect(choose.locator('option')).toHaveText(['전체 4개', '검증됨 1개', '검증 안 됨 3개', '보관함 0개'])
+  await expect(choose.locator('option')).toHaveText(['전체 4개', '대표 버전 통과 1개', '대표 버전 미검증과 미달 3개', '보관함 0개'])
   await choose.selectOption('passed')
   await expect(page).toHaveURL(/show=passed/)
   await expect(cards).toHaveCount(1)
@@ -1995,6 +1995,36 @@ test('strategies: a version shows its status and the backtest behind it, the det
   await expect(page.locator('main[data-screen="backtests"]').locator('select[name="version"]')).toHaveValue('1')
   await page.goto('/#/strategy?strategy=77')
   await expect(detail).toContainText('전략을 찾을 수 없습니다.')
+})
+
+test('strategies: the detail of the assigned version shows the budget in force, not the fixed amount, when the budget is a share of the account', async ({ page }) => {
+  // v1 and v2 passed and only v2 is given to an account. Its budget is 30% of a 10,000,000 won valuation over a fixed 500,000 won.
+  const base = { or_minutes: 30, volume_basis: 'day', ratio: 1.5, chase_pct: 1, entry_until: '11:00', exit_time: '15:20' }
+  const versions = [{ version_id: '1', version_no: 1, status: 'passed', note: '', params: base }, { version_id: '2', version_no: 2, status: 'passed', note: '', params: { ...base, ratio: 2 } }]
+  const assignment = { assignment_id: '1', account_id: '7', account_alias: '한투 계좌', version_id: '2', strategy_name: '예시 시초 돌파', version_no: 2, version_status: 'passed', watch_group_id: '1', watch_group_name: '반도체 대형', symbol_count: 1,
+    budget_krw: '500000', budget_pct: '30', budget_applied_krw: '3000000', max_positions: 2, enabled: true, plans_today: 0, plans_open: 0 }
+  const trading = { halted: false, watcher_seen_at: null, plans: [], assignments: [assignment], account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: null, daily_loss_limit_krw: null, stop: null } }
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [], versions, backtests: [], trading }
+  await serve(page, state)
+  await page.goto('/#/strategies')
+  await page.locator('main[data-screen="strategies"]').getByRole('link', { name: '예시 시초 돌파', exact: true }).click()
+  const detail = page.locator('main[data-screen="strategy"]')
+  await expect(detail.getByLabel('버전', { exact: true })).toHaveValue('2')
+  const assigned = detail.getByRole('table', { name: '버전의 배정' })
+  const row = assigned.getByRole('row').filter({ hasText: '한투 계좌' })
+  await expect(row).toContainText('3,000,000원 (평가액의 30%)')
+  await expect(row).not.toContainText('500,000원')
+  await oneLine(assigned)
+  // An answer without the amount in force does not fall back to the fixed amount, which would understate a share.
+  trading.assignments = [{ ...assignment, budget_applied_krw: undefined }]
+  await page.reload()
+  await expect(row).toContainText('미확인 (평가액의 30%)')
+  await expect(row).not.toContainText('500,000원')
+  // A fixed budget without a share is the fixed amount.
+  trading.assignments = [{ ...assignment, budget_pct: null, budget_applied_krw: '500000' }]
+  await page.reload()
+  await expect(row).toContainText('500,000원')
+  await expect(row).not.toContainText('평가액')
 })
 
 test('a viewer: the header says read only, the portfolio does not ask the broker again, and a change is refused with its reason', async ({ page }) => {
@@ -4247,7 +4277,7 @@ test('strategies: a strategy is archived with its evidence, waits in the archive
   const main = page.locator('main[data-screen="strategies"]')
   const choose = main.getByRole('search', { name: '전략 조회' }).getByLabel('구분')
   // The archived strategy leaves the other views and waits in the archive with its day and category.
-  await expect(choose.locator('option')).toHaveText(['전체 1개', '검증됨 0개', '검증 안 됨 1개', '보관함 1개'])
+  await expect(choose.locator('option')).toHaveText(['전체 1개', '대표 버전 통과 0개', '대표 버전 미검증과 미달 1개', '보관함 1개'])
   await expect(main.getByRole('link', { name: '예시 고가 돌파', exact: true })).toHaveCount(0)
   await choose.selectOption('archive')
   await expect(page).toHaveURL(/show=archive/)
@@ -4265,7 +4295,7 @@ test('strategies: a strategy is archived with its evidence, waits in the archive
   await archive.getByRole('button', { name: '다시 꺼내기' }).click()
   await taken
   await expect(archive).toHaveCount(0)
-  await expect(page.locator('.strategy-hero .strategy-badges')).toHaveText('단타검증 전')
+  await expect(page.locator('.strategy-hero .strategy-badges')).toHaveText('단타미검증')
   // The pressed button is gone, so the focus moves to the name of the strategy and the result is said.
   await expect(page.locator('#strategy-title')).toBeFocused()
   await expect(page.locator('.strategy-hero-body [role="status"]')).toHaveText('보관함에서 꺼냈습니다.')
