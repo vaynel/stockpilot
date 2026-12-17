@@ -20,46 +20,60 @@ StockPilot 저장소에서 Claude Code, Codex, Antigravity를 함께 사용해 �
 
 ## 지시 경로
 
-2026-12-17에 사용자가 정했다. 사용자는 Claude Code에게만 지시한다. Codex와 Antigravity에게는 Claude Code가 아래 두 스크립트로 일을 맡기고, 결과를 읽어 사용자에게 정리해 보고한다.
+2026-12-17에 사용자가 정했다. 사용자는 Claude Code에게만 지시한다. 사용자와 대화하는 Claude Code 세션이 5번 역할(통합 관리)이고, 나머지 역할에게는 [팀 도구](scripts/ai/team.py)로 일을 맡긴다. 결과를 읽고 검증해 사용자에게 정리해 보고하는 것도 통합 관리가 한다.
 
-| 스크립트 | 하는 일 | 쓰기 권한 |
-| --- | --- | --- |
-| `bash scripts/ai/codex.sh ask "<질문>"` | 메인 저장소에서 Codex에게 묻는다. | 읽기만 |
-| `bash scripts/ai/codex.sh review <브랜치> ["<중점>"]` | 그 브랜치를 `main`과 비교해 리뷰하게 한다. 워크트리가 없으면 만든다. | 읽기만 |
-| `bash scripts/ai/codex.sh implement <브랜치> "<작업>" [기준]` | 그 브랜치의 워크트리에서 구현하고 검증하게 한다. 커밋은 하지 않는다. | 워크트리 안에서만 쓴다. 테스트 DB 접속을 위해 네트워크를 연다. |
-| `bash scripts/ai/antigravity.sh [--model pro] "<작업>"` | 서버의 Antigravity에게 설계, 조사, 검토를 맡긴다. 대화는 `stockpilot` 프로젝트에 묶여 AGENTS.md와 스킬을 읽는다. | 읽기만. 결과는 답변 글로 받는다. |
+```bash
+python3 scripts/ai/team.py run <역할> "<작업>" [--branch feat/x] [--base main]
+python3 scripts/ai/team.py status          # 역할별 AI, 세션, 작업 수, 맥락 사용, 마지막 작업, Codex 한도 소진율
+python3 scripts/ai/team.py board -n 20     # 작업 보드의 최근 기록
+python3 scripts/ai/team.py notes <역할>    # 그 역할의 마지막 인계 메모
+python3 scripts/ai/team.py reset <역할>    # 다음 작업부터 새 세션
+```
 
-두 스크립트는 지시 앞에 저장소 규칙을 붙인다. 규칙은 AGENTS.md와 스킬 읽기, 가운뎃점 금지, 커밋과 push와 배포 금지, 비밀 값 출력 금지, 보고 형식이다. 결과는 `/root/stockpilot-wt/.ai-runs/`에 남는다. Antigravity 대화는 Antigravity 앱 목록에도 "Claude 요청 <날짜-시각>"으로 남는다.
+- 파일을 고치는 역할은 `--branch`를 줘야 한다. 그 브랜치의 워크트리(`/root/stockpilot-wt/<이름>`)에서만 일한다. 퀀트 실험은 저장소 밖 `/root/stockpilot-research`에서 일한다.
+- 모든 지시 앞에 역할 소개와 저장소 규칙을 붙인다. 규칙은 AGENTS.md와 스킬 읽기, 가운뎃점 금지, 커밋과 push와 배포 금지, 비밀 값 출력 금지, 담당 경로 밖 수정 금지, 보고 형식, 인계 메모다.
+- 결과를 커밋하는 것은 통합 관리다. 다른 역할은 커밋하지 않는다.
+- Antigravity는 이 경로에서 읽기만 한다. 파일 수정과 명령 실행은 Antigravity 앱의 승인을 기다리기 때문이다. Antigravity 대화는 앱 목록에도 역할 이름으로 남는다.
 
-Codex가 구현한 변경은 Claude Code가 diff를 읽고 검증한 뒤 커밋한다. Antigravity는 이 경로에서 파일을 고치지 않는다. 파일 수정과 명령 실행은 Antigravity 앱의 승인을 기다리기 때문이다.
+## 역할
 
-## 도구별 역할 분담
+역할과 담당 경로, 먼저 읽을 스킬은 [역할 정의](scripts/ai/roles.json)에 있다. 팀 도구가 이 파일을 읽어 지시를 만든다.
 
-세 계정의 강점과 훅 지원 여부에 따라 주 담당 영역을 나눈다. 한 작업의 구현과 검증은 서로 다른 AI에 배정해 모델 편향을 줄이고 계정별 사용량을 분산한다.
+| 번호 | 역할(`team.py`의 이름) | AI | 맡는 일 | 담당 경로 | 검토 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 주문 엔진(`order-engine`) | Claude 작업자 | 주문, 체결, 실시간 단타, 증권사 연동 | `backend/app/trading/`, `realtime/`, `brokers/` | 10 |
+| 2 | 프런트엔드 UI(`frontend`) | Claude 작업자 | 화면, 실제 데이터 화면 전환, 반응형 | `frontend/src/` | 12 |
+| 3 | 인프라와 CI/CD(`infra`) | Claude 작업자 | CI, 배포, systemd, nginx, 백업 | `.github/`, `deploy/`, `scripts/` | 10 |
+| 4 | 보안(`security`) | Claude 작업자 | 로그인, 권한, 비밀 값 관리, 공개 저장소 유출 검사 | `backend/app/auth.py`, `security.py`, `routers/users.py` | 10 |
+| 5 | 통합 관리(`integrator`) | Claude Code(사용자와 대화하는 세션) | 작업 분배, 공유 파일 반영, 머지, 보고 | `models.py`, 마이그레이션, `main.tsx`, `apidoc.py`, `TODO.md` | 사용자 |
+| 6 | 백엔드 API(`backend-api`) | Codex | 새 화면 API와 집계 | `backend/app/routers/`, `reports/` | 5 |
+| 7 | 데이터와 DB(`data`) | Codex | 테이블 설계 초안, 마이그레이션 초안, 쿼리 개선, 수집 작업 | `backend/app/market/`, `collect.py` | 5 |
+| 8 | 테스트 엔지니어(`test`) | Codex | 회귀 테스트, 경계값과 예외 경로, 간헐적 실패 제거 | `backend/tests/`, `frontend/e2e/` | 5 |
+| 9 | 퀀트 실험(`quant`) | Codex | 연구 가이드에 따른 실험과 `summary.json` | `/root/stockpilot-research/` | 12 |
+| 10 | 적대적 리뷰어(`adversarial-review`) | Codex | 다른 AI가 만든 변경의 비판적 리뷰. 읽기만 한다. | 없음 | 없음 |
+| 11 | 제품 설계와 문서(`design`) | Antigravity | 기능과 화면 설계안, API 응답 형식, 작업 분해, 완료 기준, 문서 초안 | 없음(글로 낸다) | 5 |
+| 12 | 연구와 검수(`research`) | Antigravity | 외부 조사, 가설 사전 등록, 편향 감사, 사용성 검토 | 없음(글로 낸다) | 5 |
 
-| 도구 | 주 역할 | 잘 맞는 작업 | 주의할 점 |
-| --- | --- | --- | --- |
-| Claude Code | 주 구현자 | 핵심 기능 구현, API 라우터와 리포트 작성, 자동매매 로직 수정, React 화면 구현 | `.claude/settings.json` 훅이 스킬 규칙을 강제하므로 주 코드 작성에 가장 안전하다. |
-| Codex | 병렬 구현자, 교차 리뷰어 | Claude Code와 파일이 겹치지 않는 독립 구현, `pytest` 테스트 보강, 백테스트와 수치 계산, Claude Code 작업에 대한 비판적 코드 리뷰 | 훅이 없으므로 작업 시작 전 [AGENTS.md](AGENTS.md)와 [스킬 정의서](<스킬 정의서.md>)를 직접 읽게 지시한다. |
-| Antigravity | 설계와 조사, 브라우저 검수, 문서, 병렬 조율 | 작업 전 설계와 계획 수립(`/plan`, `/grill-me`), 외부 기술 조사, Figma 연동, 실제 브라우저 기반 화면 검수, 설계 문서 작성과 `TODO.md` 갱신, `/teamwork` 병렬 조사 | 훅이 없으므로 문서 작성 시 `technical-writing`, `unslop`, 가운뎃점 금지 규칙을 명시적으로 확인한다. |
+"Claude 작업자"는 통합 관리가 `claude -p`로 띄우는 별도 Claude Code 세션이다. 프로젝트 훅이 그대로 돌아 스킬 읽기를 강제한다. 작업 세부 내용이 통합 관리의 맥락을 채우지 않게 하려고 분리했다.
 
-### 계정 사용량 분산 기준
+한 기능은 이렇게 흐른다. 11번이 응답 형식과 완료 기준을 정한다. 6번(API)과 2번(화면)이 각자의 브랜치에서 동시에 만들고, 8번이 테스트를 보강한다. 10번이 Claude가 만든 변경을, 12번이 화면의 사용성을, 5번이 Codex가 만든 변경을 검토한다. 5번이 공유 파일을 반영하고 합친 뒤 사용자에게 보고한다.
 
-- **구현 비중이 큰 기능.** Antigravity에서 설계와 작업 목록을 정리한 뒤, 백엔드와 프런트엔드 구현을 Claude Code와 Codex의 별도 워크트리로 나눠 동시에 진행한다.
-- **위험도가 높은 변경.** `backend/app/trading/`, `backend/app/realtime/`, `backend/alembic/` 수정은 Claude Code가 구현하고 Codex가 리뷰한다. 반대로 Codex가 구현한 테스트나 스크립트는 Claude Code나 Antigravity가 검토한다.
-- **화면 변경과 회귀 확인.** Claude Code가 React 코드를 작성하면 Antigravity가 브라우저 서브에이전트로 1440px 데스크톱과 390px 모바일 화면을 확인하고, 필요하면 [실제 화면 테스트](frontend/e2e/live.spec.ts) 보완 항목을 정리한다.
+## 세션과 맥락 관리
 
-## 저장소 영역별 소유 경계
+AI마다 한 대화에 담을 수 있는 분량(컨텍스트 윈도우)이 정해져 있다. 팀 도구는 역할마다 세션 하나를 두고 아래 규칙으로 관리한다.
 
-역할을 나눌 때는 기능 이름이 아니라 파일 경로로 경계를 정한다. 두 AI가 같은 파일을 동시에 고치지 않게 한다.
+| 항목 | 방법 |
+| --- | --- |
+| 이어 쓰기 | 역할의 다음 작업은 같은 세션에 보낸다. 앞에서 읽은 코드와 결정을 기억한다. Claude는 `--resume`, Codex는 `codex exec resume`, Antigravity는 `agentapi send-message`를 쓴다. |
+| 맥락 측정 | 마지막 모델 호출의 크기를 잰다. Claude는 JSON 결과의 마지막 `iterations`, Codex는 세션 기록(`~/.codex/sessions`)의 `last_token_usage`와 `model_context_window`, Antigravity는 대화 기록의 `input_tokens`와 `cache_read_tokens`다. |
+| 인계 메모 | 모든 답변 끝에 "## 인계 메모"(15줄 이내)를 쓰게 하고 역할별로 저장한다. |
+| 교체 | 맥락이 윈도우의 50%(`roles.json`의 `rotate_ratio`)를 넘으면 다음 작업은 새 세션에서 역할 소개와 인계 메모로 시작한다. Claude 작업자는 작업 폴더가 바뀔 때도 새 세션을 연다. Claude 세션은 폴더별로 저장되기 때문이다. |
+| 동시 실행 | 한 역할은 한 번에 한 작업만 받는다. 다른 역할끼리는 동시에 돌 수 있다. |
+| 작업 보드 | 시작, 끝, 실패, 교체를 모두 `board.md`에 적는다. 통합 관리의 맥락이 요약되거나 새 세션이 열리면 `team.py status`와 `team.py board`로 이어서 할 일을 찾는다. |
 
-| 영역 | 담당 파일 경로 | 병렬 작업 기준 |
-| --- | --- | --- |
-| 프런트엔드 화면 | `frontend/src/**`, `frontend/e2e/**` | API 응답 형식을 먼저 합의하면 `VITE_DEMO=1`과 `/api` 모킹으로 백엔드와 동시에 개발한다. |
-| 백엔드 API와 리포트 | `backend/app/routers/**`, `backend/app/apidoc.py`, `backend/app/reports/**`, `backend/tests/**` | 경로 변경 시 `apidoc.py`와 [API 정의서](<API 정의서.md>)를 같은 브랜치에서 갱신한다. |
-| 자동매매와 수집 | `backend/app/trading/**`, `backend/app/realtime/**`, `backend/app/market/**`, `backend/app/collect.py` | 주문 실행부(`executor.py`)를 다루므로 한 번에 한 브랜치만 수정한다. |
-| 데이터 스키마 | `backend/app/models.py`, `backend/alembic/versions/**` | Alembic 리비전 분기를 막기 위해 한 번에 한 작업만 `main`에 먼저 반영한다. |
-| 설계 문서와 검수 | 루트 `*.md`, `TODO.md`, `wireframes/**` | 코드 변경과 함께 갱신하거나 별도 문서 브랜치에서 정리한다. |
+상태 파일은 git 밖 `/root/stockpilot-wt/.ai-sessions/`에 있다. 역할별 세션(`<역할>.json`), 인계 메모(`<역할>.notes.md`), `board.md`, 답변과 로그(`runs/`)가 들어 있다.
+
+2026-12-17에 세 AI 모두 시험했다. 같은 세션으로 두세 번 작업을 이어 받았고, 앞 작업의 질문과 답을 기억했다. Codex 맥락을 한도 위로 바꿔 놓자 새 세션이 열려 인계 메모를 이어받았다. 시험 당시 측정값은 Codex 35,806/258,400토큰, Antigravity 23,259/500,000토큰, Claude 작업자 56,458/1,000,000토큰이었다.
 
 ### 충돌이 잦은 공유 파일
 
@@ -87,9 +101,9 @@ StockPilot은 이미 101개 스킬(`python3 scripts/skills/guard.py doc`의 스�
 
 Codex 설치 스크립트([설계 스킬 복원 스크립트](scripts/install-design-skills.sh))도 같은 커밋에서 `using-git-worktrees`, `writing-plans`, `subagent-driven-development`, `finishing-a-development-branch`, `verification-before-completion`을 설치한다.
 
-### 2. 모델 간 교차 리뷰 (`scripts/ai/codex.sh review`)
+### 2. 모델 간 교차 리뷰 (10번 역할)
 
-Claude Code가 구현을 마치면 `bash scripts/ai/codex.sh review <브랜치>`로 Codex가 diff를 비판적으로 검토하게 한다. Claude Code가 결과를 읽고 고칠 것을 고친다. `openai/codex-plugin-cc`는 같은 일을 Claude Code 화면 안에서 하는 플러그인인데, 사용자가 Claude Code하고만 대화하기로 해서 설치하지 않았다.
+Claude가 구현을 마치면 `python3 scripts/ai/team.py run adversarial-review "<브랜치>를 main과 비교해 리뷰해" --branch <브랜치>`로 Codex가 diff를 비판적으로 검토하게 한다. Claude Code가 결과를 읽고 고칠 것을 고친다. `openai/codex-plugin-cc`는 같은 일을 Claude Code 화면 안에서 하는 플러그인인데, 사용자가 Claude Code하고만 대화하기로 해서 설치하지 않았다.
 
 - **적용 우선순위.** `backend/app/trading/` 주문 로직, `backend/alembic/` 스키마 변경, 인증과 권한 코드 변경에 우선 사용한다.
 - **실행 방식.** 사람이 두 도구 사이에서 diff를 옮기지 않는다. Claude Code가 리뷰를 맡기고 결과를 받아 정리한다.
@@ -118,7 +132,7 @@ Antigravity는 tmux가 아니라 자기 앱에서 워크트리 폴더(`/root/sto
 
 ### 4. 선택 도입 및 제외 항목
 
-- **`garrytan/gstack` 보류.** 2026-12-17에 넣지 않기로 했다. `scripts/ai/codex.sh review` 교차 리뷰를 1주 운영한 뒤 리뷰와 QA 스킬만 골라 들일지 다시 정한다.
+- **`garrytan/gstack` 보류.** 2026-12-17에 넣지 않기로 했다. 10번 역할(적대적 리뷰어)의 교차 리뷰를 1주 운영한 뒤 리뷰와 QA 스킬만 골라 들일지 다시 정한다.
 - **`bmad-code-org/BMAD-METHOD`와 `github/spec-kit` 도입 제외.** 두 도구는 자체 명세 디렉터리와 문서 양식을 만든다. StockPilot은 이미 [기능 정의서](<기능 정의서.md>), [화면 정의서](<화면 정의서.md>), [API 정의서](<API 정의서.md>), [데이터 설계서](<데이터 설계서.md>)와 Docmost 자동 동기화 구조를 운영하므로 중복 관리 비용이 커진다.
 
 ## Git 워크트리와 브랜치 운영 절차
@@ -180,7 +194,7 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 1. **설계와 분해 (Antigravity).** [TODO](TODO.md)와 관련 설계 문서를 읽고 변경 범위, API 계약, 공유 파일 순서를 정한다. 스키마나 API 계약 변경이 있으면 먼저 작은 브랜치로 분리한다.
 2. **선행 계약 반영 (Claude Code).** DB 모델이나 API 응답 스키마 변경을 먼저 구현하고 테스트 통과 후 `main`에 합친다.
 3. **병렬 구현 (Claude Code와 Codex).** 각자 별도 워크트리에서 맡은 영역을 구현한다. 예를 들어 Claude Code는 화면과 라우터를, Codex는 테스트 스위트나 독립 모듈을 작성한다.
-4. **교차 리뷰 (Codex 또는 Claude Code).** 구현하지 않은 모델로 diff를 검토한다. Claude Code 작업은 `scripts/ai/codex.sh review`로 Codex가, Codex 작업은 Claude Code가 직접 확인한다. 설계 관점의 검토가 필요하면 `scripts/ai/antigravity.sh`로 Antigravity에게도 묻는다.
+4. **교차 리뷰.** 구현하지 않은 AI가 검토한다. Claude가 만든 변경은 10번(적대적 리뷰어, Codex)이, Codex가 만든 변경은 5번(통합 관리)이 diff와 테스트로 확인한다. 화면과 설계는 12번(연구와 검수, Antigravity)에게도 묻는다.
 5. **통합 검증과 시각 검수 (Antigravity 및 CI).** 각 브랜치에서 아래 검증 명령을 모두 통과시킨다. 화면 변경은 Antigravity가 1440px와 390px 브라우저에서 동선과 잘림을 확인한다.
 6. **머지, 문서 동기화, 정리.** `main`으로 합치고 관련 설계 문서와 `TODO.md`를 갱신한다. 워크트리를 제거하고 메인 저장소에서 필요 시 `bash scripts/deploy-web.sh`로 배포한다.
 
@@ -242,7 +256,8 @@ Git이 추적하지 않는 파일은 새 워크트리에 자동으로 복사되�
 | --- | --- |
 | 병렬 세션 관리 도구 | `scripts/worktree.sh start`와 tmux를 쓴다. `vibe-kanban`은 시험한 뒤 지웠고 `claude-squad`는 쓰지 않는다. |
 | 스킬 설치 범위 | 메인 저장소의 `.claude/skills`에 한 번 설치한다. Codex와 Antigravity는 같은 폴더를 가리키는 `.agents/skills`를 읽는다. 워크트리는 두 폴더를 심볼릭 링크로 공유한다. 전역 설치는 하지 않는다. |
-| `gstack` 도입 | 보류한다. `scripts/ai/codex.sh review` 교차 리뷰를 1주 운영한 뒤 다시 정한다. |
-| 지시 경로 | 사용자는 Claude Code에게만 지시한다. Claude Code가 `scripts/ai/`의 스크립트로 Codex와 Antigravity에게 일을 맡긴다. |
+| `gstack` 도입 | 보류한다. 10번 역할(적대적 리뷰어)의 교차 리뷰를 1주 운영한 뒤 다시 정한다. |
+| 지시 경로 | 사용자는 Claude Code에게만 지시한다. Claude Code(5번 통합 관리)가 `scripts/ai/team.py`로 나머지 11개 역할에게 일을 맡긴다. |
+| 역할과 세션 | 12개 역할을 `scripts/ai/roles.json`에 두고, 역할마다 세션을 이어 쓰다 맥락이 윈도우의 50%를 넘으면 인계 메모로 새 세션을 연다. |
 | 설치 스크립트 반영 | `obra/superpowers`의 세 스킬을 두 설치 스크립트와 `scripts/skills/rules.json`에 넣었다. |
 | 전역 도구 설치 | `openai/codex-plugin-cc`는 설치하지 않는다. Codex CLI는 2026-12-17에 0.178.0으로 올렸다. |
