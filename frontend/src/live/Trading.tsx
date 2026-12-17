@@ -4,7 +4,7 @@ import { won } from '../orders'
 import { Badge, DataTable, none } from '../strategy/Table'
 import { Frame } from '../workspace/Frame'
 import { Tabs } from '../workspace/Tabs'
-import { ApiError, api, explain, kst } from './api'
+import { ApiError, api, explain, kst, todayKst } from './api'
 import { grouped, ungrouped } from './number'
 import { readOnly } from './session'
 import { Icon } from './icons'
@@ -47,6 +47,7 @@ interface Plan {
   name: string
   state: 'waiting' | 'entering' | 'holding' | 'exiting' | 'closed'
   close_reason: string | null
+  closed_at?: string | null
   held_qty: number
   avg_entry_krw: string | null
   bought_krw: string
@@ -92,19 +93,47 @@ function distance(s: PlanSchedule) {
   const gap = (s.price_krw / Number(s.line_krw) - 1) * 100
   return Math.abs(gap).toFixed(1) + '% ' + (gap < 0 ? '아래' : '위')
 }
-// The next thing that can happen to a plan, in one line for the table.
-function nextStep(p: Plan): string | null {
+// Whether the guard's floor sells every share. The server sells all when the step's share is 100% or one share is left.
+// Which step is active depends on the highest price, which the screen does not get, so a part is said only when some step sells a part.
+function guardSellsAll(p: Plan) {
+  const guard = (p.profit_guard ?? {}) as { steps?: { sell_pct?: number | null }[]; trail_sell_pct?: number | null }
+  const shares = [...(guard.steps ?? []).map((step) => step.sell_pct), guard.trail_sell_pct].map((pct) => Number(pct || 100))
+  return p.held_qty <= 1 || shares.every((pct) => pct >= 100)
+}
+// The next thing that can happen to a plan, in one line for the table: when first, then what, so every row reads the same way.
+// An order held back comes first, with its reason, because nothing else happens until it is let out.
+function nextStep(p: Plan, autoSell: boolean): string | null {
+  if (p.state === 'closed') return null
+  const held = p.orders.find((o) => o.status === 'held')
+  if (held) return (held.purpose === 'entry' ? '매수' : '매도') + ' 보류, ' + (holdNames[held.hold_reason ?? ''] ?? held.hold_reason ?? '사유 미확인')
+  // A sell order already with the broker is what happens next, whatever the schedule says after it.
+  const selling = p.orders.find((o) => o.purpose === 'exit' && ['sending', 'accepted', 'unknown'].includes(o.status))
+  // sending starts before the broker has the order, so only an accepted order waits for its fill.
+  if (selling) return { sending: '지금, 매도 전송 중', accepted: '지금, 매도 체결 대기', unknown: '지금, 매도 접수 확인 중' }[selling.status as 'sending' | 'accepted' | 'unknown']
+  // A buy being sent, or sent with its answer lost, may already be at the broker; the server sends no new buy until it knows.
+  const buying = p.orders.find((o) => o.purpose === 'entry' && ['sending', 'unknown'].includes(o.status))
+  if (buying) return buying.status === 'sending' ? '지금, 매수 전송 중' : '지금, 매수 접수 확인 중'
+  // With the account's automatic selling off the server makes no sell order, whatever price or time is reached.
+  if ((p.state === 'holding' || p.state === 'exiting') && !autoSell) return '자동매도 꺼짐, 매도 주문 안 냄'
   const s = p.schedule
   if (!s) return null
-  if (p.state === 'waiting') return s.entry_until ? s.entry_until + '까지 돌파 대기' : null
+  if (p.state === 'waiting') return s.entry_until ? s.entry_until + '까지, 돌파하면 매수' : null
   if (p.state === 'holding' || p.state === 'exiting') {
-    if (s.guard_floor_krw != null) return '안전선 ' + won(Number(s.guard_floor_krw))
-    if (s.guard_next_krw != null) return '목표 ' + won(Number(s.guard_next_krw)) + ' 대기'
-    if (p.close_stop_sell_pct) return '마감 손절 ' + p.close_stop_sell_pct + '% 매도 감시'
-    return s.exit_day && s.exit_time ? dotted(s.exit_day) + ' ' + s.exit_time + ' 청산' : '보유 감시 중'
+    if (s.guard_floor_krw != null) return won(Number(s.guard_floor_krw)) + ' 이하면, ' + (guardSellsAll(p) ? '모두 매도' : '설정한 비중 매도')
+    if (s.guard_next_krw != null) return won(Number(s.guard_next_krw)) + ' 닿으면, 수익 보전 시작'
+    // The close is checked at the next session, and the share is rounded down, so a small holding may sell nothing.
+    if (p.close_stop_sell_pct) return '마감 기준가 이탈 시, 다음 정규장에 매도 검토'
+    if (s.exit_day && s.exit_time) return dotted(s.exit_day) + ' ' + s.exit_time + ', 모두 매도'
+    return s.stop_price_krw ? won(Number(s.stop_price_krw)) + ' 이하면, 매도' : '보유 감시 중'
   }
-  if (p.state === 'entering') return '매수 주문 체결 대기'
+  if (p.state === 'entering') return '지금, 매수 체결 대기'
   return null
+}
+// The last price with the moment it is from. A price of an earlier day is not called 지금.
+function priceStep(s: PlanSchedule, rest: string): [string, string] {
+  const at = s.price_at ? kst(s.price_at) : null
+  const fresh = at !== null && at.date === todayKst()
+  return [fresh ? '지금' : '마지막 시세', won(Math.round(s.price_krw!)) + rest + (at ? ', ' + (fresh ? '' : dotted(at.date) + ' ') + at.time.slice(0, 5) + ' 기준' : ', 시각 미확인')]
 }
 // What will happen to one plan and when: the conditions that buy it, sell it or end it, with their prices and times.
 function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedule }) {
@@ -112,7 +141,7 @@ function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedul
   const line = s.line_krw ? won(Math.round(Number(s.line_krw))) : null
   if (plan.state === 'waiting') {
     steps.push(['매수', line ? (s.entry_from ?? '09:00') + '부터 ' + (s.entry_until ?? '') + '까지 1분봉 종가가 ' + line + '을 처음 넘는 분에 삽니다' : '진입 신호가 나면 삽니다'])
-    if (s.price_krw != null) steps.push(['지금', won(Math.round(s.price_krw)) + (distance(s) ? ', 돌파선보다 ' + distance(s) : '')])
+    if (s.price_krw != null) steps.push(priceStep(s, distance(s) ? ', 돌파선보다 ' + distance(s) : ''))
     steps.push(['종료', (s.entry_until ?? '진입 마감') + '까지 신호가 없으면 다음 바퀴에 끝납니다. 기록은 남습니다'])
     if (s.stop_price_krw) steps.push(['손절가', won(Number(s.stop_price_krw)) + '. 돌파선에 샀다고 보고 계산한 값입니다'])
     if (lockFrom(s)) steps.push(['익절가', won(Number(lockFrom(s))) + '에 닿으면 이익을 잠그는 추적 청산이 시작됩니다. 정해진 값에 파는 익절은 없습니다'])
@@ -122,11 +151,11 @@ function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedul
     if (s.breakeven_from_krw) steps.push(['본절 보호', won(Number(s.breakeven_from_krw)) + '에 닿으면 손절선을 매수가 위로 올립니다'])
     if (s.trail_price_krw) steps.push(['추적 청산', '지금은 ' + won(Number(s.trail_price_krw)) + ' 이하로 내리면 팝니다. 고가가 오르면 함께 올라갑니다'])
     if (s.step2_from_krw) steps.push(['2단계 추적', won(Number(s.step2_from_krw)) + '에 닿으면 고가에서 ' + Number(s.step2_trail_pct) + '%로 좁힙니다'])
-    if (plan.close_stop_sell_pct) steps.push(['마감 손절', '마감 기준가 이탈 시 다음 정규장에 보유 수량의 ' + plan.close_stop_sell_pct + '% 매도'])
+    if (plan.close_stop_sell_pct) steps.push(['마감 손절', '마감 때 기준가를 이탈했으면 다음 정규장에 매도를 검토합니다. 목표는 마감 때 보유 수량의 ' + plan.close_stop_sell_pct + '%(소수점 아래 버림)이고, 마감 뒤에 이미 판 수량은 목표에서 뺍니다. 실제 주문 수량은 서버가 그때 정하며 0주일 수 있습니다'])
     if (s.guard_floor_krw != null) steps.push(['계단식 안전선', won(Number(s.guard_floor_krw)) + ' 이하로 내리면 설정한 비중만큼 팝니다'])
     if (s.guard_next_krw != null) steps.push(['다음 보전 단계', won(Number(s.guard_next_krw)) + '에 닿으면 안전선을 한 칸 올립니다'])
     if (s.exit_day && s.exit_time) steps.push(['시간 청산', dotted(s.exit_day) + ' ' + s.exit_time + '에 남은 주식을 모두 팝니다'])
-    if (s.price_krw != null) steps.push(['지금', won(Math.round(s.price_krw))])
+    if (s.price_krw != null) steps.push(priceStep(s, ''))
   } else {
     steps.push(['종료', closeNames[plan.close_reason ?? ''] ?? '끝났습니다'])
   }
@@ -228,16 +257,48 @@ export const eventNames: Record<string, string> = {
   created: '계획 생성', signal: '진입 신호', signal_skipped: '신호를 건너뜀', order_held: '주문 보류', order_accepted: '주문 접수', order_rejected: '주문 거절', order_unknown: '접수 확인 필요',
   order_found: '증권사에서 주문 확인', order_not_found: '증권사에 주문 없음', filled: '체결', cancel_requested: '잔량 취소 요청', cancel_failed: '취소 실패', exit_signal: '청산 신호', exit_reduced: '매도 수량 줄임', closed: '계획 종료', reopened: '늦은 체결로 다시 감시',
 }
+// A cell of an account whose broker takes no orders: the setting does not apply to it.
+const notApplicable = <span className="muted">해당 없음</span>
 const stopNames = { daily_loss: '하루 손실 한도 도달', order_failures: '주문 거절 3회 연속' } as const
 function planStrategy(plan: Plan) {
   if (plan.strategy_name) return plan.strategy_name + (plan.version_no != null ? ' v' + plan.version_no : '')
-  if (plan.profit_guard && plan.close_stop_sell_pct) return '수익 보전 / 마감 손절'
-  if (plan.profit_guard) return '수익 보전'
-  if (plan.close_stop_sell_pct) return '마감 손절'
+  // A plan without a strategy guards a stock bought by hand. Its row names where the stock came from, then the guard.
+  const guards = [plan.profit_guard && '수익 보전', plan.close_stop_sell_pct && '마감 손절'].filter(Boolean).join('과 ')
+  if (guards) return '직접 매수, ' + guards
   return plan.strategy_name === null ? '직접 만든 계획' : '전략 정보 없음'
 }
 const clock = (iso: string) => kst(iso).time.slice(0, 5)
-const pnlOf = (plan: Plan) => Number(plan.sold_krw) - Number(plan.bought_krw) + Number(plan.avg_entry_krw ?? 0) * plan.held_qty
+// 실현손익 of a plan before fees and taxes: what StockPilot's sell orders took in, over what those shares cost at the average entry price.
+// Null when the plan's own record cannot say it: no average entry price, or shares that left the plan without its sell orders,
+// such as a guarded stock the investor sold in the broker's app. The server closes that plan without recording the sale.
+function pnlOf(plan: Plan): number | null {
+  const bought = Number(plan.bought_krw)
+  if (!bought) return 0
+  const filled = (purpose: PlanOrder['purpose']) => plan.orders.filter((o) => o.purpose === purpose).reduce((sum, o) => sum + o.filled_qty, 0)
+  const own = filled('entry')
+  // Shares bought: the plan's own buys, or for a guard laid over shares bought by hand, the cost over the average price.
+  const boughtQty = own || (Number(plan.avg_entry_krw) ? Math.round(bought / Number(plan.avg_entry_krw)) : 0)
+  const sold = filled('exit')
+  // Every share is either held or sold by the plan's own orders; a difference either way means the record misses a trade.
+  if (!boughtQty || Math.abs(boughtQty - plan.held_qty - sold) >= 1) return null
+  if (sold && !own) {
+    // A guard over shares bought by hand takes the broker's average price, and the server rewrites the plan's cost with it
+    // when the investor buys more (own_shares_followed) or changes the guard (guard_updated). After such a change the cost
+    // of the shares sold earlier is no longer in the plan, so their profit is unknown.
+    const firstSale = plan.events.filter((e) => e.kind === 'filled').map((e) => e.at).sort()[0]
+    if (!firstSale || plan.events.some((e) => (e.kind === 'own_shares_followed' || e.kind === 'guard_updated') && e.at > firstSale)) return null
+  }
+  return Number(plan.sold_krw) - (bought * sold) / boughtQty
+}
+// 평가손익 of the shares still held, at the last price the server has, over the average entry price. Null while either is unknown.
+const valuedOf = (plan: Plan) =>
+  !plan.held_qty || plan.state === 'closed' ? 0 : plan.schedule?.price_krw == null || !Number(plan.avg_entry_krw) ? null : (plan.schedule.price_krw - Number(plan.avg_entry_krw)) * plan.held_qty
+// The last price is the close of the newest minute bar, which may be from an earlier day. Such a price is named with its day.
+const priceDay = (plan: Plan) => (plan.schedule?.price_at ? kst(plan.schedule.price_at).date : null)
+const stalePrice = (plan: Plan) => {
+  const day = priceDay(plan)
+  return day !== null && day !== todayKst() ? dotted(day) + ' 시세' : null
+}
 const signedWon = (value: number) => (Math.round(value) > 0 ? '+' : '') + won(Math.round(value))
 const tone = (value: number) => (value > 0 ? 'buy' : value < 0 ? 'sell' : undefined)
 // The watcher works from 08:55 to 15:40 on weekdays. Outside that a quiet watcher is normal.
@@ -367,8 +428,56 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   const { state, error, load } = useTrading(15_000)
   const plan = state?.plans.find((p) => p.plan_id === params.get('plan'))
   const alias = (id: string) => state?.accounts.find((a) => a.account_id === id)?.account_alias ?? ''
-  const open = state?.plans.filter((p) => p.state !== 'closed') ?? []
-  const total = state?.plans.reduce((sum, p) => sum + pnlOf(p), 0) ?? 0
+  // An account missing from the answer is not taken as off: only a switch read as off changes what the row says.
+  const sellOn = (p: Plan) => state?.accounts.find((a) => a.account_id === p.account_id)?.auto_sell_enabled !== false
+  const plans = state?.plans ?? []
+  const holding = plans.filter((p) => p.state !== 'closed' && p.held_qty > 0)
+  // The same count as 오늘 새 계획 of 전략 배정: plans whose trading day is today, open or not.
+  const today = todayKst()
+  const fresh = plans.filter((p) => p.trade_date === today)
+  // /trading leaves out a plan of an earlier day that closed today, so the count of today's closes also reads the plan record.
+  // The record keeps plans by the day they were made; 92 days is the longest period it answers.
+  const [closedEarlier, setClosedEarlier] = useState<string[] | null>(null)
+  // 오늘 실현손익 is the dashboard's: every sale of the day in every account, after fees and taxes, so both screens show one number.
+  const [day, setDay] = useState<{ pnl: number; sells: number } | null>(null)
+  const from = new Date(Date.parse(today + 'T00:00:00Z') - 92 * 86_400_000).toISOString().slice(0, 10)
+  // The record is long, so it is read once and again only when a plan of /trading appears, changes state or drops out,
+  // which is when a plan can have closed. It is not read on every refresh of the list.
+  const planKey = plans.map((p) => p.plan_id + ':' + p.state).join(',')
+  useEffect(() => {
+    if (!state) return
+    api<{ plans: { plan_id: string; closed_at: string | null }[] }>('GET', '/trading/plans?start=' + from + '&end=' + today).then(
+      (r) => setClosedEarlier(r.plans.filter((p) => p.closed_at && kst(p.closed_at).date === today).map((p) => p.plan_id)),
+      () => setClosedEarlier(null),
+    )
+  }, [planKey, today, state === null])
+  useEffect(() => {
+    const read = () =>
+      api<{ today_realized_pnl_krw: number | string; today_sell_count: number }>('GET', '/dashboard').then(
+        (r) => setDay({ pnl: Math.round(Number(r.today_realized_pnl_krw)), sells: r.today_sell_count }),
+        () => setDay(null),
+      )
+    read()
+    const timer = setInterval(read, 60_000)
+    return () => clearInterval(timer)
+  }, [today])
+  const closedToday = closedEarlier === null ? null : new Set([...closedEarlier, ...plans.filter((p) => p.state === 'closed' && p.closed_at && kst(p.closed_at).date === today).map((p) => p.plan_id)]).size
+  const valued = holding.map(valuedOf)
+  const valuedTotal = valued.includes(null) ? null : valued.reduce<number>((sum, v) => sum + (v ?? 0), 0)
+  // A sum that mixes prices of different days says which earlier days are in it; when every price is of one earlier day, it is that day's.
+  const staleDays = [...new Set(holding.map(stalePrice).filter(Boolean))]
+  const valuedBasis = staleDays.length === 0 ? '' : staleDays.length === 1 && holding.every(stalePrice) ? staleDays[0] + ' 기준' : staleDays.join(', ') + ' 포함'
+  // 실현손익 and 평가손익 of a row, added, and how the sum is made for the title of the cell.
+  const rowTotal = (p: Plan) => {
+    const r = pnlOf(p)
+    const v = valuedOf(p)
+    const stale = p.held_qty && p.state !== 'closed' ? stalePrice(p) : null
+    return {
+      sum: r === null || v === null ? null : r + v,
+      split: '실현손익 ' + (r === null ? '미확인' : signedWon(r)) + ', 평가손익 ' + (v === null ? '미확인' : signedWon(v) + (stale ? ' (' + stale + ')' : '')) + ', 수수료와 세금 전',
+    }
+  }
+  const accountCount = new Set(plans.map((p) => p.account_id)).size
   return (
     <Frame screen="monitor" title="오늘의 운용" params={params} caption="">
       {error && !state && (
@@ -392,31 +501,67 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               전략 배정
             </a>
           </div>
-          {state.plans.length ? (
-            <>
+          {/* The summary stands apart from the table: a day whose only plan was an earlier day's and closed has an empty list but still a close and a profit. */}
               <dl className="summary plan-summary" aria-label="매매 계획 현황">
+                {/* With one account the table has no account column, so the account is named here. */}
+                {accountCount === 1 && (
+                  <div>
+                    <dt>계좌</dt>
+                    <dd>{alias(plans[0].account_id)}</dd>
+                  </div>
+                )}
                 <div>
-                  <dt>진행 중</dt>
-                  <dd><strong>{open.length.toLocaleString('ko-KR')}건</strong> <small>(보유 {open.filter(p => p.held_qty > 0).length.toLocaleString('ko-KR')}건 포함)</small></dd>
+                  <dt>보유 중</dt>
+                  <dd><strong>{holding.length.toLocaleString('ko-KR')}건</strong></dd>
                 </div>
                 <div>
-                  <dt>종료</dt>
-                  <dd><strong>{(state.plans.length - open.length).toLocaleString('ko-KR')}건</strong></dd>
+                  <dt>오늘 새 계획</dt>
+                  <dd><strong>{fresh.length.toLocaleString('ko-KR')}건</strong></dd>
+                </div>
+                <div>
+                  <dt>오늘 종료</dt>
+                  <dd title={'계획 기록이 답하는 가장 긴 기간인 ' + dotted(from) + ' 이후에 만든 계획만 셉니다.'}>
+                    {closedToday === null ? <span className="muted">미확인</span> : <strong>{closedToday.toLocaleString('ko-KR')}건</strong>} <small>{dotted(from)} 이후 만든 계획</small>
+                  </dd>
                 </div>
                 <div className="plan-pnl">
-                  <dt>오늘 손익</dt>
-                  <dd className={tone(total)}>{signedWon(total)}</dd>
+                  <dt>오늘 실현손익</dt>
+                  <dd className={day ? tone(day.pnl) : 'muted'} title="대시보드와 같은 값입니다. 모든 계좌에서 오늘 판 것을 직접 매매까지 더하고 수수료와 세금을 뺐습니다.">
+                    {day ? signedWon(day.pnl) : '미확인'} <small style={{ fontWeight: 400 }}>모든 매매, 수수료와 세금 뺀 값</small>
+                  </dd>
+                </div>
+                <div>
+                  <dt>보유 평가손익</dt>
+                  <dd className={valuedTotal === null ? 'muted' : tone(valuedTotal)}>
+                    {valuedTotal === null ? '미확인' : signedWon(valuedTotal)}
+                    {valuedTotal !== null && valuedBasis && <small> {valuedBasis}</small>}
+                  </dd>
                 </div>
               </dl>
+          {state.plans.length ? (
+            <>
               <DataTable
                 grid
                 label="오늘의 매매 계획"
-                columns={[{ label: '종목' }, { label: '전략' }, { label: '계좌', detail: true }, { label: '상태', detail: true }, { label: '다음 일', detail: true }, { label: '현재가', numeric: true }, { label: '진입가', numeric: true }, { label: '손절가', numeric: true }, { label: '익절가', numeric: true }, { label: '보유', numeric: true, detail: true }, { label: '손익', numeric: true, detail: true }, { label: '보류 사유', detail: true }]}
+                columns={[
+                  { label: '종목' },
+                  { label: '전략' },
+                  // One account says nothing row by row, so its column gives the room to the rest.
+                  ...(accountCount > 1 ? [{ label: '계좌', detail: true }] : []),
+                  { label: '상태', detail: true },
+                  // Holding and profit come before the long words and the prices, so a wide row pushes prices out of view, not the profit.
+                  { label: '보유', numeric: true, detail: true },
+                  { label: '손익 합계', numeric: true, detail: true },
+                  { label: '다음에 할 일', detail: true },
+                  { label: '현재가', numeric: true },
+                  { label: '진입가', numeric: true },
+                  { label: '손절가', numeric: true },
+                  { label: '익절가', numeric: true },
+                ]}
                 rows={state.plans.map((p) => {
                   const strategy = planStrategy(p)
                   const href = '#/monitor?plan=' + p.plan_id
-                  const held = p.orders.find((o) => o.status === 'held')
-                  const profit = pnlOf(p)
+                  const profit = rowTotal(p)
                   return {
                     key: p.plan_id,
                     href,
@@ -428,20 +573,22 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                         <small>{p.symbol}</small>
                       </>,
                       <span className="plan-strategy-name" title={strategy}>{strategy}</span>,
-                      alias(p.account_id),
+                      // A long alias or next step is cut with its whole text in the title; the plan's page shows it in full.
+                      ...(accountCount > 1 ? [<span className="assign-cell-clip" style={{ maxWidth: '7rem' }} title={alias(p.account_id)}>{alias(p.account_id)}</span>] : []),
                       p.state === 'closed' ? <Badge tone="none">{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge> : <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>,
-                      nextStep(p) ?? none,
-                      p.schedule?.price_krw != null && p.state !== 'closed' ? price(p.schedule.price_krw) : none,
+                      // A closed plan no longer watches its shares. Removing a guard closes the plan with the count it had, which is not a holding now.
+                      !p.held_qty ? none : p.state === 'closed' ? <span className="muted">종료 때 {p.held_qty}주</span> : p.held_qty + '주',
+                      !Number(p.bought_krw) ? none : profit.sum === null ? <span className="muted" title={profit.split}>미확인</span> : <span className={tone(profit.sum)} title={profit.split}>{signedWon(profit.sum)}</span>,
+                      nextStep(p, sellOn(p)) ? <span className="assign-cell-clip" style={{ maxWidth: '13rem' }} title={nextStep(p, sellOn(p))!}>{nextStep(p, sellOn(p))}</span> : none,
+                      p.schedule?.price_krw != null && p.state !== 'closed' ? <span className={stalePrice(p) ? 'muted' : undefined} title={stalePrice(p) ?? undefined}>{price(p.schedule.price_krw)}</span> : none,
                       p.state === 'closed' ? none : price(p.schedule?.entry_price_krw),
                       p.state === 'closed' ? none : price(p.schedule?.stop_price_krw),
                       p.state === 'closed' ? none : price(lockFrom(p.schedule)),
-                      p.held_qty ? p.held_qty + '주' : none,
-                      Number(p.bought_krw) ? <span className={tone(profit)}>{signedWon(profit)}</span> : none,
-                      held ? holdNames[held.hold_reason ?? ''] ?? held.hold_reason : none,
                     ],
                   }
                 })}
               />
+              <p className="help">표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다. 계획을 열면 실현손익과 평가손익이 따로 보입니다.</p>
             </>
           ) : (
             <div className="empty-state">
@@ -467,15 +614,28 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               <div><dt>전략</dt><dd>{planStrategy(plan)}</dd></div>
               <div>
                 <dt>보유</dt>
-                <dd>{plan.held_qty}주</dd>
+                <dd>{plan.state === 'closed' ? (plan.held_qty ? '종료 때 ' + plan.held_qty + '주' : '없음') : plan.held_qty + '주'}</dd>
               </div>
               <div>
                 <dt>평균 진입가</dt>
                 <dd>{plan.avg_entry_krw ? won(Math.round(Number(plan.avg_entry_krw))) : '없음'}</dd>
               </div>
               <div>
-                <dt>손익</dt>
-                <dd className={tone(pnlOf(plan))}>{Number(plan.bought_krw) ? signedWon(pnlOf(plan)) : '없음'}</dd>
+                <dt>계좌</dt>
+                <dd>{alias(plan.account_id)}</dd>
+              </div>
+              <div>
+                <dt>실현손익</dt>
+                <dd className={pnlOf(plan) === null ? 'muted' : tone(pnlOf(plan)!)}>
+                  {!Number(plan.bought_krw) ? '없음' : pnlOf(plan) === null ? '미확인' : signedWon(pnlOf(plan)!)} <small>수수료와 세금 전</small>
+                </dd>
+              </div>
+              <div>
+                <dt>평가손익</dt>
+                <dd className={valuedOf(plan) === null ? 'muted' : tone(valuedOf(plan)!)}>
+                  {plan.state === 'closed' ? '평가 대상 아님' : !plan.held_qty ? '보유 없음' : valuedOf(plan) === null ? '미확인' : signedWon(valuedOf(plan)!)}
+                  {plan.held_qty > 0 && plan.state !== 'closed' && stalePrice(plan) ? <small> {stalePrice(plan)} 기준</small> : null}
+                </dd>
               </div>
               <div>
                 <dt>손절 폭</dt>
@@ -621,7 +781,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
   const [groupLimit, setGroupLimit] = useState(30)
   // How many stocks a wide assignment covers, and the strategies that can run wide.
   const [wide, setWide] = useState<{ count: number; keys: string[] }>({ count: 0, keys: [] })
-  const [versions, setVersions] = useState<(Version & { label: string })[]>([])
+  const [versions, setVersions] = useState<(Version & { label: string; archived: boolean })[]>([])
   const [groups, setGroups] = useState<{ group_id: string; name: string; items: unknown[] }[]>([])
   const [message, setMessage] = useState('')
   const resume = useRef<HTMLDialogElement>(null)
@@ -645,13 +805,18 @@ export function Assign({ params }: { params: URLSearchParams }) {
       api<{ assignments: Assignment[]; group_limit: number; wide_symbol_count?: number; wide_strategy_keys?: string[] }>('GET', '/assignments').then(
         (r) => (setAssignments(r.assignments), setGroupLimit(r.group_limit), setWide({ count: r.wide_symbol_count ?? 0, keys: r.wide_strategy_keys ?? [] })),
       ),
-      api<{ strategies: { key: string; name: string; versions: Version[] }[] }>('GET', '/strategies').then((r) => setVersions(r.strategies.flatMap((s) => s.versions.map((v) => ({ ...v, strategy_key: s.key, label: s.name + ' v' + v.version_no }))))),
+      api<{ strategies: { key: string; name: string; archive?: object | null; versions: Version[] }[] }>('GET', '/strategies').then((r) =>
+        setVersions(r.strategies.flatMap((s) => s.versions.map((v) => ({ ...v, strategy_key: s.key, archived: Boolean(s.archive), label: s.name + ' v' + v.version_no })))),
+      ),
       api<{ groups: { group_id: string; name: string; items: unknown[] }[] }>('GET', '/watch-groups').then((r) => setGroups(r.groups)),
     ]).catch(() => undefined)
   useEffect(() => {
     loadAll()
   }, [])
-  const passed = versions.filter((v) => v.status === 'passed')
+  // The server refuses a version of an archived strategy, so a new assignment offers only the others.
+  const passed = versions.filter((v) => v.status === 'passed' && !v.archived)
+  // Passed versions exist but every one is in an archived strategy: the way forward is the archive, not a new backtest.
+  const archivedOnly = !passed.length && versions.some((v) => v.status === 'passed')
   const tradable = state?.accounts.filter((a) => a.orders_supported) ?? []
   const fail = (dialog: HTMLDialogElement | null, field: string, text: string) => (setFormError({ field, text }), (dialog?.querySelector('[name="' + field + '"]') as HTMLElement | null)?.focus())
   const invalid = (field: string) => ({ 'aria-invalid': formError?.field === field || undefined, 'aria-describedby': formError?.field === field ? 'trading-error' : undefined })
@@ -780,20 +945,20 @@ export function Assign({ params }: { params: URLSearchParams }) {
           )}
           <section className="card" aria-labelledby="halt-title">
             <div className="list-head">
-              <h2 id="halt-title">전체 정지</h2>
-              <Badge tone={state.halted ? 'none' : 'ok'}>{state.halted ? '정지 중' : '주문 가능'}</Badge>
+              <h2 id="halt-title">자동 주문 상태</h2>
+              <Badge tone={state.halted ? 'none' : 'ok'}>{state.halted ? '전체 정지 중' : '주문 허용'}</Badge>
               {state.halted ? (
                 <button type="button" onClick={() => resume.current?.showModal()}>
                   전체 정지 풀기
                 </button>
               ) : (
                 <button type="button" className="danger-fill" onClick={() => setHalt(true)}>
-                  전체 정지
+                  모든 자동 주문 멈추기
                 </button>
               )}
             </div>
             <p className="muted">
-              {state.halted ? '어떤 계좌에서도 자동 주문이 나가지 않습니다. 보유 중인 계획의 청산 주문도 멈춥니다.' : '자동매수는 신규 진입을, 자동매도는 수익 보전과 전략 청산을 허용합니다. 전체 정지는 양쪽 주문을 멈춥니다.'}
+              {state.halted ? '어떤 계좌에서도 자동 주문이 나가지 않습니다. 보유 중인 계획의 청산 주문도 멈춥니다.' : '계좌별 자동매수와 자동매도 설정에 따라 주문이 나갑니다. 자동매수는 신규 진입을, 자동매도는 수익 보전과 전략 청산을 냅니다. 멈추면 양쪽 주문이 모두 멈춥니다.'}
             </p>
             {message && <p role="status">{message}</p>}
           </section>
@@ -821,9 +986,11 @@ export function Assign({ params }: { params: URLSearchParams }) {
                         <span aria-hidden="true" />
                         {a.auto_sell_enabled ? '켜짐' : '꺼짐'}
                       </button>
-                    ) : none,
-                    a.max_order_krw ? withShare(a.max_order_applied_krw ?? a.max_order_krw, a.max_order_pct) : none,
-                    a.daily_loss_limit_krw ? won(Number(a.daily_loss_limit_krw)) : none,
+                    ) : notApplicable,
+                    // A limit that is not set is said in words, apart from 0원: the order limit is set when buying is switched on,
+                    // and a missing loss limit lets new entries go on whatever the day has lost, so it is a warning while buying is on.
+                    !a.orders_supported ? notApplicable : a.max_order_krw ? withShare(a.max_order_applied_krw ?? a.max_order_krw, a.max_order_pct) : <span className="muted">설정 전</span>,
+                    !a.orders_supported ? notApplicable : a.daily_loss_limit_krw ? won(Number(a.daily_loss_limit_krw)) : a.auto_enabled ? <Badge tone="bad">제한 없음</Badge> : <span className="muted">제한 없음</span>,
                     a.stop ? (
                       <>
                         <Badge tone="bad">{stopNames[a.stop.stop_type]}</Badge>{' '}
@@ -843,8 +1010,10 @@ export function Assign({ params }: { params: URLSearchParams }) {
                           중지 풀기
                         </button>
                       </>
+                    ) : a.orders_supported ? (
+                      <span className="muted">걸리지 않음</span>
                     ) : (
-                      none
+                      notApplicable
                     ),
                     a.orders_supported ? (
                       <button type="button" className="icon-button" aria-label={'자동매매 설정 ' + a.account_alias} title="자동매매 설정" disabled={readOnly()} onClick={() => openAccount(a)}>
@@ -883,7 +1052,10 @@ export function Assign({ params }: { params: URLSearchParams }) {
               </button>
               {!passed.length && (
                 <span className="muted">
-                  정식 검증을 통과한 전략 버전이 없어 배정할 수 없습니다. <a className="text-link" href="#/backtests">백테스트</a>
+                  {archivedOnly
+                    ? '배정할 수 있는 통과 버전이 없습니다. 통과한 버전은 모두 보관한 전략에 있고, 보관을 풀어야 배정할 수 있습니다. '
+                    : '정식 검증을 통과한 전략 버전이 없어 배정할 수 없습니다. '}
+                  <a className="text-link" href={archivedOnly ? '#/strategies' : '#/backtests'}>{archivedOnly ? '전략 목록' : '백테스트'}</a>
                 </span>
               )}
             </div>
@@ -904,7 +1076,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="전략 배정"
-                columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true, detail: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
+                columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true, detail: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 새 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
                 rows={visibleAssignments.map((a) => {
                   const target = targetOf(a)
                   return {
@@ -999,7 +1171,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
             하루 손실 한도 (원) <span className="optional">(선택)</span>
             <input name="loss" type="text" inputMode="numeric" value={grouped(setting.loss)} onChange={(event) => (setSetting({ ...setting, loss: ungrouped(event.target.value) }), setFormError(null))} {...invalid('loss')} />
           </label>
-          <p className="help">오늘의 자동매매 손익이 이 금액만큼 손실이면 그 계좌의 새 진입을 멈춥니다. 보유분의 청산은 계속합니다.</p>
+          <p className="help">오늘의 자동매매 손익이 이 금액만큼 손실이면 그 계좌의 새 진입을 멈춥니다. 보유분의 청산은 계속합니다. 비워 두면 하루 손실에 따른 신규 진입 중지를 적용하지 않습니다.</p>
           {problem}
           <div className="work-actions">
             <button type="button" onClick={() => accountDialog.current?.close()}>

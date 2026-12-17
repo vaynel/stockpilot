@@ -88,6 +88,8 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
   }
   const cells: (string | null)[] = [...Array(first.getUTCDay()).fill(null), ...dates]
   while (cells.length % 7) cells.push(null)
+  // The theme under a day is hidden at 620px and narrower (live.css), so the line that explains it follows the same width.
+  const themeShown = useWide('(min-width: 621px)')
   const themesOf = new Map((board.themes ?? []).map((d) => [d.date, d.themes]))
   const total = [...byDate.values()].reduce((sum, d) => sum + Number(d.realized_pnl_krw ?? 0), 0)
   return (
@@ -147,7 +149,7 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
                         ''
                       )}
                     </small>
-                    <span className="calendar-theme" title={led.length ? '09:30까지 평소보다 돈이 몰린 순: ' + led.map((t) => t.name.replaceAll('_', ' ') + ' 평소의 ' + t.times.toFixed(1) + '배').join(', ') : undefined}>
+                    <span className="calendar-theme" title={led.length ? '그날의 주도 테마, 09:30까지 테마 거래대금이 평소보다 많이 몰린 순. ' + led.map((t) => t.name.replaceAll('_', ' ') + ' 평소의 ' + t.times.toFixed(1) + '배').join(', ') : undefined}>
                       {led.length ? led[0].name.replaceAll('_', ' ') : ''}
                     </span>
                     {day?.journal && (
@@ -195,6 +197,8 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
           <span className="calendar-exact">수수료와 세금을 뺀 실현손익</span>
           <span className="calendar-compact">실현손익, 천원과 만원 단위</span>
         </span>
+        {/* The word under a day is that day's first leading theme, not a stock that was traded. */}
+        {themeShown && [...themesOf.values()].some((t) => t.length) && <span>날짜 아래 글은 그날의 주도 테마 1위</span>}
         {[...byDate.values()].some((d) => d.journal) && (
           <span className="legend-marks">
             <span>
@@ -210,6 +214,17 @@ function Calendar({ board, month, onMonth }: { board: Board; month: string; onMo
       </div>
     </section>
   )
+}
+
+function useWide(query: string) {
+  const [wide, setWide] = useState(() => matchMedia(query).matches)
+  useEffect(() => {
+    const list = matchMedia(query)
+    const change = () => setWide(list.matches)
+    list.addEventListener('change', change)
+    return () => list.removeEventListener('change', change)
+  }, [query])
+  return wide
 }
 
 // Assets of the connected accounts, and trades and profit of every account, as the server has them.
@@ -297,7 +312,9 @@ export function Dashboard() {
             </section>
             <section className="card kpi">
               <div className="section-head">
-                <h2>이번 주 수익률</h2>
+                <h2>
+                  이번 주 수익률 <small>평가손익 포함</small>
+                </h2>
                 {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
               </div>
               {week.some(day => day.return_pct !== null) && board.week.base_equity_krw ? <WeeklyReturnChart days={week} goal={goal} baseEquity={board.week.base_equity_krw} /> : <p className="muted">이번 주 수익률을 계산할 잔고 기록이 아직 없습니다.</p>}
@@ -317,7 +334,7 @@ export function Dashboard() {
                 <section className="card themes-card" aria-labelledby="themes-title">
                   <div className="section-head">
                     <h2 id="themes-title">주도 테마</h2>
-                    <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지 평소보다 돈이 몰린 순'}</small>
+                    <small>{(latestThemes.date === board.today ? '오늘' : latestThemes.date.slice(5).replace('-', '.')) + ', 09:30까지 테마 거래대금이 평소보다 많이 몰린 순'}</small>
                   </div>
                   <div className="theme-list">
                     <ol>
@@ -328,7 +345,7 @@ export function Dashboard() {
                             <div className="theme-top">
                               <strong>{t.name.replaceAll('_', ' ')}</strong>
                               <span className="theme-turnover">
-                                평소의 {t.times.toFixed(1)}배, {eok(t.turnover_krw)}
+                                테마 평소의 {t.times.toFixed(1)}배, {eok(t.turnover_krw)}
                               </span>
                             </div>
                             <small>

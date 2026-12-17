@@ -66,7 +66,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       const month = new URL(request.url()).searchParams.get('month') ?? '2026-11'
       return json(200, {
         today: '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
-        positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: 0, today_sell_count: 0,
+        positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: state.todayRealized ?? 0, today_sell_count: state.todaySells ?? 0,
         week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
         month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: true, date: '2026-11-30', read_at: '2026-11-30T00:32:00Z',
           stocks: [{ theme_code: '552', theme_name: '반도체_후공정', symbol: '123456', name: '예시 대장주', turnover_krw: '82700000000', change_pct: '-1.25' }] },
@@ -248,7 +248,8 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
     if (path === '/assignments' && method === 'GET') return json(200, { assignments: t.assignments, group_limit: 30, wide_symbol_count: 1020, wide_strategy_keys: state.wideKeys ?? [] })
     if (path === '/assignments' && method === 'POST') {
       const body = request.postDataJSON()
-      t.assignments.push({ assignment_id: String(t.assignments.length + 1), account_id: body.account_id, account_alias: '한투 계좌', version_id: body.version_id, strategy_name: '예시 시초 돌파', version_no: 1, version_status: 'passed',
+      t.assignments.push({ assignment_id: String(t.assignments.length + 1), account_id: body.account_id, account_alias: '한투 계좌', version_id: body.version_id, strategy_name: '예시 시초 돌파',
+        version_no: (state.versions as { version_id: string; version_no: number }[]).find((v) => v.version_id === body.version_id)?.version_no ?? 0, version_status: 'passed',
         ...(body.universe === 'bars_all'
           ? { universe: 'bars_all', watch_group_id: null, watch_group_name: null, symbol_count: 1020, candidates_today: 37, candidates_ready: true }
           : { universe: 'watch_group', watch_group_id: body.watch_group_id, watch_group_name: '반도체 대형', symbol_count: 1 }),
@@ -265,7 +266,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       { plan_id: '31', trade_date: '2026-11-30', account_id: '7', account_alias: '한투 계좌', symbol: '005930', name: '삼성전자', strategy_name: '예시 추세', version_no: 10, state: 'closed', close_reason: 'trail', signal_at: '09:21', entry_qty: 9, bought_krw: 91980, sold_krw: 92610, pnl_krw: 630, closed_at: '2026-11-30T01:10:00Z' },
       { plan_id: '32', trade_date: '2026-11-30', account_id: '7', account_alias: '한투 계좌', symbol: '000660', name: 'SK하이닉스', strategy_name: '예시 추세', version_no: 10, state: 'closed', close_reason: 'expired', signal_at: null, entry_qty: 0, bought_krw: 0, sold_krw: 0, pnl_krw: null, closed_at: '2026-11-30T05:30:00Z' },
     ]
-    if (path === '/trading/plans') return json(200, { start: new URL(request.url()).searchParams.get('start'), end: '2026-11-30', plans: new URL(request.url()).searchParams.get('start') === new URL(request.url()).searchParams.get('end') ? [] : planRows })
+    if (path === '/trading/plans') return json(200, { start: new URL(request.url()).searchParams.get('start'), end: '2026-11-30', plans: new URL(request.url()).searchParams.get('start') === new URL(request.url()).searchParams.get('end') ? [] : state.planRows ?? planRows })
     // Fills of automatic orders beside the price their decision saw. `prices` sets the rows; a day alone has none.
     if (path === '/trading/execution-prices') {
       const asked = new URL(request.url()).searchParams
@@ -709,8 +710,8 @@ test('the dashboard shows assets, the month of realized profit and recent fills,
   await expect(leader).toContainText('-1.25%')
   // A theme leads by how far its first half hour is above its usual one, not by the amount alone.
   const led = board.getByRole('region', { name: '주도 테마' })
-  await expect(led.locator('.section-head small')).toHaveText('11.03, 09:30까지 평소보다 돈이 몰린 순')
-  await expect(led.locator('li').first()).toContainText('평소의 5.1배, 6,149억')
+  await expect(led.locator('.section-head small')).toHaveText('11.03, 09:30까지 테마 거래대금이 평소보다 많이 몰린 순')
+  await expect(led.locator('li').first()).toContainText('테마 평소의 5.1배, 6,149억')
   await expect(led.locator('li').first()).toContainText('등락 중간값 +7.72%, 몰린 종목 SFA반도체, 하나마이크론')
   // The calendar names the leading themes of a day in its label, and shows the first one where the cell has room.
   await expect(board.getByRole('link', { name: /11월 3일.*주도 테마 반도체_후공정, 증권/ })).toBeVisible()
@@ -1372,8 +1373,8 @@ test('automatic trading starts off: the account is switched on with its limits, 
   await page.goto('/#/assign')
   const main = page.locator('main[data-screen="assign"]')
   await expect(page.getByRole('note')).toHaveCount(0)
-  const halt = main.getByRole('region', { name: '전체 정지' })
-  await expect(halt.locator('.badge')).toHaveText('정지 중')
+  const halt = main.getByRole('region', { name: '자동 주문 상태' })
+  await expect(halt.locator('.badge')).toHaveText('전체 정지 중')
   const accounts = main.getByRole('table', { name: '계좌별 자동매매' })
   const toggle = accounts.getByRole('switch', { name: '한투 계좌 자동매수' })
   const sell = accounts.getByRole('switch', { name: '한투 계좌 자동매도' })
@@ -1387,6 +1388,8 @@ test('automatic trading starts off: the account is switched on with its limits, 
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   // An account whose broker has no order calls yet can not be switched on.
   await expect(accounts.getByRole('row').filter({ hasText: '키움 주계좌' })).toContainText('키움 주문 꺼 둠')
+  // A limit that is not set says so in words, so it does not read as 0원.
+  if (test.info().project.name === 'live-desktop') await expect(accounts.getByRole('row').filter({ hasText: '한투 계좌' })).toContainText('제한 없음')
   await toggle.click()
   const setting = page.getByRole('dialog', { name: '한투 계좌 자동매매' })
   await setting.getByLabel('이 계좌에서 자동매수를 켭니다').check()
@@ -1405,10 +1408,10 @@ test('automatic trading starts off: the account is switched on with its limits, 
   const ask = page.getByRole('dialog', { name: '전체 정지 풀기' })
   await expect(ask).toContainText('자동매수가 켜진 계좌는 1개, 자동매도가 켜진 계좌는 1개입니다.')
   await ask.getByRole('button', { name: '전체 정지 풀기' }).click()
-  await expect(halt.locator('.badge')).toHaveText('주문 가능')
+  await expect(halt.locator('.badge')).toHaveText('주문 허용')
   // Halting again takes one press.
-  await halt.getByRole('button', { name: '전체 정지', exact: true }).click()
-  await expect(halt.locator('.badge')).toHaveText('정지 중')
+  await halt.getByRole('button', { name: '모든 자동 주문 멈추기' }).click()
+  await expect(halt.locator('.badge')).toHaveText('전체 정지 중')
   const assign = main.getByRole('region', { name: '배정' })
   await assign.getByRole('button', { name: '배정 추가' }).click()
   const form = page.getByRole('dialog', { name: '배정 추가' })
@@ -1438,11 +1441,12 @@ test('today: the holdings of the plans are shown next to the broker balance, wit
       holdings: [{ symbol: '000660', name: 'SK하이닉스', plan_qty: 5, broker_qty: 3, sellable_qty: 3, diff_qty: -2, status: 'broker_less', plan_ids: ['6'] },
         { symbol: '005930', name: '삼성전자', plan_qty: 10, broker_qty: 10, sellable_qty: 10, diff_qty: 0, status: 'match', plan_ids: ['7'] },
         { symbol: '005380', name: '현대차', plan_qty: 0, broker_qty: 4, sellable_qty: 4, diff_qty: 4, status: 'outside', plan_ids: [] }] }] } }
-  await serve(page, state)
+  await serve(page, { ...state, planRows: [] })
   await page.goto('/#/monitor')
   const summary = page.getByLabel('매매 계획 현황')
-  await expect(summary.locator('dt')).toHaveText(['진행 중', '종료', '오늘 손익'])
-  await expect(summary.locator('dd')).toHaveText(['1건 (보유 1건 포함)', '0건', '0원'])
+  await expect(summary.locator('dt')).toHaveText(['계좌', '보유 중', '오늘 새 계획', '오늘 종료', '오늘 실현손익', '보유 평가손익'])
+  // The held plan has no last price, so what it is worth now is not known.
+  await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '1건', '0건 08.30 이후 만든 계획', '0원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
   const check = page.locator('main[data-screen="monitor"]').getByRole('region', { name: '증권사 잔고 대조' })
   await expect(check.getByText('차이 1종목')).toBeVisible()
   const rows = check.getByRole('table').locator('tbody tr')
@@ -1475,15 +1479,22 @@ test('today: the strategy menu names 백테스트 on a phone too, and every name
 })
 
 test('today: a plan shows where it stands and why its order waits, a stopped watcher is a warning, and no passed version means no assignment', async ({ page }) => {
-  const plan = { plan_id: '5', strategy_name: '예시 돌파', version_no: 2, account_id: '7', symbol: '005930', name: '삼성전자', state: 'waiting', close_reason: null, held_qty: 0, avg_entry_krw: null, bought_krw: '0', sold_krw: '0', stop_pct: '4.000', trail_pct: '3.000', exit_time: '15:20',
+  // Today is 2026-11-30. NAVER was bought on an earlier day and is being sold now; SK하이닉스 was bought and sold today.
+  const plan = { plan_id: '5', trade_date: '2026-11-30', strategy_name: '예시 돌파', version_no: 2, account_id: '7', symbol: '005930', name: '삼성전자', state: 'waiting', close_reason: null, held_qty: 0, avg_entry_krw: null, bought_krw: '0', sold_krw: '0', stop_pct: '4.000', trail_pct: '3.000', exit_time: '15:20',
     orders: [{ intent_id: '1', purpose: 'entry', qty: 3, limit_price_krw: '84500', status: 'held', hold_reason: 'halted', reason: null, broker_order_no: null, filled_qty: 0, order_id: null }],
     events: [{ at: '2026-11-30T00:00:10Z', kind: 'created', detail: { by: 'assignment' } }, { at: '2026-11-30T00:22:05Z', kind: 'signal', detail: { minute: '09:21', qty: 3 } }, { at: '2026-11-30T00:22:06Z', kind: 'order_held', detail: { purpose: 'entry', reason: 'halted' } }] }
-  const selling = { ...plan, plan_id: '6', strategy_name: null, version_no: null, profit_guard: { steps: [] }, close_stop_sell_pct: 30, symbol: '035420', name: 'NAVER', state: 'exiting', held_qty: 2, avg_entry_krw: '200000', bought_krw: '400000', orders: [], events: [] }
-  const done = { ...plan, plan_id: '4', strategy_name: null, version_no: null, symbol: '000660', name: 'SK하이닉스', state: 'closed', close_reason: 'trail', bought_krw: '490000', sold_krw: '503000', orders: [], events: [] }
+  const exitOrder = (status: string, qty: number, filled: number) => ({ intent_id: 'x' + qty + status, purpose: 'exit', qty, limit_price_krw: '199000', status, hold_reason: null, reason: null, broker_order_no: '7001', filled_qty: filled, order_id: '70' })
+  const selling = { ...plan, plan_id: '6', trade_date: '2026-11-27', strategy_name: null, version_no: null, profit_guard: { steps: [] }, close_stop_sell_pct: 30, symbol: '035420', name: 'NAVER', state: 'exiting', held_qty: 2, avg_entry_krw: '200000', bought_krw: '400000', orders: [exitOrder('accepted', 2, 0)], events: [] }
+  const done = { ...plan, plan_id: '4', strategy_name: null, version_no: null, symbol: '000660', name: 'SK하이닉스', state: 'closed', close_reason: 'trail', closed_at: '2026-11-30T02:00:00Z', avg_entry_krw: '49000', bought_krw: '490000', sold_krw: '503000',
+    orders: [{ ...exitOrder('done', 10, 10), intent_id: 'e10', purpose: 'entry' }, exitOrder('done', 10, 10)], events: [] }
   // The schedule of the waiting plan: the line it buys above, the window and the last price.
   Object.assign(plan, { schedule: { line_krw: '85000', entry_from: '09:05', entry_until: '14:30', price_krw: 84500, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 85000, estimated: true, stop_price_krw: '80750', trail_price_krw: null,
     breakeven_from_krw: '87550', step2_from_krw: '93500', step2_trail_pct: '4', exit_day: '2026-12-14', exit_time: '15:20' } })
-  const state = { user: 'investor', signupOpen: false, accounts: [], trading: { halted: true, watcher_seen_at: '2026-11-30T02:50:00Z', plans: [plan, selling, done], assignments: [],
+  // A second waiting plan whose order is not held, so its row says when it buys.
+  const later = { ...plan, plan_id: '8', symbol: '066570', name: 'LG전자', orders: [], events: [] }
+  // The plan record has a plan of an earlier day that closed this morning; /trading no longer lists it.
+  const state = { user: 'investor', signupOpen: false, accounts: [], todayRealized: 13000, planRows: [{ plan_id: '3', trade_date: '2026-11-27', closed_at: '2026-11-30T01:00:00Z' }],
+    trading: { halted: true, watcher_seen_at: '2026-11-30T02:50:00Z', plans: [plan, later, selling, done], assignments: [],
     account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } }
   await serve(page, state)
   await page.goto('/#/monitor')
@@ -1494,14 +1505,20 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   const table = main.getByRole('table', { name: '오늘의 매매 계획' })
   const strategyCell = table.getByRole('row').filter({ hasText: '삼성전자' }).getByRole('cell', { name: /예시 돌파 v2/ })
   await expect(table.getByRole('columnheader', { name: '전략', exact: true })).toBeVisible()
-  await expect(table.getByRole('row').filter({ hasText: 'NAVER' })).toContainText('수익 보전 / 마감 손절')
+  await expect(table.getByRole('row').filter({ hasText: 'NAVER' })).toContainText('직접 매수, 수익 보전과 마감 손절')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('직접 만든 계획')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('진입 대기')
   await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('전체 정지 중')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('추적 청산')
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('13,000원')
   const summary = main.getByLabel('매매 계획 현황')
-  await expect(summary.locator('dd')).toHaveText(['2건 (보유 1건 포함)', '1건', '+13,000원'])
+  // Held: NAVER. New today: 삼성전자, LG전자 and SK하이닉스. Closed today: SK하이닉스 and the earlier plan from the record.
+  // NAVER is held without a last price, so its value now is unknown. The realized profit is the dashboard's.
+  await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '3건', '2건 08.30 이후 만든 계획', '+13,000원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
+  await expect(main.getByText('표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다.')).toBeVisible()
+  // A sell order already with the broker is the next thing, and a plan sold today by its own orders has a known profit.
+  await expect(table.getByRole('row').filter({ hasText: 'NAVER' })).toContainText('지금, 매도 체결 대기')
+  await expect(table.getByRole('row').filter({ hasText: 'NAVER' })).toContainText('미확인')
   const viewport = page.viewportSize()!
   for (const width of test.info().project.name === 'live-mobile' ? [320, 390] : [768, 1440]) {
     await page.setViewportSize({ width, height: viewport.height })
@@ -1517,9 +1534,17 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   const samsung = table.getByRole('row').filter({ hasText: '삼성전자' })
   for (const shown of ['84,500', '85,000', '80,750', '93,500']) await expect(samsung).toContainText(shown)
   // When it buys and when it ends can be read without opening it, on a desktop.
-  if (test.info().project.name.endsWith('desktop')) await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('14:30까지 돌파 대기')
+  if (test.info().project.name.endsWith('desktop')) {
+    await expect(table.getByRole('row').filter({ hasText: '삼성전자' })).toContainText('매수 보류, 전체 정지 중')
+    await expect(table.getByRole('row').filter({ hasText: 'LG전자' })).toContainText('14:30까지, 돌파하면 매수')
+  }
   const rows = await table.locator('tbody tr').evaluateAll((list) => list.map((r) => r.getBoundingClientRect().height))
   expect(Math.max(...rows)).toBeLessThanOrEqual(56)
+  // On a desktop the last column, the sum of the profit, is in view without scrolling the table sideways.
+  if (test.info().project.name.endsWith('desktop')) {
+    await expect(table.getByRole('columnheader', { name: '손익 합계' })).toBeInViewport({ ratio: 1 })
+    expect(await table.locator('..').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  }
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/monitor-' + test.info().project.name + '.png', fullPage: true })
   await table.getByRole('link', { name: '삼성전자 계획 상세' }).click()
   await expect(main.getByRole('region', { name: /삼성전자/ }).getByText('예시 돌파 v2')).toBeVisible()
@@ -1989,8 +2014,8 @@ test('a viewer: the header says read only, the portfolio does not ask the broker
   const main = page.locator('main[data-screen="assign"]')
   await main.getByRole('button', { name: '전체 정지 풀기' }).click()
   await page.getByRole('dialog', { name: '전체 정지 풀기' }).getByRole('button', { name: '전체 정지 풀기' }).click()
-  await expect(main.getByRole('region', { name: '전체 정지' })).toContainText('조회 전용 계정은 값을 바꾸거나 증권사에 요청을 보낼 수 없습니다.')
-  await expect(main.getByRole('region', { name: '전체 정지' })).toContainText('정지 중')
+  await expect(main.getByRole('region', { name: '자동 주문 상태' })).toContainText('조회 전용 계정은 값을 바꾸거나 증권사에 요청을 보낼 수 없습니다.')
+  await expect(main.getByRole('region', { name: '자동 주문 상태' })).toContainText('정지 중')
 })
 
 test('a session that runs out says so on the login and returns to the screen, and a stock that is not held shows the close of its newest bar', async ({ page }) => {
@@ -3647,8 +3672,8 @@ test('전략 배정 전체 정지 버튼과 회차 실행 이력 조회바가 �
   // 1) 전략 배정: 전체 정지 빨간 버튼이 카드 헤더 오른쪽 끝에 정렬된다.
   await page.goto('/#/assign')
   const assignMain = page.locator('main[data-screen="assign"]')
-  const haltCard = assignMain.getByRole('region', { name: '전체 정지' })
-  const haltBtn = haltCard.getByRole('button', { name: '전체 정지', exact: true })
+  const haltCard = assignMain.getByRole('region', { name: '자동 주문 상태' })
+  const haltBtn = haltCard.getByRole('button', { name: '모든 자동 주문 멈추기' })
   const addBtn = assignMain.getByRole('button', { name: '배정 추가' })
   await expect(haltBtn).toBeVisible()
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/assign-' + test.info().project.name + '.png', fullPage: true })
@@ -4290,4 +4315,146 @@ test('strategies: a read-only viewer reads the archive and its evidence but gets
   await page.goto('/#/strategy?strategy=1')
   await expect(page.locator('#strategy-title')).toHaveText('예시 시초 돌파')
   await expect(page.getByRole('button', { name: '예시 시초 돌파 보관' })).toHaveCount(0)
+})
+
+test('today: with two accounts and long names the profit column stays in view, a guard says whether it sells all, and a plan sold by hand has no made-up profit', async ({ page }) => {
+  const base = { strategy_name: null, version_no: null, close_reason: null, closed_at: null, stop_pct: '0', trail_pct: '0', exit_time: '15:20', trade_date: '2026-11-27', events: [] }
+  const guard = (steps: { sell_pct: number }[]) => ({ steps: steps.map((s) => ({ trigger_pct: 5, floor_pct: 2, ...s })) })
+  const schedule = { line_krw: null, entry_from: null, entry_until: null, price_krw: 104000, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 100000, estimated: false, stop_price_krw: null, trail_price_krw: null,
+    breakeven_from_krw: null, step2_from_krw: null, step2_trail_pct: null, guard_floor_krw: 102000, guard_next_krw: null, exit_day: null, exit_time: null }
+  const all = { ...base, plan_id: '21', account_id: '7', symbol: '005930', name: '삼성전자', state: 'holding', held_qty: 4, avg_entry_krw: '100000', bought_krw: '400000', sold_krw: '0', profit_guard: guard([{ sell_pct: 100 }]), schedule, orders: [] }
+  const part = { ...all, plan_id: '22', account_id: '8', symbol: '000660', name: 'SK하이닉스', profit_guard: guard([{ sell_pct: 50 }]),
+    orders: [{ intent_id: '9', purpose: 'entry', qty: 1, limit_price_krw: '1', status: 'held', hold_reason: 'awaiting_reconcile', reason: null, broker_order_no: null, filled_qty: 0, order_id: null }] }
+  // NAVER's last minute bar is from Friday: its value is said with that day.
+  const partFree = { ...part, plan_id: '23', symbol: '035420', name: 'NAVER', orders: [], schedule: { ...schedule, price_at: '2026-11-27T06:29:00Z' } }
+  // The investor sold this guarded stock in the broker's app. The server closed the plan and kept no sale on it.
+  const byHand = { ...all, plan_id: '24', trade_date: '2026-11-30', symbol: '066570', name: 'LG전자', state: 'closed', close_reason: 'manual', closed_at: '2026-11-30T01:00:00Z', held_qty: 0, avg_entry_krw: '100000', bought_krw: '100000', sold_krw: '0', schedule: undefined }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], planRows: [], trading: { halted: false, watcher_seen_at: new Date().toISOString(), plans: [all, part, partFree, byHand], assignments: [],
+    account: { account_id: '7', account_alias: '한국투자증권 연금저축 장기 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } })
+  await page.goto('/#/monitor')
+  const table = page.locator('main[data-screen="monitor"]').getByRole('table', { name: '오늘의 매매 계획' })
+  const row = (name: string) => table.getByRole('row').filter({ hasText: name })
+  await expect(row('삼성전자')).toContainText('102,000원 이하면, 모두 매도')
+  await expect(row('NAVER')).toContainText('102,000원 이하면, 설정한 비중 매도')
+  await expect(row('SK하이닉스')).toContainText('매수 보류, 접수를 확인 중인 주문이 있음')
+  await expect(row('LG전자')).not.toContainText('-100,000원')
+  await expect(row('LG전자')).toContainText('미확인')
+  // 4 shares bought at 100,000 and worth 104,000 now: +16,000 before fees and taxes.
+  await expect(row('삼성전자')).toContainText('+16,000원')
+  await expect(row('NAVER').getByTitle('11.27 시세', { exact: true })).toHaveText('104,000')
+  // Two prices are of today and one of 11.27: the sum includes that day, it is not that day's.
+  await expect(page.getByLabel('매매 계획 현황')).toContainText('+48,000원 11.27 시세 포함')
+  if (test.info().project.name.endsWith('desktop')) {
+    await expect(table.getByRole('columnheader', { name: '계좌' })).toBeVisible()
+    await expect(row('삼성전자').getByTitle('한국투자증권 연금저축 장기 계좌')).toBeVisible()
+    await expect(table.getByRole('columnheader', { name: '손익 합계' })).toBeInViewport({ ratio: 1 })
+    const heights = await table.locator('tbody tr').evaluateAll((list) => list.map((r) => r.getBoundingClientRect().height))
+    expect(Math.max(...heights)).toBeLessThanOrEqual(56)
+  }
+  if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/monitor-accounts-' + test.info().project.name + '.png', fullPage: true })
+})
+
+test('assign: an archived strategy is not offered for a new assignment, and the chosen version is the one sent and shown', async ({ page }) => {
+  const versions = [{ version_id: '1', version_no: 1, status: 'passed', note: '', params: {} }, { version_id: '5', version_no: 3, status: 'passed', note: '', params: {} }]
+  const sent: string[] = []
+  page.on('request', (request) => { if (request.url().endsWith('/api/assignments') && request.method() === 'POST') sent.push(request.postDataJSON().version_id) })
+  // Archived, the strategy cannot trade: the server refuses it, so the screen does not offer it.
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], versions, archives: { '1': { archived_at: '2026-11-20T00:00:00Z', category: 'weak', reason: '예시' } } })
+  await page.goto('/#/assign')
+  const assign = page.locator('main[data-screen="assign"]').getByRole('region', { name: '배정' })
+  await expect(assign.getByRole('button', { name: '배정 추가' })).toBeDisabled()
+  await expect(assign).toContainText('배정할 수 있는 통과 버전이 없습니다.')
+  await expect(assign.getByRole('link', { name: '전략 목록' })).toHaveAttribute('href', '#/strategies')
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], versions })
+  await page.reload()
+  await assign.getByRole('button', { name: '배정 추가' }).click()
+  const form = page.getByRole('dialog', { name: '배정 추가' })
+  await form.getByLabel('전략 버전').selectOption({ label: '예시 시초 돌파 v3' })
+  await form.getByLabel('예산 (원)').fill('300000')
+  await form.getByRole('button', { name: '배정 추가' }).click()
+  await expect(assign.getByRole('row').filter({ hasText: '예시 시초 돌파' })).toContainText('v3')
+  expect(sent).toEqual(['5'])
+})
+
+test('today: a day whose only plan was an earlier one that closed still shows its close and the realized profit', async ({ page }) => {
+  // /trading lists nothing: no plan was made today and the earlier plan closed this morning. The plan record has it.
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], todayRealized: 5000, planRows: [{ plan_id: '3', trade_date: '2026-11-27', closed_at: '2026-11-30T01:00:00Z' }],
+    trading: { halted: false, watcher_seen_at: new Date().toISOString(), plans: [], assignments: [], account: null } })
+  await page.goto('/#/monitor')
+  const summary = page.getByLabel('매매 계획 현황')
+  await expect(summary.locator('dt')).toHaveText(['보유 중', '오늘 새 계획', '오늘 종료', '오늘 실현손익', '보유 평가손익'])
+  await expect(summary.locator('dd')).toHaveText(['0건', '0건', '1건 08.30 이후 만든 계획', '+5,000원 모든 매매, 수수료와 세금 뺀 값', '0원'])
+  await expect(page.getByText('오늘 만든 매매 계획이 없습니다.')).toBeVisible()
+})
+
+test('today: a guard over shares bought by hand keeps its profit unknown once the cost was rewritten, and its orders and closes are named as they are', async ({ page }) => {
+  const base = { strategy_name: null, version_no: null, close_reason: null, closed_at: null, stop_pct: '0', trail_pct: '0', exit_time: '15:20', trade_date: '2026-11-30', profit_guard: { steps: [{ trigger_pct: 5, floor_pct: 2, sell_pct: 40 }] } }
+  const fresh = { line_krw: null, entry_from: null, entry_until: null, price_krw: 10000, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 10000, estimated: false, stop_price_krw: null, trail_price_krw: null,
+    breakeven_from_krw: null, step2_from_krw: null, step2_trail_pct: null, guard_floor_krw: null, guard_next_krw: null, exit_day: null, exit_time: null }
+  const sale = { intent_id: 's1', purpose: 'exit', qty: 4, limit_price_krw: '11000', status: 'done', hold_reason: null, reason: null, broker_order_no: '1', filled_qty: 4, order_id: '1' }
+  const soldAt = { at: '2026-11-30T00:30:00Z', kind: 'filled', detail: { qty: 4, price: '11000', held: 6 } }
+  // 10 shares at 10,000, 4 sold at 11,000: +4,000. Nothing changed the cost after the sale.
+  const kept = { ...base, plan_id: '41', account_id: '7', symbol: '005930', name: '삼성전자', state: 'holding', held_qty: 6, avg_entry_krw: '10000', bought_krw: '100000', sold_krw: '44000', schedule: fresh, orders: [sale], events: [soldAt] }
+  // Then 6 more bought at 14,000 in the broker's app: the server rewrote the average to 12,000 and the cost to 192,000.
+  const rebought = { ...kept, plan_id: '42', symbol: '000660', name: 'SK하이닉스', held_qty: 12, avg_entry_krw: '12000', bought_krw: '192000', schedule: { ...fresh, price_krw: 12000 },
+    events: [soldAt, { at: '2026-11-30T01:30:00Z', kind: 'own_shares_followed', detail: { held_before: 6, held: 12, avg_entry_krw: '12000' } }] }
+  // The plan says it holds more than it bought and sold: its record misses a trade.
+  const more = { ...kept, plan_id: '43', symbol: '035420', name: 'NAVER', held_qty: 12, sold_krw: '0', orders: [], events: [] }
+  // Its sell order is being sent; the broker does not have it yet.
+  const sending = { ...kept, plan_id: '44', symbol: '066570', name: 'LG전자', state: 'exiting', orders: [{ ...sale, intent_id: 's2', status: 'sending', filled_qty: 0 }], sold_krw: '0', held_qty: 10, events: [] }
+  // A closing stop only, no guard: checked after the close, sold at the next session.
+  const closing = { ...kept, plan_id: '45', symbol: '051910', name: 'LG화학', profit_guard: null, close_stop_sell_pct: 30, held_qty: 10, sold_krw: '0', orders: [], events: [], schedule: { ...fresh, price_at: '2026-11-27T06:29:00Z' } }
+  // The guard was removed: the server closes the plan and keeps the count it had.
+  const removed = { ...kept, plan_id: '46', symbol: '035720', name: '카카오', state: 'closed', close_reason: 'manual', closed_at: '2026-11-30T02:00:00Z', held_qty: 6, schedule: undefined }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], planRows: [], trading: { halted: false, watcher_seen_at: new Date().toISOString(), plans: [kept, rebought, more, sending, closing, removed], assignments: [],
+    account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } })
+  await page.goto('/#/monitor')
+  const table = page.locator('main[data-screen="monitor"]').getByRole('table', { name: '오늘의 매매 계획' })
+  const row = (name: string) => table.getByRole('row').filter({ hasText: name })
+  await expect(row('삼성전자')).toContainText('+4,000원')
+  await expect(row('SK하이닉스')).toContainText('미확인')
+  await expect(row('SK하이닉스')).not.toContainText('-4,000원')
+  await expect(row('NAVER')).toContainText('미확인')
+  await expect(row('LG전자')).toContainText('지금, 매도 전송 중')
+  await expect(row('LG화학')).toContainText('마감 기준가 이탈 시, 다음 정규장에 매도 검토')
+  await expect(row('카카오')).toContainText('종료 때 6주')
+  await row('카카오').getByRole('link', { name: '카카오 계획 상세' }).click()
+  const detail = page.locator('main[data-screen="monitor"]').getByRole('region', { name: /카카오/ })
+  await expect(detail.locator('div').filter({ has: page.locator('dt', { hasText: /^보유$/ }) }).locator('dd')).toHaveText('종료 때 6주')
+  await expect(detail.locator('div').filter({ has: page.locator('dt', { hasText: '평가손익' }) }).locator('dd')).toHaveText('평가 대상 아님')
+  // A price of an earlier day is not called 지금 in the plan's schedule.
+  await page.goto('/#/monitor?plan=45')
+  const timeline = page.getByRole('region', { name: '이 계획의 일정' })
+  await expect(timeline).toContainText('마지막 시세')
+  await expect(timeline).toContainText('11.27 15:29 기준')
+  await expect(timeline).not.toContainText('지금')
+})
+
+test('today: with automatic selling off, a pending buy whose answer is not known, and a closing stop after a sale, the screen says only what the server will do', async ({ page }) => {
+  const sched = { line_krw: '85000', entry_from: '09:05', entry_until: '14:30', price_krw: 101000, price_at: '2026-11-30T02:59:00Z', entry_price_krw: 100000, estimated: false, stop_price_krw: null, trail_price_krw: null,
+    breakeven_from_krw: null, step2_from_krw: null, step2_trail_pct: null, guard_floor_krw: 102000, guard_next_krw: null, exit_day: null, exit_time: null }
+  const base = { strategy_name: null, version_no: null, close_reason: null, closed_at: null, stop_pct: '0', trail_pct: '0', exit_time: '15:20', trade_date: '2026-11-30', account_id: '7', events: [] }
+  const entry = (status: string) => ({ intent_id: 'b' + status, purpose: 'entry', qty: 3, limit_price_krw: '85000', status, hold_reason: null, reason: null, broker_order_no: null, filled_qty: 0, order_id: null })
+  // 1. 4 shares under a guard whose floor is passed, in an account whose automatic selling is off.
+  const guarded = { ...base, plan_id: '71', symbol: '005930', name: '삼성전자', state: 'holding', held_qty: 4, avg_entry_krw: '100000', bought_krw: '400000', sold_krw: '0', profit_guard: { steps: [{ trigger_pct: 5, floor_pct: 2, sell_pct: 100 }] }, schedule: sched, orders: [] }
+  // 2. A buy sent whose answer was lost, and one still being sent: the plan still says waiting.
+  const lost = { ...base, plan_id: '72', strategy_name: '예시 돌파', version_no: 2, symbol: '000660', name: 'SK하이닉스', state: 'waiting', held_qty: 0, avg_entry_krw: null, bought_krw: '0', sold_krw: '0', schedule: { ...sched, guard_floor_krw: null }, orders: [entry('unknown')] }
+  const sending = { ...lost, plan_id: '73', symbol: '035420', name: 'NAVER', orders: [entry('sending')] }
+  // 3. A closing stop of 50% on what was held at the close.
+  const closing = { ...guarded, plan_id: '74', symbol: '051910', name: 'LG화학', profit_guard: null, close_stop_sell_pct: 50, held_qty: 5, schedule: { ...sched, guard_floor_krw: null } }
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [], planRows: [], trading: { halted: false, watcher_seen_at: new Date().toISOString(), plans: [guarded, lost, sending, closing], assignments: [],
+    account: { account_id: '7', account_alias: '한투 계좌', broker: 'kis', connection_status: 'connected', orders_supported: true, auto_enabled: true, auto_sell_enabled: false, max_order_krw: '150000', daily_loss_limit_krw: null, stop: null } } })
+  await page.goto('/#/monitor')
+  const table = page.locator('main[data-screen="monitor"]').getByRole('table', { name: '오늘의 매매 계획' })
+  const row = (name: string) => table.getByRole('row').filter({ hasText: name })
+  await expect(row('삼성전자')).toContainText('자동매도 꺼짐, 매도 주문 안 냄')
+  await expect(row('삼성전자')).not.toContainText('모두 매도')
+  await expect(row('SK하이닉스')).toContainText('지금, 매수 접수 확인 중')
+  await expect(row('NAVER')).toContainText('지금, 매수 전송 중')
+  for (const name of ['SK하이닉스', 'NAVER']) await expect(row(name)).not.toContainText('돌파하면 매수')
+  await page.goto('/#/monitor?plan=74')
+  const timeline = page.getByRole('region', { name: '이 계획의 일정' })
+  await expect(timeline).toContainText('목표는 마감 때 보유 수량의 50%(소수점 아래 버림)이고, 마감 뒤에 이미 판 수량은 목표에서 뺍니다.')
+  await expect(timeline).toContainText('실제 주문 수량은 서버가 그때 정하며 0주일 수 있습니다')
+  await expect(timeline).not.toContainText('보유 수량의 50%를 팝니다')
 })
