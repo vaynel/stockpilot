@@ -318,7 +318,7 @@ export function Combos({ params }: { params: URLSearchParams }) {
             전략 이름
             <input name="name" type="text" maxLength={40} value={name} onChange={(e) => (setName(e.target.value), setNameError(''))} aria-invalid={!!nameError || undefined} aria-describedby={nameError ? 'combo-name-error' : undefined} />
           </label>
-          <p className="help">검증 전 상태의 전략으로 등록합니다. 배정하려면 백테스트 화면에서 정식 검증을 통과해야 합니다.</p>
+          <p className="help">미검증 상태의 전략으로 등록합니다. 배정하려면 백테스트 화면에서 정식 검증을 통과해야 합니다.</p>
           {nameError && (
             <p id="combo-name-error" className="field-error" role="alert">
               {nameError}

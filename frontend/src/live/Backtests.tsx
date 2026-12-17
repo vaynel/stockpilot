@@ -154,7 +154,7 @@ export const paramText = (key: string, value: number | string) => (key === 'volu
 export const styleOf = (params: Record<string, number | string>) => (Number(params.hold_days ?? 0) > 0 ? '스윙 ' + Number(params.hold_days) + '일' : '단타')
 export const purposeNames = { research: '연구', formal: '정식 검증' } as const
 export const statusNames = {
-  untested: '검증 전',
+  untested: '미검증',
   passed: '통과',
   failed: '미달',
 } as const
