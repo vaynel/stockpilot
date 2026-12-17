@@ -146,11 +146,16 @@ dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: a
 [aria-labelledby="plans-today"] td.title small { white-space: nowrap; }
 @container (min-width: 521px) {
   [aria-labelledby="plans-today"] .data-table :is(th, td) { padding-inline: 6px; }
+  /* Four prices side by side: the shared 32px gap after a number would push 손절가 and 익절가 out of the card at 1440px. */
+  [aria-labelledby="plans-today"] .data-table :is(td.numeric + td, th.numeric + th) { padding-left: 14px; }
 }
-.plan-strategy-name { display: block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
+/* The long words of a row (stock, strategy, next step) are cut at a fixed width, with the whole text in their title, so the prices after them stay in the card. */
+.plan-strategy-name, .plan-next-step { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-stock-name { display: inline-block; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.plan-strategy-name { max-width: 9rem; }
+.plan-next-step { max-width: 10rem; }
 @container (max-width: 720px) {
   [aria-labelledby="plans-today"] .data-table-wrap.grid .data-table { table-layout: auto; }
-  .plan-strategy-name { max-width: 9rem; }
 }
 .plan-summary > div { display: flex; flex-wrap: wrap; gap: 0 4px; align-items: baseline; }
 .plan-summary dt { font-size: 13px; }
@@ -185,7 +190,8 @@ dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: a
 .assign-list-card .data-table thead th:nth-child(3) { width: 18%; }
 .assign-list-card .data-table thead th:nth-child(4) { width: 112px; }
 .assign-list-card .data-table thead th:nth-child(5) { width: 76px; }
-.assign-list-card .data-table thead th:nth-child(6) { width: 76px; }
+/* 오늘 새 계획 is the longest title of the numbers; its column fits the whole title. */
+.assign-list-card .data-table thead th:nth-child(6) { width: 96px; }
 .assign-list-card .data-table thead th:nth-child(7) { width: 92px; }
 .assign-list-card .data-table thead th:nth-child(8) { width: 92px; }
 @container (max-width: 960px) {
@@ -320,6 +326,12 @@ dialog > .field-error { margin: 12px 0 0 !important; color: #b91c1c; font-weight
 .strategy-hero-actions { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
 .strategy-hero-actions label { display: grid; gap: 4px; font-size: 12px; color: var(--secondary); }
 .strategy-hero-actions select { height: 40px; min-height: 40px; min-width: 200px; }
+.strategy-hero-actions label { min-width: 0; }
+/* A field as wide as its longest choice: the unseen labels share the select's cell, font and side padding. */
+.select-fit { display: inline-grid; max-width: 100%; margin-top: 4px; }
+.select-fit > * { grid-area: 1 / 1; }
+.select-fit > select { width: 100%; margin-top: 0; }
+.select-fit-sizer { display: grid; height: 0; overflow: hidden; visibility: hidden; padding: 0 33px 0 13px; font-size: 14px; color: var(--text); white-space: nowrap; }
 .strategy-hero-actions .button-link { height: 40px; min-height: 40px; }
 @media (max-width: 850px) { .strategy-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; } .strategy-hero-actions { flex-wrap: wrap; } }
 /* An archived strategy: the archive comes first in the detail, on a muted ground, with the button that takes it out on its title row. */

@@ -477,6 +477,10 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
   // This screen does not read those, so it says only what the assignment says.
   const running = data && strategy ? data.assignments.filter((a) => a.enabled && strategy.versions.some((v) => v.version_id === a.version_id)) : []
   const given = data && strategy ? assignedVersions(strategy, data.assignments) : []
+  // The choices of the version field, newest first: number, style, verdict and whether an assignment is on.
+  const versionChoices = strategy
+    ? [...strategy.versions].reverse().map((v) => [v.version_id, 'v' + v.version_no + ' ' + styleOf(v.params) + ' ' + verdictNames[v.status] + (running.some((a) => a.version_id === v.version_id) ? ', 배정 켜짐' : '')] as const)
+    : []
   const earlier = strategy && version ? strategy.versions.filter((v) => v.version_no < version.version_no).at(-1) : undefined
   // The runs of the chosen version, read for it alone. The figure, the basis and the history all read this one list,
   // so they never tell two stories. Until it comes, or when it fails, they say so instead of reading another list.
@@ -701,14 +705,22 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
               <div className="strategy-hero-actions">
                 <label>
                   <span>버전</span>
-                  <select aria-label="버전" value={version.version_id} onChange={(event) => pick(event.target.value)}>
-                    {[...strategy.versions].reverse().map((v) => (
-                      <option key={v.version_id} value={v.version_id}>
-                        v{v.version_no} {styleOf(v.params)} {verdictNames[v.status]}
-                        {running.some((a) => a.version_id === v.version_id) ? ', 배정 켜짐' : ''}
-                      </option>
-                    ))}
-                  </select>
+                  {/* Some browsers size a select by a menu font that is not its own and cut the chosen version.
+                      Every label is laid under it, unseen, in the field's own font, so the field is as wide as the longest one. */}
+                  <span className="select-fit">
+                    <select aria-label="버전" value={version.version_id} onChange={(event) => pick(event.target.value)}>
+                      {versionChoices.map(([id, name]) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="select-fit-sizer" aria-hidden="true">
+                      {versionChoices.map(([id, name]) => (
+                        <span key={id}>{name}</span>
+                      ))}
+                    </span>
+                  </span>
                 </label>
                 <a className="button-link primary" href={'#/backtests?version=' + version.version_id}>
                   이 버전으로 백테스트

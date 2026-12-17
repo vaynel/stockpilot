@@ -440,7 +440,8 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   const [closedEarlier, setClosedEarlier] = useState<string[] | null>(null)
   // 오늘 실현손익 is the dashboard's: every sale of the day in every account, after fees and taxes, so both screens show one number.
   const [day, setDay] = useState<{ pnl: number; sells: number } | null>(null)
-  const from = new Date(Date.parse(today + 'T00:00:00Z') - 92 * 86_400_000).toISOString().slice(0, 10)
+  const recordDays = 92
+  const from = new Date(Date.parse(today + 'T00:00:00Z') - recordDays * 86_400_000).toISOString().slice(0, 10)
   // The record is long, so it is read once and again only when a plan of /trading appears, changes state or drops out,
   // which is when a plan can have closed. It is not read on every refresh of the list.
   const planKey = plans.map((p) => p.plan_id + ':' + p.state).join(',')
@@ -478,6 +479,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
     }
   }
   const accountCount = new Set(plans.map((p) => p.account_id)).size
+  const closedNote = '오늘 종료는 최근 ' + recordDays + '일 안에 만든 계획 가운데 오늘 끝난 계획만 셉니다.'
   return (
     <Frame screen="monitor" title="오늘의 운용" params={params} caption="">
       {error && !state && (
@@ -520,8 +522,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                 </div>
                 <div>
                   <dt>오늘 종료</dt>
-                  <dd title={'계획 기록이 답하는 가장 긴 기간인 ' + dotted(from) + ' 이후에 만든 계획만 셉니다.'}>
-                    {closedToday === null ? <span className="muted">미확인</span> : <strong>{closedToday.toLocaleString('ko-KR')}건</strong>} <small>{dotted(from)} 이후 만든 계획</small>
+                  {/* The period of the count is said once under the table and in the title, so the summary holds only the number. */}
+                  <dd title={closedNote}>
+                    {closedToday === null ? <span className="muted">미확인</span> : <strong>{closedToday.toLocaleString('ko-KR')}건</strong>}
                   </dd>
                 </div>
                 <div className="plan-pnl">
@@ -567,19 +570,19 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                     href,
                     cells: [
                       <>
-                        <a className="text-link" href={href} aria-label={p.name + ' 계획 상세'}>
+                        <a className="text-link plan-stock-name" href={href} aria-label={p.name + ' 계획 상세'} title={p.name}>
                           {p.name}
                         </a>{' '}
                         <small>{p.symbol}</small>
                       </>,
                       <span className="plan-strategy-name" title={strategy}>{strategy}</span>,
                       // A long alias or next step is cut with its whole text in the title; the plan's page shows it in full.
-                      ...(accountCount > 1 ? [<span className="assign-cell-clip" style={{ maxWidth: '7rem' }} title={alias(p.account_id)}>{alias(p.account_id)}</span>] : []),
+                      ...(accountCount > 1 ? [<span className="assign-cell-clip" style={{ maxWidth: '6rem' }} title={alias(p.account_id)}>{alias(p.account_id)}</span>] : []),
                       p.state === 'closed' ? <Badge tone="none">{closeNames[p.close_reason ?? ''] ?? '종료'}</Badge> : <Badge tone={p.state === 'waiting' ? 'none' : 'ok'}>{stateNames[p.state]}</Badge>,
                       // A closed plan no longer watches its shares. Removing a guard closes the plan with the count it had, which is not a holding now.
                       !p.held_qty ? none : p.state === 'closed' ? <span className="muted">종료 때 {p.held_qty}주</span> : p.held_qty + '주',
                       !Number(p.bought_krw) ? none : profit.sum === null ? <span className="muted" title={profit.split}>미확인</span> : <span className={tone(profit.sum)} title={profit.split}>{signedWon(profit.sum)}</span>,
-                      nextStep(p, sellOn(p)) ? <span className="assign-cell-clip" style={{ maxWidth: '13rem' }} title={nextStep(p, sellOn(p))!}>{nextStep(p, sellOn(p))}</span> : none,
+                      nextStep(p, sellOn(p)) ? <span className="plan-next-step" title={nextStep(p, sellOn(p))!}>{nextStep(p, sellOn(p))}</span> : none,
                       p.schedule?.price_krw != null && p.state !== 'closed' ? <span className={stalePrice(p) ? 'muted' : undefined} title={stalePrice(p) ?? undefined}>{price(p.schedule.price_krw)}</span> : none,
                       p.state === 'closed' ? none : price(p.schedule?.entry_price_krw),
                       p.state === 'closed' ? none : price(p.schedule?.stop_price_krw),
@@ -588,7 +591,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                   }
                 })}
               />
-              <p className="help">표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다. 계획을 열면 실현손익과 평가손익이 따로 보입니다.</p>
+              <p className="help">표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다. 계획을 열면 실현손익과 평가손익이 따로 보입니다. {closedNote}</p>
             </>
           ) : (
             <div className="empty-state">

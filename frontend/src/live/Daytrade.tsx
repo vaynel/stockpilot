@@ -597,8 +597,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                   label="기록 모드 필터"
                   views={[
                     { label: '전체', selected: eventModeFilter === 'all', select: () => setEventModeFilter('all') },
-                    // scripts/check-tabs.mjs presses this tab by the name 섀도우. Rename it to 모의 together with that check.
-                    { label: '섀도우', selected: eventModeFilter === 'shadow', select: () => setEventModeFilter('shadow') },
+                    { label: '모의', selected: eventModeFilter === 'shadow', select: () => setEventModeFilter('shadow') },
                     { label: '실전', selected: eventModeFilter === 'live', select: () => setEventModeFilter('live') },
                   ]}
                 />
