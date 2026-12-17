@@ -100,7 +100,7 @@ def sync_account(db: Session, account: Account) -> AccountSnapshot | None:
     if not account.credential:
         return None
     secret = decrypt_json(account.credential.secret_ciphertext)
-    api = brokers.client(account.broker, account.environment)
+    api = brokers.client(account.broker, account.environment, account_id=account.account_id)
 
     if hasattr(api, "use"):
         api.use(secret)
@@ -215,7 +215,12 @@ def store_order(db: Session, account: Account, o, today: date) -> None:
         status = "partially_filled"
     else:
         status = "accepted" if o.order_date == today else "expired"
-    order = db.scalar(select(Order).where(Order.account_id == account.account_id, Order.broker_order_date == o.order_date, Order.broker_order_no == o.order_no))
+    order = db.scalar(select(Order).where(Order.account_id == account.account_id, Order.broker_order_date == o.order_date,
+                                         Order.broker_order_no == o.order_no).with_for_update().execution_options(populate_existing=True))
+    # A delayed poll must not undo a fill or reopen a terminal order from the faster poll.
+    if order and (order.filled_qty > o.filled_qty or
+                  (order.filled_qty == o.filled_qty and order.status in ("filled", "cancelled", "expired") and status == "accepted")):
+        return
     if not order:
         # A program reaches the broker through its REST API. Everything else is the investor in the broker's own apps.
         order = Order(account_id=account.account_id, broker_order_date=o.order_date, broker_order_no=o.order_no, origin="broker", source="auto" if o.channel == "REST API" else "personal")

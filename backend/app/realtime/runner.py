@@ -16,7 +16,6 @@ import logging
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, time as dtime, timedelta
-from decimal import Decimal
 
 import httpx
 import numpy as np
@@ -32,25 +31,23 @@ from ..market import bars
 from ..models import (
     Account,
     DaytradeConfig,
-    DaytradeEvent,
     DaytradeSession,
     Stock,
     Strategy,
     StrategyAssignment,
     StrategyVersion,
-    TradePlan,
     WatchItem,
 )
 from ..security import decrypt_json
 from ..strategy import common as sb
-from ..trading import executor, planner, reasons, sizing
-from ..trading.ticks import floor_price
-from .engine import OrBreakoutEngine, SignalEvent, SymbolBaseline, build_engine
+from ..trading import planner, sizing
+from .dispatch import Dispatcher, reconciled, recover
+from .engine import OrBreakoutEngine, SymbolBaseline, build_engine
 from .kis_ws import MAX_SYMBOLS, KisWebSocketClient
 
 log = logging.getLogger(__name__)
 MARKET_START = dtime(8, 55)
-MARKET_END = dtime(15, 35)
+MARKET_END = dtime(15, 30)
 EOD_FORCE_TIME = dtime(15, 20)
 FLUSH_INTERVAL = 2.0
 POLL_INTERVAL = 5.0
@@ -144,134 +141,6 @@ def _save_session(
         row.active_mode = active_mode
         row.last_error = last_error
         row.watchlist_state = watchlist_state
-        db.commit()
-
-
-def _record_and_dispatch(
-    config: DaytradeConfig,
-    spec: ActiveAssignmentSpec,
-    engine: OrBreakoutEngine,
-    ev: SignalEvent,
-    trade_date: date,
-    latency_ms: int,
-) -> None:
-    mode = config.mode
-    slip_bps = None
-    if ev.trigger_price > 0 and ev.quoted_price > 0:
-        direction = 1.0 if ev.kind == "entry" else -1.0
-        slip_bps = round(direction * (ev.quoted_price - ev.trigger_price) / ev.trigger_price * 10000.0, 2)
-
-    fill_px = ev.quoted_price if ev.kind in ("entry", "exit") else None
-    event_kind = ev.kind
-    event_reason = ev.reason
-    event_qty = ev.qty
-    with session_factory()() as db:
-        if mode == "live" and ev.kind in ("entry", "exit"):
-            st = engine.states.get(ev.symbol)
-            if ev.kind == "entry":
-                ver = db.get(StrategyVersion, spec.version_id)
-                strat = db.get(Strategy, ver.strategy_id) if ver else None
-                if not ver or ver.status != "passed" or not strat or strat.archived_at is not None:
-                    if st:
-                        st.state = "skipped"
-                        st.skip_reason = "version_not_passed"
-                        st.qty = 0
-                        st.entry_price = None
-                        st.stop_price = None
-                        st.trail_price = None
-                        st.plan_id = None
-                    event_kind = "skip"
-                    event_reason = "version_not_passed"
-                    event_qty = 0
-                    fill_px = None
-                else:
-                    plan = TradePlan(
-                        account_id=spec.account_id,
-                        assignment_id=spec.assignment_id,
-                        version_id=spec.version_id,
-                        trade_date=trade_date,
-                        symbol=ev.symbol,
-                        name=ev.name,
-                        budget_krw=Decimal(str(round(spec.budget_krw / max(1, spec.max_positions)))),
-                        stop_pct=Decimal(str(round(ev.stop_pct, 3))),
-                        trail_pct=Decimal(str(round(ev.trail_pct, 3))),
-                        exit_time=str(spec.params.get("exit_time", "15:20")),
-                        hold_days=0,
-                        line_price_krw=Decimal(str(ev.trigger_price)),
-                        chase_limit_krw=Decimal(str(floor_price(ev.trigger_price * (1.0 + engine.chase_pct / 100.0)))),
-                    )
-                    db.add(plan)
-                    db.flush()
-                    if st:
-                        st.plan_id = plan.plan_id
-                    limit_px = floor_price(min(ev.trigger_price * (1.0 + engine.chase_pct / 100.0), ev.quoted_price * 1.003))
-                    intent = executor.new_intent(db, plan, "entry", ev.qty, limit_px, expected_price=ev.quoted_price,
-                                                 why=reasons.for_entry(db, plan, ev.reason, line=ev.trigger_price))
-                    db.commit()
-                    if intent:
-                        executor.send(db, intent.intent_id)
-                        db.expire_all()
-                        checked = db.get(type(intent), intent.intent_id)
-                        if checked and checked.status not in ("accepted", "done", "sending", "unknown"):
-                            # Order was held or rejected by executor.gate/broker: free the in-memory slot cleanly.
-                            if st:
-                                st.state = "skipped"
-                                st.skip_reason = checked.hold_reason or checked.status
-                                st.qty = 0
-                                st.entry_price = None
-                                st.stop_price = None
-                                st.trail_price = None
-                                st.plan_id = None
-                            event_kind = "skip"
-                            event_reason = checked.hold_reason or checked.status
-                            event_qty = 0
-                            fill_px = None
-                    else:
-                        if st:
-                            st.state = "skipped"
-                            st.skip_reason = "duplicate_plan"
-                            st.qty = 0
-                            st.entry_price = None
-                            st.plan_id = None
-                        event_kind = "skip"
-                        event_reason = "duplicate_plan"
-                        event_qty = 0
-                        fill_px = None
-            elif ev.kind == "exit" and st and st.plan_id:
-                plan = db.get(TradePlan, st.plan_id)
-                if plan and (plan.state == "entering" or plan.held_qty == 0):
-                    acct = db.get(Account, spec.account_id)
-                    if acct:
-                        executor.settle(db, acct, sending=False)
-                        db.refresh(plan)
-                if plan and plan.state == "holding" and plan.held_qty > 0:
-                    sell_px = floor_price(ev.quoted_price * 0.995)
-                    intent = executor.new_intent(db, plan, "exit", plan.held_qty, sell_px, reason=ev.reason, expected_price=ev.quoted_price,
-                                                 why=reasons.for_exit(db, plan, ev.reason, level=ev.trigger_price))
-                    db.commit()
-                    if intent:
-                        executor.send(db, intent.intent_id)
-                        event_qty = plan.held_qty
-
-        db.add(
-            DaytradeEvent(
-                config_id=config.config_id,
-                trade_date=trade_date,
-                symbol=ev.symbol,
-                name=ev.name,
-                mode=mode,
-                event_type=event_kind,
-                reason=event_reason,
-                trigger_price_krw=Decimal(str(ev.trigger_price)),
-                quoted_price_krw=Decimal(str(ev.quoted_price)),
-                fill_price_krw=Decimal(str(fill_px)) if fill_px is not None else None,
-                slippage_bps=Decimal(str(slip_bps)) if slip_bps is not None else None,
-                qty=event_qty,
-                pnl_krw=Decimal(str(ev.pnl_krw)) if ev.pnl_krw is not None and event_kind == "exit" else None,
-                return_pct=Decimal(str(ev.return_pct)) if ev.return_pct is not None and event_kind == "exit" else None,
-                latency_ms=latency_ms,
-            )
-        )
         db.commit()
 
 
@@ -383,6 +252,88 @@ def _combined_snapshot(pairs: list[tuple[ActiveAssignmentSpec, OrBreakoutEngine]
     return out
 
 
+def _signature(cfg, specs, day):
+    return (day, cfg.config_id, cfg.mode, cfg.enabled, cfg.updated_at,
+            tuple((s.assignment_id, s.account_id, s.version_id, s.budget_krw, s.max_positions, tuple(s.symbols)) for s in specs))
+
+
+async def _stream(client, cfg, engines, today, subscribed, sig, blocked=()):
+    dispatch = Dispatcher(blocked)
+    stop = asyncio.Event()
+
+    async def due(interval):
+        try:
+            await asyncio.wait_for(stop.wait(), interval)
+            return False
+        except asyncio.TimeoutError:
+            return not stop.is_set()
+
+    by_symbol = {}
+    for spec, engine in engines:
+        for symbol in engine.states:
+            by_symbol.setdefault(symbol, []).append((spec, engine))
+    tick_count = 0
+    last_tick = None
+
+    async def receive():
+        nonlocal tick_count, last_tick
+        async for tick in client.ticks():
+            tick_count += 1
+            last_tick = now()
+            local = last_tick.astimezone(KST)
+            if local.date() != today or local.time() >= MARKET_END:
+                return
+            at = local.strftime("%H:%M:%S")
+            for spec, engine in by_symbol.get(tick.symbol, ()):
+                for ev in engine.on_tick(tick, at):
+                    dispatch.submit(cfg, spec, engine, ev, today, tick.recv_monotonic)
+            if local.time() >= EOD_FORCE_TIME:
+                for spec, engine in engines:
+                    for ev in engine.force_eod_exits(at):
+                        dispatch.submit(cfg, spec, engine, ev, today, tick.recv_monotonic)
+            if tick_count % 32 == 0:
+                await asyncio.sleep(0)
+
+    async def monitor():
+        while await due(POLL_INTERVAL):
+            fresh, _, specs = await asyncio.to_thread(_load_active_setup)
+            local = now().astimezone(KST)
+            if not fresh or local.time() >= MARKET_END or _signature(fresh, specs, local.date()) != sig:
+                return
+            for account_id in list(dispatch.blocked):
+                if await asyncio.to_thread(reconciled, account_id, today):
+                    dispatch.blocked.discard(account_id)
+
+    async def snapshots():
+        while await due(FLUSH_INTERVAL):
+            local = now().astimezone(KST)
+            if local.date() == today and EOD_FORCE_TIME <= local.time() < MARKET_END:
+                received = time.monotonic()
+                for spec, engine in engines:
+                    for ev in engine.force_eod_exits(local.strftime("%H:%M:%S")):
+                        dispatch.submit(cfg, spec, engine, ev, today, received)
+            await asyncio.to_thread(_save_session, cfg.config_id, status="connected", ws_connected=True,
+                                    subscribed_count=len(subscribed), tick_count=tick_count, last_tick_at=last_tick,
+                                    active_mode=cfg.mode, last_error=None, watchlist_state=_combined_snapshot(engines))
+
+    async def fills():
+        while await due(FLUSH_INTERVAL):
+            await dispatch.refresh(engines, today)
+
+    tasks = [asyncio.create_task(fn()) for fn in (receive, monitor, snapshots)]
+    if cfg.mode == "live":
+        tasks.append(asyncio.create_task(fills()))
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
+    finally:
+        stop.set()
+        tasks[0].cancel()
+        await dispatch.close()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def run_forever() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     log.info("stockpilot-daytrader starting (multi-strategy)")
@@ -398,13 +349,7 @@ async def run_forever() -> None:
             await asyncio.sleep(POLL_INTERVAL)
             continue
 
-        sig = (
-            today,
-            tuple(
-                (s.assignment_id, s.version_id, s.budget_krw, s.max_positions, tuple(s.symbols))
-                for s in specs
-            ),
-        )
+        sig = _signature(cfg, specs, today)
         if sig != cached_sig:
             new_engines: list[tuple[ActiveAssignmentSpec, OrBreakoutEngine]] = []
             with session_factory()() as db:
@@ -425,7 +370,7 @@ async def run_forever() -> None:
             cached_sig = sig
 
         all_symbols = sorted({sym for sp, _ in engines for sym in sp.symbols})[:MAX_SYMBOLS]
-        in_hours = MARKET_START <= local.time() <= MARKET_END
+        in_hours = MARKET_START <= local.time() < MARKET_END
         with session_factory()() as db:
             is_open = planner.market_open(db, today) if in_hours else False
 
@@ -463,8 +408,6 @@ async def run_forever() -> None:
         client = KisWebSocketClient(creds["app_key"], creds["app_secret"], account.environment)
         tick_count = 0
         last_tick_at: datetime | None = None
-        last_flush = time.monotonic()
-        last_cfg_check = time.monotonic()
 
         try:
             _save_session(
@@ -478,6 +421,7 @@ async def run_forever() -> None:
                 last_error=None,
                 watchlist_state=_combined_snapshot(engines),
             )
+            blocked = await asyncio.to_thread(recover, engines, today) if cfg.mode == "live" else set()
             await client.connect()
             subscribed = await client.subscribe(all_symbols)
             backoff = 2.0
@@ -493,55 +437,9 @@ async def run_forever() -> None:
                 watchlist_state=_combined_snapshot(engines),
             )
 
-            async for tick in client.ticks():
-                tick_count += 1
-                ts_now = now()
-                last_tick_at = ts_now
-                local_now = ts_now.astimezone(KST)
-                at_text = local_now.strftime("%H:%M:%S")
-                for sp, eng in engines:
-                    if tick.symbol not in eng.states:
-                        continue
-                    for ev in eng.on_tick(tick, at_text):
-                        lat_ms = int((time.monotonic() - tick.recv_monotonic) * 1000)
-                        _record_and_dispatch(cfg, sp, eng, ev, today, lat_ms)
-
-                if local_now.time() >= EOD_FORCE_TIME:
-                    for sp, eng in engines:
-                        for ev in eng.force_eod_exits(at_text):
-                            _record_and_dispatch(cfg, sp, eng, ev, today, 0)
-
-                mono = time.monotonic()
-                if mono - last_flush >= FLUSH_INTERVAL:
-                    _save_session(
-                        cfg.config_id,
-                        status="connected",
-                        ws_connected=True,
-                        subscribed_count=len(subscribed),
-                        tick_count=tick_count,
-                        last_tick_at=last_tick_at,
-                        active_mode=cfg.mode,
-                        last_error=None,
-                        watchlist_state=_combined_snapshot(engines),
-                    )
-                    last_flush = mono
-
-                if mono - last_cfg_check >= POLL_INTERVAL:
-                    last_cfg_check = mono
-                    fresh_cfg, _, fresh_specs = _load_active_setup()
-                    fresh_sig = (
-                        today,
-                        tuple(
-                            (s.assignment_id, s.version_id, s.budget_krw, s.max_positions, tuple(s.symbols))
-                            for s in fresh_specs
-                        ),
-                    )
-                    if not fresh_cfg or not fresh_cfg.enabled or local_now.time() > MARKET_END or fresh_sig != cached_sig:
-                        break
-                    cfg = fresh_cfg
-
+            await _stream(client, cfg, engines, today, subscribed, sig, blocked)
         except Exception as exc:  # noqa: BLE001
-            log.warning("KIS WebSocket loop interrupted: %s", exc)
+            log.warning("KIS WebSocket loop interrupted: %s", type(exc).__name__)
             _save_session(
                 cfg.config_id,
                 status="reconnecting",
@@ -550,7 +448,7 @@ async def run_forever() -> None:
                 tick_count=tick_count,
                 last_tick_at=last_tick_at,
                 active_mode=cfg.mode,
-                last_error=f"{type(exc).__name__}: {exc}"[:240],
+                last_error=type(exc).__name__,
                 watchlist_state=_combined_snapshot(engines),
             )
             await asyncio.sleep(backoff)

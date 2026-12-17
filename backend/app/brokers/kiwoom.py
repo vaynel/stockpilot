@@ -10,6 +10,7 @@ from datetime import date, datetime
 import httpx
 
 from ..config import settings
+from . import latency, pacing
 from .base import BrokerCashFlow, KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, OrderReceipt, Position, StockInfo, Token, digits, number
 
 HOSTS = {"real": "https://api.kiwoom.com", "paper": "https://mockapi.kiwoom.com"}
@@ -21,7 +22,8 @@ class Kiwoom:
 
     def __init__(self, environment: str, transport: httpx.BaseTransport | None = None):
         self.http = httpx.Client(base_url=HOSTS[environment], timeout=TIMEOUT, transport=transport)
-        self.last_call = 0.0
+        self.environment = environment
+        self.before_order = None
 
     # Kiwoom allows five queries a second per token. Calls are spaced out, and a refused call waits and tries again.
     PAUSE = 0.25
@@ -29,15 +31,12 @@ class Kiwoom:
 
     def _post(self, path: str, body: dict, headers: dict | None = None) -> httpx.Response:
         for attempt in range(self.RETRIES):
-            wait = self.PAUSE - (time.monotonic() - self.last_call)
-            if wait > 0:
-                time.sleep(wait)
+            scope = (headers or {}).get("authorization", "auth")
+            pacing.wait_turn(f"kiwoom:{self.environment}:{scope}", self.PAUSE)
             try:
                 response = self.http.post(path, json=body, headers={"content-type": "application/json;charset=UTF-8", **(headers or {})})
             except httpx.HTTPError as error:
                 raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
-            finally:
-                self.last_call = time.monotonic()
             if response.status_code != 429 or attempt == self.RETRIES - 1:
                 break
             time.sleep(self.PAUSE * 4 * (attempt + 1))
@@ -178,18 +177,18 @@ class Kiwoom:
             raise BrokerError("kiwoom_orders_disabled", "KIWOOM_ORDERS_ENABLED is off")
         headers = {"content-type": "application/json;charset=UTF-8", "authorization": "Bearer " + token, "api-id": api_id, "cont-yn": "N", "next-key": ""}
         for attempt in range(self.RETRIES):
-            wait = self.PAUSE - (time.monotonic() - self.last_call)
-            if wait > 0:
-                time.sleep(wait)
+            if attempt and self.before_order:
+                self.before_order()
+            waited = pacing.wait_turn(f"kiwoom:{self.environment}:{headers['authorization']}", self.PAUSE, self.before_order)
             try:
+                latency.request(waited)
                 response = self.http.post("/api/dostk/ordr", json=body, headers=headers)
+                latency.response()
             except (httpx.ConnectError, httpx.ConnectTimeout) as error:
                 raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
             except httpx.HTTPError as error:
                 # The request left. Whether the order exists is not known until the broker's order list is read.
                 raise BrokerError("order_unknown", type(error).__name__) from None
-            finally:
-                self.last_call = time.monotonic()
             # 429: refused for the number of calls a second, before the order desk. It may be tried again.
             if response.status_code != 429 or attempt == self.RETRIES - 1:
                 break

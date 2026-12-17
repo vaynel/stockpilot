@@ -1,0 +1,76 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>StockPilot 매수와 매도 주문의 지연 구간</title>
+<style>body{font:16px/1.7 "Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",sans-serif;background:#f8fafc;color:#142d4e;margin:0;word-break:keep-all}main{max-width:1280px;margin:24px auto}section{overflow-x:auto;border:1px solid #cfdded}svg{display:block;width:100%;min-width:1200px}h1,h2,p{margin:12px 20px}h1{font-size:24px}h2{font-size:18px;margin-top:24px}.tip{display:none}@media(max-width:1200px){.tip{display:block}}@media print{svg{min-width:0}.tip{display:none}}</style>
+<main><h1>StockPilot 실시간 주문 경로 설계안</h1><p class="tip">그림을 좌우로 움직여 전송까지의 단계를 확인하세요.</p><section aria-label="현재와 제안한 주문 경로" tabindex="0"><svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stockpilot-order-latency-title stockpilot-order-latency-desc">
+<title id="stockpilot-order-latency-title">매수와 매도 신호가 증권사로 나가기까지</title>
+<desc id="stockpilot-order-latency-desc">한국투자증권 주문 경로에서 시세 수신과 주문 실행을 분리하고, 매번 고정된 대기 대신 허용된 다음 호출 시각까지 기다리는 설계입니다.</desc>
+<defs><marker id="m1" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="m1-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#142D4E"/></marker>
+          <marker id="m1-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1D4ED8"/></marker><marker id="m1-open" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polyline points="0,0 7,3.5 0,7" fill="none" stroke="#475569" stroke-width="1.1"/></marker></defs>
+<rect  x="0" y="0" width="1280" height="720" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="36" y="38" font-size="14" font-weight="700" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">STOCKPILOT   /   EXECUTION   /   ORDER LATENCY</text>
+<text x="1244" y="38" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">01   /   01</text>
+<text x="36" y="82" font-size="29" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수와 매도 신호가 증권사로 나가기까지</text>
+<line x1="36" y1="102" x2="1244" y2="102" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="142" font-size="18" font-weight="700" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">현재</text>
+<text x="128" y="142" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">한국투자증권 실전 설정을 사용한 예시입니다. 네 단계가 같은 시세 수신 루프에서 순서대로 실행됩니다.</text>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 308 232 h 40" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 620 232 h 40" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 932 232 h 40" marker-end="url(#m1)"/>
+<rect  x="36" y="168" width="272" height="132" rx="8" fill="#FFFFFF" stroke="#A7B7CB" stroke-width="1.2"/>
+<text x="54" y="193" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">WebSocket  /  on_tick()</text>
+<text x="54" y="223" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">메모리에서 신호 계산</text>
+<text x="54" y="251" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">시세를 읽고 진입과 청산 판단</text>
+<text x="54" y="274" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">여기까지가 기존 latency_ms</text>
+<rect  x="348" y="168" width="272" height="132" rx="8" fill="#FFFFFF" stroke="#A7B7CB" stroke-width="1.2"/>
+<text x="366" y="193" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">runner.py  /  executor.py</text>
+<text x="366" y="223" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계획과 주문 의도 저장</text>
+<text x="366" y="251" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수 시 계획을 만들고 저장</text>
+<text x="366" y="274" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매도 수량이 불명확하면 정산</text>
+<rect  x="660" y="168" width="272" height="132" rx="8" fill="#FFFFFF" stroke="#A7B7CB" stroke-width="1.2"/>
+<text x="678" y="193" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">gate()  /  sending</text>
+<text x="678" y="223" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌 잠금과 전송 검사</text>
+<text x="678" y="251" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">최신 한도와 보유 수량을 확인</text>
+<text x="678" y="274" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전송 상태를 DB에 커밋</text>
+<rect  x="972" y="168" width="272" height="132" rx="8" fill="#FFF7F3" stroke="#DEAA93" stroke-width="1.2"/>
+<text x="990" y="193" font-size="13" font-weight="600" fill="#A63421" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">KIS  /  _order_call()</text>
+<text x="990" y="223" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">350ms 대기 후 요청</text>
+<text x="990" y="251" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전송 시도마다 고정 대기</text>
+<text x="990" y="274" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">응답까지 다음 틱 처리가 지연</text>
+<line x1="36" y1="332" x2="1244" y2="332" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="370" font-size="18" font-weight="700" fill="#1D4ED8" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">제안</text>
+<text x="128" y="370" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">시세 수신 루프는 계속 돌고 주문 처리는 계좌별로 순서를 지킵니다.</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 308 460 h 40" marker-end="url(#m1-link)"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 620 460 h 40" marker-end="url(#m1-link)"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 932 460 h 40" marker-end="url(#m1-link)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 1108 528 V 594 Q 1108 602 1100 602 H 488 Q 480 602 480 594 V 528" marker-end="url(#m1)" stroke-dasharray="6 5"/>
+<rect  x="568.0" y="572" width="440" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="788" y="588" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수와 체결을 구분해 주문 상태와 매도 가능 수량 갱신</text>
+<rect  x="36" y="396" width="272" height="132" rx="8" fill="#142D4E" stroke="#142D4E" stroke-width="1.2"/>
+<text x="54" y="421" font-size="13" font-weight="600" fill="#A9CFFF" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">IN MEMORY  /  market data</text>
+<text x="54" y="451" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">메모리에서 즉시 판단</text>
+<text x="54" y="479" font-size="15" font-weight="500" fill="#E1ECFB" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">종목별 시세와 지표를 갱신</text>
+<text x="54" y="502" font-size="15" font-weight="500" fill="#E1ECFB" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 응답을 기다리지 않음</text>
+<rect  x="348" y="396" width="272" height="132" rx="8" fill="#EFF6FF" stroke="#92B1EC" stroke-width="1.2"/>
+<text x="366" y="421" font-size="13" font-weight="600" fill="#1D4ED8" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">IN MEMORY  /  account</text>
+<text x="366" y="451" font-size="20" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌별 주문 처리</text>
+<text x="366" y="479" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">청산을 우선하고 중복을 차단</text>
+<text x="366" y="502" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">호출 가능 시각까지 필요한 대기</text>
+<rect  x="660" y="396" width="272" height="132" rx="8" fill="#EFF6FF" stroke="#92B1EC" stroke-width="1.2"/>
+<text x="678" y="421" font-size="13" font-weight="600" fill="#1D4ED8" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">PostgreSQL  /  executor</text>
+<text x="678" y="451" font-size="20" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전송 직전 최종 확인</text>
+<text x="678" y="479" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">중지, 한도, 수량과 유효성 확인</text>
+<text x="678" y="502" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 의도와 전송 상태 보존</text>
+<rect  x="972" y="396" width="272" height="132" rx="8" fill="#EFF6FF" stroke="#92B1EC" stroke-width="1.2"/>
+<text x="990" y="421" font-size="13" font-weight="600" fill="#1D4ED8" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">Broker  /  HTTP</text>
+<text x="990" y="451" font-size="20" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">재사용한 연결로 전송</text>
+<text x="990" y="479" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">허용된 시점에 주문을 요청</text>
+<text x="990" y="502" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수 불명은 재전송 없이 대조</text>
+<text x="36" y="643" font-size="15" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">측정 기준</text>
+<text x="144" y="643" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">시세 수신부터 HTTP 요청 시작까지를 측정하고 증권사 응답과 체결 시각은 따로 기록합니다.</text>
+<line x1="36" y1="664" x2="1244" y2="664" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="696" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실선은 주문 처리 순서, 점선은 상태 갱신입니다.</text>
+<text x="1244" y="696" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">연구 작업을 처리하는 Redis는 실전 주문 경로에 넣지 않습니다.</text>
+</svg></section>
+<h2>현재 코드에서 확인한 대기</h2><p>한국투자증권 실전 설정의 주문 함수에 외부 통신을 막은 가짜 전송 계층을 연결했습니다. 함수 진입부터 요청이 도착하기까지 각각 5회 측정한 중앙값은 매수 351.1ms, 매도 351.4ms입니다. 앞단의 DB 처리, 실제 통신, 접수와 체결은 측정에 포함하지 않았습니다.</p>
+<h2>매수와 매도의 차이</h2><p>매수는 주문 가능 금액에서 이미 예약한 금액을 뺍니다. 매도는 확인한 보유분에서 미완료 매도 수량을 빼고 증권사의 매도 가능 수량과 비교합니다. 수량이 불확실하면 청산 요청을 보존하고 대조가 끝난 뒤 다시 판단합니다.</p>
+<h2>적용 전 확인</h2><p>실제 호출 한도를 확인하고 같은 한도를 쓰는 프로세스의 요청을 함께 계산합니다. 새로운 대기 방식은 여유가 확인된 경우에만 적용합니다. 현재 시세 수신, 계좌별 잠금과 증권사 처리 시간은 별도로 측정해야 합니다.</p></main></html>

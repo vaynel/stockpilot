@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import brokers, notify, sync
 from ..auth import now
 from ..backtest import service as bt_service
-from ..brokers import BrokerError
+from ..brokers import BrokerError, latency
 from ..brokers.base import KST
 from ..models import Account, AccountStop, AccountTradingSetting, DaytradeConfig, Fill, Order, OrderIntent, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, TradePlanEvent, TradingControl
 from ..security import decrypt_json
@@ -48,7 +48,7 @@ log = logging.getLogger(__name__)
 
 def control(db: Session) -> TradingControl:
     """The one row of the switch. A database without it gets one that is halted."""
-    row = db.get(TradingControl, 1)
+    row = db.get(TradingControl, 1, populate_existing=True)
     if not row:
         row = TradingControl(control_id=1, halted=True, reason="initial state")
         db.add(row)
@@ -144,11 +144,10 @@ def day_pnl(db: Session, account_id: int) -> Decimal:
     return total
 
 
-def _is_ws_daytrade(db: Session, version_id: int) -> bool:
-    ver = db.get(StrategyVersion, version_id)
-    strat = db.get(Strategy, ver.strategy_id) if ver else None
-    mod = bt_service.STRATEGIES.get(strat.key) if strat else None
-    return bool(mod and getattr(mod, "EXECUTION_MODE", "") == "ws_daytrade")
+def _strategy(db: Session, version_id: int):
+    return db.execute(select(Strategy.key, Strategy.archived_at, StrategyVersion.status)
+                      .join(StrategyVersion, StrategyVersion.strategy_id == Strategy.strategy_id)
+                      .where(StrategyVersion.version_id == version_id)).first()
 
 
 def _limit_check(db: Session, plan: TradePlan, amount: Decimal, *, where, max_positions: int, budget_krw: Decimal) -> tuple[str, str] | None:
@@ -183,17 +182,32 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
             return "close", "entry_expired"
         if plan.version_id and intent.created_at < now() - ENTRY_LIFE:
             return "drop", "entry_expired"
+        version_id = plan.version_id
         if plan.assignment_id:
-            if not db.get(StrategyAssignment, plan.assignment_id, populate_existing=True).enabled:
+            assignment = db.get(StrategyAssignment, plan.assignment_id, populate_existing=True, with_for_update=True)
+            if (not assignment or not assignment.enabled or assignment.account_id != account.account_id
+                    or (version_id is not None and assignment.version_id != version_id)):
                 return "drop", "assignment_off"
-        elif plan.version_id:
-            cfg = db.scalar(select(DaytradeConfig).where(DaytradeConfig.user_id == account.user_id).limit(1))
-            if cfg and cfg.account_id == account.account_id and cfg.version_id == plan.version_id:
-                if not cfg.enabled or cfg.mode != "live":
+            version_id = assignment.version_id
+        strategy = _strategy(db, version_id) if version_id else None
+        module = bt_service.STRATEGIES.get(strategy.key) if strategy else None
+        if plan.version_id and plan.assignment_id and (not strategy or not bt_service.STRATEGIES.has(strategy.key)):
+            return "drop", "version_not_passed"
+        if getattr(module, "EXECUTION_MODE", "") == "ws_daytrade":
+            if strategy.status != "passed" or strategy.archived_at is not None:
+                return "drop", "version_not_passed"
+            cfg = db.scalar(select(DaytradeConfig).where(DaytradeConfig.user_id == account.user_id).with_for_update()
+                            .execution_options(populate_existing=True))
+            # A stop followed by a restart must not revive an intent from the previous configuration.
+            if not cfg or not cfg.enabled or cfg.mode != "live" or cfg.updated_at > plan.created_at:
+                return "drop", "assignment_off"
+            if db.scalar(select(OrderIntent.intent_id).where(OrderIntent.plan_id == plan.plan_id,
+                         OrderIntent.purpose == "exit", OrderIntent.status.in_(LIVE)).limit(1)):
+                return "close", "entry_withdrawn"
+            if not plan.assignment_id:
+                if cfg.account_id != account.account_id or cfg.version_id != plan.version_id:
                     return "drop", "assignment_off"
                 daytrade_cfg = cfg
-            elif _is_ws_daytrade(db, plan.version_id):
-                return "drop", "assignment_off"
     if intent.reason == close_stop.REASON:
         verdict = close_stop.send_check(db, plan, intent, now())
         if verdict:
@@ -229,7 +243,7 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
         if amount > sizing.max_order(db, setting):
             return "hold", "over_max_order"
         snapshot = sync.latest_snapshot(db, account.account_id)
-        if not snapshot or snapshot.buying_power_krw is None or snapshot.buying_power_krw - _reserved(db, account, snapshot.as_of) < amount:
+        if not snapshot or snapshot.buying_power_krw is None or snapshot.buying_power_krw - _reserved(db, account, snapshot.as_of, intent.intent_id) < amount:
             return "hold", "no_buying_power"
         if plan.assignment_id:
             assignment = db.get(StrategyAssignment, plan.assignment_id)
@@ -271,7 +285,7 @@ def gate(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) ->
 
 def _api(db: Session, account: Account, fresh: bool = False):
     secret = decrypt_json(account.credential.secret_ciphertext)
-    api = brokers.client(account.broker, account.environment)
+    api = brokers.client(account.broker, account.environment, account_id=account.account_id)
     if hasattr(api, "use"):
         api.use(secret)
     return api, sync._token(db, account, secret, api, fresh)
@@ -282,26 +296,44 @@ def _lock(db: Session, account_id: int) -> None:
     db.execute(select(func.pg_advisory_xact_lock(LOCK_SPACE, int(account_id))))
 
 
-def _reserved(db: Session, account: Account, as_of: datetime) -> Decimal:
+def _reserved(db: Session, account: Account, as_of: datetime, exclude: int | None = None) -> Decimal:
     """Money promised to buys the last balance does not know of yet: in doubt, on their way, or taken after it was read."""
     return db.scalar(select(func.coalesce(func.sum(OrderIntent.limit_price_krw * (OrderIntent.qty - OrderIntent.applied_qty)), 0)).where(
-        OrderIntent.account_id == account.account_id, OrderIntent.purpose == "entry",
+        OrderIntent.account_id == account.account_id, OrderIntent.purpose == "entry", OrderIntent.intent_id != exclude,
         or_(OrderIntent.status.in_(("sending", "unknown")), (OrderIntent.status == "accepted") & (OrderIntent.sent_at >= as_of))))
 
 
 def send(db: Session, intent_id: int) -> str:
     """Tries to send one intent. Returns its status afterwards. Safe to call again: only `created` and `held` are tried."""
+    with latency.timing() as trace:
+        trace.mark("dispatch")
+        result = _send(db, intent_id, trace)
+        trace.mark("finished")
+        log.info("order_latency intent=%s broker=%s side=%s status=%s ms=%s",
+                 intent_id, trace.broker, trace.side, result, trace.stages)
+        return result
+
+
+class _StoppedBeforePost(Exception):
+    """The original request has not been sent and the freshly loaded gate now blocks it."""
+
+
+def _send(db: Session, intent_id: int, trace: latency.Trace) -> str:
     account_id = db.scalar(select(OrderIntent.account_id).where(OrderIntent.intent_id == intent_id))
     if account_id is not None:
+        trace.mark("lock_start")
         _lock(db, account_id)
+        trace.mark("locked")
     intent = db.scalar(select(OrderIntent).where(OrderIntent.intent_id == intent_id).with_for_update().execution_options(populate_existing=True))
     if not intent or intent.status not in UNSENT:
         db.commit()
         return intent.status if intent else "missing"
     plan = db.get(TradePlan, intent.plan_id, populate_existing=True)
     account = db.get(Account, intent.account_id, populate_existing=True, with_for_update=True)
-    verdict = gate(db, intent, plan, account)
-    if verdict:
+    trace.broker, trace.side = account.broker, intent.side
+
+    def stop(verdict):
+        intent.sent_at = None
         action, reason = verdict
         if intent.hold_reason != reason:
             event(db, plan, "order_held", purpose=intent.purpose, reason=reason)
@@ -311,20 +343,57 @@ def send(db: Session, intent_id: int) -> str:
             plan.close_stop = {**plan.close_stop, "pending": True}
         if action == "close":
             close(db, plan, "refused")
+        elif action == "drop" and intent.purpose == "entry" and plan.state == "waiting" and plan.version_id:
+            strategy = _strategy(db, plan.version_id)
+            if strategy and getattr(bt_service.STRATEGIES.get(strategy.key), "EXECUTION_MODE", "") == "ws_daytrade":
+                close(db, plan, "expired")
         db.commit()
         return intent.status
+
+    verdict = gate(db, intent, plan, account)
+    if verdict:
+        return stop(verdict)
     intent.status, intent.hold_reason, intent.sent_at = "sending", None, now()
     db.commit()
+    trace.mark("sending_committed")
+    sent_qty = intent.qty
+
+    def recheck():
+        # Only called before a request leaves, after pacing, token renewal or a definite refusal.
+        # No SQL lock is held across a sleep or a network request.
+        _lock(db, account_id)
+        db.refresh(intent, with_for_update=True)
+        if intent.status != "sending":
+            db.commit()
+            raise _StoppedBeforePost
+        db.refresh(plan)
+        db.refresh(account, with_for_update=True)
+        verdict = gate(db, intent, plan, account)
+        if not verdict and intent.qty != sent_qty:
+            # The broker payload already contains the old quantity.
+            verdict = "hold", "quantity_changed"
+        if verdict:
+            stop(verdict)
+            raise _StoppedBeforePost
+        db.commit()
+
     try:
         try:
             api, token = _api(db, account)
+            api.before_order = recheck
+            if db.new or db.dirty:
+                recheck()
             receipt = api.place_order(token, intent.symbol, intent.side, intent.qty, int(intent.limit_price_krw))
         except BrokerError as error:
             if error.code != "broker_auth_failed":
                 raise
             # The saved token was refused before the order desk saw anything. One new token, then give up.
             api, token = _api(db, account, fresh=True)
+            api.before_order = recheck
+            recheck()
             receipt = api.place_order(token, intent.symbol, intent.side, intent.qty, int(intent.limit_price_krw))
+    except _StoppedBeforePost:
+        return intent.status
     except BrokerError as error:
         if error.code in ("order_unknown", "order_rejected"):
             # The request reached the order desk, or may have. A call that never left is not told as sent.
@@ -348,6 +417,7 @@ def send(db: Session, intent_id: int) -> str:
                 account.connection_status = "check_failed"
         db.commit()
         return intent.status
+    trace.mark("accepted")
     _accept(db, intent, plan, account, receipt.order_no, receipt.ref, today())
     db.commit()
     return intent.status
@@ -423,11 +493,13 @@ def reconcile(db: Session, account: Account) -> None:
     db.commit()
 
 
-def apply_fills(db: Session, account: Account) -> None:
+def apply_fills(db: Session, account: Account, *, plans: set[int] | None = None) -> None:
     """Brings the plans of an account in step with the orders table, which the balance sync keeps current."""
     # Two processes read the same fills. The rows are locked and read afresh, so one fill is counted once.
-    for intent in db.scalars(select(OrderIntent).where(OrderIntent.account_id == account.account_id, OrderIntent.status == "accepted").order_by(OrderIntent.intent_id)
-                             .with_for_update().execution_options(populate_existing=True)).all():
+    active = select(OrderIntent).where(OrderIntent.account_id == account.account_id, OrderIntent.status == "accepted")
+    if plans is not None:
+        active = active.where(OrderIntent.plan_id.in_(plans))
+    for intent in db.scalars(active.order_by(OrderIntent.intent_id).with_for_update().execution_options(populate_existing=True)).all():
         order = db.get(Order, intent.order_id, populate_existing=True) if intent.order_id else None
         if not order:
             continue
@@ -450,6 +522,8 @@ def apply_fills(db: Session, account: Account) -> None:
             else:
                 plan.sold_krw += amount
                 plan.held_qty -= delta
+            log.info("fill_observed intent=%s broker=%s side=%s at=%s", intent.intent_id, account.broker,
+                     intent.side, datetime.now(KST).isoformat())
             event(db, plan, "filled", purpose=intent.purpose, qty=delta, price=str(round(amount / delta, 2)), held=plan.held_qty)
             tell(db, account, "filled", plan, fill_message(intent, order, plan, delta, amount))
         finished = order.status in ("filled", "cancelled", "expired") or _left_open(order) == 0
@@ -544,7 +618,7 @@ def cancel(db: Session, intent: OrderIntent) -> bool:
 
 
 def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price: int, reason: str | None = None, expected_price: float | None = None,
-               why: str | None = None) -> OrderIntent | None:
+               why: str | None = None, *, created_at: datetime | None = None) -> OrderIntent | None:
     """Books the seat of a plan's next order. None when the seat is taken: another live order stands for it.
 
     The database decides, so two processes that ask at the same moment get one seat between them.
@@ -556,6 +630,8 @@ def new_intent(db: Session, plan: TradePlan, purpose: str, qty: int, limit_price
     sequence = db.scalar(select(func.coalesce(func.max(OrderIntent.sequence), 0)).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose)) + 1
     intent = OrderIntent(plan_id=plan.plan_id, account_id=plan.account_id, purpose=purpose, sequence=sequence, side="buy" if purpose == "entry" else "sell",
                          symbol=plan.symbol, qty=qty, limit_price_krw=limit_price, reason=reason, expected_price_krw=expected_price, why=why)
+    if created_at is not None:
+        intent.created_at = created_at
     try:
         with db.begin_nested():
             db.add(intent)

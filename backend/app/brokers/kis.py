@@ -7,6 +7,7 @@ from datetime import date, datetime
 
 import httpx
 
+from . import latency, pacing
 from .base import KST, TIMEOUT, Balance, BrokerError, BrokerOrder, BrokerRealized, OrderReceipt, Position, Token, digits, number
 
 HOSTS = {"real": "https://openapi.koreainvestment.com:9443", "paper": "https://openapivts.koreainvestment.com:29443"}
@@ -32,6 +33,7 @@ class Kis:
         self.environment = environment
         self.http = httpx.Client(base_url=HOSTS[environment], timeout=TIMEOUT, transport=transport)
         self.secret: dict = {}
+        self.before_order = None
 
     def use(self, secret: dict) -> None:
         """Every KIS call needs the app key, the app secret and the account number. They are kept for the calls that follow."""
@@ -78,6 +80,11 @@ class Kis:
     # Waits before trying again after "too many calls a second" (EGW00201, EGW00215).
     BUSY_WAITS = (1.0, 2.0)
 
+    def _pace(self, recheck=None, *, quote=False) -> float:
+        interval = self.QUOTE_PAUSE if quote else self.PAUSE[self.environment]
+        group = "quotes" if quote else "ledger"
+        return pacing.wait_turn(f"kis:{group}:{self.environment}:{self.secret.get('app_key', '')}", interval, recheck)
+
     def _pages(self, token: str, name: str, tr_id: str, params: dict) -> list[dict]:
         """One trading TR for the account in use, following tr_cont until the last page."""
         account = digits(self.secret.get("account_number", ""))
@@ -87,7 +94,7 @@ class Kis:
         pages: list[dict] = []
         for _ in range(MAX_PAGES):
             for wait in (*self.BUSY_WAITS, None):
-                time.sleep(self.PAUSE[self.environment])
+                self._pace()
                 response = self._send("GET", TRADING + name, params=params, headers=headers, busy_ok=wait is not None)
                 if response.status_code < 500 or wait is None:
                     break
@@ -206,10 +213,14 @@ class Kis:
         headers = {"content-type": "application/json; charset=utf-8", "authorization": "Bearer " + token, "appkey": self.secret.get("app_key", ""),
                    "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P"}
         payload = {"CANO": account[:8], "ACNT_PRDT_CD": account[8:10] or "01", **body}
-        for wait in (*self.BUSY_WAITS, None):
-            time.sleep(self.PAUSE[self.environment])
+        for attempt, wait in enumerate((*self.BUSY_WAITS, None)):
+            if attempt and self.before_order:
+                self.before_order()
+            waited = self._pace(self.before_order)
             try:
+                latency.request(waited)
                 response = self.http.post(TRADING + name, json=payload, headers=headers)
+                latency.response()
             except (httpx.ConnectError, httpx.ConnectTimeout) as error:
                 raise BrokerError("broker_unavailable", type(error).__name__, retryable=True) from None
             except httpx.HTTPError as error:
@@ -262,7 +273,7 @@ class Kis:
         headers = {"content-type": "application/json; charset=utf-8", "authorization": "Bearer " + token, "appkey": self.secret.get("app_key", ""),
                    "appsecret": self.secret.get("app_secret", ""), "tr_id": tr_id, "custtype": "P"}
         for wait in (*self.BUSY_WAITS, None):
-            time.sleep(self.QUOTE_PAUSE)
+            self._pace(quote=True)
             response = self._send("GET", base + name, params=params, headers=headers, busy_ok=wait is not None)
             if response.status_code < 500 or wait is None:
                 break

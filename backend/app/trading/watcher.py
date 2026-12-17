@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from .. import notify, sync
 from ..auth import now
 from ..backtest import service
-from ..brokers import BrokerError
+from ..brokers import BrokerError, latency
 from ..brokers.base import KST
 from ..config import settings
 from ..db import engine, session_factory
@@ -131,6 +131,14 @@ def has_active(db: Session, plan: TradePlan, purpose: str) -> OrderIntent | None
 
 def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None:
     """Moves one plan on by the last finished minute. Call it after the account's fills are applied."""
+    with latency.timing() as trace:
+        local = moment.astimezone(KST)
+        last_close = min(local.replace(second=0, microsecond=0), datetime.combine(local.date(), CLOSE, KST))
+        trace.stages["bar_close_age"] = round((local - last_close).total_seconds() * 1000, 3)
+        _advance(db, plan, feed_, moment)
+
+
+def _advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None:
     local = moment.astimezone(KST)
     # After the close the last minute of the day stays the last one. A day has no slot for the minutes after it.
     last = min(slot_of(local.strftime("%H%M")) - 1, SLOTS - 1)
@@ -213,6 +221,9 @@ def _maybe_enter(db: Session, plan: TradePlan, feed_: Feed, day: DayBars | None,
     if not intent:
         return  # The seat is taken: another order stands for it.
     executor.event(db, plan, "signal", minute=bars.clock_of(signal[0]), line=line, price=price, qty=qty)
+    with latency.timing() as trace:
+        trace.mark("signal")
+        trace.stages["bar_close_age"] = trace.stages.get("bar_close_age", 0) + (last - signal[0]) * 60000
     db.commit()
     executor.send(db, intent.intent_id)
 
@@ -329,6 +340,8 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         plan.profit_guard = updated
     detail = {"reason": reason, "price": price, "qty": exit_qty, **({"guard_step": guard_step} if guard_step is not None else {})}
     executor.event(db, plan, "exit_signal", **detail)
+    with latency.timing() as trace:
+        trace.mark("signal")
     db.commit()
     executor.send(db, intent.intent_id)
 

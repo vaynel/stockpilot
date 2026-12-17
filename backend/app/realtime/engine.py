@@ -38,7 +38,7 @@ class SymbolState:
     prev_close: float
     eligible: bool
     ineligible_reason: str = ""
-    # warming | watching | holding | done | skipped | ineligible
+    # warming | watching | holding | exiting | done | skipped | ineligible
     state: str = "warming"
     skip_reason: str = ""
     day_open: float | None = None
@@ -55,6 +55,7 @@ class SymbolState:
     trail_price: float | None = None
     peak_price: float | None = None
     plan_id: int | None = None
+    confirmed_qty: int | None = None  # live broker fills, separate from signal size
     updated_at: str | None = None
     cum_pv: float = 0.0
     cum_vol: float = 0.0
@@ -143,7 +144,7 @@ class OrBreakoutEngine:
         return max(self.trail_min, min(self.trail_max, self.trail_atr_mult * atr))
 
     def _held_count(self) -> int:
-        return sum(1 for st in self.states.values() if st.state == "holding")
+        return sum(1 for st in self.states.values() if st.state in ("holding", "exiting"))
 
     def _calc_qty(self, price: float, stop_pct: float) -> int:
         if price <= 0 or stop_pct <= 0:
@@ -279,7 +280,7 @@ class OrBreakoutEngine:
             if st.prev_close > 0:
                 st.gap_pct = round((tick.open / st.prev_close - 1.0) * 100.0, 2)
 
-        if not st.eligible or tick.halted:
+        if tick.halted or (not st.eligible and st.state != "holding"):
             return []
 
         slot = self._slot(tick.hhmmss)
@@ -380,7 +381,7 @@ class OrBreakoutEngine:
                     "actionable": st.state in ("holding", "watching", "warming"),
                     "skip_reason": st.skip_reason or None,
                     "entry_price_krw": round(st.entry_price) if st.entry_price else None,
-                    "qty": st.qty,
+                    "qty": st.qty if st.confirmed_qty is None else st.confirmed_qty,
                     "stop_krw": round(st.stop_price) if st.stop_price else None,
                     "trail_krw": round(st.trail_price) if st.trail_price else None,
                     "pnl_pct": pnl_pct,
@@ -448,7 +449,7 @@ class VwapMomentumEngine(OrBreakoutEngine):
             if st.prev_close > 0:
                 st.gap_pct = round((tick.open / st.prev_close - 1.0) * 100.0, 2)
 
-        if not st.eligible or tick.halted:
+        if tick.halted or (not st.eligible and st.state != "holding"):
             return []
 
         slot = self._slot(tick.hhmmss)

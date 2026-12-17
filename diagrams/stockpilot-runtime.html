@@ -1,0 +1,513 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>StockPilot 자동매매 실행 구조</title><style>*{box-sizing:border-box}body{background:#F8FAFC;font-family:'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;margin:0;color:#0F172A;word-break:keep-all}main{max-width:1330px;margin:auto;padding:24px}header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}h1{font-size:24px;letter-spacing:-.03em;margin:0}small,footer{color:#475569;font:13px/1.5 'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace}nav{display:flex;gap:8px 24px;flex-wrap:wrap;margin:16px 0 24px}a{color:#1D4ED8;font-size:15px;text-underline-offset:4px}.chart{overflow-x:auto;background:white;border:1px solid #E2E8F0;border-radius:8px}svg{width:100%;min-width:1280px;display:block}.chart:focus-visible,a:focus-visible{outline:2px solid #1D4ED8;outline-offset:-2px}section{scroll-margin-top:12px;margin-bottom:48px}.notes{display:grid;grid-template-columns:1fr 1fr;gap:24px 40px;margin:20px 0 12px}h2{font-size:16px;margin:0 0 6px}p{font-size:15px;color:#475569;margin:0;line-height:1.65}p.more{font-size:14px;border-top:1px solid #E2E8F0;padding-top:12px}footer{margin-top:10px;overflow-wrap:anywhere;font-size:12px}.tip{display:none}
+@media(max-width:1329px){.tip{display:block;margin:0 0 16px}}@media(max-width:780px){main{padding:16px}.notes{grid-template-columns:1fr;gap:14px}.chart{margin:0 -16px;border-radius:0}nav{gap:10px 14px}}
+@page{size:A4 landscape;margin:9mm}@media print{header,nav,.tip{display:none}body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}main{padding:0;max-width:none}.chart{overflow:visible;border:0}svg{min-width:0}section{break-after:page;margin:0;break-inside:avoid}section:last-child{break-after:auto}.notes{grid-template-columns:1fr 1fr;gap:24px;margin:4px 0}p,p.more{font-size:12px;line-height:1.35}h2{font-size:13px;margin-bottom:3px}p.more{padding-top:5px}footer{font-size:10px;margin-top:5px}}</style></head>
+<body><main><header><h1>StockPilot 자동매매 실행 구조</h1><small>2026.12.13 &nbsp; / &nbsp; b3b9848</small></header>
+<nav aria-label="그림 바로가기"><a href="#fig1">01 전체 구조</a><a href="#fig2">02 검증과 배정</a><a href="#fig3">03 매수 신호</a><a href="#fig4">04 주문과 체결</a><a href="#fig5">05 보류 주문 재시도</a></nav>
+<p class="tip">그림을 좌우로 움직여 전체 경로를 확인하세요. 키보드로는 그림에 초점을 맞춘 후 방향키를 사용하세요.</p>
+<section id="fig1" aria-label="서비스 경계">
+ <div class="chart" tabindex="0" role="region" aria-label="그림 1 가로 스크롤">
+ <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stockpilot-runtime-1-title stockpilot-runtime-1-desc">
+<title id="stockpilot-runtime-1-title">자동매매는 어디서 실행되는가</title>
+<desc id="stockpilot-runtime-1-desc">웹은 전략을 배정하고 별도 프로세스가 PostgreSQL의 설정을 읽어 자동주문과 체결 확인을 수행합니다.</desc>
+<defs><marker id="m1" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="m1-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#142D4E"/></marker>
+          <marker id="m1-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1D4ED8"/></marker><marker id="m1-open" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polyline points="0,0 7,3.5 0,7" fill="none" stroke="#475569" stroke-width="1.1"/></marker></defs>
+<rect  x="0" y="0" width="1280" height="720" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="36" y="38" font-size="14" font-weight="700" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">STOCKPILOT   /   RUNTIME MAP</text>
+<text x="1244" y="38" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">01   /   05</text>
+<text x="36" y="82" font-size="29" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">자동매매는 어디서 실행되는가</text>
+<line x1="36" y1="102" x2="1244" y2="102" stroke="#E2E8F0" stroke-width="1"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 288 172 H 396" marker-end="url(#m1-link)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 636 172 H 756" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 880 220 V 240 Q 880 248 872 248 H 624 Q 616 248 616 256 V 280" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 1124 220 V 280" marker-end="url(#m1)" stroke-dasharray="6 5"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 204 456 V 376" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 548 456 V 376" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 712 456 V 400 Q 712 392 720 392 H 928 Q 936 392 936 384 V 376" marker-end="url(#m1)"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 992 456 V 424 Q 992 416 984 416 H 798 Q 790 416 790 408 V 400 A 8 8 0 0 0 790 384 V 376" marker-end="url(#m1)" stroke-dasharray="6 5"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 1160 456 V 376" marker-end="url(#m1)" stroke-dasharray="6 5"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 204 552 V 612" marker-end="url(#m1-link)"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 640 552 V 612" marker-end="url(#m1-link)"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 1076 552 V 612" marker-end="url(#m1-link)"/>
+<rect  x="298.0" y="143" width="88" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="342" y="159" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">HTTPS</text>
+<rect  x="652.0" y="143" width="88" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="696" y="159" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">/api/*</text>
+<rect  x="647.0" y="221" width="200" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="747" y="237" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전략 배정과 결과 저장</text>
+<rect  x="970.0" y="241" width="132" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1036" y="257" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">과거 분봉 조회</text>
+<rect  x="218.0" y="405" width="132" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="284" y="421" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">모드와 배정 조회</text>
+<rect  x="392.0" y="405" width="136" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="460" y="421" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계획과 체결 갱신</text>
+<rect  x="564.0" y="405" width="136" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="632" y="421" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 조회와 저장</text>
+<rect  x="1008.0" y="426" width="136" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1076" y="442" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌 내역 갱신</text>
+<rect  x="1022.0" y="383" width="116" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1080" y="399" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">일봉 집계</text>
+<rect  x="214.0" y="571" width="192" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="310" y="587" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">KIS 시세 구독과 주문 요청</text>
+<rect  x="650.0" y="571" width="192" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="746" y="587" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">시세 조회와 주문 전송</text>
+<rect  x="874.0" y="571" width="192" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="970" y="587" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">잔고와 주문 내역 요청</text>
+<rect  x="36" y="124" width="252" height="96" rx="8" fill="#FFFFFF" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="56" y="149" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">CLIENT</text>
+<text x="56" y="178" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">React 웹</text>
+<text x="56" y="204" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전략 연구와 운용 설정</text>
+<rect  x="396" y="124" width="240" height="96" rx="8" fill="#FFFFFF" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="416" y="149" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">HTTPS  /  443</text>
+<text x="416" y="178" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">nginx</text>
+<text x="416" y="204" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">정적 파일과 API 프록시</text>
+<rect  x="756" y="124" width="488" height="96" rx="8" fill="#FFFFFF" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="776" y="149" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">API  /  127.0.0.1:8000</text>
+<text x="776" y="178" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">FastAPI</text>
+<text x="776" y="204" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">백테스트는 API 프로세스 안의 별도 스레드에서 실행</text>
+<rect  x="36" y="280" width="800" height="96" rx="8" fill="#142D4E" stroke="#142D4E" stroke-width="1.25"/>
+<text x="56" y="305" font-size="13" font-weight="600" fill="#DCE8F6" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">SHARED STATE</text>
+<text x="56" y="334" font-size="20" font-weight="700" fill="#FFFFFF" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">PostgreSQL</text>
+<text x="56" y="360" font-size="15" font-weight="500" fill="#DCE8F6" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전략 버전, 검증 이력, 배정, 매매 계획, 주문 의도, 체결 누계와 일봉</text>
+<rect  x="884" y="280" width="360" height="96" rx="8" fill="#F0F5FB" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="904" y="305" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">TIME SERIES</text>
+<text x="904" y="334" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">Elasticsearch</text>
+<text x="904" y="360" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">종목별 과거 분봉과 당일 분봉</text>
+<g stroke="#60748C" fill="none" stroke-width="1.6"><ellipse cx="1204" cy="306" rx="13" ry="5"/><path d="M 1191 306 v20 c0 7 26 7 26 0 v-20 M 1191 316 c0 7 26 7 26 0"/></g>
+<rect  x="36" y="456" width="336" height="96" rx="8" fill="#FFFFFF" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="56" y="481" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">stockpilot-daytrader</text>
+<text x="56" y="510" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실시간 단타</text>
+<text x="56" y="536" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">틱마다 판단 후 실전 모드에서 주문</text>
+<rect  x="444" y="456" width="392" height="96" rx="8" fill="#FFFFFF" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="464" y="481" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">stockpilot-trader</text>
+<text x="464" y="510" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 감시</text>
+<text x="464" y="536" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">1분마다 주문 대조, 매매 판단과 전송</text>
+<rect  x="908" y="456" width="336" height="96" rx="8" fill="#FFFFFF" stroke="#9AACBF" stroke-width="1.25"/>
+<text x="928" y="481" font-size="13" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">stockpilot-collect.timer</text>
+<text x="928" y="510" font-size="20" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">정기 수집</text>
+<text x="928" y="536" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">5분마다 계좌 동기화와 체결 반영</text>
+<rect  x="36" y="612" width="1208" height="40" rx="6" fill="#EFF6FF" stroke="#A7BEE7" stroke-width="1"/>
+<text x="56" y="638" font-size="17" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">증권사 API</text>
+<text x="232" y="638" font-size="15" font-weight="500" fill="#142D4E" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">한국투자증권 WebSocket은 시장 시세를 전달합니다. 내 주문의 체결은 증권사 REST 주문 내역에서 확인합니다.</text>
+<line x1="36" y1="664" x2="1244" y2="664" stroke="#E2E8F0" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 40 692 h 36" marker-end="url(#m1)"/>
+<text x="88" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">호출 방향</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 212 692 h 36" marker-end="url(#m1-link)"/>
+<text x="260" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">외부 통신</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 392 692 h 36" marker-end="url(#m1)" stroke-dasharray="6 5"/>
+<text x="440" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">비동기 작업과 수집</text>
+<text x="1244" y="697" font-size="14" font-weight="600" fill="#142D4E" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">두 감시 프로세스는 각자 같은 executor.py를 호출합니다.</text>
+</svg>
+ </div>
+ <div class="notes"><div><h2>서비스 경계</h2><p>웹에서 배정한 뒤 브라우저를 닫아도 감시 프로세스는 계속 작동합니다. FastAPI가 매분 주문을 지시하지 않습니다.</p></div><div><h2>판단</h2><p>시세 수신 주기가 다른 두 감시 프로세스가 주문 실행 코드를 공유하는 구조는 적절합니다. 다만 프로세스마다 설정을 읽는 시점이 다릅니다.</p></div></div>
+ <p class="more">자동매매와 백테스트의 주요 호출을 표시했습니다. 화면의 계좌 새로고침, 공시 수집, 리포트와 백업은 생략했습니다. 정기 수집도 보유 수량을 갱신합니다. 신규 주문은 내지 않습니다.</p>
+ <footer>deploy/nginx.conf   /   app/main.py   /   app/trading/watcher.py:365   /   app/realtime/runner.py:386   /   app/collect.py:40</footer></section><section id="fig2" aria-label="표본 분리">
+ <div class="chart" tabindex="0" role="region" aria-label="그림 2 가로 스크롤">
+ <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stockpilot-runtime-2-title stockpilot-runtime-2-desc">
+<title id="stockpilot-runtime-2-title">정식 백테스트가 전략 배정으로 이어지는 과정</title>
+<desc id="stockpilot-runtime-2-desc">API가 사용자 요청을 저장하고 백테스트 스레드가 분봉으로 검증한 뒤 사용자의 별도 요청에 따라 통과 버전을 계좌에 배정합니다.</desc>
+<defs><marker id="m2" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="m2-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#142D4E"/></marker>
+          <marker id="m2-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1D4ED8"/></marker><marker id="m2-open" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polyline points="0,0 7,3.5 0,7" fill="none" stroke="#475569" stroke-width="1.1"/></marker></defs>
+<rect  x="0" y="0" width="1280" height="720" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="36" y="38" font-size="14" font-weight="700" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">STOCKPILOT   /   RESEARCH  /  SEQUENCE</text>
+<text x="1244" y="38" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">02   /   05</text>
+<text x="36" y="82" font-size="29" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">정식 백테스트가 전략 배정으로 이어지는 과정</text>
+<line x1="36" y1="102" x2="1244" y2="102" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="152" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실행 순서</text>
+<text x="36" y="174" font-size="13" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">위에서 아래로</text>
+<rect  x="160" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="260" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전략 연구 화면</text>
+<text x="260" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">React</text>
+<line x1="260" y1="188" x2="260" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="384" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="484" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">API 서버</text>
+<text x="484" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">FastAPI</text>
+<line x1="484" y1="188" x2="484" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="608" y="120" width="200" height="68" rx="6" fill="#142D4E" stroke="#142D4E" stroke-width="1"/>
+<text x="708" y="149" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">백테스트 스레드</text>
+<text x="708" y="172" font-size="13" font-weight="500" fill="#E1EDFB" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">backtest/service.py</text>
+<line x1="708" y1="188" x2="708" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="832" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="932" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">운용 DB</text>
+<text x="932" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">PostgreSQL</text>
+<line x1="932" y1="188" x2="932" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="1056" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="1156" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 저장소</text>
+<text x="1156" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">Elasticsearch</text>
+<line x1="1156" y1="188" x2="1156" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="480" y="232" width="8" height="120" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="704" y="308" width="8" height="212" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="928" y="268" width="8" height="20" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="928" y="448" width="8" height="40" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="480" y="516" width="8" height="124" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="928" y="584" width="8" height="56" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 264 236 H 479" marker-end="url(#m2-link)"/>
+<text x="36" y="237" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">01</text>
+<text x="68" y="237" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">검증 요청</text>
+<rect  x="284.0" y="210" width="176" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="372" y="226" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">POST /api/backtests</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 488 272 H 927" marker-end="url(#m2)"/>
+<text x="36" y="273" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">02</text>
+<text x="68" y="273" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실행 등록</text>
+<rect  x="738.0" y="246" width="164" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="262" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">backtest_runs 저장</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 488 308 H 703" marker-end="url(#m2-open)" stroke-dasharray="6 5"/>
+<text x="36" y="309" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">03</text>
+<text x="68" y="309" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">스레드 시작</text>
+<rect  x="524.0" y="282" width="144" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="596" y="298" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">execute(run_id)</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 480 344 H 265" marker-end="url(#m2)" stroke-dasharray="6 5"/>
+<text x="36" y="345" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">04</text>
+<text x="68" y="345" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실행 번호 응답</text>
+<rect  x="314.0" y="318" width="116" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="372" y="334" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">202 + run_id</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 712 380 H 1151" marker-end="url(#m2)"/>
+<text x="36" y="381" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">05</text>
+<text x="68" y="381" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">과거 분봉 조회</text>
+<rect  x="990.0" y="354" width="108" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1044" y="370" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">bars.load()</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 1152 416 H 713" marker-end="url(#m2)" stroke-dasharray="6 5"/>
+<text x="36" y="417" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">06</text>
+<text x="68" y="417" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 반환</text>
+<rect  x="770.0" y="390" width="100" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="406" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">종목별 1분봉</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 712 452 H 927" marker-end="url(#m2)"/>
+<text x="36" y="453" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">07</text>
+<text x="68" y="453" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">성과 저장</text>
+<rect  x="738.0" y="426" width="164" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="442" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">거래 내역과 판정 저장</text>
+<path stroke="#142D4E" fill="none" stroke-width="2.4" d="M 712 488 H 927" marker-end="url(#m2-accent)"/>
+<text x="36" y="489" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">08</text>
+<text x="68" y="489" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">버전 상태 갱신</text>
+<rect  x="748.0" y="462" width="144" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="478" font-size="14" font-weight="600" fill="#142D4E" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">status = passed</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 264 524 H 479" marker-end="url(#m2-link)"/>
+<text x="36" y="525" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">09</text>
+<text x="68" y="525" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">결과 조회</text>
+<rect  x="266.0" y="498" width="212" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="372" y="514" font-size="13" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">GET /api/backtests/{id}</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 264 560 H 479" marker-end="url(#m2-link)"/>
+<text x="36" y="561" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">10</text>
+<text x="68" y="561" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">배정 요청</text>
+<rect  x="274.0" y="534" width="196" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="372" y="550" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">POST /api/assignments</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 488 596 H 927" marker-end="url(#m2)"/>
+<text x="36" y="597" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">11</text>
+<text x="68" y="597" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">통과 여부 확인</text>
+<rect  x="762.0" y="570" width="116" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="586" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">버전 상태 조회</text>
+<path stroke="#142D4E" fill="none" stroke-width="2.4" d="M 488 632 H 927" marker-end="url(#m2-accent)"/>
+<text x="36" y="633" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">12</text>
+<text x="68" y="633" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌에 배정</text>
+<rect  x="726.0" y="606" width="188" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="622" font-size="14" font-weight="600" fill="#142D4E" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">strategy_assignments</text>
+<line x1="36" y1="664" x2="1244" y2="664" stroke="#E2E8F0" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 40 692 h 36" marker-end="url(#m2)"/>
+<text x="88" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">호출 또는 기록</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 240 692 h 36" marker-end="url(#m2-link)"/>
+<text x="288" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">외부 호출</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 412 692 h 36" marker-end="url(#m2)" stroke-dasharray="6 5"/>
+<text x="460" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">응답</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 548 692 h 36" marker-end="url(#m2-open)" stroke-dasharray="6 5"/>
+<text x="596" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">비동기 시작</text>
+<text x="1244" y="697" font-size="14" font-weight="600" fill="#142D4E" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">정식 검증 통과 사례입니다. 연구용 실행은 버전 상태를 바꾸지 않습니다.</text>
+</svg>
+ </div>
+ <div class="notes"><div><h2>표본 분리</h2><p>팩터 측정은 검증용 266종목을 제외합니다. 일반 백테스트는 연구와 정식 검증에 같은 종목 선택 함수를 씁니다. 검토한 정식 검증 통과 사례 21건 중 8건에서 검증용 목록 밖의 종목을 모의 거래했습니다.</p></div><div><h2>판단</h2><p>배정은 버전의 통과 상태를 확인합니다. 어떤 실행에서 어떤 표본과 필터로 통과했는지 배정에 고정하지 않아 실전과 검증의 조건이 달라질 수 있습니다.</p></div></div>
+ <p class="more">넓은 대상의 거래대금 계산에도 차이가 있습니다. 동일한 예시에서 분봉 합산은 105억 원, 일봉을 변환한 후보 선별은 100억 원으로 계산돼 103억 원 기준에서 선정 결과가 달라졌습니다.</p>
+ <footer>app/routers/strategies.py:307–370   /   app/backtest/service.py:74–127   /   app/routers/trading.py:353–407</footer></section><section id="fig3" aria-label="계획을 만드는 시점">
+ <div class="chart" tabindex="0" role="region" aria-label="그림 3 가로 스크롤">
+ <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stockpilot-runtime-3-title stockpilot-runtime-3-desc">
+<title id="stockpilot-runtime-3-title">전략 배정에서 매수 주문까지</title>
+<desc id="stockpilot-runtime-3-desc">관심 그룹의 분봉 전략은 계획을 만들고 신호를 기다리며 실시간 단타는 매수 신호가 발생하면 실전 모드에서 계획을 만들어 공통 주문 코드로 넘깁니다.</desc>
+<defs><marker id="m3" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="m3-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#142D4E"/></marker>
+          <marker id="m3-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1D4ED8"/></marker><marker id="m3-open" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polyline points="0,0 7,3.5 0,7" fill="none" stroke="#475569" stroke-width="1.1"/></marker></defs>
+<rect  x="0" y="0" width="1280" height="720" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="36" y="38" font-size="14" font-weight="700" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">STOCKPILOT   /   SIGNAL PATHS</text>
+<text x="1244" y="38" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">03   /   05</text>
+<text x="36" y="82" font-size="29" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전략 배정에서 매수 주문까지</text>
+<line x1="36" y1="102" x2="1244" y2="102" stroke="#E2E8F0" stroke-width="1"/>
+<rect  x="36" y="252" width="576" height="264" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<rect  x="668" y="252" width="576" height="264" rx="8" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 520 196 V 216 Q 520 224 512 224 H 332 Q 324 224 324 232 V 292" marker-end="url(#m3)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 760 196 V 216 Q 760 224 768 224 H 948 Q 956 224 956 232 V 292" marker-end="url(#m3)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 324 372 V 420" marker-end="url(#m3)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 956 372 V 420" marker-end="url(#m3)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 324 500 V 556" marker-end="url(#m3)"/>
+<path stroke="#475569" fill="none" stroke-width="1.9" d="M 956 500 V 524 Q 956 532 948 532 H 636 Q 628 532 628 540 V 556" marker-end="url(#m3)"/>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.9" d="M 800 600 H 980" marker-end="url(#m3-link)"/>
+<rect  x="364.0" y="195" width="120" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="424" y="211" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 전략</text>
+<rect  x="784.0" y="195" width="144" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="856" y="211" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">ws_daytrade</text>
+<rect  x="818.0" y="573" width="144" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="890" y="589" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">place_order()</text>
+<rect  x="280" y="120" width="720" height="76" rx="8" fill="#F0F5FB" stroke="#A6BBD3" stroke-width="1"/>
+<text x="640" y="151" font-size="20" font-weight="700" fill="#142D4E" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">PostgreSQL에 저장된 전략 배정</text>
+<text x="640" y="177" font-size="15" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">strategy_assignments   +   strategy_versions   +   watch_groups</text>
+<text x="56" y="278" font-size="15" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">stockpilot-trader</text>
+<text x="592" y="278" font-size="14" font-weight="600" fill="#475569" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">1분 주기</text>
+<text x="688" y="278" font-size="15" font-weight="700" fill="#142D4E" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">stockpilot-daytrader</text>
+<text x="1224" y="278" font-size="14" font-weight="600" fill="#475569" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">시세 수신 시</text>
+<rect  x="56" y="292" width="536" height="80" rx="6" fill="#FFFFFF" stroke="#A2B3C7" stroke-width="1"/>
+<text x="76" y="324" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">종목별 매매 계획 생성</text>
+<text x="572" y="324" font-size="14" font-weight="600" fill="#475569" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">planner.plan_day()</text>
+<text x="76" y="352" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌 설정과 통과 버전을 확인하고 대기 상태의 계획을 저장합니다.</text>
+<rect  x="56" y="420" width="536" height="80" rx="6" fill="#FFFFFF" stroke="#A2B3C7" stroke-width="1"/>
+<text x="76" y="452" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">완성된 분봉으로 진입 판단</text>
+<text x="572" y="452" font-size="14" font-weight="600" fill="#475569" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">watcher._maybe_enter()</text>
+<text x="76" y="480" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">find_entry()로 신호를 찾고 추격 한도와 수량을 확인합니다.</text>
+<rect  x="688" y="292" width="536" height="80" rx="6" fill="#FFFFFF" stroke="#A2B3C7" stroke-width="1"/>
+<text x="708" y="324" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실시간 매수 신호 탐색</text>
+<text x="1204" y="324" font-size="14" font-weight="600" fill="#475569" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">engine.on_tick()</text>
+<text x="708" y="352" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">한국투자증권 WebSocket 시세를 받아 종목별 신호를 계산합니다.</text>
+<rect  x="688" y="420" width="536" height="80" rx="6" fill="#FFFFFF" stroke="#A2B3C7" stroke-width="1"/>
+<text x="708" y="452" font-size="19" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실전 모드에서 계획 생성</text>
+<text x="1204" y="452" font-size="14" font-weight="600" fill="#475569" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">runner._record_and_dispatch()</text>
+<text x="708" y="480" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전략 버전을 다시 확인합니다. 섀도우는 주문을 보내지 않습니다.</text>
+<text x="340" y="400" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">당일과 과거 분봉</text>
+<text x="972" y="400" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수 신호 발생</text>
+<text x="340" y="541" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 의도 생성</text>
+<text x="972" y="532" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 의도 생성</text>
+<rect  x="56" y="556" width="744" height="88" rx="8" fill="#142D4E" stroke="none" stroke-width="1"/>
+<text x="76" y="591" font-size="21" font-weight="700" fill="#FFFFFF" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">공통 주문 실행 코드</text>
+<text x="776" y="591" font-size="15" font-weight="600" fill="#DCE8F6" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">trading/executor.py</text>
+<text x="76" y="622" font-size="15" font-weight="500" fill="#FFFFFF" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 의도를 저장한 뒤 계좌를 잠그고 전송 조건을 검사합니다. 통과한 주문만 전송합니다.</text>
+<rect  x="980" y="556" width="244" height="88" rx="8" fill="#EFF6FF" stroke="#9DBAE7" stroke-width="1"/>
+<text x="1102" y="591" font-size="19" font-weight="700" fill="#142D4E" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">증권사 REST API</text>
+<text x="1102" y="620" font-size="15" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수 후 주문번호 반환</text>
+<line x1="36" y1="664" x2="1244" y2="664" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="697" font-size="15" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">화살표는 데이터와 처리 순서를 나타냅니다. 공통 주문 코드는 별도 서버 없이 각 감시 프로세스 안에서 실행됩니다.</text>
+<text x="1244" y="697" font-size="14" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">관심 그룹 기준</text>
+</svg>
+ </div>
+ <div class="notes"><div><h2>계획을 만드는 시점</h2><p>분봉 감시는 매수 신호가 나오기 전에 종목별 계획을 저장합니다. 실시간 단타는 실행 중인 단타 배정과 설정을 읽고 시세를 구독한 뒤 신호가 나면 실전 주문용 계획을 만듭니다.</p></div><div><h2>판단</h2><p>시세를 처리하는 주기와 진입 방법이 달라도 전송 직전 검사는 같은 코드에서 수행합니다. 단타가 보류한 주문을 다른 프로세스가 재시도할 때도 같은 운용 모드를 적용해야 합니다.</p></div></div>
+ <p class="more">그림은 관심 그룹의 두 매수 경로에 집중했습니다. 전체 분봉 종목을 대상으로 한 배정은 screen.choose()가 일봉으로 후보를 좁힙니다. 동시호가 주문은 auction.py가 따로 처리합니다.</p>
+ <footer>app/trading/planner.py:216–254   /   app/trading/watcher.py:175–217   /   app/realtime/runner.py:150–228, 277–329</footer></section><section id="fig4" aria-label="실행 순서">
+ <div class="chart" tabindex="0" role="region" aria-label="그림 4 가로 스크롤">
+ <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stockpilot-runtime-4-title stockpilot-runtime-4-desc">
+<title id="stockpilot-runtime-4-title">매수 신호부터 실제 체결 확인까지</title>
+<desc id="stockpilot-runtime-4-desc">분봉 감시가 매수 신호를 찾으면 주문 의도를 저장하고 전송하며 다음 정산에서 증권사 누적 체결 수량의 증가분을 반영합니다.</desc>
+<defs><marker id="m4" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="m4-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#142D4E"/></marker>
+          <marker id="m4-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1D4ED8"/></marker><marker id="m4-open" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polyline points="0,0 7,3.5 0,7" fill="none" stroke="#475569" stroke-width="1.1"/></marker></defs>
+<rect  x="0" y="0" width="1280" height="720" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="36" y="38" font-size="14" font-weight="700" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">STOCKPILOT   /   EXECUTION  /  SEQUENCE</text>
+<text x="1244" y="38" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">04   /   05</text>
+<text x="36" y="82" font-size="29" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수 신호부터 실제 체결 확인까지</text>
+<line x1="36" y1="102" x2="1244" y2="102" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="152" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실행 순서</text>
+<text x="36" y="174" font-size="13" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">위에서 아래로</text>
+<rect  x="192" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="292" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 감시</text>
+<text x="292" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">watcher.py</text>
+<line x1="292" y1="188" x2="292" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="480" y="120" width="200" height="68" rx="6" fill="#142D4E" stroke="#142D4E" stroke-width="1"/>
+<text x="580" y="149" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 실행과 동기화</text>
+<text x="580" y="172" font-size="13" font-weight="500" fill="#E1EDFB" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">executor.py + sync.py</text>
+<line x1="580" y1="188" x2="580" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="768" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="868" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">운용 DB</text>
+<text x="868" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">PostgreSQL</text>
+<line x1="868" y1="188" x2="868" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="1056" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="1156" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">증권사</text>
+<text x="1156" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">REST API</text>
+<line x1="1156" y1="188" x2="1156" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="288" y="208" width="8" height="280" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="576" y="232" width="8" height="256" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="864" y="264" width="8" height="24" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="864" y="336" width="8" height="52" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="864" y="476" width="8" height="20" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="288" y="508" width="8" height="132" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="576" y="516" width="8" height="128" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="864" y="608" width="8" height="36" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="1152" y="404" width="8" height="52" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="1152" y="548" width="8" height="56" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 296 236 H 575" marker-end="url(#m4)"/>
+<text x="36" y="237" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">01</text>
+<text x="68" y="237" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수 신호</text>
+<rect  x="378.0" y="210" width="116" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="436" y="226" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">new_intent()</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 584 272 H 863" marker-end="url(#m4)"/>
+<text x="36" y="273" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">02</text>
+<text x="68" y="273" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 의도 저장</text>
+<rect  x="642.0" y="246" width="164" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="724" y="262" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">order_intents 생성</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 296 308 H 575" marker-end="url(#m4)"/>
+<text x="36" y="309" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">03</text>
+<text x="68" y="309" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">저장 후 전송</text>
+<rect  x="364.0" y="282" width="144" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="436" y="298" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">send(intent_id)</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 584 344 H 863" marker-end="url(#m4)"/>
+<text x="36" y="345" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">04</text>
+<text x="68" y="345" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전송 직전 검사</text>
+<rect  x="642.0" y="318" width="164" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="724" y="334" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌 잠금과 한도 확인</text>
+<path stroke="#142D4E" fill="none" stroke-width="2.4" d="M 584 380 H 863" marker-end="url(#m4-accent)"/>
+<text x="36" y="381" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">05</text>
+<text x="68" y="381" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전송 상태 확정</text>
+<rect  x="640.0" y="354" width="168" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="724" y="370" font-size="15" font-weight="600" fill="#142D4E" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">sending 저장 후 커밋</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 584 416 H 1151" marker-end="url(#m4-link)"/>
+<text x="36" y="417" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">06</text>
+<text x="68" y="417" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">지정가 주문</text>
+<rect  x="950.0" y="390" width="124" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1012" y="406" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">place_order()</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 1152 452 H 585" marker-end="url(#m4)" stroke-dasharray="6 5"/>
+<text x="36" y="453" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">07</text>
+<text x="68" y="453" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수 응답</text>
+<rect  x="952.0" y="426" width="120" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1012" y="442" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">증권사 주문번호</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 584 488 H 863" marker-end="url(#m4)"/>
+<text x="36" y="489" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">08</text>
+<text x="68" y="489" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수 상태 저장</text>
+<rect  x="664.0" y="462" width="120" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="724" y="478" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">accepted 기록</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 296 524 H 575" marker-end="url(#m4)"/>
+<text x="36" y="525" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">09</text>
+<text x="68" y="525" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">다음 정산</text>
+<rect  x="394.0" y="498" width="84" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="436" y="514" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">settle()</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 584 560 H 1151" marker-end="url(#m4-link)"/>
+<text x="36" y="561" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">10</text>
+<text x="68" y="561" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 내역 조회</text>
+<rect  x="970.0" y="534" width="84" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1012" y="550" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">orders()</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 1152 596 H 585" marker-end="url(#m4)" stroke-dasharray="6 5"/>
+<text x="36" y="597" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">11</text>
+<text x="68" y="597" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">누적 체결 응답</text>
+<rect  x="922.0" y="570" width="180" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1012" y="586" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">누적 수량과 평균 체결가</text>
+<path stroke="#142D4E" fill="none" stroke-width="2.4" d="M 584 632 H 863" marker-end="url(#m4-accent)"/>
+<text x="36" y="633" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">12</text>
+<text x="68" y="633" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">보유 수량 반영</text>
+<rect  x="662.0" y="606" width="124" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="724" y="622" font-size="14" font-weight="600" fill="#142D4E" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">apply_fills()</text>
+<line x1="36" y1="664" x2="1244" y2="664" stroke="#E2E8F0" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 40 692 h 36" marker-end="url(#m4)"/>
+<text x="88" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">호출 또는 기록</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 240 692 h 36" marker-end="url(#m4-link)"/>
+<text x="288" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">외부 호출</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 412 692 h 36" marker-end="url(#m4)" stroke-dasharray="6 5"/>
+<text x="460" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">응답</text>
+<text x="1244" y="697" font-size="14" font-weight="600" fill="#142D4E" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수는 체결과 다릅니다. 보유 수량에는 새로 확인한 체결분만 더합니다.</text>
+</svg>
+ </div>
+ <div class="notes"><div><h2>실행 순서</h2><p>감시는 기존 주문을 먼저 정산합니다. 기존 계획을 감시한 뒤 새 관심 그룹 계획은 즉시 확인하고, 넓은 대상에서 새로 만든 계획은 다음 회차부터 확인합니다.</p></div><div><h2>판단</h2><p>전송 전 기록과 중복 방지는 적절합니다. 접수가 불명확한 주문은 unknown으로 남기고 주문 내역과 대조합니다. 체결 누계만으로는 개별 체결 시각을 복원할 수 없습니다.</p></div></div>
+ <p class="more">실시간 단타도 실전 모드에서 같은 주문 실행부를 호출합니다. 5분 수집도 체결을 반영합니다. 주문별 누적 체결이 4주에서 10주로 늘면 두 번째 반영량은 6주입니다.</p>
+ <footer>app/trading/watcher.py:175–217, 376–414   /   app/trading/executor.py:292–375, 389–454   /   app/sync.py:171–236</footer></section><section id="fig5" aria-label="9단계에서 빠진 검사">
+ <div class="chart" tabindex="0" role="region" aria-label="그림 5 가로 스크롤">
+ <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="stockpilot-runtime-5-title stockpilot-runtime-5-desc">
+<title id="stockpilot-runtime-5-title">단타를 끈 뒤에도 보류 주문이 전송된 경로</title>
+<desc id="stockpilot-runtime-5-desc">전략 배정으로 생성된 단타 매수 주문이 전체 정지로 보류된 뒤 단타를 꺼도 전체 정지를 해제하면 분봉 감시가 주문을 다시 보낼 수 있습니다.</desc>
+<defs><marker id="m5" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="m5-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#142D4E"/></marker>
+          <marker id="m5-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#1D4ED8"/></marker><marker id="m5-open" markerWidth="8" markerHeight="7" refX="7" refY="3.5" orient="auto"><polyline points="0,0 7,3.5 0,7" fill="none" stroke="#475569" stroke-width="1.1"/></marker></defs>
+<rect  x="0" y="0" width="1280" height="720" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="36" y="38" font-size="14" font-weight="700" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">STOCKPILOT   /   RETRY  /  TEST TRACE</text>
+<text x="1244" y="38" font-size="15" font-weight="700" fill="#142D4E" text-anchor="end" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">05   /   05</text>
+<text x="36" y="82" font-size="29" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">단타를 끈 뒤에도 보류 주문이 전송된 경로</text>
+<line x1="36" y1="102" x2="1244" y2="102" stroke="#E2E8F0" stroke-width="1"/>
+<text x="36" y="152" font-size="16" font-weight="700" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실행 순서</text>
+<text x="36" y="174" font-size="13" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">위에서 아래로</text>
+<rect  x="160" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="260" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실시간 단타</text>
+<text x="260" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">runner.py</text>
+<line x1="260" y1="188" x2="260" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="384" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="484" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">설정과 운용 DB</text>
+<text x="484" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">API + PostgreSQL</text>
+<line x1="484" y1="188" x2="484" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="608" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="708" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">분봉 감시</text>
+<text x="708" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">watcher.py</text>
+<line x1="708" y1="188" x2="708" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="832" y="120" width="200" height="68" rx="6" fill="#142D4E" stroke="#142D4E" stroke-width="1"/>
+<text x="932" y="149" font-size="17" font-weight="700" fill="#FFFFFF" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">주문 실행부</text>
+<text x="932" y="172" font-size="13" font-weight="500" fill="#E1EDFB" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">executor.py</text>
+<line x1="932" y1="188" x2="932" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="1056" y="120" width="200" height="68" rx="6" fill="#F0F5FB" stroke="#B4C3D6" stroke-width="1"/>
+<text x="1156" y="149" font-size="17" font-weight="700" fill="#0F172A" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">가짜 증권사</text>
+<text x="1156" y="172" font-size="13" font-weight="500" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">FakeBrokers</text>
+<line x1="1156" y1="188" x2="1156" y2="646" stroke="#95A8C1" stroke-width="1.25" stroke-dasharray="4 5"/>
+<rect  x="256" y="216" width="8" height="100" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="928" y="228" width="8" height="100" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="480" y="264" width="8" height="44" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="704" y="400" width="8" height="216" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="928" y="408" width="8" height="236" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="480" y="440" width="8" height="140" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<rect  x="1152" y="592" width="8" height="52" rx="1" fill="#D3E2F5" stroke="#60748C" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 264 236 H 927" marker-end="url(#m5)"/>
+<text x="36" y="237" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">01</text>
+<text x="68" y="237" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">배정 매수 신호</text>
+<rect  x="296.0" y="210" width="152" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="372" y="226" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수 주문 전송 시도</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 928 272 H 489" marker-end="url(#m5)"/>
+<text x="36" y="273" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">02</text>
+<text x="68" y="273" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전체 정지 중</text>
+<rect  x="528.0" y="246" width="136" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="596" y="262" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">held 상태로 저장</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 928 308 H 265" marker-end="url(#m5)" stroke-dasharray="6 5"/>
+<text x="36" y="309" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">03</text>
+<text x="68" y="309" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">실행 결과</text>
+<rect  x="332.0" y="282" width="80" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="372" y="298" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">보류 응답</text>
+<text x="36" y="345" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">04</text>
+<text x="68" y="345" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">설정 변경</text>
+<rect  x="280" y="322" width="408" height="28" rx="4" fill="#EFF6FF" stroke="#BACCE5" stroke-width="1"/>
+<text x="484" y="341" font-size="14" font-weight="600" fill="#142D4E" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">설정 API에서 단타 중지 또는 섀도우로 전환</text>
+<text x="36" y="381" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">05</text>
+<text x="68" y="381" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">60초 후</text>
+<rect  x="280" y="358" width="408" height="28" rx="4" fill="#EFF6FF" stroke="#BACCE5" stroke-width="1"/>
+<text x="484" y="377" font-size="14" font-weight="600" fill="#142D4E" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">시험에서 전체 정지 해제</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 712 416 H 927" marker-end="url(#m5)"/>
+<text x="36" y="417" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">06</text>
+<text x="68" y="417" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">계좌 정산</text>
+<rect  x="778.0" y="390" width="84" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="820" y="406" font-size="14" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">settle()</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 928 452 H 489" marker-end="url(#m5)"/>
+<text x="36" y="453" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">07</text>
+<text x="68" y="453" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">재시도 대상</text>
+<rect  x="508.0" y="426" width="176" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="596" y="442" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">created 및 held 조회</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 488 488 H 927" marker-end="url(#m5)" stroke-dasharray="6 5"/>
+<text x="36" y="489" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">08</text>
+<text x="68" y="489" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">대상 반환</text>
+<rect  x="532.0" y="462" width="128" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="596" y="478" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">보류된 매수 주문</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 928 524 H 489" marker-end="url(#m5)"/>
+<text x="36" y="525" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">09</text>
+<text x="68" y="525" font-size="14" font-weight="700" fill="#A63421" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">모드 검사 누락</text>
+<rect  x="520.0" y="498" width="152" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="596" y="514" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">배정 활성 여부 조회</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 928 560 H 489" marker-end="url(#m5)"/>
+<text x="36" y="561" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">10</text>
+<text x="68" y="561" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">전송 상태 저장</text>
+<rect  x="540.0" y="534" width="112" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="596" y="550" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">sending 저장</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 936 596 H 1151" marker-end="url(#m5-link)"/>
+<text x="36" y="597" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">11</text>
+<text x="68" y="597" font-size="14" font-weight="700" fill="#A63421" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">매수 전송</text>
+<rect  x="982.0" y="570" width="124" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1044" y="586" font-size="14" font-weight="600" fill="#1D4ED8" text-anchor="middle" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">place_order()</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 1152 632 H 937" marker-end="url(#m5)" stroke-dasharray="6 5"/>
+<text x="36" y="633" font-size="14" font-weight="600" fill="#475569" text-anchor="start" font-family="'Geist Mono','SFMono-Regular',Consolas,'Liberation Mono',monospace">12</text>
+<text x="68" y="633" font-size="14" font-weight="500" fill="#0F172A" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">접수 확인</text>
+<rect  x="1008.0" y="606" width="72" height="20" rx="2" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<text x="1044" y="622" font-size="15" font-weight="600" fill="#475569" text-anchor="middle" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">1건 접수</text>
+<line x1="36" y1="664" x2="1244" y2="664" stroke="#E2E8F0" stroke-width="1"/>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 40 692 h 36" marker-end="url(#m5)"/>
+<text x="88" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">호출 또는 기록</text>
+<path stroke="#1D4ED8" fill="none" stroke-width="1.6" d="M 240 692 h 36" marker-end="url(#m5-link)"/>
+<text x="288" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">외부 호출</text>
+<path stroke="#475569" fill="none" stroke-width="1.6" d="M 412 692 h 36" marker-end="url(#m5)" stroke-dasharray="6 5"/>
+<text x="460" y="697" font-size="14" font-weight="500" fill="#475569" text-anchor="start" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">응답</text>
+<text x="1244" y="697" font-size="14" font-weight="600" fill="#142D4E" text-anchor="end" font-family="'Noto Sans KR','Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">재현 시험에서 두 경우 모두 1건씩 접수됐습니다. 실제 주문은 없었습니다.</text>
+</svg>
+ </div>
+ <div class="notes"><div><h2>9단계에서 빠진 검사</h2><p>전략 배정이 있으면 gate()는 배정 활성 여부를 읽습니다. 단타 설정을 다시 읽는 분기는 배정이 없는 경우에만 실행됩니다. 계좌 한도와 전체 정지 검사는 별도로 수행합니다.</p></div><div><h2>우선 수정할 지점</h2><p>최초 전송과 재시도에서 같은 단타 설정을 확인해야 합니다. 단타를 끄거나 섀도우로 바꾼 뒤 신규 매수 전송이 0건이어야 합니다. 보유 종목의 청산은 별도로 다룹니다.</p></div></div>
+ <p class="more">가짜 증권사로 전송과 재시도 경로를 시험했습니다. 단타 중지와 섀도우 전환은 별도 사례입니다. 실제 시장 시세나 운영 계좌로 재현하지 않았습니다.</p>
+ <footer>app/realtime/runner.py:188–228   /   app/trading/executor.py:184–196, 573–598   /   app/routers/daytrade.py:481–503</footer></section></main></body></html>
