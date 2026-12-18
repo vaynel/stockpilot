@@ -3,6 +3,7 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -122,6 +123,54 @@ def order_detail(order_id: str, user: User = Depends(current_user), db: Session 
         "reason": reasons.of_intent(intent) if intent else None,
         "plan_id": str(intent.plan_id) if intent else None,
     }
+
+
+class PerformanceQuery(BaseModel):
+    start: date = Field(description="시작일(YYYY-MM-DD). 시작일과 종료일을 포함해 최대 400일까지 조회한다.", examples=["2025-01-07"])
+    end: date | None = Field(default=None, description="종료일(YYYY-MM-DD). 생략하면 한국 시각으로 오늘이다.", examples=["2025-01-09"])
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def calendar_date(cls, value, info: ValidationInfo):
+        # A plain Pydantic date also accepts timestamps and midnight datetimes.
+        if isinstance(value, str):
+            try:
+                day = date.fromisoformat(value)
+            except ValueError:
+                raise ApiError(422, "invalid_input", info.field_name) from None
+            if day.isoformat() != value:
+                raise ApiError(422, "invalid_input", info.field_name)
+            return day
+        return value
+
+
+class PerformanceDay(BaseModel):
+    date: date
+    equity_krw: Decimal
+    net_transfer_krw: Decimal
+    profit_krw: Decimal | None
+    return_pct: float | None
+
+
+class PerformanceResponse(BaseModel):
+    start: date
+    end: date
+    base_date: date | None
+    base_equity_krw: Decimal | None
+    days: list[PerformanceDay]
+
+
+@router.get("/performance", response_model=PerformanceResponse)
+def period_performance(period: PerformanceQuery = Query(), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    today = now().astimezone(KST).date()
+    start, end = period.start, period.end or today
+    if start > end or end > today:
+        raise ApiError(400, "invalid_period", "end")
+    if (end - start).days + 1 > 400:
+        raise ApiError(400, "period_too_long", "start")
+
+    account_ids = list(db.scalars(select(Account.account_id).where(Account.user_id == user.user_id, Account.credential.has())))
+    return {**performance.week(db, account_ids, start, end), "end": end}
 
 
 @router.get("/dashboard")

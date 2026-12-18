@@ -10,7 +10,7 @@ import pkgutil
 import re
 
 GROUPS = [
-    ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/journal"]), ("리포트", ["/reports", "/report-checks"]),
+    ("접속", ["/setup", "/users", "/sessions"]), ("계좌", ["/accounts", "/portfolio", "/positions"]), ("주문과 체결 기록", ["/fills", "/orders", "/dashboard", "/performance", "/journal"]), ("리포트", ["/reports", "/report-checks"]),
     ("종목과 관심종목", ["/stocks", "/watch-groups", "/disclosures"]), ("전략과 백테스트", ["/strategies", "/backtests", "/combination-trials", "/research-candidates", "/myfin-rules", "/factors"]),
     ("자동매매", ["/trading", "/assignments", "/daytrade"]), ("알림과 기록", ["/notifications", "/audit"]), ("설정", ["/settings"]), ("상태", ["/health"]),
 ]
@@ -44,6 +44,13 @@ R = {
     "GET /fills": ("기간의 체결이다. 최근 것부터 나온다. 기간은 한국 날짜로 양 끝을 포함한다.", "`total`, `buy_amount_krw`, `sell_amount_krw`, `fills[]`(`fill_id`, `order_id`, `account_id`, `account_alias`, `executed_at`, `symbol`, `name`, `side`, `source`, `qty`, `price_krw`, `amount_krw`, `granularity`, `realized_pnl_krw`, `reason`), `accounts[]`", ["`reason`은 StockPilot이 그 주문을 낸 이유다. 매수는 신호와 기준선, 매도는 손절, 추적 청산, 수익 보전 단계처럼 판단한 규칙과 가격선이 전략 이름과 함께 온다. 직접 낸 주문은 `null`이다."]),
     "GET /orders/{order_id}": ("주문 한 건과 그 체결, 실현손익이다.", "`order_id`, `account_id`, `account_alias`, `symbol`, `name`, `side`, `source`, `origin`, `channel`, `status`, `ordered_at`, `order_price_krw`, `order_qty`, `filled_qty`, `avg_fill_price_krw`, `open_qty`, `broker_order_no`, `broker_order_date`, `fills[]`, `realized[]`, `realized_pnl_krw`, `realized_by_day`, `reason`, `plan_id`", ["`reason`과 `plan_id`는 StockPilot이 낸 주문의 이유와 그 주문을 낸 매매 계획이다. 직접 낸 주문은 둘 다 `null`이다."]),
     "GET /dashboard": ("대시보드를 한 번에 준다. 자산은 연결한 계좌에서, 체결과 손익은 사용자의 모든 계좌에서 온다.", "`today`, `has_accounts`, `has_connected`, `as_of`, `equity_krw`, `cash_krw`, `stock_value_krw`, `positions[]`, `today_realized_pnl_krw`, `today_sell_count`, `week`(`start`, `base_equity_krw`, `days[]`), `month`, `days[]`, `themes[]`, `recommendations`, `first_month`, `recent_fills[]`", ["`week.days[]`의 `return_pct`는 이체한 돈을 뺀 수익률이다. `net_transfer_krw`와 `profit_krw`가 함께 온다.", "`themes[]`는 그 달의 날마다의 주도 테마다. 09:00~09:29 거래대금이 그 테마의 직전 20거래일 같은 시간대 평균보다 많이 몰린 순으로 3개까지다. 각 테마에 평소 대비 배수(`times`), 평소 값(`usual_krw`), 등락률 중간값(`change_pct`), 평소의 2배 넘게 몰린 종목(`surged[]`)이 온다. 기준은 backend README의 주도 테마에 있다.", "`recommendations`는 조회 월과 독립적인 가장 최근 날의 date, read_at, ready, stocks를 준다. 주도 테마마다 평소의 2배 넘게 몰린 종목 가운데 09:30까지 거래대금이 가장 큰 종목이다. 장중에는 현재가 × 누적 거래량 추정치이고, 마감 뒤에는 1분봉의 합이다."]),
+    "GET /performance": (
+        "연결한 계좌의 기간 수익률을 날짜별로 조회한다. 모든 계좌에 자산 기록이 있는 날만 포함한다.",
+        "`start`, `end`, `base_date`, `base_equity_krw`, `days[]`(`date`, `equity_krw`, `net_transfer_krw`, `profit_krw`, `return_pct`)",
+        ["`end`를 생략하면 한국 시각으로 오늘이다. 오늘까지 시작일과 종료일을 포함해 최대 400일을 조회할 수 있다.",
+         "시작일 직전 10일 중 모든 계좌에 기록이 있는 마지막 날이 기준일이다. 기준일이 없으면 기준일과 기준 자산, 손익, 수익률은 `null`이다.",
+         "손익과 수익률에서 기준일 다음 날부터 각 날짜까지의 누적 순입금액(`net_transfer_krw`)을 제외한다."],
+    ),
     "GET /journal/days/{day}": ("하루의 매매일지와 그날의 체결이다.", "`date`, `status`, `updated_at`, `memo`, `next_action`, `stock_notes`, `legacy_notes[]`, `fills[]`, `realized_pnl_krw`, `sell_count`, `reviews[]`(`review_id`, `created_at`, `text`)",
                                 ["`updated_at`은 일지를 쓴 시각이고, `reviews[]`의 `created_at`은 사후 복기를 쓴 시각이다. 복기는 쓴 순서로 온다."]),
     "PUT /journal/days/{day}": ("하루의 매매일지를 쓴다. 있으면 고쳐 쓴다.", "읽기와 같다", ["`status`가 `draft`이면 임시 저장, `saved`이면 저장이다.", "내용이 하나도 없으면 거절한다 (`journal_empty`).",
