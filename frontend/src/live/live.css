@@ -1181,12 +1181,24 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 
 .sr-doc .wk-kpi-strip small { white-space: normal; overflow-wrap: anywhere; }
 
-/* The return card of the dashboard: a period choice above the chart. The states keep the chart's height so the card does not jump. */
-.period-return .period-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.period-return .period-bar label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary); }
-.period-return .period-bar select { width: auto; margin-top: 0; color: var(--text); }
-.period-return .period-range { font-size: 13px; color: var(--secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.period-return .price-period { margin: 0; }
-.period-return > .field-error { margin: 0; }
+/* The return card of the dashboard: the date fields of 주문 이력 above the chart, 조회 at the right end of their line. The states keep the chart's height so the card does not jump. */
+.period-return .period-query { margin: 0; }
+.filterbar.period-dates { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; }
+.period-return .period-query > .query-hint { margin: 6px 0 0; }
+.period-return .period-query > .query-hint:empty { display: none; }
+.period-return .period-query > .field-error { margin: 6px 0 0 !important; font-size: 13px; color: #b91c1c; font-weight: 500; }
+/* The card is narrow beside the account figures (851 to 1150px) and on phones. The line stays one line: the fields give up padding before the date is cut. */
+.period-return { container-type: inline-size; }
+@container (max-width: 380px) {
+  .filterbar.period-dates { gap: 6px; }
+  .filterbar.period-dates input { padding-inline: 6px; font-size: 13px; }
+  .filterbar.period-dates input::-webkit-calendar-picker-indicator { margin-inline-start: 0; }
+  .filterbar.period-dates .primary { padding-inline: 12px; }
+}
+@container (max-width: 300px) {
+  .filterbar.period-dates input { padding-inline: 4px; font-size: 12px; }
+  .filterbar.period-dates input::-webkit-calendar-picker-indicator { padding: 0; }
+  .filterbar.period-dates .primary { padding-inline: 10px; }
+}
 .period-return .period-state { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; min-height: 108px; margin: 0; }
 .period-return .period-state p { margin: 0; }
