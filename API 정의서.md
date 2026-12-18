@@ -5,10 +5,10 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.4 |
-| 작성일 | 2026-12-18 |
-| 기준 커밋 | `976e757` |
+| 작성일 | 2026-12-19 |
+| 기준 커밋 | `5ae16b1` |
 | API 버전 | 버전 표시 없음 (`/api`) |
-| 경로의 수 | 122개 |
+| 경로의 수 | 123개 |
 | 서버 | FastAPI |
 
 이 문서는 실행 중인 코드의 경로 목록에서 만든다. 같은 내용을 서버의 Swagger 화면(`/api/docs`, 로그인 필요)에서 보고 바로 불러 볼 수 있다. 경로를 더하거나 바꾸면 이 문서를 다시 만든다. 이 문서는 지금 실제로 있는 것만 적는다. 증권사에 보내는 호출과 서버 안의 연동은 [아키텍처의 내부와 외부 연동](<아키텍처.md#내부와-외부-연동>)에 있다. 설계 때 정했지만 만들지 않은 화면 API는 [TODO](<TODO.md#만들지-않은-화면-api>)에 있다.
@@ -94,6 +94,7 @@
 | PUT | [`/api/positions/{symbol}/paper-stop/ratio`](#put-apipositionssymbolpaper-stopratio) | 이 계좌와 종목의 손절 모의 매도 비율을 저장한다 |
 | GET | [`/api/fills`](#get-apifills) | 기간의 체결이다 |
 | GET | [`/api/orders/{order_id}`](#get-apiordersorder_id) | 주문 한 건과 그 체결, 실현손익이다 |
+| GET | [`/api/performance`](#get-apiperformance) | 연결한 계좌의 기간 수익률을 날짜별로 조회한다 |
 | GET | [`/api/dashboard`](#get-apidashboard) | 대시보드를 한 번에 준다 |
 | GET | [`/api/journal/days/{day}`](#get-apijournaldaysday) | 하루의 매매일지와 그날의 체결이다 |
 | PUT | [`/api/journal/days/{day}`](#put-apijournaldaysday) | 하루의 매매일지를 쓴다 |
@@ -461,6 +462,21 @@
 - **응답** `200` (성공): `order_id`, `account_id`, `account_alias`, `symbol`, `name`, `side`, `source`, `origin`, `channel`, `status`, `ordered_at`, `order_price_krw`, `order_qty`, `filled_qty`, `avg_fill_price_krw`, `open_qty`, `broker_order_no`, `broker_order_date`, `fills[]`, `realized[]`, `realized_pnl_krw`, `realized_by_day`, `reason`, `plan_id`
 - **오류**: `404 order_not_found`
 - `reason`과 `plan_id`는 StockPilot이 낸 주문의 이유와 그 주문을 낸 매매 계획이다. 직접 낸 주문은 둘 다 `null`이다.
+
+### GET /api/performance
+
+연결한 계좌의 기간 수익률을 날짜별로 조회한다. 모든 계좌에 자산 기록이 있는 날만 포함한다.
+
+| 이름 | 위치 | 형식 | 필수 | 제한 |
+| --- | --- | --- | --- | --- |
+| `start` | 쿼리 | date | 필수 | |
+| `end` | 쿼리 | string | 선택 | |
+
+- **응답** `200` (성공): `start`, `end`, `base_date`, `base_equity_krw`, `days[]`(`date`, `equity_krw`, `net_transfer_krw`, `profit_krw`, `return_pct`)
+- **오류**: `400 invalid_period`, `400 period_too_long`
+- `end`를 생략하면 한국 시각으로 오늘이다. 오늘까지 시작일과 종료일을 포함해 최대 400일을 조회할 수 있다.
+- 시작일 직전 10일 중 모든 계좌에 기록이 있는 마지막 날이 기준일이다. 기준일이 없으면 기준일과 기준 자산, 손익, 수익률은 `null`이다.
+- 손익과 수익률에서 기준일 다음 날부터 각 날짜까지의 누적 순입금액(`net_transfer_krw`)을 제외한다.
 
 ### GET /api/dashboard
 
