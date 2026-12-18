@@ -1,18 +1,20 @@
 """Strategies, their versions and backtests."""
+from collections import defaultdict
 from datetime import date, datetime
-
+from decimal import Decimal, InvalidOperation
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload, load_only
 
 from .. import audit
 from ..auth import current_user
 from ..backtest import engine, service
 from ..db import get_db
 from ..errors import ApiError
+from ..import_myfin_rules import REAL_BOUGHT_KEY
 from ..market import bars
 from ..models import Account, BacktestRun, MyfinRule, Stock, Strategy, StrategyAssignment, StrategyVersion, TradePlan, User, WatchGroup, WatchItem
 from ..strategy import composed, myfin_screens
@@ -45,27 +47,93 @@ def run_body(run: BacktestRun, version: StrategyVersion, strategy: Strategy, nam
     return body
 
 
-def performance(db: Session, user: User, strategy: Strategy) -> dict:
-    """Two numbers beside a rule: what the backtest expects of it, and what its real trades made.
+def _latest_runs(db: Session, user_id: int) -> dict[int, dict[int, BacktestRun]]:
+    """Newest successful formal run per version, falling back to research for the strategy summary."""
+    runs = (
+        select(
+            func.coalesce(func.max(BacktestRun.run_id).filter(BacktestRun.purpose == "formal"),
+                          func.max(BacktestRun.run_id)).label("run_id"),
+            # Preserve the old tie order for equal returns: first research run, then first formal run.
+            func.min(BacktestRun.run_id).filter(BacktestRun.purpose == "research").label("first_research"),
+            func.min(BacktestRun.run_id).label("first_run"),
+        )
+        .where(BacktestRun.user_id == user_id, BacktestRun.status == "succeeded")
+        .group_by(BacktestRun.version_id).subquery()
+    )
+    query = (
+        select(StrategyVersion.strategy_id, BacktestRun)
+        .join(runs, runs.c.run_id == BacktestRun.run_id)
+        .join(StrategyVersion, StrategyVersion.version_id == BacktestRun.version_id)
+        .options(load_only(BacktestRun.version_id, BacktestRun.purpose, BacktestRun.created_at, BacktestRun.start_date,
+                           BacktestRun.end_date, BacktestRun.metrics, BacktestRun.verdict))
+        .order_by(runs.c.first_research, runs.c.first_run)
+    )
+    result = defaultdict(dict)
+    for strategy_id, run in db.execute(query):
+        result[strategy_id][run.version_id] = run
+    return result
 
-    The backtest is the best version by its newest finished run, formal runs before research ones. The real result is
-    every closed plan of the investor's accounts that a version of the strategy made.
-    """
-    ids = [v.version_id for v in strategy.versions]
-    numbers = {v.version_id: v.version_no for v in strategy.versions}
-    newest: dict[int, BacktestRun] = {}
-    for run in db.scalars(select(BacktestRun).where(BacktestRun.user_id == user.user_id, BacktestRun.version_id.in_(ids or [0]), BacktestRun.status == "succeeded")
-                          .order_by(BacktestRun.purpose.desc(), BacktestRun.run_id)):  # research before formal, older before newer: the last one written stays
-        newest[run.version_id] = run
-    best = max(newest.values(), key=lambda r: (r.metrics or {}).get("return_pct", -1e9), default=None)
-    accounts = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
-    plans = db.scalars(select(TradePlan).where(TradePlan.account_id.in_(accounts or [0]), TradePlan.version_id.in_(ids or [0]), TradePlan.state == "closed", TradePlan.bought_krw > 0)).all()
-    bought, net = sum((p.bought_krw for p in plans), 0), sum((p.sold_krw - p.bought_krw for p in plans), 0)
-    return {"backtest": {"run_id": str(best.run_id), "version_no": numbers[best.version_id], "purpose": best.purpose, "verdict": best.verdict, "trades": (best.metrics or {}).get("trades", 0),
-                         "return_pct": (best.metrics or {}).get("return_pct"), "profit_factor": (best.metrics or {}).get("profit_factor"),
-                         "max_drawdown_pct": (best.metrics or {}).get("max_drawdown_pct"), "start_date": best.start_date, "end_date": best.end_date} if best else None,
-            # Before fees and tax: a plan knows what it paid and what it got.
-            "real": {"trades": len(plans), "net_pnl_krw": net, "return_pct": round(float(net) / float(bought) * 100, 2) if bought else None}}
+
+def _run_summary(run: BacktestRun, *, missing_trades: int | None = None) -> dict:
+    metrics = run.metrics or {}
+    return {"run_id": str(run.run_id), "start_date": run.start_date, "end_date": run.end_date,
+            "trades": metrics.get("trades", missing_trades), "return_pct": metrics.get("return_pct"),
+            "profit_factor": metrics.get("profit_factor"), "max_drawdown_pct": metrics.get("max_drawdown_pct"),
+            "verdict": run.verdict}
+
+
+def _real(trades: int, bought: Decimal | int, net: Decimal | int) -> dict:
+    # Before fees and tax, as in the strategy total.
+    return {"trades": trades, "net_pnl_krw": net,
+            "return_pct": round(float(net) / float(bought) * 100, 2) if bought else None}
+
+
+def _version_results(db: Session, user_id: int) -> dict[int, dict]:
+    query = (
+        select(TradePlan.version_id, func.count(), func.sum(TradePlan.bought_krw),
+               func.sum(TradePlan.sold_krw - TradePlan.bought_krw))
+        .join(Account, Account.account_id == TradePlan.account_id)
+        .where(Account.user_id == user_id, TradePlan.version_id.is_not(None),
+               TradePlan.state == "closed", TradePlan.bought_krw > 0)
+        .group_by(TradePlan.version_id)
+    )
+    return {vid: {"bought_krw": bought, **_real(count, bought, net)} for vid, count, bought, net in db.execute(query)}
+
+
+def _performance(strategy: Strategy, runs: dict[int, BacktestRun], results: dict[int, dict]) -> dict:
+    def score(run: BacktestRun) -> float:
+        value = (run.metrics or {}).get("return_pct")
+        return value if value is not None else -1e9
+
+    versions = []
+    trades = bought = net = 0
+    best = max(runs.values(), key=score, default=None)
+    backtest = None
+    for v in strategy.versions:
+        run = runs.get(v.version_id)
+        if run and run is best:
+            backtest = {**_run_summary(run, missing_trades=0), "version_no": v.version_no, "purpose": run.purpose}
+        formal = {**_run_summary(run), "created_at": run.created_at} if run and run.purpose == "formal" else None
+        real = results.get(v.version_id)
+        if real:
+            trades += real["trades"]
+            bought += real["bought_krw"]
+            net += real["net_pnl_krw"]
+        versions.append({"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status,
+                         "note": v.note, "params": v.params, "created_at": v.created_at, "latest_formal": formal, "real": real})
+    return {"backtest": backtest, "real": _real(trades, bought, net), "versions": versions}
+
+
+def _myfin_bought(rule: MyfinRule) -> Decimal | None:
+    # The average trade return and total P/L cannot recover the purchase amount.
+    value = (rule.metrics or {}).get(REAL_BOUGHT_KEY)
+    if not rule.real_trades or value is None:
+        return None
+    try:
+        bought = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return bought if bought.is_finite() and bought > 0 else None
 
 
 @router.get("/myfin-rules")
@@ -78,19 +146,26 @@ def myfin_rules(user: User = Depends(current_user), db: Session = Depends(get_db
                        "definition": r.definition, "sample_size": r.sample_size, "profit_factor": r.profit_factor, "mdd_pct": r.mdd_pct, "avg_return_pct": r.avg_return_pct,
                        "stress_return_pct": r.stress_return_pct, "window_start": r.window_start, "window_end": r.window_end,
                        "ticker_count": (r.metrics or {}).get("ticker_count"), "benchmark": (r.metrics or {}).get("benchmark"), "without_top_ticker_pf": (r.metrics or {}).get("without_top_ticker_pf"),
-                       "real_trades": r.real_trades, "real_net_pnl_krw": r.real_net_pnl_krw, "real_avg_return_pct": r.real_avg_return_pct} for r in found]}
+                       "real_trades": r.real_trades, "real_bought_krw": _myfin_bought(r),
+                       "real_net_pnl_krw": r.real_net_pnl_krw, "real_avg_return_pct": r.real_avg_return_pct} for r in found]}
 
 
 @router.get("/strategies")
 def list_strategies(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    service.ensure_strategies(db)
+    query = (select(Strategy).options(joinedload(Strategy.versions))
+             .where(Strategy.owner_user_id.is_(None) | (Strategy.owner_user_id == user.user_id))
+             .order_by(Strategy.strategy_id))
+    found = db.scalars(query).unique().all()
+    if service.STRATEGIES.keys() - {s.key for s in found}:
+        service.ensure_strategies(db)
+        found = db.scalars(query).unique().all()
     first, last = service.leader_range(db)
-    found = db.scalars(select(Strategy).where(Strategy.owner_user_id.is_(None) | (Strategy.owner_user_id == user.user_id)).order_by(Strategy.strategy_id)).all()
+    runs = _latest_runs(db, user.user_id)
+    results = _version_results(db, user.user_id)
     return {"strategies": [{"strategy_id": str(s.strategy_id), "key": s.key, "built": s.owner_user_id is not None, "name": s.name, "description": s.description, "archive": archive_body(s),
                             # How the screens describe the rules: {"entry", "art", "fields"}. None when the server has no module of them.
-                            "screen": getattr(service.STRATEGIES.get(s.key), "SCREEN", None), **performance(db, user, s),
-                            "versions": [{"version_id": str(v.version_id), "version_no": v.version_no, "status": v.status, "note": v.note, "params": v.params, "created_at": v.created_at}
-                                         for v in s.versions]} for s in found],
+                            "screen": getattr(service.STRATEGIES.get(s.key), "SCREEN", None),
+                            **_performance(s, runs.get(s.strategy_id, {}), results)} for s in found],
             "criteria": settings.criteria_of(db, user), "account": engine.Account().__dict__, "supply_filter_from": first, "supply_filter_to": last,
             # How many stocks have minute bars: the size of the widest universe of a backtest.
             "bar_symbol_count": len(bars.symbols(date.today()))}
