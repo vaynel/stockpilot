@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 // A small stand-in for the API: one user, and accounts that connect only with the key "good-key".
 async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean; user: string | null; signupOpen: boolean; accounts: Record<string, unknown>[]; journal?: Record<string, unknown>; failSave?: boolean; groups?: { group_id: string; name: string; items: Record<string, unknown>[] }[]; backtests?: Record<string, unknown>[]; trading?: any; versions?: { version_id: string; version_no: number; status: string; note: string; params: Record<string, unknown> }[] }) {
@@ -693,26 +693,54 @@ test('주간 수익률은 마지막 점의 가장자리와 값이 없는 날도 
   await expect(tip).toContainText('12.04 수익률 12.60%')
 })
 
-test('기간 수익률: 처음에는 이번 주이고, 기간을 바꾸면 주소에 남아 새로고침과 뒤로 가기에서 유지된다', async ({ page }) => {
+// Types two dates into the return card and presses 조회.
+async function askPeriod(card: Locator, start: string, end: string) {
+  await card.getByLabel('시작일').fill(start)
+  await card.getByLabel('종료일').fill(end)
+  await card.getByRole('button', { name: '조회', exact: true }).click()
+}
+
+test('기간 수익률: 처음에는 이번 주이고, 날짜를 바꾸고 조회해야 반영되며 주소에 남아 새로고침과 뒤로 가기에서 유지된다', async ({ page }) => {
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }], goal: 1 }
   await serve(page, state as never)
   await page.goto('/#/dashboard')
   const card = page.locator('section.period-return')
-  const period = card.getByLabel('수익률 기간')
-  // The first visit shows this week from /dashboard, with the weekly goal, and does not ask /performance.
+  const start = card.getByLabel('시작일')
+  const end = card.getByLabel('종료일')
+  const hint = card.locator('.query-hint')
+  // The first visit shows this week from /dashboard, Monday to today, with the weekly goal, and does not ask /performance.
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
-  await expect(period).toHaveValue('week')
-  await expect(card.locator('.period-range')).toHaveText('11.30')
+  await expect(start).toHaveValue('2026-11-30')
+  await expect(end).toHaveValue('2026-11-30')
+  await expect(card.getByRole('combobox')).toHaveCount(0)
   await expect(card).toContainText('+0.64%')
   await expect(card.getByRole('link', { name: /목표 1\.00%/ })).toBeVisible()
   await expect(card.getByRole('img')).toHaveAccessibleName(/^이번 주 수익률 11\.30: 11\.30 0\.64%, 목표 1\.00%$/)
+  await expect(hint).toBeHidden()
   expect(state.performanceAsks ?? []).toEqual([])
 
-  // 최근 3개월 asks the server for the three months to today and draws them without the goal.
-  await period.selectOption('quarter')
-  await expect(page).toHaveURL(/#\/dashboard\?period=quarter$/)
+  // The fields and 조회 share one line, with 조회 at its right end.
+  const line = page.locator('.period-return .period-dates')
+  const [startBox, endBox, buttonBox, lineBox] = await Promise.all([start.boundingBox(), end.boundingBox(), card.getByRole('button', { name: '조회', exact: true }).boundingBox(), line.boundingBox()])
+  expect(Math.abs(startBox!.y - endBox!.y)).toBeLessThan(1)
+  expect(Math.abs(startBox!.y + startBox!.height - (buttonBox!.y + buttonBox!.height))).toBeLessThan(1)
+  expect(Math.abs(buttonBox!.x + buttonBox!.width - (lineBox!.x + lineBox!.width))).toBeLessThan(1)
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-week-' + test.info().project.name + '.png' })
+
+  // A changed field alone asks nothing: the chart keeps the queried week, and the card says the field is not applied yet.
+  await start.fill('2026-08-31')
+  await expect(hint).toHaveText('조회 전 변경 사항 / 그래프는 11.30 기간입니다. 조회를 누르면 반영됩니다.')
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^이번 주 수익률 11\.30:/)
+  await expect(page).toHaveURL(/#\/dashboard$/)
+  expect(state.performanceAsks ?? []).toEqual([])
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-unapplied-' + test.info().project.name + '.png' })
+
+  // 조회 asks the server for the dates and draws them without the goal.
+  await card.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(page).toHaveURL(/#\/dashboard\?start=2026-08-31&end=2026-11-30$/)
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('기간 수익률 평가손익 포함')
-  await expect(card.locator('.period-range')).toHaveText('8.31 ~ 11.30')
+  await expect(hint).toBeHidden()
   expect(state.performanceAsks).toEqual(['2026-08-31/2026-11-30'])
   const chart = card.getByRole('img')
   await expect(chart).toHaveAccessibleName(/^기간 수익률 8\.31 ~ 11\.30: 8\.31부터 11\.30까지 66일, 마지막 5\.28%/)
@@ -728,62 +756,66 @@ test('기간 수익률: 처음에는 이번 주이고, 기간을 바꾸면 주�
   expect(plot.x + plot.width).toBeLessThanOrEqual(box.x + box.width)
   if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-quarter-' + test.info().project.name + '.png' })
 
-  // The period stays after a reload, and the back button returns to this week.
+  // A reload keeps the period and the fields, and the back button returns through the queried periods to this week.
   await page.reload()
-  await expect(period).toHaveValue('quarter')
-  await expect(card.locator('.period-range')).toHaveText('8.31 ~ 11.30')
-  await period.selectOption('month')
-  await expect(page).toHaveURL(/#\/dashboard\?period=month$/)
-  await expect(card.locator('.period-range')).toHaveText('11.01 ~ 11.30')
+  await expect(start).toHaveValue('2026-08-31')
+  await expect(end).toHaveValue('2026-11-30')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 8\.31 ~ 11\.30:/)
+  await askPeriod(card, '2026-11-01', '2026-11-30')
+  await expect(page).toHaveURL(/#\/dashboard\?start=2026-11-01&end=2026-11-30$/)
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 11\.01 ~ 11\.30:/)
   await page.goBack()
-  await expect(period).toHaveValue('quarter')
+  await expect(start).toHaveValue('2026-08-31')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 8\.31 ~ 11\.30:/)
   await page.goBack()
   await expect(page).toHaveURL(/#\/dashboard$/)
-  await expect(period).toHaveValue('week')
+  await expect(start).toHaveValue('2026-11-30')
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
 })
 
-test('기간 수익률: 날짜를 직접 고르고, 취소하면 앞의 기간으로, 기록 없는 기간과 실패한 응답은 그렇다고 보인다', async ({ page }) => {
+test('기간 수익률: 예전 주소는 날짜로 풀리고, 잘못된 날짜는 묻기 전에 안내하며, 기록 없는 기간과 실패한 응답은 그렇다고 보인다', async ({ page }) => {
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
   await serve(page, state as never)
+  // An old ?period= address fills the fields with the dates it stands for and is written as those dates.
   await page.goto('/#/dashboard?period=month')
   const card = page.locator('section.period-return')
-  const period = card.getByLabel('수익률 기간')
-  await expect(card.locator('.period-range')).toHaveText('11.01 ~ 11.30')
+  const start = card.getByLabel('시작일')
+  const end = card.getByLabel('종료일')
+  await expect(start).toHaveValue('2026-11-01')
+  await expect(end).toHaveValue('2026-11-30')
+  await expect(page).toHaveURL(/#\/dashboard\?start=2026-11-01&end=2026-11-30$/)
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 11\.01 ~ 11\.30:/)
+  // React's strict mode in development runs the first ask twice, so the asks are counted as distinct periods.
+  expect([...new Set(state.performanceAsks)]).toEqual(['2026-11-01/2026-11-30'])
+  const asked = state.performanceAsks.length
 
-  // 직접 선택 opens the date range of the other screens with the current period, and cancel returns to it.
-  await period.selectOption('custom')
-  const form = card.getByRole('form', { name: '주가 조회 기간' })
-  await expect(form.getByLabel('시작일')).toHaveValue('2026-11-01')
-  await expect(form.getByLabel('종료일')).toHaveValue('2026-11-30')
-  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-custom-' + test.info().project.name + '.png' })
-  await form.getByRole('button', { name: '취소' }).click()
-  await expect(period).toHaveValue('month')
-  await expect(form).toHaveCount(0)
+  // Wrong dates are stopped before they are asked, with the reason beside the fields. Changing a field takes the note away.
+  const alert = card.getByRole('alert')
+  await askPeriod(card, '2026-11-20', '2026-11-16')
+  await expect(alert).toHaveText('종료일을 시작일과 같거나 이후로 선택하세요.')
+  await expect(end).toHaveAttribute('aria-invalid', 'true')
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-invalid-' + test.info().project.name + '.png' })
+  await start.fill('2026-11-16')
+  await expect(alert).toHaveCount(0)
+  await askPeriod(card, '2026-11-16', '2026-12-01')
+  await expect(alert).toHaveText('종료일은 오늘(11.30)을 넘을 수 없습니다.')
+  await askPeriod(card, '2025-01-01', '2026-11-30')
+  await expect(alert).toHaveText('기간은 400일까지 고를 수 있습니다. 시작일을 늦추세요.')
+  await start.fill('')
+  await card.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(alert).toHaveText('시작일과 종료일을 모두 고르세요.')
+  expect(state.performanceAsks.length).toBe(asked)
+  // The chart still shows the period that was queried.
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 11\.01 ~ 11\.30:/)
+  await expect(page).toHaveURL(/#\/dashboard\?start=2026-11-01&end=2026-11-30$/)
 
-  // Chosen dates are asked as they are and kept in the address.
-  await period.selectOption('custom')
-  await form.getByLabel('시작일').fill('2026-11-16')
-  await form.getByLabel('종료일').fill('2026-11-20')
-  await form.getByRole('button', { name: '조회' }).click()
+  // Chosen dates are asked as they are.
+  await askPeriod(card, '2026-11-16', '2026-11-20')
   await expect(page).toHaveURL(/#\/dashboard\?start=2026-11-16&end=2026-11-20$/)
-  await expect(card.locator('.period-range')).toHaveText('11.16 ~ 11.20')
   await expect(card.getByRole('img')).toHaveAccessibleName('기간 수익률 11.16 ~ 11.20: 11.16 0.08%, 11.17 0.16%, 11.18 0.24%, 11.19 0.32%, 11.20 0.40%')
-  await page.reload()
-  await expect(period).toHaveValue('custom')
-  await expect(form.getByLabel('시작일')).toHaveValue('2026-11-16')
-  await expect(card.locator('.period-range')).toHaveText('11.16 ~ 11.20')
-
-  // More than 400 days is stopped before it is asked.
-  await form.getByLabel('시작일').fill('2025-01-01')
-  await form.getByRole('button', { name: '조회' }).click()
-  await expect(card.getByRole('alert')).toHaveText('기간은 400일까지 고를 수 있습니다. 시작일을 늦추세요.')
-  expect(state.performanceAsks.filter((a: string) => a.startsWith('2025-01-01'))).toEqual([])
 
   // A period before the first balance has no record and says so.
-  await form.getByLabel('시작일').fill('2026-01-05')
-  await form.getByLabel('종료일').fill('2026-01-09')
-  await form.getByRole('button', { name: '조회' }).click()
+  await askPeriod(card, '2026-01-05', '2026-01-09')
   await expect(card).toContainText('이 기간에는 수익률을 계산할 잔고 기록이 없습니다. 다른 기간을 고르세요.')
   await expect(card.getByRole('img')).toHaveCount(0)
   await expect(card.locator('.section-head strong')).toHaveCount(0)
@@ -791,21 +823,19 @@ test('기간 수익률: 날짜를 직접 고르고, 취소하면 앞의 기간�
 
   // A failed answer shows the reason and a retry that asks again.
   state.performanceFails = 1
-  await period.selectOption('quarter')
-  await expect(card.getByRole('alert')).toHaveText('서버에서 오류가 났습니다. 잠시 뒤 다시 시도하세요.')
+  await askPeriod(card, '2026-08-31', '2026-11-30')
+  await expect(alert).toHaveText('서버에서 오류가 났습니다. 잠시 뒤 다시 시도하세요.')
   await expect(card.getByRole('img')).toHaveCount(0)
   await card.getByRole('button', { name: '다시 시도' }).click()
   await expect(card.getByRole('img')).toBeVisible()
-  await expect(card.locator('.period-range')).toHaveText('8.31 ~ 11.30')
   expect(state.performanceAsks.slice(-2)).toEqual(['2026-08-31/2026-11-30', '2026-08-31/2026-11-30'])
-  // 올해 starts before the first balance, so it has no base day and nothing to draw.
-  await period.selectOption('year')
-  await expect(card.locator('.period-range')).toHaveText('1.01 ~ 11.30')
+  // The old 올해 starts before the first balance, so it has no base day and nothing to draw.
+  await page.goto('/#/dashboard?period=year')
+  await expect(start).toHaveValue('2026-01-01')
   await expect(card).toContainText('이 기간에는 수익률을 계산할 잔고 기록이 없습니다.')
-  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-year-' + test.info().project.name + '.png' })
 })
 
-test('기간 수익률 리뷰: 최근 3개월의 시작일은 월말에도 석 달 전 같은 날의 다음 날이다', async ({ page }) => {
+test('기간 수익률 리뷰: 예전 주소의 최근 3개월은 월말에도 석 달 전 같은 날의 다음 날부터다', async ({ page }) => {
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
   await serve(page, state as never)
   const card = page.locator('section.period-return')
@@ -819,12 +849,12 @@ test('기간 수익률 리뷰: 최근 3개월의 시작일은 월말에도 석 �
     state.performanceAsks = []
     await page.goto('/#/dashboard?period=quarter')
     await page.reload()
-    await expect(card.getByLabel('수익률 기간')).toHaveValue('quarter')
+    await expect(card.getByLabel('시작일')).toHaveValue(first)
     await expect.poll(() => state.performanceAsks.at(-1)).toBe(first + '/' + today)
   }
 })
 
-test('기간 수익률 리뷰: 늦게 도착한 이전 응답은 같은 기간을 다시 고른 뒤의 수익률을 덮어쓰지 않는다', async ({ page }) => {
+test('기간 수익률 리뷰: 늦게 도착한 이전 응답은 같은 기간을 다시 조회한 뒤의 수익률을 덮어쓰지 않는다', async ({ page }) => {
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
   await serve(page, state as never)
   const answer = (pct: number) => JSON.stringify({ start: '2026-11-01', end: '2026-11-30', base_date: '2026-10-30', base_equity_krw: '4000000',
@@ -843,12 +873,11 @@ test('기간 수익률 리뷰: 늦게 도착한 이전 응답은 같은 기간�
   })
   await page.goto('/#/dashboard')
   const card = page.locator('section.period-return')
-  const period = card.getByLabel('수익률 기간')
-  await period.selectOption('month')
+  await askPeriod(card, '2026-11-01', '2026-11-30')
   await expect(card).toContainText('불러오는 중')
-  await period.selectOption('year')
+  await askPeriod(card, '2026-01-01', '2026-11-30')
   await expect(card.locator('.section-head strong')).toHaveText('+1.00%')
-  await period.selectOption('month')
+  await askPeriod(card, '2026-11-01', '2026-11-30')
   await expect(card.locator('.section-head strong')).toHaveText('+6.00%')
   const late = page.waitForResponse((response) => response.url().includes('/api/performance') && response.status() === 200)
   release()
@@ -857,6 +886,92 @@ test('기간 수익률 리뷰: 늦게 도착한 이전 응답은 같은 기간�
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
   await expect(card.locator('.section-head strong')).toHaveText('+6.00%')
   await expect(card.getByRole('img')).toHaveAccessibleName(/11\.30 6\.00%/)
+})
+
+test('기간 수익률 리뷰: 주소의 잘못된 날짜는 서버에 묻지 않고 칸에 남아 안내되며, 그래프는 이번 주다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  const card = page.locator('section.period-return')
+  const start = card.getByLabel('시작일')
+  const end = card.getByLabel('종료일')
+  const alert = card.getByRole('alert')
+  // The address, the fields it fills, the note, and the chart's period. A field of another year makes the period name its year.
+  const cases: [string, string, string, string, string][] = [
+    ['start=2026-11-20&end=2026-11-16', '2026-11-20', '2026-11-16', '종료일을 시작일과 같거나 이후로 선택하세요.', '11.30'],
+    ['start=2026-11-01&end=2026-12-01', '2026-11-01', '2026-12-01', '종료일은 오늘(11.30)을 넘을 수 없습니다.', '11.30'],
+    ['start=2025-01-01&end=2026-11-30', '2025-01-01', '2026-11-30', '기간은 400일까지 고를 수 있습니다. 시작일을 늦추세요.', '26.11.30'],
+    ['start=&end=2026-11-30', '', '2026-11-30', '시작일과 종료일을 모두 고르세요.', '11.30'],
+  ]
+  // Each address is opened fresh and then reached from another address of the dashboard, so both the first read and the change are checked.
+  for (const [query, first, last, note, shown] of cases) {
+    for (const open of ['fresh', 'change']) {
+      if (open === 'fresh') {
+        await page.goto('/#/dashboard?' + query)
+        await page.reload()
+      } else {
+        await page.goto('/#/dashboard')
+        await expect(start).toHaveValue('2026-11-30')
+        await page.goto('/#/dashboard?' + query)
+      }
+      await expect(start).toHaveValue(first)
+      await expect(end).toHaveValue(last)
+      await expect(alert).toHaveText(note)
+      await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+      await expect(card.getByRole('img')).toHaveAccessibleName(/^이번 주 수익률 11\.30:/)
+      await expect(card.locator('.query-hint')).toContainText('그래프는 ' + shown + ' 기간입니다.')
+    }
+  }
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-bad-address-' + test.info().project.name + '.png' })
+  expect(state.performanceAsks ?? []).toEqual([])
+})
+
+test('기간 수익률 리뷰: 이번 주를 직접 조회해도 주소에 날짜가 남아, 다음 날 새로고침해도 칸과 그래프가 그 날짜다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }], goal: 1 }
+  await serve(page, state as never)
+  await page.goto('/#/dashboard')
+  const card = page.locator('section.period-return')
+  await askPeriod(card, '2026-11-01', '2026-11-30')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 11\.01 ~ 11\.30:/)
+  // This week (Monday 11.30 to today) asked by hand keeps its dates in the address, and still uses the week of /dashboard with the goal.
+  const asks = state.performanceAsks.length
+  await askPeriod(card, '2026-11-30', '2026-11-30')
+  await expect(page).toHaveURL(/#\/dashboard\?start=2026-11-30&end=2026-11-30$/)
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+  await expect(card.getByRole('link', { name: /목표 1\.00%/ })).toBeVisible()
+  expect(state.performanceAsks.length).toBe(asks)
+  // The next day the same address shows the same dates, now as a period of its own.
+  state.today = '2026-12-01'
+  await page.reload()
+  await expect(card.getByLabel('시작일')).toHaveValue('2026-11-30')
+  await expect(card.getByLabel('종료일')).toHaveValue('2026-11-30')
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('기간 수익률 평가손익 포함')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 11\.30:/)
+  expect(state.performanceAsks.at(-1)).toBe('2026-11-30/2026-11-30')
+})
+
+test('기간 수익률 리뷰: 칸이 다른 해를 가리키거나 잘못된 날짜로 조회해도 그래프의 기간이 연도와 함께 보인다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  await page.goto('/#/dashboard')
+  const card = page.locator('section.period-return')
+  const hint = card.locator('.query-hint')
+  await askPeriod(card, '2025-11-01', '2025-11-30')
+  await expect(page).toHaveURL(/#\/dashboard\?start=2025-11-01&end=2025-11-30$/)
+  await expect(card).toContainText('이 기간에는 수익률을 계산할 잔고 기록이 없습니다.')
+  // The same months of the next year in the fields: the chart's period names its year.
+  await card.getByLabel('시작일').fill('2026-11-01')
+  await card.getByLabel('종료일').fill('2026-11-30')
+  await expect(hint).toHaveText('조회 전 변경 사항 / 그래프는 25.11.01 ~ 25.11.30 기간입니다. 조회를 누르면 반영됩니다.')
+  // A wrong date is stopped, and the chart's period stays beside the note.
+  await card.getByLabel('종료일').fill('2026-10-01')
+  await card.getByRole('button', { name: '조회', exact: true }).click()
+  await expect(card.getByRole('alert')).toHaveText('종료일을 시작일과 같거나 이후로 선택하세요.')
+  await expect(hint).toHaveText('조회 전 변경 사항 / 그래프는 25.11.01 ~ 25.11.30 기간입니다. 조회를 누르면 반영됩니다.')
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-error-applied-' + test.info().project.name + '.png' })
+  // Fields of the same year as the chart need no year.
+  await card.getByLabel('시작일').fill('2025-11-02')
+  await card.getByLabel('종료일').fill('2025-11-30')
+  await expect(hint).toHaveText('조회 전 변경 사항 / 그래프는 11.01 ~ 11.30 기간입니다. 조회를 누르면 반영됩니다.')
 })
 
 test('기간 수익률 리뷰: 기준일과 마지막 날의 월일이 같아도 마지막 점은 그날의 수익률을 보인다', async ({ page }) => {
@@ -880,32 +995,29 @@ test('기간 수익률 리뷰: 기준일과 마지막 날의 월일이 같아도
   await expect(chart.getByRole('tooltip')).toHaveText('24.12.30 수익률 0.00%, 평가자산 4,000,000원')
 })
 
-test('기간 수익률 리뷰: 빈 주소에서 고른 기간은 뒤로 가면 이번 주로 돌아가고, 400일 초과 안내도 지워진다', async ({ page }) => {
+test('기간 수익률 리뷰: 빈 주소에서 조회한 기간은 뒤로 가면 이번 주로 돌아가고, 400일 초과 안내도 지워진다', async ({ page }) => {
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
   await serve(page, state as never)
   // The app opens the dashboard at its root address.
   await page.goto('/')
   const card = page.locator('section.period-return')
-  const period = card.getByLabel('수익률 기간')
-  await expect(period).toHaveValue('week')
-  await period.selectOption('month')
-  await expect(card.locator('.period-range')).toHaveText('11.01 ~ 11.30')
+  const start = card.getByLabel('시작일')
+  await expect(start).toHaveValue('2026-11-30')
+  await askPeriod(card, '2026-11-01', '2026-11-30')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^기간 수익률 11\.01 ~ 11\.30:/)
   await page.goBack()
-  await expect(page).not.toHaveURL(/period=/)
-  await expect(period).toHaveValue('week')
+  await expect(page).not.toHaveURL(/start=/)
+  await expect(start).toHaveValue('2026-11-30')
   await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
 
-  // A period past 400 days is stopped with a note. Going back to the week takes the note away with the form.
-  await period.selectOption('month')
-  await period.selectOption('custom')
-  const form = card.getByRole('form', { name: '주가 조회 기간' })
-  await form.getByLabel('시작일').fill('2025-01-01')
-  await form.getByRole('button', { name: '조회' }).click()
+  // A period past 400 days is stopped with a note. Going back to the week takes the note away and puts the week's dates back.
+  await askPeriod(card, '2026-11-01', '2026-11-30')
+  await askPeriod(card, '2025-01-01', '2026-11-30')
   await expect(card.getByRole('alert')).toHaveText('기간은 400일까지 고를 수 있습니다. 시작일을 늦추세요.')
   await page.goBack()
-  await expect(period).toHaveValue('week')
-  await expect(form).toHaveCount(0)
+  await expect(start).toHaveValue('2026-11-30')
   await expect(card.getByRole('alert')).toHaveCount(0)
+  await expect(card.locator('.query-hint')).toBeHidden()
 })
 
 test('the dashboard shows assets, the month of realized profit and recent fills, and a day opens its fills', async ({ page }) => {
