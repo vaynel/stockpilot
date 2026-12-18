@@ -7,8 +7,8 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
-from sqlalchemy.orm import Session
+from sqlalchemy import desc, func, select, true
+from sqlalchemy.orm import Session, aliased
 
 from .. import audit
 from ..auth import current_user, now
@@ -134,6 +134,8 @@ class DaytradeSummaryView(BaseModel):
     avg_slippage_bps: float | None
     avg_latency_ms: float | None
     net_pnl_krw: str
+    shadow_day_pnl_krw: str | None
+    shadow_day_exits: int
 
 
 class DaytradeAccountOption(BaseModel):
@@ -354,7 +356,34 @@ def _daytrade_assignments(db: Session, user_id: int) -> list[DaytradeAssignmentV
     return out
 
 
-def _build_dashboard(db: Session, user_id: int, day: date, mode_filter: str | None = None) -> DaytradeDashboardResponse:
+def _is_exit(event: DaytradeEvent | type[DaytradeEvent]):
+    """Use the same exit condition for a SQL aggregate and a loaded event."""
+    return event.event_type == "exit"
+
+
+def _pnl_krw(total: Decimal | int | None) -> str:
+    return str(round(total or 0))
+
+
+def _day_events(db: Session, config_id: int, day: date, mode_filter: str | None) -> tuple[list[DaytradeEvent], int, str | None]:
+    day_events = select(DaytradeEvent).where(DaytradeEvent.config_id == config_id, DaytradeEvent.trade_date == day)
+    shadow = (
+        day_events.with_only_columns(func.count().label("exits"), func.count(DaytradeEvent.pnl_krw).label("known"),
+                                     func.sum(DaytradeEvent.pnl_krw).label("pnl"))
+        .where(DaytradeEvent.mode == "shadow", _is_exit(DaytradeEvent)).subquery()
+    )
+    if mode_filter in ("shadow", "live"):
+        day_events = day_events.where(DaytradeEvent.mode == mode_filter)
+    recent = aliased(DaytradeEvent, day_events.order_by(DaytradeEvent.event_id.desc()).limit(200).subquery())
+    # One snapshot, including the aggregate when the selected mode has no events.
+    rows = db.execute(
+        select(shadow, recent).select_from(shadow).outerjoin(recent, true()).order_by(recent.event_id.desc())
+    ).all()
+    exits, known, pnl, _ = rows[0]
+    return [row for _, _, _, row in rows if row is not None], exits, _pnl_krw(pnl) if known == exits else None
+
+
+def _build_dashboard(db: Session, user_id: int, today: date, day: date, mode_filter: str | None = None) -> DaytradeDashboardResponse:
     cfg = _ensure_config(db, user_id)
     sess = db.get(DaytradeSession, cfg.config_id)
     if not sess:
@@ -362,17 +391,14 @@ def _build_dashboard(db: Session, user_id: int, day: date, mode_filter: str | No
         db.add(sess)
         db.commit()
 
-    q = select(DaytradeEvent).where(DaytradeEvent.config_id == cfg.config_id, DaytradeEvent.trade_date == day)
-    if mode_filter in ("shadow", "live"):
-        q = q.where(DaytradeEvent.mode == mode_filter)
-    events = list(db.scalars(q.order_by(desc(DaytradeEvent.event_id)).limit(200)))
+    events, shadow_exits, shadow_pnl = _day_events(db, cfg.config_id, day, mode_filter)
 
     entries = sum(1 for e in events if e.event_type == "entry")
-    exits = sum(1 for e in events if e.event_type == "exit")
+    exits = [e for e in events if _is_exit(e)]
     skips = sum(1 for e in events if e.event_type == "skip")
     slips = [float(e.slippage_bps) for e in events if e.slippage_bps is not None and e.event_type in ("entry", "exit")]
     lats = [int(e.latency_ms) for e in events if e.latency_ms is not None and e.event_type in ("entry", "exit")]
-    pnl_sum = sum((e.pnl_krw or Decimal(0)) for e in events if e.event_type == "exit")
+    pnl_sum = sum(e.pnl_krw or Decimal(0) for e in exits)
 
     accounts = list(db.scalars(select(Account).where(Account.user_id == user_id, Account.broker == "kis").order_by(Account.account_id)))
     groups = list(db.scalars(select(WatchGroup).where(WatchGroup.user_id == user_id).order_by(WatchGroup.group_id)))
@@ -381,7 +407,7 @@ def _build_dashboard(db: Session, user_id: int, day: date, mode_filter: str | No
         group_counts[gid] = len(list(db.scalars(select(WatchItem.symbol).where(WatchItem.group_id == gid))))
 
     return DaytradeDashboardResponse(
-        today=now().astimezone(KST).date(),
+        today=today,
         config=_config_view(cfg),
         session=DaytradeSessionView(
             status=sess.status,
@@ -397,11 +423,13 @@ def _build_dashboard(db: Session, user_id: int, day: date, mode_filter: str | No
         summary=DaytradeSummaryView(
             trade_date=day,
             entries=entries,
-            exits=exits,
+            exits=len(exits),
             skips=skips,
             avg_slippage_bps=round(sum(slips) / len(slips), 2) if slips else None,
             avg_latency_ms=round(sum(lats) / len(lats), 1) if lats else None,
-            net_pnl_krw=str(round(pnl_sum)),
+            net_pnl_krw=_pnl_krw(pnl_sum),
+            shadow_day_pnl_krw=shadow_pnl,
+            shadow_day_exits=shadow_exits,
         ),
         events=[_event_view(e) for e in events],
         assignments=_daytrade_assignments(db, user_id),
@@ -430,8 +458,8 @@ def get_daytrade(
     user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    day = trade_date or now().astimezone(KST).date()
-    return _build_dashboard(db, user.user_id, day, mode)
+    today = now().astimezone(KST).date()
+    return _build_dashboard(db, user.user_id, today, trade_date or today, mode)
 
 
 @router.put("/daytrade/config", response_model=DaytradeConfigView)
