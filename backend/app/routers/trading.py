@@ -1,12 +1,13 @@
 """The switches of automatic trading and what the plans are doing."""
-from datetime import date, datetime, timedelta
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import func, null, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, null, select, tuple_
+from sqlalchemy.orm import Session, selectinload
 
 from .. import audit, brokers, sync
 from ..auth import current_user, now
@@ -16,10 +17,13 @@ from ..db import get_db
 from ..errors import ApiError
 from ..backtest import service
 from ..market import bars
-from ..models import Account, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit, MarketDay, OrderIntent, Strategy, StrategyAssignment, StrategyVersion, TradeCandidate, TradePlan, User, WatchGroup
+from ..models import (Account, AccountCredential, AccountRatioLimit, AccountStop, AccountTradingSetting, AssignmentRatioLimit,
+                      MarketDay, Order, OrderIntent, RealizedMatch, Strategy, StrategyAssignment, StrategyVersion,
+                      TradeCandidate, TradePlan, TradingControl, User, WatchGroup)
 from ..strategy import common as sb
-from ..trading import executor, planner, screen, sizing
+from ..trading import close_stop, executor, planner, screen, sizing, watcher
 from .accounts import owned
+from .history import day_start
 
 router = APIRouter()
 
@@ -49,6 +53,64 @@ def last_day(db: Session, start: date, hold_days: int) -> date:
     return day
 
 
+def _sell_block_reason(db: Session, plan: TradePlan) -> str | None:
+    """Read the automatic exit checks without creating an intent or running the stateful executor gate."""
+    if watcher.has_active(db, plan, "exit"):
+        return "이미 매도 주문이 진행 중입니다."
+    if plan.state != "holding" or plan.held_qty <= 0:
+        return "지금은 새 매도 주문을 만들 수 없습니다."
+    control = db.get(TradingControl, 1)
+    if not control or control.halted:
+        return "자동매매가 전체 정지 상태입니다."
+    account = db.get(Account, plan.account_id)
+    if not account.auto_sell_enabled:
+        return "이 계좌의 자동매도가 꺼져 있습니다."
+    if account.connection_status != "connected" or db.scalar(select(AccountCredential.account_id).where(
+            AccountCredential.account_id == plan.account_id)) is None:
+        return "증권사 계좌가 연결되어 있지 않습니다."
+    if not close_stop.can_sell(account):
+        return "이 증권사로 주문을 보낼 수 없습니다."
+    if any(i.status in ("sending", "unknown") for i in plan.intents):
+        return "이전 주문의 접수 여부를 확인하고 있습니다."
+    return None
+
+
+def _guard_sale(db: Session, plan: TradePlan, floor: float) -> tuple[int, str | None]:
+    blocked = _sell_block_reason(db, plan)
+    if blocked:
+        return 0, blocked
+    entry = float(plan.avg_entry_krw or 0)
+    hit = watcher.protection_exit(plan, entry, float(plan.highest_krw or entry), floor)
+    if not hit:
+        return 0, "매도할 수량이 없습니다."
+    snapshot = sync.latest_snapshot(db, plan.account_id)
+    sellable = next((p.sellable_qty for p in snapshot.positions if p.symbol == plan.symbol), 0) if snapshot else 0
+    if sellable <= 0:
+        return 0, "증권사 잔고에 매도 가능한 주식이 없습니다." if snapshot else "증권사 잔고를 확인할 수 없습니다."
+    reason = "고정 손절이 수익 보전보다 먼저 적용됩니다." if hit[0] == "stop" else None
+    return min(hit[1], sellable), reason
+
+
+def _close_stop_target(db: Session, plan: TradePlan) -> int | None:
+    rule = plan.close_stop
+    if not rule or "target_qty" not in rule:
+        return None
+    moment = now()
+    local = moment.astimezone(KST)
+    if rule.get("order_day") != local.date().isoformat():
+        return None
+    if not rule.get("pending") or not time(9) <= local.time() < watcher.CLOSE:
+        return 0
+    if _sell_block_reason(db, plan):
+        return 0
+    qty = close_stop.available_quantity(db, plan, moment)
+    if qty is not None:
+        return qty
+    # The worker waits both for a fresh balance and for shares reserved by other orders.
+    snapshot = sync.latest_snapshot(db, plan.account_id)
+    return 0 if snapshot and abs(moment - snapshot.as_of) <= close_stop.FRESH else None
+
+
 def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> dict:
     """When the plan buys, when it sells and when it ends, in prices and times the screen can show as they are."""
     version = db.get(StrategyVersion, plan.version_id) if plan.version_id else None
@@ -63,8 +125,12 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
     be, step2, step2_trail = pct("be_activate_pct"), pct("step2_activate_pct"), pct("step2_trail_pct")
     highest = plan.highest_krw or entry
     guard_floor, guard_next = None, None
+    guard_pct, guard_qty, guard_reason = None, 0, None
     if entry and plan.profit_guard:
-        gf, _, _, gn = sb.profit_guard_levels(float(entry), float(highest or entry), plan.profit_guard)
+        gf, _, sell_pct, gn = sb.profit_guard_levels(float(entry), float(highest or entry), plan.profit_guard)
+        if gf is not None:
+            guard_pct = sell_pct
+            guard_qty, guard_reason = _guard_sale(db, plan, gf)
         guard_floor = round(gf) if gf is not None else None
         guard_next = round(gn) if gn is not None else None
     return {
@@ -78,6 +144,8 @@ def schedule(db: Session, plan: TradePlan, price: tuple[float, str] | None) -> d
         "breakeven_from_krw": round(entry * (1 + be / 100)) if entry and be > 0 else None,
         "step2_from_krw": round(entry * (1 + step2 / 100)) if entry and step2 > 0 else None, "step2_trail_pct": step2_trail if step2 > 0 else None,
         "guard_floor_krw": guard_floor, "guard_next_krw": guard_next,
+        "guard_sell_pct": guard_pct, "guard_sell_qty": guard_qty, "guard_sell_reason": guard_reason,
+        "close_stop_target_qty": _close_stop_target(db, plan),
         "exit_day": None if (plan.profit_guard or plan.close_stop) and not plan.version_id else last_day(db, plan.trade_date, plan.hold_days),
         "exit_time": None if (plan.profit_guard or plan.close_stop) and not plan.version_id else plan.exit_time,
     }
@@ -93,26 +161,136 @@ def plan_body(plan: TradePlan, db: Session | None = None, prices: dict | None = 
             "events": [{"at": e.at, "kind": e.kind, "detail": e.detail} for e in plan.events]}
 
 
+def _plan_net(plan: TradePlan, sales, linked, daily, holdings) -> Decimal | None:
+    """Use the matches at sale time. Later balance readings can rewrite both cost fields of the plan."""
+    exits = {i.order_id: i.applied_qty for i in plan.intents if i.purpose == "exit" and i.order_id}
+    if any(i.applied_qty and not i.order_id for i in plan.intents if i.purpose == "exit"):
+        return None
+    if plan.sold_krw and not any(exits.values()):
+        return None
+    entries = {i.order_id for i in plan.intents if i.purpose == "entry" and i.order_id}
+    follows_balance = not plan.version_id and not entries and (plan.profit_guard or plan.close_stop)
+    # A reduction seen only in the balance must have a corresponding sale in the broker history.
+    reductions = sum(max(0, e.detail["held_before"] - e.detail["held"]) for e in plan.events
+                     if e.kind == "own_shares_followed" and e.detail and "held_before" in e.detail and "held" in e.detail)
+    personal_qty = 0
+    net = Decimal(0)
+    for day, orders in sales.items():
+        own = []
+        for order in orders:
+            if order.order_id in exits:
+                if exits.pop(order.order_id) != order.filled_qty:
+                    return None
+            elif order.source == "personal":
+                at = order.filled_at or order.ordered_at
+                matches = linked.get(order.order_id, [])
+                matched_entries = {m.entry_order_id for m in matches}
+                if matched_entries & entries:
+                    # A personal order can sell both this plan's shares and shares bought elsewhere.
+                    if not matched_entries <= entries:
+                        return None
+                else:
+                    if not follows_balance or at < plan.created_at or (plan.closed_at and at > plan.closed_at):
+                        continue
+                    # Another plan held this stock at the time. A balance alone cannot attribute this sale.
+                    if any(h.plan_id != plan.plan_id and h.created_at <= at and (not h.closed_at or at <= h.closed_at)
+                           for h in holdings):
+                        return None
+                personal_qty += order.filled_qty
+            else:
+                continue
+            own.append(order)
+        if not own:
+            continue
+        # Broker totals without order numbers can cover several sales, but never split one across plans.
+        if all(o.order_id not in linked for o in own):
+            matches = daily.get(day, [])
+            if len(own) != len(orders) or sum(m.qty for m in matches) != sum(o.filled_qty for o in own):
+                return None
+            net += sum(m.net_pnl_krw for m in matches)
+        else:
+            for order in own:
+                matches = linked.get(order.order_id, [])
+                if sum(m.qty for m in matches) != order.filled_qty:
+                    return None
+                net += sum(m.net_pnl_krw for m in matches)
+    if any(exits.values()) or personal_qty < reductions:
+        return None
+    if plan.bought_krw and not plan.held_qty and not plan.sold_krw and not personal_qty:
+        return None
+    if follows_balance and plan.close_reason == "manual" and not plan.held_qty and personal_qty <= reductions:
+        return None
+    return net
+
+
+def _realized_by_plan(db: Session, plans: list[TradePlan]) -> dict[int, Decimal | None]:
+    if not plans:
+        return {}
+    pairs = {(p.account_id, p.symbol) for p in plans}
+    start = day_start(min(p.trade_date for p in plans))
+    sales = defaultdict(lambda: defaultdict(list))
+    linked = defaultdict(lambda: defaultdict(list))
+    daily = defaultdict(lambda: defaultdict(list))
+    holdings = defaultdict(list)
+    personal = set()
+    for order in db.execute(select(Order.account_id, Order.symbol, Order.order_id, Order.source,
+                                   Order.filled_qty, Order.filled_at, Order.ordered_at).where(
+            tuple_(Order.account_id, Order.symbol).in_(pairs), Order.side == "sell",
+            Order.filled_qty > 0, Order.ordered_at >= start)):
+        day = (order.filled_at or order.ordered_at).astimezone(KST).date()
+        sales[order.account_id, order.symbol][day].append(order)
+        if order.source == "personal":
+            personal.add((order.account_id, order.symbol))
+    if personal:
+        for row in db.execute(select(TradePlan.account_id, TradePlan.symbol, TradePlan.plan_id,
+                                     TradePlan.created_at, TradePlan.closed_at).where(
+                tuple_(TradePlan.account_id, TradePlan.symbol).in_(personal), TradePlan.bought_krw > 0,
+                TradePlan.closed_at.is_(None) | (TradePlan.closed_at >= start))):
+            holdings[row.account_id, row.symbol].append(row)
+    for match in db.execute(select(RealizedMatch.account_id, RealizedMatch.symbol, RealizedMatch.exit_order_id,
+                                   RealizedMatch.entry_order_id, RealizedMatch.exit_at, RealizedMatch.qty,
+                                   RealizedMatch.net_pnl_krw).where(
+            tuple_(RealizedMatch.account_id, RealizedMatch.symbol).in_(pairs), RealizedMatch.exit_at >= start)):
+        key = match.account_id, match.symbol
+        if match.exit_order_id is not None:
+            linked[key][match.exit_order_id].append(match)
+        else:
+            daily[key][match.exit_at.astimezone(KST).date()].append(match)
+    result = {}
+    for plan in plans:
+        key = plan.account_id, plan.symbol
+        result[plan.plan_id] = _plan_net(plan, sales[key], linked[key], daily[key], holdings[key])
+    return result
+
+
 @router.get("/trading")
 def read_trading(day: date | None = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     control = executor.control(db)
     db.commit()
     accounts = db.scalars(select(Account).where(Account.user_id == user.user_id).order_by(Account.account_id)).all()
-    shown = day or executor.today()
+    today = executor.today()
+    shown = day or today
+    ids = [a.account_id for a in accounts]
+    closed = db.scalar(select(func.count()).select_from(TradePlan).where(
+        TradePlan.account_id.in_(ids), TradePlan.state == "closed",
+        TradePlan.closed_at >= day_start(today), TradePlan.closed_at < day_start(today + timedelta(days=1))))
     # Keep the plan's original version even when its assignment changes or is removed.
     rows = db.execute(
         select(TradePlan, StrategyVersion, Strategy.name)
+        .options(selectinload(TradePlan.intents), selectinload(TradePlan.events))
         .outerjoin(StrategyVersion, TradePlan.version_id == StrategyVersion.version_id)
         .outerjoin(Strategy, StrategyVersion.strategy_id == Strategy.strategy_id)
-        .where(TradePlan.account_id.in_([a.account_id for a in accounts]),
+        .where(TradePlan.account_id.in_(ids),
                (TradePlan.trade_date == shown) | ((TradePlan.trade_date < shown) & TradePlan.state.in_(executor.OPEN_STATES)))
         .order_by(TradePlan.plan_id.desc())
     ).all()
     prices = bars.last_closes(sorted({plan.symbol for plan, _, _ in rows if plan.state != "closed"}), shown)
-    plans = [{**plan_body(plan, db, prices), "strategy_name": name, "version_no": version.version_no if version else None}
+    pnl = _realized_by_plan(db, [plan for plan, _, _ in rows])
+    plans = [{**plan_body(plan, db, prices), "strategy_name": name, "version_no": version.version_no if version else None,
+              "realized_pnl_krw": pnl[plan.plan_id], "realized_known": pnl[plan.plan_id] is not None}
              for plan, version, name in rows]
     return {"halted": control.halted, "reason": control.reason, "changed_at": control.changed_at, "watcher_seen_at": control.watcher_seen_at,
-            "accounts": [account_body(db, a) for a in accounts], "plans": plans}
+            "accounts": [account_body(db, a) for a in accounts], "plans": plans, "closed_today_count": closed}
 
 
 class HoldingCheck(BaseModel):
@@ -384,7 +562,14 @@ def checked(db: Session, user: User, body: AssignmentInput) -> tuple[Account, St
 def list_assignments(user: User = Depends(current_user), db: Session = Depends(get_db)):
     ids = db.scalars(select(Account.account_id).where(Account.user_id == user.user_id)).all()
     found = db.scalars(select(StrategyAssignment).where(StrategyAssignment.account_id.in_(ids or [0])).order_by(StrategyAssignment.assignment_id)).all()
-    return {"assignments": [assignment_body(db, a) for a in found], "group_limit": planner.GROUP_LIMIT,
+    control = db.get(TradingControl, 1)
+    assignments = []
+    for a in found:
+        version = db.get(StrategyVersion, a.version_id)
+        row = assignment_body(db, a)
+        state, reason = planner.ordering(db, a, version, row["strategy_key"], not control or control.halted)
+        assignments.append({**row, "ordering": {"state": state, "reason": reason}})
+    return {"assignments": assignments, "group_limit": planner.GROUP_LIMIT,
             # What a wide assignment would cover, and which strategies can run wide.
             "wide_symbol_count": len(bars.symbols(date.today())), "wide_strategy_keys": sorted(key for key in db.scalars(select(Strategy.key)) if service.STRATEGIES.has(key) and screen.supports(service.STRATEGIES[key]))}
 

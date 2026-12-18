@@ -91,6 +91,10 @@ def recovered_during_gap(db, plan, start, prior, loss_pct):
     return False
 
 
+def can_sell(account):
+    return account.auto_sell_enabled and account.connection_status == "connected" and not brokers.orders_blocked(account.broker)
+
+
 def advance(db, plan, day, last, moment, discount):
     from . import executor
     local = moment.astimezone(KST)
@@ -154,8 +158,7 @@ def advance(db, plan, day, last, moment, discount):
         executor.event(db, plan, "close_stop_skipped", reason="nothing_sellable")
         return
     account = db.get(Account, plan.account_id)
-    if (not account.auto_sell_enabled or account.connection_status != "connected"
-            or brokers.orders_blocked(account.broker) or executor.control(db).halted):
+    if not can_sell(account) or executor.control(db).halted:
         return
     if not plan.profit_guard and not plan.version_id:
         # This plan follows the account holding, including purchases made since activation.

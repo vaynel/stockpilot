@@ -129,6 +129,10 @@ def has_active(db: Session, plan: TradePlan, purpose: str) -> OrderIntent | None
     return db.scalar(select(OrderIntent).where(OrderIntent.plan_id == plan.plan_id, OrderIntent.purpose == purpose, OrderIntent.status.in_(executor.LIVE)).limit(1))
 
 
+def auto_sell_enabled(db: Session, plan: TradePlan) -> bool:
+    return bool(db.scalar(select(Account.auto_sell_enabled).where(Account.account_id == plan.account_id)))
+
+
 def advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> None:
     """Moves one plan on by the last finished minute. Call it after the account's fills are applied."""
     with latency.timing() as trace:
@@ -260,6 +264,19 @@ def _balance_price(db: Session, plan: TradePlan, moment: datetime) -> float | No
     return float(found.price_krw) if found and found.price_krw else None
 
 
+def protection_exit(plan: TradePlan, entry: float, highest: float, low: float) -> tuple[str, int, int | None, float] | None:
+    """A fixed stop takes precedence when the same price also crosses a guard floor."""
+    stop_pct = float(plan.stop_pct or 0)
+    fixed_stop = entry * (1 - stop_pct / 100) if stop_pct > 0 else 0.0
+    if fixed_stop > 0 and low <= fixed_stop:
+        return "stop", plan.held_qty, None, fixed_stop
+    if plan.profit_guard:
+        hit = sb.profit_guard_signal(entry, highest, low, plan.profit_guard, plan.held_qty)
+        if hit:
+            return "trail", hit[1], hit[2], hit[0]
+    return None
+
+
 def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, closing: int, moment: datetime, tradable: bool = True) -> None:
     if has_active(db, plan, "exit") or not tradable:
         return
@@ -284,18 +301,14 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
     level = None
     highest = float(plan.highest_krw or entry)
     stop_pct_val = float(plan.stop_pct or 0)
-    fixed_stop = entry * (1 - stop_pct_val / 100) if stop_pct_val > 0 else 0.0
     guard = plan.profit_guard
     # A guard laid over a strategy's plan adds its floors to the strategy's own exits; on a holding alone it is the only rule.
     own_exits = not guard or bool(plan.version_id)
     for slot in fresh:
-        hit = sb.profit_guard_signal(entry, highest, float(day.low[slot]), guard, plan.held_qty) if guard else None
-        if fixed_stop > 0 and day.low[slot] <= fixed_stop:
+        hit = protection_exit(plan, entry, highest, float(day.low[slot]))
+        if hit:
             if not reason:
-                reason, exit_qty, guard_step, level = "stop", plan.held_qty, None, fixed_stop
-        elif hit:
-            if not reason:
-                reason, exit_qty, guard_step, level = "trail", hit[1], hit[2], hit[0]
+                reason, exit_qty, guard_step, level = hit
         elif own_exits:
             stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
             if stop_lvl > 0 and day.low[slot] <= stop_lvl and not reason:
@@ -310,11 +323,9 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
         seen_price = _balance_price(db, plan, moment)
         if seen_price:
             price = known = seen_price
-            hit = sb.profit_guard_signal(entry, highest, seen_price, guard, plan.held_qty) if guard else None
-            if fixed_stop > 0 and seen_price <= fixed_stop:
-                reason, exit_qty, guard_step, level = "stop", plan.held_qty, None, fixed_stop
-            elif hit:
-                reason, exit_qty, guard_step, level = "trail", hit[1], hit[2], hit[0]
+            hit = protection_exit(plan, entry, highest, seen_price)
+            if hit:
+                reason, exit_qty, guard_step, level = hit
             elif own_exits:
                 stop_lvl, stop_kind = sb.exit_stop_level(entry, highest, stop_pct_val, float(plan.trail_pct), be_act, s2_act, s2_trail)
                 if stop_lvl > 0 and seen_price <= stop_lvl:
@@ -324,7 +335,7 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
             _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")
     if last + 1 >= closing:
         reason, exit_qty, guard_step, level = "time", plan.held_qty, None, None
-    if not reason or not db.scalar(select(Account.auto_sell_enabled).where(Account.account_id == plan.account_id)):
+    if not reason or not auto_sell_enabled(db, plan):
         return
     # Written before the guard step is marked done: the reason names the step that fired.
     why = reasons.for_exit(db, plan, reason, level=level, guard_step=guard_step)
