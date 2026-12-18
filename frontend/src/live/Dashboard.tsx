@@ -6,9 +6,10 @@ import { WeeklyReturnChart } from '../WeeklyReturnChart'
 import { FillTable } from '../FillTable'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
-import { api, explain, tableFill } from './api'
+import { ApiError, api, explain, tableFill } from './api'
 import type { FillRow } from './api'
 import { Icon } from './icons'
+import { PricePeriod } from './PricePeriod'
 
 interface Day {
   date: string
@@ -44,11 +45,26 @@ interface Board {
   themes?: { date: string; themes: Theme[] }[]
   today_realized_pnl_krw: string
   today_sell_count: number
-  week: { start: string; base_equity_krw: string | null; days: { date: string; equity_krw: string; return_pct: number | null; net_transfer_krw?: string; profit_krw?: string | null }[]; goal_pct?: number | null }
+  week: { start: string; base_equity_krw: string | null; days: ReturnDay[]; goal_pct?: number | null }
   month: string
   days: Day[]
   first_month: string
   recent_fills: FillRow[]
+}
+interface ReturnDay {
+  date: string
+  equity_krw: string
+  return_pct: number | null
+  net_transfer_krw?: string
+  profit_krw?: string | null
+}
+// GET /performance: the same days as the week of /dashboard, for any period up to today.
+interface Performance {
+  start: string
+  end: string
+  base_date: string | null
+  base_equity_krw: string | null
+  days: ReturnDay[]
 }
 const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
 const short = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
@@ -227,6 +243,186 @@ function useWide(query: string) {
   return wide
 }
 
+// The period of the return card. The week is the default and uses the week of /dashboard; the others ask /performance.
+type PeriodKind = 'week' | 'month' | 'quarter' | 'year' | 'custom'
+type Choice = { kind: Exclude<PeriodKind, 'custom'> } | { kind: 'custom'; start: string; end: string }
+const periodNames: Record<PeriodKind, string> = { week: '이번 주', month: '이번 달', quarter: '최근 3개월', year: '올해', custom: '직접 선택' }
+const longestDays = 400
+const isoDate = /^\d{4}-\d{2}-\d{2}$/
+const dayCount = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / 86400000) + 1
+
+// The period lives in the address: nothing for the week, ?period= for the other quick choices, ?start=&end= for chosen dates.
+function readChoice(): Choice {
+  const params = new URLSearchParams(location.hash.split('?')[1])
+  const kind = params.get('period')
+  if (kind === 'month' || kind === 'quarter' || kind === 'year') return { kind }
+  const start = params.get('start') ?? ''
+  const end = params.get('end') ?? ''
+  if (isoDate.test(start) && isoDate.test(end)) return { kind: 'custom', start, end }
+  return { kind: 'week' }
+}
+function choiceAddress(choice: Choice) {
+  if (choice.kind === 'week') return '#/dashboard'
+  if (choice.kind === 'custom') return '#/dashboard?' + new URLSearchParams({ start: choice.start, end: choice.end })
+  return '#/dashboard?period=' + choice.kind
+}
+// The days of a quick choice, counted from the server's today.
+function rangeOf(choice: Choice, today: string, monday: string) {
+  if (choice.kind === 'custom') return { start: choice.start, end: choice.end }
+  if (choice.kind === 'week') return { start: monday, end: today }
+  if (choice.kind === 'month') return { start: today.slice(0, 8) + '01', end: today }
+  if (choice.kind === 'year') return { start: today.slice(0, 5) + '01-01', end: today }
+  // The same day three months back, held to the last day of that month, then one day on: 5.31 starts at 3.01, not at 3.04.
+  const [year, month, date] = today.split('-').map(Number)
+  const lastDay = new Date(Date.UTC(year, month - 3, 0)).getUTCDate()
+  return { start: new Date(Date.UTC(year, month - 4, Math.min(date, lastDay) + 1)).toISOString().slice(0, 10), end: today }
+}
+const periodLabel = (start: string, end: string) => {
+  const dated = (date: string) => (start.slice(0, 4) !== end.slice(0, 4) ? date.slice(2, 4) + '.' : '') + short(date)
+  return start === end ? dated(end) : dated(start) + ' ~ ' + dated(end)
+}
+function periodError(reason: unknown) {
+  if (reason instanceof ApiError && reason.code === 'period_too_long') return '기간은 ' + longestDays + '일까지 고를 수 있습니다. 시작일을 늦추세요.'
+  if (reason instanceof ApiError && reason.code === 'invalid_period') return '기간이 맞지 않습니다. 종료일은 시작일과 같거나 이후이고, 오늘을 넘을 수 없습니다.'
+  return explain(reason)
+}
+
+function PeriodReturn({ board }: { board: Board }) {
+  const [choice, setChoice] = useState(readChoice)
+  // The quick choice before 직접 선택 was opened, so cancel returns to it.
+  const [editingFrom, setEditingFrom] = useState<Choice | null>(null)
+  const [result, setResult] = useState<{ key: string; data: Performance | null; error: string } | null>(null)
+  const [tooLong, setTooLong] = useState('')
+  // Every ask has its own number. Only the answer to the newest ask is shown, so an old answer for the same period cannot land last.
+  const asked = useRef(0)
+  useEffect(() => {
+    const change = () => {
+      // The app opens the dashboard for an empty address and for #/ as well.
+      if (!/^(?:#\/?)?$|^#\/dashboard(?:\?|$)/.test(location.hash)) return
+      setChoice(readChoice())
+      setEditingFrom(null)
+      setTooLong('')
+    }
+    window.addEventListener('hashchange', change)
+    window.addEventListener('popstate', change)
+    return () => {
+      window.removeEventListener('hashchange', change)
+      window.removeEventListener('popstate', change)
+    }
+  }, [])
+  const { start, end } = rangeOf(choice, board.today, board.week.start)
+  const isWeek = choice.kind === 'week'
+  const key = start + '/' + end
+  const fetchPeriod = () => {
+    const ask = ++asked.current
+    setResult(null)
+    api<Performance>('GET', '/performance?' + new URLSearchParams({ start, end })).then(
+      (data) => asked.current === ask && setResult({ key, data, error: '' }),
+      (reason) => asked.current === ask && setResult({ key, data: null, error: periodError(reason) }),
+    )
+  }
+  useEffect(() => {
+    if (isWeek) {
+      asked.current += 1
+      return
+    }
+    fetchPeriod()
+    // The key holds the start and end, so one period is asked once.
+  }, [isWeek, key])
+  function choose(next: Choice) {
+    setEditingFrom(null)
+    setTooLong('')
+    setChoice(next)
+    const address = choiceAddress(next)
+    if (location.hash !== address) history.pushState(history.state, '', address)
+  }
+  const current = isWeek ? null : result?.key === key ? result : null
+  const days = isWeek ? board.week.days : (current?.data?.days ?? [])
+  const baseEquity = isWeek ? board.week.base_equity_krw : (current?.data?.base_equity_krw ?? null)
+  const baseDate = isWeek ? null : (current?.data?.base_date ?? null)
+  const change = days.at(-1)?.return_pct ?? null
+  const goal = isWeek && board.week.goal_pct != null ? Number(board.week.goal_pct) : null
+  // Money the investor moved in or out in the period. It is left out of the return.
+  const moved = Number(days.at(-1)?.net_transfer_krw ?? 0)
+  const loading = !isWeek && !current
+  const failed = current?.error ?? ''
+  const drawable = days.some((day) => day.return_pct !== null) && !!baseEquity
+  const title = isWeek ? '이번 주 수익률' : '기간 수익률'
+  const shownKind: PeriodKind = editingFrom ? 'custom' : choice.kind
+  const against = isWeek ? '지난주 말 대비' : baseDate ? short(baseDate) + ' 대비' : '기준일 대비'
+  return (
+    <section className="card kpi period-return" aria-labelledby="period-return-title" aria-busy={loading}>
+      <div className="section-head">
+        <h2 id="period-return-title">
+          {title} <small>평가손익 포함</small>
+        </h2>
+        {!loading && !failed && change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
+      </div>
+      <div className="period-bar">
+        <label>
+          <span className="visually-hidden">수익률 </span>기간
+          <select
+            value={shownKind}
+            onChange={(event) => {
+              const kind = event.target.value as PeriodKind
+              setTooLong('')
+              if (kind === 'custom') setEditingFrom(choice)
+              else choose({ kind })
+            }}
+          >
+            {(Object.keys(periodNames) as PeriodKind[]).map((kind) => (
+              <option key={kind} value={kind}>
+                {periodNames[kind]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <span className="period-range">{periodLabel(start, end)}</span>
+      </div>
+      {shownKind === 'custom' && (
+        <PricePeriod
+          key={key}
+          initial={{ start, end }}
+          onCancel={editingFrom ? () => (setEditingFrom(null), setTooLong('')) : undefined}
+          onApply={(range) => {
+            if (dayCount(range.start, range.end) > longestDays) return setTooLong('기간은 ' + longestDays + '일까지 고를 수 있습니다. 시작일을 늦추세요.')
+            choose({ kind: 'custom', ...range })
+          }}
+        />
+      )}
+      {tooLong && (
+        <p className="field-error" role="alert">
+          {tooLong}
+        </p>
+      )}
+      {loading ? (
+        <p className="muted period-state" role="status">
+          {periodLabel(start, end)} 수익률을 불러오는 중입니다.
+        </p>
+      ) : failed ? (
+        <div className="period-state">
+          <p role="alert">{failed}</p>
+          <button type="button" onClick={fetchPeriod}>
+            다시 시도
+          </button>
+        </div>
+      ) : drawable ? (
+        <WeeklyReturnChart days={days} goal={goal} baseEquity={baseEquity} title={title + ' ' + periodLabel(start, end)} baseLabel={isWeek ? '지난주 말' : '기준일'} baseDate={baseDate} />
+      ) : (
+        <p className="muted period-state">{isWeek ? '이번 주 수익률을 계산할 잔고 기록이 아직 없습니다.' : '이 기간에는 수익률을 계산할 잔고 기록이 없습니다. 다른 기간을 고르세요.'}</p>
+      )}
+      <div className="kpi-foot">
+        {isWeek && (
+          <small>
+            <a href="#/goal">{goal === null ? '주간 목표 정하기' : '목표 ' + goal.toFixed(2) + '%' + (change !== null ? (change >= goal ? ', 달성' : ', ' + (goal - change).toFixed(2) + '%p 남음') : '')}</a>
+          </small>
+        )}
+        {(isWeek || drawable) && !loading && !failed && <small>{moved ? against + ', ' + (moved > 0 ? '입금 ' : '출금 ') + won(Math.abs(moved)) + ' 제외' : against + ', 이체한 돈 제외'}</small>}
+      </div>
+    </section>
+  )
+}
+
 // Assets of the connected accounts, and trades and profit of every account, as the server has them.
 export function Dashboard() {
   const [board, setBoard] = useState<Board | null>(null)
@@ -245,11 +441,6 @@ export function Dashboard() {
   useEffect(() => {
     load(month)
   }, [month])
-  const week = board?.week.days ?? []
-  const change = week.at(-1)?.return_pct ?? null
-  const goal = board?.week.goal_pct == null ? null : Number(board.week.goal_pct)
-  // Money the investor moved in or out this week. It is left out of the return.
-  const moved = Number(week.at(-1)?.net_transfer_krw ?? 0)
   const realized = board ? Math.round(Number(board.today_realized_pnl_krw)) : 0
   // The newest day of the shown month that has leading themes: today after the close, else the last trading day.
   const latestThemes = board?.themes?.filter((d) => d.date <= board.today).at(-1)
@@ -310,22 +501,7 @@ export function Dashboard() {
                 <small>매도 {board.today_sell_count}건</small>
               </div>
             </section>
-            <section className="card kpi">
-              <div className="section-head">
-                <h2>
-                  이번 주 수익률 <small>평가손익 포함</small>
-                </h2>
-                {change !== null && <strong className={profitClass(change)}>{(change > 0 ? '+' : '') + change.toFixed(2)}%</strong>}
-              </div>
-              {week.some(day => day.return_pct !== null) && board.week.base_equity_krw ? <WeeklyReturnChart days={week} goal={goal} baseEquity={board.week.base_equity_krw} /> : <p className="muted">이번 주 수익률을 계산할 잔고 기록이 아직 없습니다.</p>}
-              <div className="kpi-foot">
-                <small>{board.week.start === board.today ? short(board.today) : short(board.week.start) + ' ~ ' + short(board.today)}</small>
-                <small>
-                  <a href="#/goal">{goal === null ? '주간 목표 정하기' : '목표 ' + goal.toFixed(2) + '%' + (change !== null ? (change >= goal ? ', 달성' : ', ' + (goal - change).toFixed(2) + '%p 남음') : '')}</a>
-                </small>
-                <small>{moved ? '지난주 말 대비, ' + (moved > 0 ? '입금 ' : '출금 ') + won(Math.abs(moved)) + ' 제외' : '지난주 말 대비, 이체한 돈 제외'}</small>
-              </div>
-            </section>
+            <PeriodReturn board={board} />
           </div>
           <div className="dashboard-middle">
             <div className="dashboard-side">
