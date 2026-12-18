@@ -60,6 +60,10 @@ interface Plan {
   trade_date?: string
   // When it buys, sells and ends. Missing from a server that does not send it yet.
   schedule?: PlanSchedule
+  // 실현손익 the server matched to the plan's sells at the cost of the shares sold, after fees and taxes. Null with realized_known false
+  // when it cannot say, such as a sale by hand of shares the plan shares with others. Both are missing from a server that does not send them yet.
+  realized_pnl_krw?: number | string | null
+  realized_known?: boolean
   orders: PlanOrder[]
   events: { at: string; kind: string; detail: Record<string, unknown> | null }[]
 }
@@ -79,6 +83,13 @@ interface PlanSchedule {
   step2_trail_pct: string | null
   guard_floor_krw?: number | null
   guard_next_krw?: number | null
+  // What the guard's floor sells when it is crossed: the share set for the step, the shares an order would carry now
+  // (0 when it is off or held back), and why it would not sell or sells a different count.
+  guard_sell_pct?: number | null
+  guard_sell_qty?: number
+  guard_sell_reason?: string | null
+  // The shares the close stop still has to sell today. 0 when it is done or outside the hours it orders in, null with no signal or no count.
+  close_stop_target_qty?: number | null
   exit_day: string | null
   exit_time: string | null
 }
@@ -100,6 +111,17 @@ function guardSellsAll(p: Plan) {
   const shares = [...(guard.steps ?? []).map((step) => step.sell_pct), guard.trail_sell_pct].map((pct) => Number(pct || 100))
   return p.held_qty <= 1 || shares.every((pct) => pct >= 100)
 }
+// The server's reasons are sentences. Inside a line of the table they lose the full stop.
+const clause = (text: string) => text.replace(/[.\s]+$/, '')
+// What the guard's floor sells, in the words of the next step. The server's count when it sends one, with the reason
+// it sells nothing or a count other than the step's share; otherwise what the setting says.
+function guardSell(p: Plan) {
+  const s = p.schedule
+  if (s?.guard_sell_qty === undefined) return guardSellsAll(p) ? '모두 매도' : '설정한 비중 매도'
+  const why = s.guard_sell_reason ? ', ' + clause(s.guard_sell_reason) : ''
+  if (!s.guard_sell_qty) return '매도 안 함' + why
+  return s.guard_sell_qty + '주 ' + (s.guard_sell_qty >= p.held_qty ? '모두 ' : '') + '매도' + why
+}
 // The next thing that can happen to a plan, in one line for the table: when first, then what, so every row reads the same way.
 // An order held back comes first, with its reason, because nothing else happens until it is let out.
 function nextStep(p: Plan, autoSell: boolean): string | null {
@@ -119,9 +141,14 @@ function nextStep(p: Plan, autoSell: boolean): string | null {
   if (!s) return null
   if (p.state === 'waiting') return s.entry_until ? s.entry_until + '까지, 돌파하면 매수' : null
   if (p.state === 'holding' || p.state === 'exiting') {
-    if (s.guard_floor_krw != null) return won(Number(s.guard_floor_krw)) + ' 이하면, ' + (guardSellsAll(p) ? '모두 매도' : '설정한 비중 매도')
+    // A close stop with shares left to sell today goes first. The count is what the next order would carry; the server sends it only
+    // after checking the latest trades and price, so the row names it as the target and an order already sent shows above as its own state.
+    const closeQty = p.close_stop_sell_pct ? s.close_stop_target_qty : undefined
+    if (closeQty) return '마감 손절 추가 주문 대상 ' + closeQty + '주'
+    if (s.guard_floor_krw != null) return won(Number(s.guard_floor_krw)) + ' 이하면, ' + guardSell(p)
     if (s.guard_next_krw != null) return won(Number(s.guard_next_krw)) + ' 닿으면, 수익 보전 시작'
-    // The close is checked at the next session, and the share is rounded down, so a small holding may sell nothing.
+    if (closeQty === 0) return '마감 손절, 지금 추가 주문 대상 없음'
+    // Without the server's count: the close is checked at the next session, and the share is rounded down, so a small holding may sell nothing.
     if (p.close_stop_sell_pct) return '마감 기준가 이탈 시, 다음 정규장에 매도 검토'
     if (s.exit_day && s.exit_time) return dotted(s.exit_day) + ' ' + s.exit_time + ', 모두 매도'
     return s.stop_price_krw ? won(Number(s.stop_price_krw)) + ' 이하면, 매도' : '보유 감시 중'
@@ -151,8 +178,25 @@ function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedul
     if (s.breakeven_from_krw) steps.push(['본절 보호', won(Number(s.breakeven_from_krw)) + '에 닿으면 손절선을 매수가 위로 올립니다'])
     if (s.trail_price_krw) steps.push(['추적 청산', '지금은 ' + won(Number(s.trail_price_krw)) + ' 이하로 내리면 팝니다. 고가가 오르면 함께 올라갑니다'])
     if (s.step2_from_krw) steps.push(['2단계 추적', won(Number(s.step2_from_krw)) + '에 닿으면 고가에서 ' + Number(s.step2_trail_pct) + '%로 좁힙니다'])
-    if (plan.close_stop_sell_pct) steps.push(['마감 손절', '마감 때 기준가를 이탈했으면 다음 정규장에 매도를 검토합니다. 목표는 마감 때 보유 수량의 ' + plan.close_stop_sell_pct + '%(소수점 아래 버림)이고, 마감 뒤에 이미 판 수량은 목표에서 뺍니다. 실제 주문 수량은 서버가 그때 정하며 0주일 수 있습니다'])
-    if (s.guard_floor_krw != null) steps.push(['계단식 안전선', won(Number(s.guard_floor_krw)) + ' 이하로 내리면 설정한 비중만큼 팝니다'])
+    if (plan.close_stop_sell_pct) {
+      const qty = s.close_stop_target_qty
+      // With the server's count the last sentence says it; null is a day without a signal or a count the server could not make.
+      const now = qty
+        ? '지금 추가 주문 대상은 ' + qty + '주입니다. 서버가 최근 체결과 가격을 확인한 뒤 주문하며, 보낸 주문은 아래 주문 표에 나옵니다'
+        : qty === 0
+          ? '지금 추가 주문 대상은 없습니다'
+          : '실제 주문 수량은 서버가 그때 정하며 0주일 수 있습니다'
+      steps.push(['마감 손절', '마감 때 기준가를 이탈했으면 다음 정규장에 매도를 검토합니다. 목표는 마감 때 보유 수량의 ' + plan.close_stop_sell_pct + '%(소수점 아래 버림)이고, 마감 뒤에 이미 판 수량은 목표에서 뺍니다. ' + now])
+    }
+    if (s.guard_floor_krw != null) {
+      const floor = won(Number(s.guard_floor_krw)) + ' 이하로 내리면 '
+      const share = s.guard_sell_pct != null ? '. 설정한 비중은 ' + Number(s.guard_sell_pct) + '%입니다' : ''
+      const why = s.guard_sell_reason ? '. ' + clause(s.guard_sell_reason) : ''
+      steps.push([
+        '계단식 안전선',
+        s.guard_sell_qty === undefined ? floor + '설정한 비중만큼 팝니다' : s.guard_sell_qty ? floor + s.guard_sell_qty + '주를 팝니다' + share + why : floor + '팔지 않습니다' + share + why,
+      ])
+    }
     if (s.guard_next_krw != null) steps.push(['다음 보전 단계', won(Number(s.guard_next_krw)) + '에 닿으면 안전선을 한 칸 올립니다'])
     if (s.exit_day && s.exit_time) steps.push(['시간 청산', dotted(s.exit_day) + ' ' + s.exit_time + '에 남은 주식을 모두 팝니다'])
     if (s.price_krw != null) steps.push(priceStep(s, ''))
@@ -174,6 +218,8 @@ function PlanTimeline({ plan, schedule: s }: { plan: Plan; schedule: PlanSchedul
   )
 }
 interface TradingState {
+  // Every plan that closed today in Korean time, also those of an earlier day that /trading leaves out. Missing from a server that does not send it yet.
+  closed_today_count?: number
   halted: boolean
   watcher_seen_at: string | null
   accounts: TradingAccount[]
@@ -209,7 +255,18 @@ interface Assignment {
   enabled: boolean
   plans_today: number
   plans_open: number
+  // Whether the settings let the assignment make new plans, and why not. Missing from a server that does not send it yet.
+  ordering?: Ordering
 }
+export interface Ordering {
+  state: 'on' | 'halted' | 'account_off' | 'version_not_passed' | 'account_stopped' | 'no_rules'
+  reason: string
+}
+// Whether the settings let an assignment make new plans, in a few words for its cell; the server's sentence goes in the title and in the detail.
+// It says nothing of whether an order reaches the broker: the account's connection and the price decide that later.
+// account_off covers an assignment switched off too, and its switch already says so.
+export const orderingName = (a: { enabled: boolean; ordering?: Ordering }) =>
+  !a.ordering ? null : !a.enabled ? '배정 꺼짐' : ({ on: '설정상 가능', halted: '전체 정지', account_off: '자동매수 꺼짐', version_not_passed: '버전 미통과', account_stopped: '계좌 자동 중지', no_rules: '규칙 없음' } as const)[a.ordering.state] ?? a.ordering.state
 // The value of the stocks select that stands for every stock with minute bars.
 const WIDE = 'bars_all'
 // What an assignment trades, in one line of a table.
@@ -274,6 +331,9 @@ const clock = (iso: string) => kst(iso).time.slice(0, 5)
 function pnlOf(plan: Plan): number | null {
   const bought = Number(plan.bought_krw)
   if (!bought) return 0
+  // Shares that left by hand: the server followed the holding down and rewrote the cost to the shares left, so the
+  // record no longer has the cost of what was sold. Their profit is unknown, though bought and held now agree.
+  if (plan.events.some((e) => e.kind === 'own_shares_followed' && Number(e.detail?.held) < Number(e.detail?.held_before))) return null
   const filled = (purpose: PlanOrder['purpose']) => plan.orders.filter((o) => o.purpose === purpose).reduce((sum, o) => sum + o.filled_qty, 0)
   const own = filled('entry')
   // Shares bought: the plan's own buys, or for a guard laid over shares bought by hand, the cost over the average price.
@@ -290,6 +350,11 @@ function pnlOf(plan: Plan): number | null {
   }
   return Number(plan.sold_krw) - (bought * sold) / boughtQty
 }
+// The 실현손익 a plan shows: the server's when it sends one, after fees and taxes, else the count above, before them.
+const serverRealized = (plan: Plan) => plan.realized_known !== undefined
+const realizedOf = (plan: Plan): number | null =>
+  !serverRealized(plan) ? pnlOf(plan) : plan.realized_known && plan.realized_pnl_krw != null ? Number(plan.realized_pnl_krw) : null
+const realizedBasis = (plan: Plan) => (serverRealized(plan) ? '수수료와 세금 뺀 값' : '수수료와 세금 전')
 // 평가손익 of the shares still held, at the last price the server has, over the average entry price. Null while either is unknown.
 const valuedOf = (plan: Plan) =>
   !plan.held_qty || plan.state === 'closed' ? 0 : plan.schedule?.price_krw == null || !Number(plan.avg_entry_krw) ? null : (plan.schedule.price_krw - Number(plan.avg_entry_krw)) * plan.held_qty
@@ -435,8 +500,10 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   // The same count as 오늘 새 계획 of 전략 배정: plans whose trading day is today, open or not.
   const today = todayKst()
   const fresh = plans.filter((p) => p.trade_date === today)
-  // /trading leaves out a plan of an earlier day that closed today, so the count of today's closes also reads the plan record.
-  // The record keeps plans by the day they were made; 92 days is the longest period it answers.
+  // A server that sends closed_today_count counts every close of today. Without it the screen counts them itself:
+  // /trading leaves out a plan of an earlier day that closed today, so the count also reads the plan record,
+  // which keeps plans by the day they were made; 92 days is the longest period it answers.
+  const counted = state?.closed_today_count !== undefined
   const [closedEarlier, setClosedEarlier] = useState<string[] | null>(null)
   // 오늘 실현손익 is the dashboard's: every sale of the day in every account, after fees and taxes, so both screens show one number.
   const [day, setDay] = useState<{ pnl: number; sells: number } | null>(null)
@@ -446,12 +513,12 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   // which is when a plan can have closed. It is not read on every refresh of the list.
   const planKey = plans.map((p) => p.plan_id + ':' + p.state).join(',')
   useEffect(() => {
-    if (!state) return
+    if (!state || counted) return
     api<{ plans: { plan_id: string; closed_at: string | null }[] }>('GET', '/trading/plans?start=' + from + '&end=' + today).then(
       (r) => setClosedEarlier(r.plans.filter((p) => p.closed_at && kst(p.closed_at).date === today).map((p) => p.plan_id)),
       () => setClosedEarlier(null),
     )
-  }, [planKey, today, state === null])
+  }, [planKey, today, state === null, counted])
   useEffect(() => {
     const read = () =>
       api<{ today_realized_pnl_krw: number | string; today_sell_count: number }>('GET', '/dashboard').then(
@@ -462,7 +529,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
     const timer = setInterval(read, 60_000)
     return () => clearInterval(timer)
   }, [today])
-  const closedToday = closedEarlier === null ? null : new Set([...closedEarlier, ...plans.filter((p) => p.state === 'closed' && p.closed_at && kst(p.closed_at).date === today).map((p) => p.plan_id)]).size
+  const closedToday = counted ? state!.closed_today_count! : closedEarlier === null ? null : new Set([...closedEarlier, ...plans.filter((p) => p.state === 'closed' && p.closed_at && kst(p.closed_at).date === today).map((p) => p.plan_id)]).size
   const valued = holding.map(valuedOf)
   const valuedTotal = valued.includes(null) ? null : valued.reduce<number>((sum, v) => sum + (v ?? 0), 0)
   // A sum that mixes prices of different days says which earlier days are in it; when every price is of one earlier day, it is that day's.
@@ -470,16 +537,22 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   const valuedBasis = staleDays.length === 0 ? '' : staleDays.length === 1 && holding.every(stalePrice) ? staleDays[0] + ' 기준' : staleDays.join(', ') + ' 포함'
   // 실현손익 and 평가손익 of a row, added, and how the sum is made for the title of the cell.
   const rowTotal = (p: Plan) => {
-    const r = pnlOf(p)
+    const r = realizedOf(p)
     const v = valuedOf(p)
     const stale = p.held_qty && p.state !== 'closed' ? stalePrice(p) : null
+    // The server's 실현손익 is after fees and taxes and 평가손익 is before them, so each part names its own basis.
+    const parts = '실현손익 ' + (r === null ? '미확인' : signedWon(r)) + (serverRealized(p) ? ' ' + realizedBasis(p) : '') + ', 평가손익 ' + (v === null ? '미확인' : signedWon(v) + (stale ? ' (' + stale + ')' : ''))
     return {
       sum: r === null || v === null ? null : r + v,
-      split: '실현손익 ' + (r === null ? '미확인' : signedWon(r)) + ', 평가손익 ' + (v === null ? '미확인' : signedWon(v) + (stale ? ' (' + stale + ')' : '')) + ', 수수료와 세금 전',
+      split: parts + (serverRealized(p) ? ' 수수료와 세금 전' : ', 수수료와 세금 전'),
     }
   }
   const accountCount = new Set(plans.map((p) => p.account_id)).size
-  const closedNote = '오늘 종료는 최근 ' + recordDays + '일 안에 만든 계획 가운데 오늘 끝난 계획만 셉니다.'
+  const closedNote = counted ? '' : '오늘 종료는 최근 ' + recordDays + '일 안에 만든 계획 가운데 오늘 끝난 계획만 셉니다.'
+  // The sum of a row adds the server's 실현손익, after fees and taxes, to 평가손익 before them. The line under the table says which.
+  const sumNote = plans.some(serverRealized)
+    ? '표의 손익 합계는 수수료와 세금을 뺀 실현손익에 수수료와 세금을 빼기 전 평가손익을 더한 금액입니다.'
+    : '표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다.'
   return (
     <Frame screen="monitor" title="오늘의 운용" params={params} caption="">
       {error && !state && (
@@ -522,8 +595,8 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                 </div>
                 <div>
                   <dt>오늘 종료</dt>
-                  {/* The period of the count is said once under the table and in the title, so the summary holds only the number. */}
-                  <dd title={closedNote}>
+                  {/* Without the server's count its period is said once under the table and in the title, so the summary holds only the number. */}
+                  <dd title={closedNote || undefined}>
                     {closedToday === null ? <span className="muted">미확인</span> : <strong>{closedToday.toLocaleString('ko-KR')}건</strong>}
                   </dd>
                 </div>
@@ -591,7 +664,9 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                   }
                 })}
               />
-              <p className="help">표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다. 계획을 열면 실현손익과 평가손익이 따로 보입니다. {closedNote}</p>
+              <p className="help">
+                {sumNote} 계획을 열면 실현손익과 평가손익이 따로 보입니다.{closedNote && ' ' + closedNote}
+              </p>
             </>
           ) : (
             <div className="empty-state">
@@ -629,8 +704,8 @@ export function Monitor({ params }: { params: URLSearchParams }) {
               </div>
               <div>
                 <dt>실현손익</dt>
-                <dd className={pnlOf(plan) === null ? 'muted' : tone(pnlOf(plan)!)}>
-                  {!Number(plan.bought_krw) ? '없음' : pnlOf(plan) === null ? '미확인' : signedWon(pnlOf(plan)!)} <small>수수료와 세금 전</small>
+                <dd className={realizedOf(plan) === null ? 'muted' : tone(realizedOf(plan)!)}>
+                  {!Number(plan.bought_krw) ? '없음' : realizedOf(plan) === null ? '미확인' : signedWon(realizedOf(plan)!)} <small>{realizedBasis(plan)}</small>
                 </dd>
               </div>
               <div>
@@ -802,12 +877,27 @@ export function Assign({ params }: { params: URLSearchParams }) {
   const withShare = (amount: string | null | undefined, pct: string | null | undefined) => won(Number(amount)) + (pct ? ' (평가액의 ' + Number(pct) + '%)' : '')
   const [removing, setRemoving] = useState<Assignment | null>(null)
   const [formError, setFormError] = useState<{ field: string; text: string } | null>(null)
+  // Whether the state of new plans in the table is the server's latest. A halt, an account switch or a lifted stop changes it,
+  // so after each of those and every 30 seconds the list is read again. Until a read succeeds the old state is not shown as now.
+  const [orderingFresh, setOrderingFresh] = useState(true)
+  const readAssignments = () =>
+    api<{ assignments: Assignment[]; group_limit: number; wide_symbol_count?: number; wide_strategy_keys?: string[] }>('GET', '/assignments').then(
+      (r) => (setAssignments(r.assignments), setGroupLimit(r.group_limit), setWide({ count: r.wide_symbol_count ?? 0, keys: r.wide_strategy_keys ?? [] }), setOrderingFresh(true)),
+      (reason) => {
+        setOrderingFresh(false)
+        throw reason
+      },
+    )
+  // After a change of the halt or of an account: the switches and the state of new plans both.
+  const reloadState = () => (setOrderingFresh(false), Promise.all([load(), readAssignments().catch(() => undefined)]))
+  useEffect(() => {
+    const timer = setInterval(() => readAssignments().catch(() => undefined), 30_000)
+    return () => clearInterval(timer)
+  }, [])
   const loadAll = () =>
     Promise.all([
       load(),
-      api<{ assignments: Assignment[]; group_limit: number; wide_symbol_count?: number; wide_strategy_keys?: string[] }>('GET', '/assignments').then(
-        (r) => (setAssignments(r.assignments), setGroupLimit(r.group_limit), setWide({ count: r.wide_symbol_count ?? 0, keys: r.wide_strategy_keys ?? [] })),
-      ),
+      readAssignments(),
       api<{ strategies: { key: string; name: string; archive?: object | null; versions: Version[] }[] }>('GET', '/strategies').then((r) =>
         setVersions(r.strategies.flatMap((s) => s.versions.map((v) => ({ ...v, strategy_key: s.key, archived: Boolean(s.archive), label: s.name + ' v' + v.version_no })))),
       ),
@@ -833,7 +923,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
     try {
       await api('PUT', '/trading/control', { halted })
       setMessage(halted ? '전체 정지를 켰습니다. 자동 주문이 나가지 않습니다.' : '전체 정지를 풀었습니다. 계좌별 매수와 매도 설정에 따라 주문이 나갈 수 있습니다.')
-      await load()
+      await reloadState()
     } catch (reason) {
       setMessage(explain(reason))
     }
@@ -843,7 +933,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
     try {
       const saved = await api<{ auto_sell_enabled: boolean }>('PUT', '/accounts/' + account.account_id + '/trading/auto-sell', { auto_sell_enabled: !account.auto_sell_enabled })
       setMessage(account.account_alias + ' 자동매도 ' + (saved.auto_sell_enabled ? '켜짐' : '꺼짐'))
-      await load()
+      await reloadState()
     } catch (reason) {
       setMessage(explain(reason))
     } finally {
@@ -866,7 +956,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
       await api('PUT', '/accounts/' + editing.account_id + '/trading', { auto_enabled: setting.on, max_order_krw: Number(setting.order), max_order_pct: shareOf(setting.orderPct), daily_loss_limit_krw: setting.loss ? Number(setting.loss) : null })
       accountDialog.current?.close()
       setMessage(editing.account_alias + ' 계좌의 자동매매 설정을 저장했습니다. 자동매수 ' + (setting.on ? '켜짐' : '꺼짐') + '.')
-      await load()
+      await reloadState()
     } catch (reason) {
       setFormError({ field: 'form', text: explain(reason) })
     }
@@ -926,6 +1016,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
         : modeFilter === 'overnight'
           ? overnightAll
           : swingAll
+  const ordered = assignments.some((a) => a.ordering)
 
   return (
     <Frame screen="assign" title="전략 배정" params={params} caption="">
@@ -1004,7 +1095,7 @@ export function Assign({ params }: { params: URLSearchParams }) {
                             try {
                               await api('POST', '/accounts/' + a.account_id + '/trading/stops/' + a.stop!.stop_id + '/resolution')
                               setMessage(a.account_alias + ' 계좌의 자동 중지를 풀었습니다.')
-                              await load()
+                              await reloadState()
                             } catch (reason) {
                               setMessage(explain(reason))
                             }
@@ -1079,7 +1170,18 @@ export function Assign({ params }: { params: URLSearchParams }) {
               <DataTable
                 grid
                 label="전략 배정"
-                columns={[{ label: '전략' }, { label: '계좌', detail: true }, { label: '대상', detail: true }, { label: '예산', numeric: true, detail: true }, { label: '동시 보유', numeric: true, detail: true }, { label: '오늘 새 계획', numeric: true, detail: true }, { label: '사용' }, { label: '관리', end: true }]}
+                columns={[
+                  { label: '전략' },
+                  { label: '계좌', detail: true },
+                  { label: '대상', detail: true },
+                  { label: '예산', numeric: true, detail: true },
+                  { label: '동시 보유', numeric: true, detail: true },
+                  { label: '오늘 새 계획', numeric: true, detail: true },
+                  { label: '사용' },
+                  // Whether the settings let the assignment make new plans, from the server. A server that does not say leaves the column out.
+                  ...(ordered ? [{ label: '새 계획' }] : []),
+                  { label: '관리', end: true },
+                ]}
                 rows={visibleAssignments.map((a) => {
                   const target = targetOf(a)
                   return {
@@ -1113,6 +1215,28 @@ export function Assign({ params }: { params: URLSearchParams }) {
                       <span aria-hidden="true" />
                       {a.enabled ? '켜짐' : '꺼짐'}
                     </button>,
+                    ...(ordered
+                      ? [
+                          orderingName(a) === null ? (
+                            none
+                          ) : !orderingFresh ? (
+                            <span className="assign-ordering muted" title="배정의 새 계획 상태를 다시 읽는 중이거나 읽지 못했습니다.">
+                              미확인
+                            </span>
+                          ) : (
+                            <span className="assign-ordering" title={a.ordering!.reason}>
+                              {/* A phone has room for a word: whether the settings allow new plans. The full state is on wider screens, and the reason in the title. */}
+                              <Badge tone={!a.enabled ? 'none' : a.ordering!.state === 'on' ? 'ok' : 'bad'}>
+                                <span className="ordering-full">{orderingName(a)}</span>
+                                <span className="ordering-short" aria-hidden="true">
+                                  {!a.enabled ? '꺼짐' : a.ordering!.state === 'on' ? '가능' : '불가'}
+                                </span>
+                              </Badge>
+                              <span className="visually-hidden">, {a.ordering!.reason}</span>
+                            </span>
+                          ),
+                        ]
+                      : []),
                     <span className="row-tools">
                       <button type="button" className="icon-button" aria-label={'배정 수정 ' + a.strategy_name} title="배정 수정" onClick={() => openAssignment(a)}>
                         <Icon name="gear" />

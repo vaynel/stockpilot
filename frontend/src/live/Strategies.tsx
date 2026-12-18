@@ -9,7 +9,8 @@ import { api, explain, stamp } from './api'
 import { readOnly } from './session'
 import { SearchField } from '../SearchField'
 import { Icon } from './icons'
-import { targetOf } from './Trading'
+import { orderingName, targetOf } from './Trading'
+import type { Ordering } from './Trading'
 import { archiveNames, groupsOf, learnFields, paramText, percent, purposeNames, styleOf, tone, universeName, verdictBadge } from './Backtests'
 import type { ArchiveCategory, Art, Catalog, Run, Strategy, Version } from './Backtests'
 
@@ -27,6 +28,8 @@ interface Assignment {
   budget_pct?: string | null
   budget_applied_krw?: string | null
   enabled: boolean
+  // Whether the assignment can make new plans now, and why not. Missing from a server that does not send it yet.
+  ordering?: Ordering
 }
 // The budget in force, as the screen of assignments shows it. With a share and no amount from the server the amount is not known here:
 // the fixed amount would understate it.
@@ -67,6 +70,26 @@ interface Performance {
   backtest: { run_id: string; version_no: number; purpose: 'research' | 'formal'; verdict: 'passed' | 'failed' | null; trades: number; return_pct: number | null; profit_factor: number | null; max_drawdown_pct: number | null; start_date?: string; end_date?: string } | null
   real: { trades: number; net_pnl_krw: number | string; return_pct: number | null }
 }
+// What the server adds to each version: its newest finished formal run of the investor's, and the closed plans it made.
+// null when there is none; missing from a server that does not send them yet.
+interface VersionFormal {
+  run_id: string
+  created_at: string
+  start_date: string
+  end_date: string
+  trades: number | null
+  return_pct: number | null
+  profit_factor: number | null
+  max_drawdown_pct: number | null
+  verdict: 'passed' | 'failed' | null
+}
+interface VersionFacts {
+  latest_formal?: VersionFormal | null
+  real?: { trades: number; bought_krw: number; net_pnl_krw: number; return_pct: number | null } | null
+}
+const factsOf = (v: Version) => v as Version & VersionFacts
+// The versions sent with their formal run: then a card or a detail needs no run list of its own for its figure.
+const formalKnown = (v: Version) => factsOf(v).latest_formal !== undefined
 interface MyfinRule {
   rule_key: string
   name: string
@@ -80,6 +103,9 @@ interface MyfinRule {
   avg_return_pct: string | null
   real_trades: number
   real_avg_return_pct: string | null
+  // The net profit of the real trades and what they bought, so a return on what was bought can be said. Null when the purchase is not known.
+  real_net_pnl_krw?: number | string | null
+  real_bought_krw?: number | string | null
   // What the server says about the rule, and the strategy that runs it here under another name: shown once, as the strategy.
   screen?: { entry?: string; art?: Art } | null
   moved_to?: string | null
@@ -192,7 +218,7 @@ const ratioText = (value: number | string | null | undefined) => (value == null 
 // The backtest behind a version's figure, or why there is none.
 // The newest finished formal run comes first, then the strategy's own summary when it is a formal run of the same version
 // (it may be older than the hundred runs read), then the newest finished research run.
-type Backtest = { run_id: string; purpose: 'research' | 'formal'; trades: number; return_pct: number | null; profit_factor: number | null; max_drawdown_pct: number | null }
+type Backtest = { run_id: string; purpose: 'research' | 'formal'; trades: number | null; return_pct: number | null; profit_factor: number | null; max_drawdown_pct: number | null }
 type BacktestState = { found: Backtest } | { found: null; why: 'loading' | 'unread' | 'running' | 'failed' | 'none' | 'beyond' }
 function backtestOf(s: Strategy & Performance, version: Version, runs: Run[] | 'failed' | undefined): BacktestState {
   const summary = s.backtest && s.backtest.version_no === version.version_no ? s.backtest : null
@@ -200,6 +226,9 @@ function backtestOf(s: Strategy & Performance, version: Version, runs: Run[] | '
   const done = list.filter((r) => r.status === 'succeeded')
   const asRun = (r: Run): Backtest => ({ run_id: r.run_id, purpose: r.purpose, trades: r.metrics?.trades ?? 0, return_pct: r.metrics?.return_pct ?? null, profit_factor: r.metrics?.profit_factor ?? null, max_drawdown_pct: r.metrics?.max_drawdown_pct ?? null })
   const formal = done.find((r) => r.purpose === 'formal')
+  // The server's newest formal run of the version is the same run the list would find first, and it is not cut at a hundred.
+  const latest = factsOf(version).latest_formal
+  if (latest) return { found: { ...latest, purpose: 'formal' } }
   if (formal) return { found: asRun(formal) }
   if (summary?.purpose === 'formal') return { found: summary }
   if (done[0]) return { found: asRun(done[0]) }
@@ -224,6 +253,7 @@ function versionCandidate(s: Strategy & Performance, version: Version, runs: Run
   const swing = Number(version.params.hold_days ?? 0)
   const state = backtestOf(s, version, runs)
   const run = state.found
+  const own = 'real' in factsOf(version) ? factsOf(version) : null
   return {
     id: 'strategy-' + s.strategy_id,
     name: s.name,
@@ -235,15 +265,23 @@ function versionCandidate(s: Strategy & Performance, version: Version, runs: Run
     art: s.screen?.art ?? plainArt,
     // The large figure of every card is the return over the whole period of a backtest on this server, so the cards compare on one basis.
     backtest: { label: '백테스트 수익률', value: run?.return_pct ?? null, empty: run ? noRecord : backtestWhy[state.why][0], href: run ? '#/backtests?run=' + run.run_id : undefined },
-    // The server sums the closed plans that bought something, of every version of the strategy. A holding not sold yet is not in it.
-    // The name says both: it is realized, and of every version, since the chosen version may have made none of them.
-    real: { label: '실현 수익률(전 버전)', value: s.real.trades ? s.real.return_pct : null, empty: s.real.trades ? noRecord : '없음' },
+    // The server sums the closed plans that bought something. A holding not sold yet is not in it. A server that sends the version's own sum
+    // gives the figure of this version; an older one sends only the sum of every version, and the name says so.
+    real: own
+      ? { label: '실현 수익률', value: own.real ? own.real.return_pct : null, empty: own.real ? noRecord : '없음' }
+      : { label: '실현 수익률(전 버전)', value: s.real.trades ? s.real.return_pct : null, empty: s.real.trades ? noRecord : '없음' },
     basis:
       (run
-        ? '기간 전체, ' + purposeNames[run.purpose] + ', 거래 ' + run.trades.toLocaleString('ko-KR') + '건, 손익비 ' + ratioText(run.profit_factor) + ', 최대 낙폭 ' + (run.max_drawdown_pct == null ? noRecord : run.max_drawdown_pct + '%')
+        ? '기간 전체, ' + purposeNames[run.purpose] + ', 거래 ' + (run.trades == null ? noRecord : run.trades.toLocaleString('ko-KR') + '건') + ', 손익비 ' + ratioText(run.profit_factor) + ', 최대 낙폭 ' + (run.max_drawdown_pct == null ? noRecord : run.max_drawdown_pct + '%')
         : backtestWhy[state.why][1]) +
       '. ' +
-      (s.real.trades ? '종료된 매매 계획 ' + s.real.trades + '건, 모든 버전 합계' : '종료된 매매 계획이 없습니다'),
+      (own
+        ? own.real
+          ? '이 버전에서 매수한 뒤 종료된 매매 계획 ' + own.real.trades + '건, 수수료와 세금 전'
+          : '이 버전에서 매수한 뒤 종료된 매매 계획이 없습니다'
+        : s.real.trades
+          ? '종료된 매매 계획 ' + s.real.trades + '건, 모든 버전 합계'
+          : '종료된 매매 계획이 없습니다'),
     detail: onward('strategies', 'strategy', params, { strategy: s.strategy_id, version: version.version_id }),
     anyPassed: s.versions.some((v) => v.status === 'passed'),
     archive: s.archive,
@@ -268,6 +306,10 @@ function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearch
       const verdict = verdictNames[r.validation_status === 'PASSED' ? 'passed' : r.validation_status === 'FAILED' ? 'failed' : 'untested']
       const perTrade = r.avg_return_pct == null ? noRecord : percent(Number(r.avg_return_pct))
       const realPerTrade = r.real_avg_return_pct == null ? noRecord : percent(Number(r.real_avg_return_pct))
+      // With what the real trades bought, their profit is said as a return on it, the basis of the other cards' figure.
+      const bought = r.real_bought_krw == null ? 0 : Number(r.real_bought_krw)
+      const realNet = r.real_net_pnl_krw == null ? null : Number(r.real_net_pnl_krw)
+      const realReturn = r.real_trades && bought > 0 && realNet !== null ? Math.round((realNet / bought) * 10_000) / 100 : null
       const drop = r.mdd_pct == null ? noRecord : Math.abs(Number(r.mdd_pct)).toFixed(2) + '%'
       return {
         id: 'rule-' + r.rule_key,
@@ -284,10 +326,11 @@ function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearch
         backtest: { label: '백테스트 수익률', value: null, empty: '없음' },
         // The real trades of an earlier rule are kept as an average per trade too. It goes to the line below, like the backtest's,
         // and the large figure, which on the other cards is a return on what was bought, is not known.
-        real: { label: '실현 수익률(전 버전)', value: null, empty: r.real_trades ? '미확인' : '없음' },
+        // The earlier record sums every account that traded the rule, not the investor's own, and the label says so.
+        real: realReturn !== null ? { label: '전체 계좌 실현 수익률', value: realReturn, empty: noRecord } : { label: '실현 수익률(전 버전)', value: null, empty: r.real_trades ? '미확인' : '없음' },
         basis:
           '예전 일봉 검증 ' + verdict + ', 거래당 평균 ' + perTrade + ', 거래 ' + r.sample_size.toLocaleString('ko-KR') + '건, 손익비 ' + ratioText(r.profit_factor) + '. ' +
-          (r.real_trades ? '실제 거래 ' + r.real_trades + '건, 거래당 평균 ' + realPerTrade : '실제 거래는 아직 없습니다'),
+          (r.real_trades ? '실제 거래 ' + r.real_trades + '건' + (realReturn !== null ? ', 모든 계좌 합계, 매수금액 ' + won(bought) + ' 대비' : '') + ', 거래당 평균 ' + realPerTrade : '실제 거래는 아직 없습니다'),
         detail: onward('strategies', 'strategy', params, { rule: r.rule_key }),
         facts: [
           ['예전 일봉 검증', verdict],
@@ -297,6 +340,9 @@ function candidatesOf(data: Loaded | null, rules: MyfinRule[], params: URLSearch
           ['최대 낙폭', drop],
           ['실제 거래', r.real_trades ? r.real_trades + '건' : '없음'],
           ...(r.real_trades ? [['실제 거래당 평균 수익률', realPerTrade] as [string, string]] : []),
+          ...(realReturn !== null && realNet !== null
+            ? [['전체 계좌 실제 매수금액', won(bought)] as [string, string], ['전체 계좌 실제 손익', (realNet > 0 ? '+' : '') + won(Math.round(realNet))] as [string, string]]
+            : []),
         ],
       }
     })
@@ -381,7 +427,8 @@ export function StrategyList({ params }: { params: URLSearchParams }) {
     location.replace('#/strategies' + (query.size ? '?' + query : ''))
   }
   // Each card reads the runs of its own version, so a formal run older than the newest hundred of all strategies is still found.
-  const { found: versionRuns } = useVersionRuns(data ? data.strategies.map((s) => standingVersion(s, data.assignments).version_id) : [])
+  // A version the server sends with its newest formal run needs no read of its own.
+  const { found: versionRuns } = useVersionRuns(data ? data.strategies.map((s) => standingVersion(s, data.assignments)).filter((v) => !factsOf(v).latest_formal).map((v) => v.version_id) : [])
   const all = candidatesOf(data, rules, params, versionRuns).filter((c) => c.name.toLowerCase().includes(words.trim().toLowerCase()))
   // The archive is a view of its own. The other views leave archived strategies out.
   const kept = all.filter((c) => !c.archive)
@@ -474,7 +521,7 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
   const version = strategy?.versions.find((v) => v.version_id === params.get('version')) ?? (strategy && data ? standingVersion(strategy, data.assignments) : undefined)
   // The assignments of this strategy that are switched on, and the versions given to an account.
   // A switched-on assignment does not mean orders go out: a halt, an account switched off or a stop of the account also hold them.
-  // This screen does not read those, so it says only what the assignment says.
+  // The server says which in each assignment's ordering; an older server does not, and then the line says only what the assignment says.
   const running = data && strategy ? data.assignments.filter((a) => a.enabled && strategy.versions.some((v) => v.version_id === a.version_id)) : []
   const given = data && strategy ? assignedVersions(strategy, data.assignments) : []
   // The choices of the version field, newest first: number, style, verdict and whether an assignment is on.
@@ -493,7 +540,9 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
   // its verdict is the status. Otherwise the basis is not known.
   const summary = strategy && version ? (strategy as Strategy & Performance).backtest : null
   const formalRuns = runs.filter((r) => r.purpose === 'formal')
-  const newestFormal = formalRuns.find((r) => r.status === 'succeeded')
+  // The server's newest formal run of the version comes first: it is the run the card reads, and it is not cut at a hundred runs.
+  const latestFormal = version ? factsOf(version).latest_formal : undefined
+  const newestFormal = latestFormal ?? formalRuns.find((r) => r.status === 'succeeded')
   const summaryFormal = summary && summary.version_no === version?.version_no && summary.purpose === 'formal' ? summary : null
   const basisVerdict = newestFormal ? newestFormal.verdict : summaryFormal?.verdict
   const basisFits = basisVerdict != null && basisVerdict === version?.status
@@ -527,7 +576,33 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
     ))
   const runningVersions = given.filter((v) => running.some((a) => a.version_id === v.version_id))
   const accountsOn = (v: Version) => running.filter((a) => a.version_id === v.version_id).map((a) => a.account_alias).join(', ')
-  const workLine = !version ? null : runningVersions.includes(version) ? (
+  // With the server's state of each switched-on assignment, the line says per account whether it can make new plans, and why not.
+  const here = version ? running.filter((a) => a.version_id === version.version_id) : []
+  // ordering says only whether the settings let the assignment make new plans. An order still needs a connected account and the price.
+  const canOrder = here.filter((a) => a.ordering?.state === 'on')
+  const ordersLine =
+    here.length && here.every((a) => a.ordering) ? (
+      <>
+        {canOrder.length > 0 && (
+          <>
+            이 버전의 배정이 {canOrder.map((a) => a.account_alias).join(', ')}에서 켜져 있고, 설정상 새 매매 계획을 만들 수 있습니다. 주문이 실제로 나가는지는 계좌 연결과 시세에 따라 다르며, 오늘 만든 계획과 주문은{' '}
+            <a className="text-link" href={onward('strategy', 'monitor', params)}>
+              오늘의 운용
+            </a>
+            에서 봅니다.
+          </>
+        )}
+        {here
+          .filter((a) => a.ordering!.state !== 'on')
+          .map((a) => (
+            <span key={a.assignment_id}>
+              {' '}
+              {a.account_alias}의 배정은 켜져 있지만 {orderingName(a)} 상태라 새 매매 계획을 만들 수 없습니다. {a.ordering!.reason}
+            </span>
+          ))}
+      </>
+    ) : null
+  const workLine = !version ? null : ordersLine ? ordersLine : runningVersions.includes(version) ? (
     version.status === 'passed' ? (
       <>
         이 버전의 배정이 {accountsOn(version)}에서 켜져 있습니다. 실제로 주문하는지는{' '}
