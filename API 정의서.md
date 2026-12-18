@@ -5,8 +5,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.4 |
-| 작성일 | 2026-12-11 |
-| 기준 커밋 | `880f8a0` |
+| 작성일 | 2026-12-18 |
+| 기준 커밋 | `976e757` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 122개 |
 | 서버 | FastAPI |
@@ -865,17 +865,19 @@
 
 참고용으로 옮긴 예전 룰이다. 통과한 것부터 나온다.
 
-- **응답** `200` (성공): `rules[]`: `rule_key`, `name`, `screen`, `moved_to`(이 서버에서 같은 룰을 돌리는 전략의 키), `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자
+- **응답** `200` (성공): `rules[]`: `rule_key`, `name`, `screen`, `moved_to`(이 서버에서 같은 룰을 돌리는 전략의 키), `timeframe`, `validation_status`, `description`, `definition`, 검증 숫자, 실제 거래 숫자와 `real_bought_krw`
+- `real_bought_krw`는 예전 룰의 실제 손익(`real_net_pnl_krw`)에 해당하는 총매수금액(원)이다. MyFin에서 같은 룰로 집계한 모든 계좌의 매수가와 거래 수량을 거래별로 곱해 합산한다. 모든 사용자가 같은 참고 자료를 본다. 이전에 가져온 룰은 다시 가져오기 전까지 `null`이다. 거래가 없거나 하나라도 매수가나 수량을 확인할 수 없으면 `null`이다.
 
 ### GET /api/strategies
 
 전략과 그 버전, 전략마다의 백테스트 수익률과 실제 수익률이다.
 
-- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `archive`, `screen`, `backtest`, `real`, `versions[]`), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
+- **응답** `200` (성공): `strategies[]`(`strategy_id`, `key`, `name`, `description`, `archive`, `screen`, `backtest`, `real`, `versions[]`(`latest_formal`, `real`)), `criteria`, `account`, `supply_filter_from`, `supply_filter_to`, `bar_symbol_count`
 - `archive`는 보관한 전략에만 있다(`archived_at`, `category`, `reason`). 보관하지 않은 전략은 `null`이다.
 - `screen`은 화면이 전략을 설명하는 글과 값의 이름이다(`entry`, `art`, `fields[]`). 규칙은 저장소 밖의 폴더에 있고, 그 모듈이 없으면 `null`이다.
 - `backtest`는 버전마다 가장 최근에 끝난 실행 가운데 수익률이 가장 높은 것이다. 정식 검증이 연구 실행보다 먼저다.
-- `real`은 그 전략의 버전이 만든 닫힌 계획의 합이다. 수수료와 세금을 빼기 전이다.
+- `versions[].latest_formal`은 본인이 실행해 완료한 정식 검증 중 `run_id`가 가장 큰 실행이다. 없으면 `null`이다. 실행 번호와 생성 시각(`run_id`, `created_at`), 검증 기간(`start_date`, `end_date`), 거래 수(`trades`), 수익률(`return_pct`), 손익비(`profit_factor`), 최대 낙폭(`max_drawdown_pct`), 판정(`verdict`)을 담는다. 기록이 없는 지표는 `null`이며 거래가 없다고 기록된 경우 `trades`는 `0`이다.
+- `versions[].real`은 본인 계좌에서 해당 버전으로 만든 종료 계획 중 매수금액이 0원보다 큰 계획의 실적이다. 해당 계획이 없으면 `null`이다. 종료 건수(`trades`), 총매수금액(`bought_krw`), 총매도금액에서 총매수금액을 뺀 손익(`net_pnl_krw`), 총매수금액 대비 수익률(`return_pct`)을 담는다. 전략의 `real`은 모든 버전을 합산한다. 두 실적 모두 수수료와 세금을 빼기 전이다.
 
 ### POST /api/strategies
 
@@ -1317,7 +1319,11 @@
 | --- | --- | --- | --- | --- |
 | `day` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`(자동매수), `auto_sell_enabled`(자동매도), `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
+- **응답** `200` (성공): `halted`, `reason`, `changed_at`, `watcher_seen_at`, `closed_today_count`, `accounts[]`(`account_id`, `account_alias`, `broker`, `connection_status`, `orders_supported`, `auto_enabled`(자동매수), `auto_sell_enabled`(자동매도), `max_order_krw`, `daily_loss_limit_krw`, `max_order_pct`, `equity_krw`, `max_order_applied_krw`, `stop`), `plans[]`
+- `closed_today_count`는 한국 시각으로 오늘 종료한 사용자의 모든 계획 수다. 만든 날짜와 조회일(`day`)에 관계없이 센다.
+- `plans[].realized_pnl_krw`는 매도 체결 당시 원가로 계산하고 수수료와 세금을 뺀 누적 실현손익(원)이다. 매도가 없으면 0이다. 매도 수량이나 손익을 계획과 대조할 수 없으면 null이고 `realized_known`은 false다. 그 외에는 true다.
+- `plans[].schedule.guard_sell_pct`는 현재 켜진 수익 보전 단계의 매도 비중(%)이다. 켜진 단계가 없으면 null이다. `guard_sell_qty`는 안전선에 닿을 때 매도할 주식 수다. 켜진 단계가 없거나 자동매도가 꺼져 있으면 0이다. 켜진 단계에서 주문할 수 없으면 `guard_sell_reason`에 이유를 적고 그 외에는 null이다.
+- `plans[].schedule.close_stop_target_qty`는 오늘 마감 손절 신호로 추가 주문할 주식 수다. 마감 뒤 매도분과 미체결 매도 잔량을 빼고 매도 가능 수량과 재주문 한도를 적용한다. 주문을 마쳤거나 주문이 꺼져 있으면 0이다. 오늘 주문할 신호가 없거나 잔고로 수량을 확인할 수 없으면 null이다.
 - `max_order_applied_krw`는 지금 적용되는 주문 한 건의 최대 금액이다. `max_order_pct`가 있으면 `equity_krw`(마지막으로 읽은 평가액)에 그 비율을 곱한 값이고, 없으면 `max_order_krw`와 같다.
 - `plans[]`에는 오늘 만든 계획과, 지난 날에 만들어 아직 열려 있는 스윙 계획이 함께 있다.
 - `plans[].strategy_name`과 `version_no`는 계획에 저장된 전략의 이름과 버전 번호다. 전략 버전 없이 만든 계획은 둘 다 null이다.
@@ -1401,7 +1407,9 @@
 
 전략 배정의 목록이다.
 
-- **응답** `200` (성공): `assignments[]`(`universe`, `watch_group_id`, `symbol_count`, `candidates_today`, `candidates_ready`, `plans_today`, `plans_open` 등), `group_limit`(관심 그룹을 건 배정이 보는 종목 수의 상한), `wide_symbol_count`(넓은 대상의 종목 수), `wide_strategy_keys`(넓은 대상으로 돌릴 수 있는 전략)
+- **응답** `200` (성공): `assignments[]`(`ordering`, `universe`, `watch_group_id`, `symbol_count`, `candidates_today`, `candidates_ready`, `plans_today`, `plans_open` 등), `group_limit`(관심 그룹을 건 배정이 보는 종목 수의 상한), `wide_symbol_count`(넓은 대상의 종목 수), `wide_strategy_keys`(넓은 대상으로 돌릴 수 있는 전략)
+- `assignments[].ordering.state`는 새 계획을 만들 수 있는 설정인지 나타낸다. `on`은 켜짐, `halted`는 전체 정지, `account_off`는 배정 또는 계좌 자동매수 꺼짐, `version_not_passed`는 정식 검증 미통과, `account_stopped`는 계좌 자동 중지, `no_rules`는 서버에 전략 규칙이 없는 상태다.
+- `ordering.reason`은 상태의 이유를 한국어 한 문장으로 설명한다. `on`이어도 거래일과 진입 시간, 시장 조건에 따라 계획을 만들지 않을 수 있다.
 - `candidates_today`와 `candidates_ready`는 넓은 대상 배정에만 값이 있다. `candidates_ready`가 거짓이면 전 거래일의 일봉이 없어 오늘 후보를 고르지 못한 것이다.
 - `budget_pct`가 있는 배정의 예산은 계좌 평가액의 그 비율이고 `budget_applied_krw`가 지금의 금액이다. 비율이 없으면 `budget_applied_krw`는 `budget_krw`와 같다.
 - `used_krw`는 배정의 열린 계획이 들고 있는 원가와 아직 체결되지 않은 진입 주문의 금액이다. `available_krw`는 새 진입에 쓸 수 있는 금액으로, 예산에서 `used_krw`를 뺀 값과 증권사의 매수 가능액 가운데 작은 값이다. 예산을 다 썼으면 0이다.
@@ -1553,6 +1561,8 @@
 - **응답** `200` (성공): `today`, `config`, `session`(`status`, `ws_connected`, `subscribed_count`, `tick_count`, `last_tick_at`, `heartbeat_at`, `active_mode`, `last_error`, `watchlist_state[]`), `summary`, `events[]`, `assignments[]`, `accounts[]`, `versions[]`, `groups[]`
 - 단타 전략 배정은 `전략 배정`에서 여러 개를 동시에 켜거나 끌 수 있으며, 데몬이 켜진 모든 단타 배정을 WebSocket으로 동시 감시한다.
 - `session.watchlist_state[]`에는 전략별 기준선(`line_label`, `line_krw`), 유효 감시 여부(`actionable`), 이격률과 상태가 들어간다.
+- `summary.shadow_day_pnl_krw`는 조회일의 전체 모의 청산 손익을 합한 뒤 원 단위로 반올림한 문자열이다. `summary.shadow_day_exits`는 같은 날의 모의 청산 건수다. 손익이 누락된 청산도 건수에 포함한다. 한 건이라도 손익이 누락되면 합계는 `null`이다. 청산이 없으면 각각 `"0"`과 `0`이다.
+- 조회일을 생략하면 요청 시점의 한국 날짜를 쓴다. 당일 모의 집계와 목록은 같은 시점의 기록을 읽는다. 모드 필터와 최근 200건 제한은 목록에만 적용한다. `summary.net_pnl_krw`와 `summary.exits`는 화면에 반환한 기록만 집계한다.
 
 ### PUT /api/daytrade/config
 
