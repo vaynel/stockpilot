@@ -62,10 +62,37 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
     })
     // 01:10 UTC is 10:10 in Korea.
     const fills = [fill('12', '2026-11-03T05:00:00Z', 'sell', 4, 328000, 7200), fill('11', '2026-11-03T01:10:00Z', 'buy', 10, 800000, null)]
+    // The return of a period. Balances are recorded on weekdays from 2026-08-03 to today (11-30), with 1,000,000 put in on 11-03.
+    // state.performanceFails answers that many asks with a server error first.
+    if (path === '/performance') {
+      const params = new URL(request.url()).searchParams
+      const start = params.get('start') ?? ''
+      const today = state.today ?? '2026-11-30'
+      const end = params.get('end') ?? today
+      ;(state.performanceAsks ??= []).push(start + '/' + end)
+      if (state.performanceFails) {
+        state.performanceFails -= 1
+        return json(503, { code: 'server_error', field: null, retryable: true })
+      }
+      if (start > end || end > today) return json(400, { code: 'invalid_period', field: 'end', retryable: false })
+      if ((Date.parse(end) - Date.parse(start)) / 86400000 + 1 > 400) return json(400, { code: 'period_too_long', field: 'start', retryable: false })
+      const recorded: string[] = []
+      for (let at = Date.parse('2026-08-03'); at <= Date.parse('2026-11-30'); at += 86400000) {
+        const day = new Date(at)
+        if (day.getUTCDay() % 6) recorded.push(day.toISOString().slice(0, 10))
+      }
+      const base = recorded.filter((d) => d < start).at(-1) ?? null
+      const days = base ? recorded.filter((d) => d >= start && d <= end).map((date, n) => {
+        const moved = date >= '2026-11-03' ? 1000000 : 0
+        const profit = (n + 1) * 4000
+        return { date, equity_krw: String(4000000 + moved + profit), net_transfer_krw: String(moved), profit_krw: String(profit), return_pct: Math.round((profit / (4000000 + moved)) * 10000) / 100 }
+      }) : []
+      return json(200, { start, end, base_date: base, base_equity_krw: base ? '4000000' : null, days })
+    }
     if (path === '/dashboard') {
       const month = new URL(request.url()).searchParams.get('month') ?? '2026-11'
       return json(200, {
-        today: '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
+        today: state.today ?? '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
         positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: state.todayRealized ?? 0, today_sell_count: state.todaySells ?? 0,
         week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
         month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: true, date: '2026-11-30', read_at: '2026-11-30T00:32:00Z',
@@ -664,6 +691,221 @@ test('주간 수익률은 마지막 점의 가장자리와 값이 없는 날도 
   else await last.click({ position })
   await page.mouse.move(0, 0)
   await expect(tip).toContainText('12.04 수익률 12.60%')
+})
+
+test('기간 수익률: 처음에는 이번 주이고, 기간을 바꾸면 주소에 남아 새로고침과 뒤로 가기에서 유지된다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }], goal: 1 }
+  await serve(page, state as never)
+  await page.goto('/#/dashboard')
+  const card = page.locator('section.period-return')
+  const period = card.getByLabel('수익률 기간')
+  // The first visit shows this week from /dashboard, with the weekly goal, and does not ask /performance.
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+  await expect(period).toHaveValue('week')
+  await expect(card.locator('.period-range')).toHaveText('11.30')
+  await expect(card).toContainText('+0.64%')
+  await expect(card.getByRole('link', { name: /목표 1\.00%/ })).toBeVisible()
+  await expect(card.getByRole('img')).toHaveAccessibleName(/^이번 주 수익률 11\.30: 11\.30 0\.64%, 목표 1\.00%$/)
+  expect(state.performanceAsks ?? []).toEqual([])
+
+  // 최근 3개월 asks the server for the three months to today and draws them without the goal.
+  await period.selectOption('quarter')
+  await expect(page).toHaveURL(/#\/dashboard\?period=quarter$/)
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('기간 수익률 평가손익 포함')
+  await expect(card.locator('.period-range')).toHaveText('8.31 ~ 11.30')
+  expect(state.performanceAsks).toEqual(['2026-08-31/2026-11-30'])
+  const chart = card.getByRole('img')
+  await expect(chart).toHaveAccessibleName(/^기간 수익률 8\.31 ~ 11\.30: 8\.31부터 11\.30까지 66일, 마지막 5\.28%/)
+  await expect(card.getByRole('link', { name: /목표|주간 목표/ })).toHaveCount(0)
+  await expect(card).toContainText('8.28 대비, 입금 1,000,000원 제외')
+  // A long period labels only the days that fit: every label stays apart from the next.
+  const labels = await chart.locator('text[y="103"]').evaluateAll((nodes) => nodes.map((n) => (n as SVGTextElement).getBBox()).map((b) => [b.x, b.x + b.width]))
+  expect(labels.length).toBeGreaterThan(2)
+  for (let i = 1; i < labels.length; i++) expect(labels[i][0]).toBeGreaterThan(labels[i - 1][1])
+  const box = (await card.boundingBox())!
+  const plot = (await chart.boundingBox())!
+  expect(plot.x).toBeGreaterThanOrEqual(box.x)
+  expect(plot.x + plot.width).toBeLessThanOrEqual(box.x + box.width)
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-quarter-' + test.info().project.name + '.png' })
+
+  // The period stays after a reload, and the back button returns to this week.
+  await page.reload()
+  await expect(period).toHaveValue('quarter')
+  await expect(card.locator('.period-range')).toHaveText('8.31 ~ 11.30')
+  await period.selectOption('month')
+  await expect(page).toHaveURL(/#\/dashboard\?period=month$/)
+  await expect(card.locator('.period-range')).toHaveText('11.01 ~ 11.30')
+  await page.goBack()
+  await expect(period).toHaveValue('quarter')
+  await page.goBack()
+  await expect(page).toHaveURL(/#\/dashboard$/)
+  await expect(period).toHaveValue('week')
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+})
+
+test('기간 수익률: 날짜를 직접 고르고, 취소하면 앞의 기간으로, 기록 없는 기간과 실패한 응답은 그렇다고 보인다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  await page.goto('/#/dashboard?period=month')
+  const card = page.locator('section.period-return')
+  const period = card.getByLabel('수익률 기간')
+  await expect(card.locator('.period-range')).toHaveText('11.01 ~ 11.30')
+
+  // 직접 선택 opens the date range of the other screens with the current period, and cancel returns to it.
+  await period.selectOption('custom')
+  const form = card.getByRole('form', { name: '주가 조회 기간' })
+  await expect(form.getByLabel('시작일')).toHaveValue('2026-11-01')
+  await expect(form.getByLabel('종료일')).toHaveValue('2026-11-30')
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-custom-' + test.info().project.name + '.png' })
+  await form.getByRole('button', { name: '취소' }).click()
+  await expect(period).toHaveValue('month')
+  await expect(form).toHaveCount(0)
+
+  // Chosen dates are asked as they are and kept in the address.
+  await period.selectOption('custom')
+  await form.getByLabel('시작일').fill('2026-11-16')
+  await form.getByLabel('종료일').fill('2026-11-20')
+  await form.getByRole('button', { name: '조회' }).click()
+  await expect(page).toHaveURL(/#\/dashboard\?start=2026-11-16&end=2026-11-20$/)
+  await expect(card.locator('.period-range')).toHaveText('11.16 ~ 11.20')
+  await expect(card.getByRole('img')).toHaveAccessibleName('기간 수익률 11.16 ~ 11.20: 11.16 0.08%, 11.17 0.16%, 11.18 0.24%, 11.19 0.32%, 11.20 0.40%')
+  await page.reload()
+  await expect(period).toHaveValue('custom')
+  await expect(form.getByLabel('시작일')).toHaveValue('2026-11-16')
+  await expect(card.locator('.period-range')).toHaveText('11.16 ~ 11.20')
+
+  // More than 400 days is stopped before it is asked.
+  await form.getByLabel('시작일').fill('2025-01-01')
+  await form.getByRole('button', { name: '조회' }).click()
+  await expect(card.getByRole('alert')).toHaveText('기간은 400일까지 고를 수 있습니다. 시작일을 늦추세요.')
+  expect(state.performanceAsks.filter((a: string) => a.startsWith('2025-01-01'))).toEqual([])
+
+  // A period before the first balance has no record and says so.
+  await form.getByLabel('시작일').fill('2026-01-05')
+  await form.getByLabel('종료일').fill('2026-01-09')
+  await form.getByRole('button', { name: '조회' }).click()
+  await expect(card).toContainText('이 기간에는 수익률을 계산할 잔고 기록이 없습니다. 다른 기간을 고르세요.')
+  await expect(card.getByRole('img')).toHaveCount(0)
+  await expect(card.locator('.section-head strong')).toHaveCount(0)
+  await expect(card).not.toContainText('대비')
+
+  // A failed answer shows the reason and a retry that asks again.
+  state.performanceFails = 1
+  await period.selectOption('quarter')
+  await expect(card.getByRole('alert')).toHaveText('서버에서 오류가 났습니다. 잠시 뒤 다시 시도하세요.')
+  await expect(card.getByRole('img')).toHaveCount(0)
+  await card.getByRole('button', { name: '다시 시도' }).click()
+  await expect(card.getByRole('img')).toBeVisible()
+  await expect(card.locator('.period-range')).toHaveText('8.31 ~ 11.30')
+  expect(state.performanceAsks.slice(-2)).toEqual(['2026-08-31/2026-11-30', '2026-08-31/2026-11-30'])
+  // 올해 starts before the first balance, so it has no base day and nothing to draw.
+  await period.selectOption('year')
+  await expect(card.locator('.period-range')).toHaveText('1.01 ~ 11.30')
+  await expect(card).toContainText('이 기간에는 수익률을 계산할 잔고 기록이 없습니다.')
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/period-year-' + test.info().project.name + '.png' })
+})
+
+test('기간 수익률 리뷰: 최근 3개월의 시작일은 월말에도 석 달 전 같은 날의 다음 날이다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  const card = page.locator('section.period-return')
+  // The server's today, and the first day of the three months to it. A month without the day holds to its last day.
+  const cases: [string, string][] = [
+    ['2026-05-31', '2026-03-01'], ['2026-06-01', '2026-03-02'], ['2026-05-28', '2026-03-01'], ['2028-05-28', '2028-02-29'],
+    ['2028-05-31', '2028-03-01'], ['2026-12-31', '2026-10-01'], ['2026-03-31', '2026-01-01'], ['2026-11-30', '2026-08-31'],
+  ]
+  for (const [today, first] of cases) {
+    state.today = today
+    state.performanceAsks = []
+    await page.goto('/#/dashboard?period=quarter')
+    await page.reload()
+    await expect(card.getByLabel('수익률 기간')).toHaveValue('quarter')
+    await expect.poll(() => state.performanceAsks.at(-1)).toBe(first + '/' + today)
+  }
+})
+
+test('기간 수익률 리뷰: 늦게 도착한 이전 응답은 같은 기간을 다시 고른 뒤의 수익률을 덮어쓰지 않는다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  const answer = (pct: number) => JSON.stringify({ start: '2026-11-01', end: '2026-11-30', base_date: '2026-10-30', base_equity_krw: '4000000',
+    days: [{ date: '2026-11-30', equity_krw: String(4000000 * (1 + pct / 100)), net_transfer_krw: '0', profit_krw: String(40000 * pct), return_pct: pct }] })
+  // The first ask for this month is held and answered last, with an older -5.00%.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let asks = 0
+  await page.route('**/api/performance**', async (route) => {
+    asks += 1
+    if (asks === 1) {
+      await held
+      return route.fulfill({ status: 200, contentType: 'application/json', body: answer(-5) })
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: answer(asks === 3 ? 6 : 1) })
+  })
+  await page.goto('/#/dashboard')
+  const card = page.locator('section.period-return')
+  const period = card.getByLabel('수익률 기간')
+  await period.selectOption('month')
+  await expect(card).toContainText('불러오는 중')
+  await period.selectOption('year')
+  await expect(card.locator('.section-head strong')).toHaveText('+1.00%')
+  await period.selectOption('month')
+  await expect(card.locator('.section-head strong')).toHaveText('+6.00%')
+  const late = page.waitForResponse((response) => response.url().includes('/api/performance') && response.status() === 200)
+  release()
+  await late
+  // Give the page two frames to take the late answer, then the newest answer still stands.
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await expect(card.locator('.section-head strong')).toHaveText('+6.00%')
+  await expect(card.getByRole('img')).toHaveAccessibleName(/11\.30 6\.00%/)
+})
+
+test('기간 수익률 리뷰: 기준일과 마지막 날의 월일이 같아도 마지막 점은 그날의 수익률을 보인다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  await page.route('**/api/performance**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+    start: '2025-01-01', end: '2025-12-30', base_date: '2024-12-30', base_equity_krw: '4000000',
+    days: [{ date: '2025-01-02', equity_krw: '4040000', net_transfer_krw: '0', profit_krw: '40000', return_pct: 1 },
+      { date: '2025-12-30', equity_krw: '4120000', net_transfer_krw: '0', profit_krw: '120000', return_pct: 3 }] }) }))
+  await page.goto('/#/dashboard?start=2025-01-01&end=2025-12-30')
+  const card = page.locator('section.period-return')
+  const chart = card.locator('.weekly-return')
+  // The base day is in the year before, so every date names its year.
+  await expect(chart.locator('text[y="103"]').first()).toHaveText('24.12.30')
+  await expect(chart.locator('text[y="103"]').last()).toHaveText('25.12.30')
+  const bands = chart.locator('.chart-bands rect')
+  if (test.info().project.use.hasTouch) await bands.last().tap()
+  else await bands.last().click()
+  await expect(chart.getByRole('tooltip')).toHaveText('25.12.30 수익률 3.00%, 손익 +120,000원, 평가자산 4,120,000원')
+  await bands.first().focus()
+  await expect(chart.getByRole('tooltip')).toHaveText('24.12.30 수익률 0.00%, 평가자산 4,000,000원')
+})
+
+test('기간 수익률 리뷰: 빈 주소에서 고른 기간은 뒤로 가면 이번 주로 돌아가고, 400일 초과 안내도 지워진다', async ({ page }) => {
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }] }
+  await serve(page, state as never)
+  // The app opens the dashboard at its root address.
+  await page.goto('/')
+  const card = page.locator('section.period-return')
+  const period = card.getByLabel('수익률 기간')
+  await expect(period).toHaveValue('week')
+  await period.selectOption('month')
+  await expect(card.locator('.period-range')).toHaveText('11.01 ~ 11.30')
+  await page.goBack()
+  await expect(page).not.toHaveURL(/period=/)
+  await expect(period).toHaveValue('week')
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+
+  // A period past 400 days is stopped with a note. Going back to the week takes the note away with the form.
+  await period.selectOption('month')
+  await period.selectOption('custom')
+  const form = card.getByRole('form', { name: '주가 조회 기간' })
+  await form.getByLabel('시작일').fill('2025-01-01')
+  await form.getByRole('button', { name: '조회' }).click()
+  await expect(card.getByRole('alert')).toHaveText('기간은 400일까지 고를 수 있습니다. 시작일을 늦추세요.')
+  await page.goBack()
+  await expect(period).toHaveValue('week')
+  await expect(form).toHaveCount(0)
+  await expect(card.getByRole('alert')).toHaveCount(0)
 })
 
 test('the dashboard shows assets, the month of realized profit and recent fills, and a day opens its fills', async ({ page }) => {
