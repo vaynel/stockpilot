@@ -193,13 +193,21 @@ dialog.version-dialog { width: min(94vw, 760px); max-height: 92vh; overflow-y: a
 /* 오늘 새 계획 is the longest title of the numbers; its column fits the whole title. */
 .assign-list-card .data-table thead th:nth-child(6) { width: 96px; }
 .assign-list-card .data-table thead th:nth-child(7) { width: 92px; }
-.assign-list-card .data-table thead th:nth-child(8) { width: 92px; }
+/* 관리 is the last column; with the server's ordering state 주문 comes before it. */
+.assign-list-card .data-table thead th:last-child { width: 92px; }
+.assign-list-card .data-table thead th:nth-child(8):not(:last-child) { width: 132px; }
+.assign-ordering .ordering-short { display: none; }
+/* The badge is sized to fit its column; the hidden reason beside it for screen readers must not add an ellipsis. */
+.assign-list-card .data-table-wrap.grid .data-table td:has(> .cell > .assign-ordering, > .assign-ordering) { text-overflow: clip; }
 @container (max-width: 960px) {
   .assign-list-card .data-table .col-detail { display: none; }
 }
 @container (max-width: 480px) {
   .assign-list-card .data-table thead th:nth-child(7) { width: 84px; }
-  .assign-list-card .data-table thead th:nth-child(8) { width: 86px; }
+  .assign-list-card .data-table thead th:last-child { width: 86px; }
+  .assign-list-card .data-table thead th:nth-child(8):not(:last-child) { width: 70px; }
+  .assign-ordering .ordering-full { display: none; }
+  .assign-ordering .ordering-short { display: inline; }
   .assign-strategy-cell .badge { display: none; }
 }
 @media (max-width: 620px) {

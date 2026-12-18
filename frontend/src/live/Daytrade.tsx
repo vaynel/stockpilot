@@ -110,6 +110,10 @@ interface DaytradeSummary {
   avg_slippage_bps: number | null
   avg_latency_ms: number | null
   net_pnl_krw: string
+  // Every simulated sell of the day, counted before the mode filter and the limit of 200. Missing from a server that does not send them yet.
+  // The sum is null when the profit of some sell is not recorded.
+  shadow_day_pnl_krw?: string | null
+  shadow_day_exits?: number
 }
 
 interface DaytradeData {
@@ -373,11 +377,21 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
         : data.config.mode !== data.session.active_mode
           ? modeName(data.config.mode) + '으로 바꾸는 중'
           : ''
-  // The server sums the profit of simulated sells only, and only over the records it returned: the mode filter
-  // and its newest 200 apply first. So the label names that range, and under the live filter there is nothing to sum.
-  const pnlLabel = (data?.events.length ?? 0) >= eventLimit ? `최근 ${eventLimit}건 기록 내 모의 손익` : '조회 기록 내 모의 손익'
-  const simulatedExit = !!data?.events.some((e) => e.mode === 'shadow' && e.event_type === 'exit')
-  const pnlNum = data ? Number(data.summary.net_pnl_krw) : 0
+  // A server that sends the day's own sum makes the figure the whole day's, whatever the filter or the limit.
+  // Without it the screen sums the simulated sells it was sent: the mode filter and the newest 200 apply first,
+  // so the label names that range, and under the live filter there is nothing to sum. The older server's own sum
+  // counts a sell without a profit as 0, so the screen adds the records itself and says unknown when one lacks it.
+  const dayExits = data?.summary.shadow_day_exits
+  const wholeDay = dayExits !== undefined
+  const shownExits = data?.events.filter((e) => e.mode === 'shadow' && e.event_type === 'exit') ?? []
+  // The label names the chosen day. Until the answer for that day comes, or when it fails, the figure on hand is another day's and is not shown.
+  const answerDay = data?.summary.trade_date ?? day
+  const otherDay = !!data && answerDay !== day
+  const dayOf = (d: string) => (d === data?.today ? '당일' : d.slice(5).replace('-', '.'))
+  const pnlLabel = wholeDay ? dayOf(day) + ' 모의 손익' : (data?.events.length ?? 0) >= eventLimit ? `최근 ${eventLimit}건 기록 내 모의 손익` : '조회 기록 내 모의 손익'
+  const simulatedExit = wholeDay ? dayExits > 0 : shownExits.length > 0
+  const dayPnlKnown = wholeDay ? data?.summary.shadow_day_pnl_krw != null : shownExits.every((e) => e.pnl_krw != null)
+  const pnlNum = !data || !dayPnlKnown ? 0 : wholeDay ? Number(data.summary.shadow_day_pnl_krw) : shownExits.reduce((sum, e) => sum + Number(e.pnl_krw), 0)
   const pnlText = (pnlNum > 0 ? '+' : '') + won(pnlNum)
   const hb = data?.session.heartbeat_at ? kst(data.session.heartbeat_at) : null
 
@@ -484,10 +498,18 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                 <dt>모의 평균 가격 차이</dt>
                 <dd>{slip(data.summary.avg_slippage_bps)}</dd>
               </div>
-              {eventModeFilter !== 'live' && (
+              {(wholeDay || eventModeFilter !== 'live') && (
                 <div>
                   <dt>{pnlLabel}</dt>
-                  <dd className={pnlNum !== 0 ? signClass(pnlText) : undefined}>{simulatedExit ? pnlText : none}</dd>
+                  {otherDay ? (
+                    // The answer on the screen is of another day: the one before the date was changed.
+                    <dd className="muted">{error ? '미확인' : '확인 중'}</dd>
+                  ) : (
+                    <dd className={!dayPnlKnown ? 'muted' : pnlNum !== 0 ? signClass(pnlText) : undefined}>
+                      {!simulatedExit ? none : !dayPnlKnown ? '미확인' : pnlText}
+                      {wholeDay && simulatedExit && <small> 모의 청산 {dayExits.toLocaleString('ko-KR')}건</small>}
+                    </dd>
+                  )}
                 </div>
               )}
             </dl>

@@ -86,6 +86,24 @@ def last_session(db: Session, today: date) -> date:
     return day
 
 
+def ordering(db: Session, assignment: StrategyAssignment, version: StrategyVersion, key: str, halted: bool) -> tuple[str, str]:
+    """Eligibility for new plans, before the trading calendar, entry window and market signals."""
+    if halted:
+        return "halted", "모든 계좌의 자동 주문이 정지됐습니다."
+    if not assignment.enabled:
+        return "account_off", "이 전략 배정이 꺼져 있습니다."
+    setting = db.get(AccountTradingSetting, assignment.account_id)
+    if not (setting and setting.auto_enabled):
+        return "account_off", "이 계좌의 자동매수가 꺼져 있습니다."
+    if version.status != "passed":
+        return "version_not_passed", "이 전략 버전은 정식 검증을 통과하지 못했습니다."
+    if executor.open_stop(db, assignment.account_id):
+        return "account_stopped", "이 계좌의 자동 중지를 해제해야 새 계획을 만들 수 있습니다."
+    if not service.STRATEGIES.has(key):
+        return "no_rules", "서버에 이 전략의 매매 규칙이 없습니다."
+    return "on", "진입 조건을 충족하면 자동매수할 수 있습니다."
+
+
 def working(db: Session, moment: datetime, history, universe: str):
     """The assignments of one kind that may make plans now, each with its version, strategy module and numbers.
 
@@ -93,18 +111,16 @@ def working(db: Session, moment: datetime, history, universe: str):
     everything is halted: a plan made then would only wait and expire.
     """
     local = moment.astimezone(KST)
-    if executor.control(db).halted or not market_open(db, local.date()):
+    halted = executor.control(db).halted
+    if halted or not market_open(db, local.date()):
         return
     minute = slot_of(local.strftime("%H%M"))
     for assignment in db.scalars(select(StrategyAssignment).where(StrategyAssignment.enabled, StrategyAssignment.universe == universe).order_by(StrategyAssignment.assignment_id)).all():
-        setting = db.get(AccountTradingSetting, assignment.account_id)
         version = db.get(StrategyVersion, assignment.version_id)
-        # A version that lost its pass after it was assigned makes no new plans. Plans already open run to their end.
-        if not (setting and setting.auto_enabled) or version.status != "passed" or executor.open_stop(db, assignment.account_id):
-            continue
         key = db.get(Strategy, version.strategy_id).key
-        if not service.STRATEGIES.has(key):
-            continue  # Its rules are not on this server. Nothing is planned for it, and the other assignments go on.
+        state, _ = ordering(db, assignment, version, key, halted)
+        if state != "on":
+            continue
         module = service.STRATEGIES[key]
         params = module.Params(**version.params)
         if minute > slot_of(params.entry_until):
