@@ -12,7 +12,7 @@ import logging
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -22,7 +22,7 @@ from ..config import settings
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import Account, MarketDay, OpenTurnover, ThemeDay, ThemeStock
+from ..models import Account, MarketDay, OpenTurnover, ThemeDay, ThemeStock, ThemeStockDay
 from ..security import decrypt_json
 from . import open_money
 
@@ -72,6 +72,26 @@ def store_members(db: Session, day: date, rows: list[dict]) -> int:
     return count
 
 
+def store_member_days(db: Session, day: date, slot: str, rows: list[dict]) -> int:
+    """The stocks of each theme as this reading listed them, kept apart for each day and slot.
+
+    Reading the same slot again replaces the theme's list for that slot, so two readings never mix into a list the broker
+    never gave. A theme whose call failed or came back empty keeps what an earlier reading of the slot stored, or nothing."""
+    listed = {row["theme_code"]: sorted({m["symbol"] for m in row["members"]}) for row in rows if row.get("members")}
+    if not listed:
+        return 0
+    codes = sorted(listed)
+    # A manual --close and the timed reading can run at once: one slot of a day is replaced by one of them at a time.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": f"theme_stock_days:{day.isoformat()}:{slot}"})
+    for start in range(0, len(codes), 1000):
+        db.execute(delete(ThemeStockDay).where(ThemeStockDay.trade_date == day, ThemeStockDay.slot == slot, ThemeStockDay.theme_code.in_(codes[start:start + 1000])))
+    values = [{"trade_date": day, "slot": slot, "theme_code": code, "symbol": symbol} for code in codes for symbol in listed[code]]
+    # Four values a row: a thousand rows stay far under the 65,535 parameters PostgreSQL takes in one statement.
+    for start in range(0, len(values), 1000):
+        db.execute(insert(ThemeStockDay).values(values[start:start + 1000]).on_conflict_do_nothing(index_elements=["trade_date", "slot", "theme_code", "symbol"]))
+    return len(values)
+
+
 def themes_of(db: Session, symbols: list[str]) -> dict[str, dict]:
     """The themes that hold any of the stocks: theme code to its name and which of the stocks are in it."""
     found: dict[str, dict] = {}
@@ -101,6 +121,11 @@ def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "ki
                 store_members(db, day, rows)
         except Exception as error:  # noqa: BLE001
             log.warning("theme members failed %s sqlstate=%s", type(error).__name__, getattr(getattr(error, "orig", None), "sqlstate", None))
+        try:  # the members of the day are for research: a failure here keeps the readings and the newest members
+            with db.begin_nested():
+                store_member_days(db, day, slot, rows)
+        except Exception as error:  # noqa: BLE001
+            log.warning("theme member days failed %s sqlstate=%s", type(error).__name__, getattr(getattr(error, "orig", None), "sqlstate", None))
         rows = [{**{name: value for name, value in row.items() if name != "members"},
                  **stock_leader(row.get("members") or [])} for row in rows]
         statement = insert(ThemeDay).values([{"trade_date": day, "slot": slot, "source": source, "read_at": read_at, **row} for row in rows])
