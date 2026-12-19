@@ -78,6 +78,8 @@ install_skill using-git-worktrees obra/superpowers "$superpowers_revision" skill
 install_skill writing-plans obra/superpowers "$superpowers_revision" skills/writing-plans
 install_skill subagent-driven-development obra/superpowers "$superpowers_revision" skills/subagent-driven-development
 
+# Architecture and flow diagrams as one HTML file with inline SVG.
+install_skill diagram-design cathrynlavery/diagram-design ff5f21a83c6d9376c111024d0fa8f375c01627fd skills/diagram-design
 install_skill wireframe paperclipai/paperclip dadbc495b3cbdc171fddc40d09aafcc3e9206305 packages/skills-catalog/catalog/bundled/product/wireframe
 
 agents_revision=c96b5f6552dba32e4492307493ee613581430715
