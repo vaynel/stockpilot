@@ -16,7 +16,7 @@ GROUPS = [
     ("알림", "알림을 보낼 주소와, 보내려고 쌓아 둔 알림이다.", ["notification_channels", "notifications"]),
     ("리포트", "서버가 사용자에게 써 주는 리포트, 종목 리포트가 남긴 확인할 조건, 매매 계획과 하루를 풀어 쓴 설명과 복기 질문이다.", ["reports", "report_checks", "ai_notes"]),
     ("시장 자료와 팩터", "분봉에서 만든 일봉, 팩터의 측정 결과, 수급, 테마와 그 구성 종목, 시장 전체의 지표, 공시다. 사용자와 계좌에 묶이지 않는다.",
-     ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "intraday_estimates", "intraday_investors", "supply_leaders", "theme_days", "theme_stocks", "open_turnovers", "market_quotes", "market_investor_days", "dart_corps", "disclosures"]),
+     ["daily_bars", "factor_stats", "investor_daily", "supply_snapshots", "intraday_estimates", "intraday_investors", "supply_leaders", "theme_days", "theme_stocks", "theme_stock_days", "open_turnovers", "market_quotes", "market_investor_days", "dart_corps", "disclosures"]),
 ]
 TABLES = {
     "users": ("사용자", "로그인하는 사람 한 명이다. 조회 전용 계정도 여기에 있고, `views_user_id`가 보는 대상을 가리킨다.", ["조회 전용 계정(`role`이 `viewer`)은 GET과 로그인, 로그아웃만 할 수 있다."]),
@@ -95,7 +95,9 @@ TABLES = {
     "open_turnovers": ("장 시작 30분 거래대금", "종목 하나의 하루 09:00~09:29 거래대금과 그때의 등락률이다. 주도 테마가 테마의 오늘 30분을 평소 30분과 견줄 때 읽는다.",
                        ["09:30 테마 조회가 현재가 × 누적 거래량으로 먼저 넣고, 16:00 뒤 1분봉의 합으로 바꾼다. 1분봉 값은 09:30 조회 값으로 다시 바뀌지 않는다."]),
     "theme_stocks": ("테마의 구성 종목", "증권사의 테마에 든 종목이다. 테마를 읽을 때마다 그 테마의 구성을 고쳐 쓴다. 포트폴리오 리포트가 보유 종목의 비중을 테마별로 더할 때 읽는다.",
-                     ["한 종목이 여러 테마에 든다.", "지금의 구성만 있다. 증권사가 테마에서 뺀 종목의 행은 지운다."]),
+                     ["한 종목이 여러 테마에 든다.", "지금의 구성만 있다. 증권사가 테마에서 뺀 종목의 행은 지운다. 지난 날의 구성은 `theme_stock_days`에 있다."]),
+    "theme_stock_days": ("날짜별 테마 구성 종목", "테마를 읽을 때마다 그때 테마에 든 종목을 날짜와 시점별로 남긴다. 연구에서 지난 날의 테마 구성을 그날 알던 대로 쓰려고 둔다.",
+                         ["2026-12-21부터 쌓인다. 그 전 날짜의 구성은 없다.", "같은 날의 같은 시점을 다시 읽으면 그 테마의 행을 새 구성으로 바꾼다. 두 번의 읽기가 섞이지 않는다.", "호출이 실패하거나 빈 답이 오면 그 시점에 앞서 저장한 구성을 그대로 둔다. 앞선 저장이 없으면 행이 없다.", "이 표의 저장이 실패해도 `theme_days`와 `theme_stocks`는 저장된다. 실패는 경고 로그에만 남고 다시 읽지 않는다."]),
     "dart_corps": ("DART 회사 코드", "종목 코드와 DART의 회사 코드를 잇는다. DART의 공시 조회가 회사 코드를 요구하기 때문이다. 일주일에 한 번 DART의 회사 목록에서 다시 읽는다.",
                    ["종목 코드가 있는 회사만 둔다. ETF는 없다.", "`checked_at`이 비어 있으면 그 종목의 공시를 읽은 적이 없다."]),
     "report_checks": ("리포트의 확인할 조건", "종목 리포트가 나중에 판정하려고 남긴 조건 한 개다. 서버의 규칙이 만들고, 기준일 뒤 `horizon_days`번째 일봉으로 판정한다.",
@@ -118,6 +120,8 @@ T = {  # texts of one table's column
     "user_settings.exclude_risk_disclosures": "최근 30일 안에 위험 공시가 난 종목에 매매 계획을 만들지 않을지. 기본은 꺼짐이다",
     "theme_stocks.theme_code": "증권사의 테마 코드", "theme_stocks.symbol": "종목 코드", "theme_stocks.theme_name": "읽을 때의 테마 이름", "theme_stocks.name": "읽을 때의 종목 이름",
     "theme_stocks.seen_on": "이 종목을 테마에서 마지막으로 본 수집의 날짜",
+    "theme_stock_days.trade_date": "읽은 거래일", "theme_stock_days.slot": "읽은 시점. `0930` 또는 `close`",
+    "theme_stock_days.theme_code": "증권사의 테마 코드", "theme_stock_days.symbol": "그 시점에 테마에 든 종목 코드",
     "open_turnovers.trade_date": "거래일", "open_turnovers.symbol": "종목 코드", "open_turnovers.turnover_krw": "09:00~09:29 거래대금 (원)",
     "open_turnovers.change_pct": "09:29의 전 거래일 종가 대비 등락률 (%). 전날 종가를 모르면 비운다", "open_turnovers.source": "`kiwoom_0930` 또는 `minutes`",
     "open_turnovers.read_at": "기록한 시각",

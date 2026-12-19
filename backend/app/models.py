@@ -913,6 +913,21 @@ class ThemeStock(Base):
     seen_on: Mapped[date] = mapped_column(Date)
 
 
+class ThemeStockDay(Base):
+    """Which stocks a theme held at one reading of a day, kept for every reading. theme_stocks keeps only the newest list,
+    so research on a past day needs this one to know the members as they were then and not as they are now."""
+
+    __tablename__ = "theme_stock_days"
+    __table_args__ = (
+        CheckConstraint("slot IN ('0930', 'close')", name="ck_theme_stock_days_slot"),
+        Index("ix_theme_stock_days_symbol", "symbol", "trade_date"),
+    )
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    slot: Mapped[str] = mapped_column(Text, primary_key=True)
+    theme_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+
+
 class DartCorp(Base):
     """A listed company as DART knows it. DART asks for its own company code, not the stock code, so the pair is kept here."""
 

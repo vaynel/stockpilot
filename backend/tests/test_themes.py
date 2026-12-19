@@ -3,13 +3,13 @@ import json
 from datetime import date, datetime, timedelta
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.auth import now
 from app.brokers.base import KST
 from app.db import session_factory
 from app.market import open_money, themes
-from app.models import OpenTurnover, ThemeDay, ThemeStock
+from app.models import OpenTurnover, ThemeDay, ThemeStock, ThemeStockDay
 from app.reports import portfolio, service
 
 from .test_accounts import KIWOOM
@@ -97,6 +97,65 @@ def test_the_readings_of_the_day_are_stored_even_when_the_stocks_of_the_themes_c
     with session_factory()() as db:
         assert themes.store(db, now().astimezone(KST).date(), "close", themes.read(db)) == 1
         assert [t.theme_code for t in db.scalars(select(ThemeDay))] == ["100"] and members(db) == {}
+
+
+def test_each_reading_keeps_the_stocks_of_its_day_and_slot_after_the_newest_list_moves_on(signed_in, fake):
+    assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
+    fake.themes = {"100": ("반도체_장비", 2.5, [("005930", "삼성전자", 80_000, 100), ("000660", "SK하이닉스", 200_000, 10)]), "200": ("2차전지", -1.0, [("373220", "LG에너지솔루션", 400_000, 5)])}
+    day = now().astimezone(KST).date()
+    kept = lambda db: sorted((r.trade_date, r.slot, r.theme_code, r.symbol) for r in db.scalars(select(ThemeStockDay)))
+    with session_factory()() as db:
+        themes.store(db, day - timedelta(days=1), "close", themes.read(db))
+        # The broker takes a stock out of a theme and the call for the other theme fails the next morning.
+        fake.themes["100"] = ("반도체_장비", 1.0, [("005930", "삼성전자", 81_000, 100)])
+        fake.broken_themes = {"200"}
+        themes.store(db, day, "0930", themes.read(db))
+        themes.store(db, day, "0930", themes.read(db))  # read again: nothing is kept twice
+        yesterday = day - timedelta(days=1)
+        assert kept(db) == [(yesterday, "close", "100", "000660"), (yesterday, "close", "100", "005930"), (yesterday, "close", "200", "373220"), (day, "0930", "100", "005930")]
+        # The newest list has moved on, the day before still reads as it was.
+        assert members(db) == {"100": ["005930"], "200": ["373220"]}
+
+
+def test_reading_a_slot_again_replaces_its_list_and_a_failed_call_keeps_the_last_one(client):
+    day = now().astimezone(KST).date()
+    theme = lambda members: {"theme_code": "100", "name": "반도체_장비", "stock_count": 2, "rising_count": 1, "falling_count": 0, "change_pct": 1,
+                             "members": [{"symbol": s, "name": s, "price_krw": 1_000, "volume": 1} for s in members] if members is not None else None}
+    kept = lambda db, slot: [r.symbol for r in db.scalars(select(ThemeStockDay).where(ThemeStockDay.slot == slot).order_by(ThemeStockDay.symbol))]
+    with session_factory()() as db:
+        themes.store(db, day, "0930", [theme(["005930"])])
+        themes.store(db, day, "close", [theme(["005930"])])
+        themes.store(db, day, "close", [theme(["000660"])])  # a manual --close later the same day
+        assert kept(db, "close") == ["000660"]
+        themes.store(db, day, "close", [theme(None)])  # the call fails: the last good list stays
+        themes.store(db, day, "close", [theme([])])  # an empty answer is not a list either
+        assert kept(db, "close") == ["000660"] and kept(db, "0930") == ["005930"]
+
+
+def test_a_large_reading_is_kept_whole(client):
+    day = now().astimezone(KST).date()
+    rows = [{"theme_code": f"T{t:03}", "name": f"테마{t}", "stock_count": 130, "rising_count": 0, "falling_count": 0, "change_pct": 0,
+             "members": [{"symbol": f"{t:03}{s:03}", "name": "", "price_krw": 1, "volume": 1} for s in range(130)]} for t in range(130)]
+    with session_factory()() as db:
+        assert themes.store_member_days(db, day, "close", rows) == 16_900
+        db.commit()
+        assert db.scalar(select(func.count()).select_from(ThemeStockDay)) == 16_900
+
+
+def test_the_readings_and_the_newest_list_stay_when_the_list_of_the_day_can_not_be_kept(client, monkeypatch):
+    day = now().astimezone(KST).date()
+    row = {"theme_code": "100", "name": "반도체_장비", "stock_count": 1, "rising_count": 1, "falling_count": 0, "change_pct": 1,
+           "members": [{"symbol": "005930", "name": "삼성전자", "price_krw": 1_000, "volume": 1}]}
+
+    def broken(db, day, slot, rows):
+        db.execute(__import__("sqlalchemy").text("SELECT * FROM a_table_that_is_not_there"))
+
+    monkeypatch.setattr(themes, "store_member_days", broken)
+    with session_factory()() as db:
+        assert themes.store(db, day, "close", [row]) == 1
+    with session_factory()() as db:
+        assert [t.theme_code for t in db.scalars(select(ThemeDay))] == ["100"] and members(db) == {"100": ["005930"]}
+        assert db.scalar(select(func.count()).select_from(ThemeStockDay)) == 0
 
 
 def test_store_repeated_theme_code(client):
