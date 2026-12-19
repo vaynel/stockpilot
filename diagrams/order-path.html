@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>주문 한 건이 지나가는 길</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f3f6fa;   /* StockPilot --canvas */
+      --color-ink:     #0f172a;   /* --text */
+      --color-muted:   #475569;   /* --secondary */
+      --color-accent:  #c2410c;   /* --warn-strong */
+      --font-sans:     'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-sans);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 1200px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Sequence</p>
+    <h1>주문 한 건이 지나가는 길</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1200 816" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="order-path-title order-path-desc">
+        <title id="order-path-title">주문 한 건이 지나가는 길</title>
+        <desc id="order-path-desc">시세를 받은 프로세스가 신호를 내면 계좌별 처리기가 주문 의도를 저장하고, 주문 실행부가 확인과 호출 간격 대기를 거쳐 증권사에 지정가 주문을 보낸 뒤 체결을 확인해 반영하는 순서와 각 단계의 지연 기록 이름이다.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c2410c"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2563eb"/></marker>
+          <marker id="arrow-open" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polyline points="0 0, 8 3, 0 6" fill="none" stroke="#475569" stroke-width="1.2"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f3f6fa"/>
+        <line x1="120" y1="104" x2="120" y2="744" stroke="rgba(15,23,42,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="320" y1="104" x2="320" y2="744" stroke="rgba(15,23,42,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="520" y1="104" x2="520" y2="744" stroke="rgba(15,23,42,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="720" y1="104" x2="720" y2="744" stroke="rgba(15,23,42,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="920" y1="104" x2="920" y2="744" stroke="rgba(15,23,42,0.22)" stroke-width="1" stroke-dasharray="3,3"/>
+        <rect x="60" y="172" width="292" height="80" rx="4" fill="rgba(15,23,42,0.02)" stroke="rgba(15,23,42,0.22)" stroke-width="1"/>
+        <rect x="60" y="172" width="40" height="16" rx="2" fill="#f3f6fa" stroke="rgba(15,23,42,0.22)" stroke-width="1"/>
+        <text x="80" y="184" fill="#475569" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">OPT</text>
+        <text x="136" y="189" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">[실시간 단타만]</text>
+        <rect x="116" y="152" width="8" height="84" fill="rgba(15,23,42,0.06)" stroke="#475569" stroke-width="0.8"/>
+        <rect x="316" y="236" width="8" height="100" fill="rgba(15,23,42,0.06)" stroke="#475569" stroke-width="0.8"/>
+        <rect x="516" y="328" width="8" height="388" fill="rgba(15,23,42,0.06)" stroke="#475569" stroke-width="0.8"/>
+        <rect x="916" y="536" width="8" height="40" fill="rgba(15,23,42,0.06)" stroke="#475569" stroke-width="0.8"/>
+        <rect x="916" y="624" width="8" height="40" fill="rgba(15,23,42,0.06)" stroke="#475569" stroke-width="0.8"/>
+        <line x1="916" y1="152" x2="124" y2="152" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="124" y1="236" x2="316" y2="236" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="324" y1="288" x2="720" y2="288" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="324" y1="328" x2="516" y2="328" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M524,368 H552 V392 H524" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="524" y1="432" x2="720" y2="432" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M524,472 H552 V496 H524" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="524" y1="536" x2="916" y2="536" stroke="#c2410c" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="916" y1="576" x2="524" y2="576" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="524" y1="624" x2="916" y2="624" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="916" y1="664" x2="524" y2="664" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="524" y1="712" x2="720" y2="712" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="774" y="130" width="92" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="820" y="142" fill="#2563eb" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">체결가, 1분봉</text>
+        <rect x="168" y="214" width="104" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="220" y="226" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">진입, 청산 신호</text>
+        <rect x="572" y="266" width="96" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="620" y="278" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">주문 의도 저장</text>
+        <rect x="386" y="306" width="68" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="420" y="318" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">send 호출</text>
+        <rect x="564" y="372" width="96" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="612" y="384" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">전송 직전 확인</text>
+        <rect x="574" y="410" width="92" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="620" y="422" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">sending 기록</text>
+        <rect x="564" y="476" width="96" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="612" y="488" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">호출 간격 대기</text>
+        <rect x="782" y="514" width="76" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="820" y="526" fill="#c2410c" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">지정가 주문</text>
+        <rect x="788" y="554" width="64" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="820" y="566" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">접수 응답</text>
+        <rect x="750" y="602" width="140" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="820" y="614" fill="#2563eb" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">주문 목록 (2초, 1분)</text>
+        <rect x="788" y="642" width="64" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="820" y="654" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">체결 수량</text>
+        <rect x="552" y="690" width="136" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="620" y="702" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">체결 반영, 알림 쌓기</text>
+        <rect x="36" y="40" width="168" height="64" rx="6" fill="#f3f6fa"/>
+        <rect x="36" y="40" width="168" height="64" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <rect x="44" y="46" width="40" height="12" rx="2" fill="none" stroke="#5b6b80" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="64" y="55" fill="#5b6b80" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SIGNAL</text>
+        <text x="120" y="78" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">신호 판단</text>
+        <text x="120" y="94" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">runner, watcher</text>
+        <rect x="236" y="40" width="168" height="64" rx="6" fill="#f3f6fa"/>
+        <rect x="236" y="40" width="168" height="64" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <rect x="244" y="46" width="36" height="12" rx="2" fill="none" stroke="#5b6b80" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="262" y="55" fill="#5b6b80" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">QUEUE</text>
+        <text x="320" y="78" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">계좌별 처리기</text>
+        <text x="320" y="94" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">dispatch.py</text>
+        <rect x="436" y="40" width="168" height="64" rx="6" fill="#f3f6fa"/>
+        <rect x="436" y="40" width="168" height="64" rx="6" fill="rgba(194,65,12,0.08)" stroke="#c2410c" stroke-width="1"/>
+        <rect x="444" y="46" width="36" height="12" rx="2" fill="none" stroke="#c2410c" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="462" y="55" fill="#c2410c" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ORDER</text>
+        <text x="520" y="78" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">주문 실행부</text>
+        <text x="520" y="94" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">executor.py</text>
+        <rect x="636" y="40" width="168" height="64" rx="6" fill="#f3f6fa"/>
+        <rect x="636" y="40" width="168" height="64" rx="6" fill="rgba(15,23,42,0.05)" stroke="#475569" stroke-width="1"/>
+        <rect x="644" y="46" width="20" height="12" rx="2" fill="none" stroke="#5b6b80" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="654" y="55" fill="#5b6b80" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+        <text x="720" y="78" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">PostgreSQL</text>
+        <text x="720" y="94" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">order_intents</text>
+        <rect x="836" y="40" width="168" height="64" rx="6" fill="#f3f6fa"/>
+        <rect x="836" y="40" width="168" height="64" rx="6" fill="rgba(15,23,42,0.03)" stroke="rgba(15,23,42,0.30)" stroke-width="1"/>
+        <rect x="844" y="46" width="48" height="12" rx="2" fill="none" stroke="#5b6b80" stroke-opacity="0.5" stroke-width="0.8"/>
+        <text x="868" y="55" fill="#5b6b80" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">EXTERNAL</text>
+        <text x="920" y="78" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">증권사</text>
+        <text x="920" y="94" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">KIS, Kiwoom</text>
+        <line x1="1016" y1="128" x2="1016" y2="744" stroke="rgba(15,23,42,0.10)" stroke-width="0.8"/>
+        <text x="1032" y="72" fill="#475569" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">ORDER_LATENCY</text>
+        <text x="1032" y="92" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">지연 기록 시점</text>
+        <text x="1032" y="155" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">0 ms</text>
+        <text x="1032" y="239" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">signal, worker</text>
+        <text x="1032" y="291" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">intent_committed</text>
+        <text x="1032" y="331" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">dispatch, lock_start</text>
+        <text x="1032" y="383" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">locked</text>
+        <text x="1032" y="435" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">sending_committed</text>
+        <text x="1032" y="487" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">pace_wait</text>
+        <text x="1032" y="539" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">http_start_1</text>
+        <text x="1032" y="579" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">http_reply_1</text>
+        <text x="1032" y="667" fill="#475569" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">fill_observed</text>
+        <line x1="32" y1="764" x2="1168" y2="764" stroke="rgba(15,23,42,0.10)" stroke-width="0.8"/>
+        <text x="32" y="792" fill="#475569" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+        <line x1="112" y1="788" x2="144" y2="788" stroke="#c2410c" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="152" y="793" fill="#0f172a" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">증권사로 나가는 주문</text>
+        <line x1="304" y1="788" x2="336" y2="788" stroke="#2563eb" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="344" y="793" fill="#0f172a" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">증권사에서 읽는 시세와 주문 목록</text>
+        <line x1="560" y1="788" x2="592" y2="788" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="600" y="793" fill="#0f172a" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">응답</text>
+        <text x="672" y="793" fill="#0f172a" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">오른쪽 열: 지연 로그(order_latency, fill_observed)의 시점 이름</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
