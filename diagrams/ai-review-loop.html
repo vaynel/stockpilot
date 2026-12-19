@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>리뷰 반복과 합치기 판단</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f3f6fa;   /* StockPilot --canvas */
+      --color-ink:     #0f172a;   /* --text */
+      --color-muted:   #475569;   /* --secondary */
+      --color-accent:  #c2410c;   /* --warn-strong */
+      --font-sans:     'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 960px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-sans);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 1.75rem);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Flowchart</p>
+    <h1>리뷰 반복과 합치기 판단</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 656" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ai-review-loop-title ai-review-loop-desc">
+        <title id="ai-review-loop-title">리뷰 반복과 합치기 판단</title>
+        <desc id="ai-review-loop-desc">리뷰 결론이 고친 뒤 합친다이면 같은 대화에서 고쳐 다시 리뷰하고, 높음만 남은 마지막 확인이었으면 회귀 테스트로 마무리하며, 합칠 변경에 주문 코드가 있으면 장 마감 뒤에 main에 합치는 판단 흐름이다.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c2410c"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f3f6fa"/>
+
+        <!-- Arrows (drawn before boxes) -->
+        <path d="M400,88 V112" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M496,160 H600" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M688,188 V236" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M792,288 H832 Q840,288 840,280 V68 Q840,60 832,60 H480" fill="none" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <path d="M688,340 V420 Q688,428 680,428 H496" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M400,208 V380" fill="none" stroke="#c2410c" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M304,428 H248" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M400,476 V516" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M160,456 V536 Q160,544 168,544 H304" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Arrow labels -->
+        <rect x="508" y="136" width="84" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="550" y="148" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">고친 뒤 합친다</text>
+        <rect x="850" y="160" width="76" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="888" y="172" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">아니오, 다시</text>
+        <rect x="698" y="372" width="24" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="710" y="384" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">예</text>
+        <rect x="410" y="288" width="72" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="446" y="300" fill="#c2410c" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">합쳐도 된다</text>
+        <rect x="264" y="404" width="24" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="276" y="416" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">예</text>
+        <rect x="410" y="488" width="40" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="430" y="500" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">아니오</text>
+
+        <!-- Step: cross review -->
+        <rect x="320" y="32" width="160" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="400" y="56" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">교차 리뷰</text>
+        <text x="400" y="75" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">구현하지 않은 AI</text>
+
+        <!-- Decision: review verdict (focal) -->
+        <polygon points="400,112 496,160 400,208 304,160" fill="rgba(194,65,12,0.08)" stroke="#c2410c" stroke-width="1"/>
+        <text x="400" y="165" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">리뷰 결론은?</text>
+
+        <!-- Step: fix in the same chat -->
+        <rect x="600" y="132" width="176" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="688" y="156" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">같은 대화에서 수정</text>
+        <text x="688" y="175" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">지적마다 회귀 테스트</text>
+
+        <!-- Decision: last check with only high findings -->
+        <polygon points="688,236 792,288 688,340 584,288" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="688" y="284" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">높음만 남은</text>
+        <text x="688" y="302" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">마지막 확인?</text>
+
+        <!-- Decision: order code -->
+        <polygon points="400,380 496,428 400,476 304,428" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="400" y="424" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">주문 코드가</text>
+        <text x="400" y="442" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">들어 있나?</text>
+
+        <!-- Step: wait for market close -->
+        <rect x="72" y="400" width="176" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="160" y="424" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">장 마감 뒤로 미룸</text>
+        <text x="160" y="442" fill="#5b6b80" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">trading, realtime, brokers</text>
+
+        <!-- End: merge (oval) -->
+        <rect x="304" y="516" width="192" height="56" rx="20" fill="rgba(15,23,42,0.03)" stroke="rgba(15,23,42,0.30)" stroke-width="1"/>
+        <text x="400" y="540" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">main에 합치기</text>
+        <text x="400" y="559" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">테스트, push, 배포</text>
+
+        <!-- Legend -->
+        <line x1="32" y1="600" x2="928" y2="600" stroke="rgba(15,23,42,0.10)" stroke-width="0.8"/>
+        <rect x="32" y="620" width="24" height="12" rx="6" fill="rgba(15,23,42,0.03)" stroke="rgba(15,23,42,0.30)" stroke-width="1"/>
+        <text x="64" y="631" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">끝</text>
+        <rect x="100" y="620" width="24" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="132" y="631" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">단계</text>
+        <polygon points="184,626 196,620 208,626 196,632" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="216" y="631" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">판단</text>
+        <line x1="272" y1="626" x2="300" y2="626" stroke="#c2410c" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="308" y="631" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">바로 합치는 길</text>
+        <line x1="420" y1="626" x2="448" y2="626" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="456" y="631" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">다시 리뷰로 돌아감</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

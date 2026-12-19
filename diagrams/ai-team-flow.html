@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 팀의 개발 흐름</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f3f6fa;   /* StockPilot --canvas */
+      --color-ink:     #0f172a;   /* --text */
+      --color-muted:   #475569;   /* --secondary */
+      --color-accent:  #c2410c;   /* --warn-strong */
+      --font-sans:     'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1280px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-sans);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 1.75rem);
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Swimlane</p>
+    <h1>AI 팀의 개발 흐름</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 576" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ai-team-flow-title ai-team-flow-desc">
+        <title id="ai-team-flow-title">AI 팀의 개발 흐름</title>
+        <desc id="ai-team-flow-desc">사용자의 지시를 Claude 통합 관리가 나눠 Claude 작업자에게 보내고, 구현하지 않은 Codex가 리뷰해 고칠 것이 있으면 작업자가 고치며, 합쳐도 된다는 결론이 나면 통합 관리가 합치고 테스트하고 push와 배포를 한 뒤 사용자에게 보고하는 흐름이다.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#475569"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c2410c"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f3f6fa"/>
+
+        <!-- Lane dividers -->
+        <line x1="32" y1="40" x2="1248" y2="40" stroke="rgba(15,23,42,0.22)" stroke-width="1"/>
+        <line x1="32" y1="128" x2="1248" y2="128" stroke="rgba(15,23,42,0.10)" stroke-width="1"/>
+        <line x1="32" y1="216" x2="1248" y2="216" stroke="rgba(15,23,42,0.10)" stroke-width="1"/>
+        <line x1="32" y1="304" x2="1248" y2="304" stroke="rgba(15,23,42,0.10)" stroke-width="1"/>
+        <line x1="32" y1="392" x2="1248" y2="392" stroke="rgba(15,23,42,0.10)" stroke-width="1"/>
+        <line x1="32" y1="480" x2="1248" y2="480" stroke="rgba(15,23,42,0.22)" stroke-width="1"/>
+        <line x1="152" y1="40" x2="152" y2="480" stroke="rgba(15,23,42,0.22)" stroke-width="1"/>
+
+        <!-- Lane labels -->
+        <text x="44" y="88" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">사용자</text>
+        <text x="44" y="168" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">Claude</text>
+        <text x="44" y="186" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">통합 관리</text>
+        <text x="44" y="256" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">Claude</text>
+        <text x="44" y="274" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">작업자</text>
+        <text x="44" y="344" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">Codex</text>
+        <text x="44" y="362" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">리뷰와 서버</text>
+        <text x="44" y="432" fill="#0f172a" font-size="12" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">Antigravity</text>
+        <text x="44" y="450" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">설계와 검수</text>
+
+        <!-- Arrows (drawn before boxes) -->
+        <path d="M296,84 H380 Q388,84 388,92 V144" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M452,172 H536 Q544,172 544,180 V232" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M524,288 V320" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M564,320 V288" fill="none" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <path d="M480,268 H428 Q420,268 420,276 V408" fill="none" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <path d="M608,348 H828 Q836,348 836,340 V200" fill="none" stroke="#c2410c" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M452,436 H868 Q876,436 876,428 V200" fill="none" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <path d="M920,172 H948" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M1012,144 V92 Q1012,84 1020,84 H1104" fill="none" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Arrow labels -->
+        <rect x="554" y="188" width="72" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="590" y="200" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">작업 보내기</text>
+        <rect x="456" y="296" width="60" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="486" y="308" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">리뷰 요청</text>
+        <rect x="574" y="296" width="84" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="616" y="308" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">고친 뒤 합친다</text>
+        <rect x="352" y="340" width="60" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="382" y="352" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">화면이면</text>
+        <rect x="754" y="256" width="72" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="790" y="268" fill="#c2410c" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">합쳐도 된다</text>
+        <rect x="886" y="300" width="72" height="16" rx="2" fill="#f3f6fa"/>
+        <text x="922" y="312" fill="#475569" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">사용성 의견</text>
+
+        <!-- Steps -->
+        <rect x="168" y="56" width="128" height="56" rx="6" fill="rgba(71,85,105,0.10)" stroke="#5b6b80" stroke-width="1"/>
+        <text x="232" y="80" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">지시</text>
+        <text x="232" y="99" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">Claude Code에만</text>
+
+        <rect x="324" y="144" width="128" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="388" y="168" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">작업 나누기</text>
+        <text x="388" y="187" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">파일 경로로</text>
+
+        <rect x="480" y="232" width="128" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="544" y="256" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">구현과 수정</text>
+        <text x="544" y="275" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">워크트리, 커밋 없이</text>
+
+        <rect x="480" y="320" width="128" height="56" rx="6" fill="rgba(194,65,12,0.08)" stroke="#c2410c" stroke-width="1"/>
+        <text x="544" y="344" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">교차 리뷰</text>
+        <text x="544" y="362" fill="#5b6b80" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">adversarial-review</text>
+
+        <rect x="324" y="408" width="128" height="56" rx="6" fill="rgba(15,23,42,0.02)" stroke="rgba(15,23,42,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="388" y="432" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">사용성 검토</text>
+        <text x="388" y="450" fill="#5b6b80" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">research</text>
+
+        <rect x="792" y="144" width="128" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="856" y="168" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">합치기와 테스트</text>
+        <text x="856" y="186" fill="#5b6b80" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">pytest, build, e2e</text>
+
+        <rect x="948" y="144" width="128" height="56" rx="6" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="1012" y="168" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">push와 배포</text>
+        <text x="1012" y="186" fill="#5b6b80" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">deploy-web.sh</text>
+
+        <rect x="1104" y="56" width="128" height="56" rx="6" fill="rgba(71,85,105,0.10)" stroke="#5b6b80" stroke-width="1"/>
+        <text x="1168" y="80" fill="#0f172a" font-size="13" font-weight="600" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">보고 받기</text>
+        <text x="1168" y="99" fill="#5b6b80" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif" text-anchor="middle">실제 화면 캡처</text>
+
+        <!-- Legend -->
+        <line x1="32" y1="508" x2="1248" y2="508" stroke="rgba(15,23,42,0.10)" stroke-width="0.8"/>
+        <text x="32" y="528" fill="#5b6b80" font-size="12" font-weight="500" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">범례</text>
+        <rect x="32" y="544" width="16" height="12" rx="2" fill="#ffffff" stroke="#0f172a" stroke-width="1"/>
+        <text x="56" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">단계</text>
+        <rect x="120" y="544" width="16" height="12" rx="2" fill="rgba(71,85,105,0.10)" stroke="#5b6b80" stroke-width="1"/>
+        <text x="144" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">사용자</text>
+        <rect x="220" y="544" width="16" height="12" rx="2" fill="rgba(194,65,12,0.08)" stroke="#c2410c" stroke-width="1"/>
+        <text x="244" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">합칠지 정하는 단계</text>
+        <rect x="380" y="544" width="16" height="12" rx="2" fill="rgba(15,23,42,0.02)" stroke="rgba(15,23,42,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="404" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">필요할 때만</text>
+        <line x1="508" y1="550" x2="536" y2="550" stroke="#475569" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="544" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">다음 단계</text>
+        <line x1="628" y1="550" x2="656" y2="550" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="664" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">되돌아가거나 선택하는 길</text>
+        <line x1="844" y1="550" x2="872" y2="550" stroke="#c2410c" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="880" y="555" fill="#475569" font-size="12" font-family="'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif">합치기로 가는 길</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>
