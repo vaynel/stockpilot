@@ -41,6 +41,7 @@ from ..models import (
 from ..security import decrypt_json
 from ..strategy import common as sb
 from ..trading import planner, sizing
+from . import observe
 from .dispatch import Dispatcher, reconciled, recover
 from .engine import OrBreakoutEngine, SymbolBaseline, build_engine
 from .kis_ws import MAX_SYMBOLS, KisWebSocketClient
@@ -257,7 +258,7 @@ def _signature(cfg, specs, day):
             tuple((s.assignment_id, s.account_id, s.version_id, s.budget_krw, s.max_positions, tuple(s.symbols)) for s in specs))
 
 
-async def _stream(client, cfg, engines, today, subscribed, sig, blocked=()):
+async def _stream(client, cfg, engines, today, subscribed, sig, blocked=(), observers=None):
     dispatch = Dispatcher(blocked)
     stop = asyncio.Event()
 
@@ -291,6 +292,11 @@ async def _stream(client, cfg, engines, today, subscribed, sig, blocked=()):
                 for spec, engine in engines:
                     for ev in engine.force_eod_exits(at):
                         dispatch.submit(cfg, spec, engine, ev, today, tick.recv_monotonic)
+            # Observe-only variants: a non-blocking hand-off after every live submit, computed on their own thread.
+            if observers:
+                observers.offer(tick, local)
+                if local.time() >= EOD_FORCE_TIME:
+                    observers.offer_eod(local)
             if tick_count % 32 == 0:
                 await asyncio.sleep(0)
 
@@ -312,6 +318,8 @@ async def _stream(client, cfg, engines, today, subscribed, sig, blocked=()):
                 for spec, engine in engines:
                     for ev in engine.force_eod_exits(local.strftime("%H:%M:%S")):
                         dispatch.submit(cfg, spec, engine, ev, today, received)
+                if observers:
+                    observers.offer_eod(local)
             await asyncio.to_thread(_save_session, cfg.config_id, status="connected", ws_connected=True,
                                     subscribed_count=len(subscribed), tick_count=tick_count, last_tick_at=last_tick,
                                     active_mode=cfg.mode, last_error=None, watchlist_state=_combined_snapshot(engines))
@@ -339,6 +347,7 @@ async def run_forever() -> None:
     log.info("stockpilot-daytrader starting (multi-strategy)")
     cached_sig: tuple | None = None
     engines: list[tuple[ActiveAssignmentSpec, OrBreakoutEngine]] = []
+    observers: observe.ObserverRuntime | None = None
     backoff = 2.0
 
     while True:
@@ -367,6 +376,8 @@ async def run_forever() -> None:
                     )
                     new_engines.append((sp, eng))
             engines = new_engines
+            # Starts its own threads and restores from the database there; nothing here waits for it.
+            observers = observe.start(cfg.config_id, cfg.mode, engines, today, observers)
             cached_sig = sig
 
         all_symbols = sorted({sym for sp, _ in engines for sym in sp.symbols})[:MAX_SYMBOLS]
@@ -437,7 +448,7 @@ async def run_forever() -> None:
                 watchlist_state=_combined_snapshot(engines),
             )
 
-            await _stream(client, cfg, engines, today, subscribed, sig, blocked)
+            await _stream(client, cfg, engines, today, subscribed, sig, blocked, observers)
         except Exception as exc:  # noqa: BLE001
             log.warning("KIS WebSocket loop interrupted: %s", type(exc).__name__)
             _save_session(

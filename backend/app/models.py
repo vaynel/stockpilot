@@ -1267,3 +1267,45 @@ class DaytradeEvent(Base):
     created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
 
 
+class DaytradeObservation(Base):
+    """Virtual trade of an observe-only daytrade variant. Never ordered and kept out of daytrade_events,
+    so shadow totals and live orders do not see it."""
+
+    __tablename__ = "daytrade_observations"
+    __table_args__ = (
+        CheckConstraint("mode IN ('shadow', 'live')", name="ck_daytrade_observations_mode"),
+        CheckConstraint("event_type IN ('entry', 'exit', 'skip')", name="ck_daytrade_observations_type"),
+        CheckConstraint("length(variant) BETWEEN 1 AND 40", name="ck_daytrade_observations_variant"),
+        Index("ix_daytrade_observations_day_variant", "trade_date", "variant", "observation_id"),
+    )
+    observation_id: Mapped[int] = mapped_column(Id, Identity(always=True), primary_key=True)
+    # Plain values, not foreign keys: creating the table must not lock daytrade_configs, and the
+    # observation outlives a changed assignment.
+    config_id: Mapped[int] = mapped_column(Id, index=True)
+    assignment_id: Mapped[int | None] = mapped_column(Id)
+    version_id: Mapped[int | None] = mapped_column(Id)
+    trade_date: Mapped[date] = mapped_column(Date)
+    variant: Mapped[str] = mapped_column(Text)  # gap_hold_15
+    mode: Mapped[str] = mapped_column(Text)  # the master switch mode at that moment; nothing is ordered either way
+    symbol: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text, server_default="")
+    event_type: Mapped[str] = mapped_column(Text)  # entry | exit | skip
+    reason: Mapped[str] = mapped_column(Text, server_default="")
+    signal_at: Mapped[datetime | None] = mapped_column(Time)
+    gap_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    open_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    hold_low_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    hold_close_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    trigger_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    quoted_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    fill_price_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    slippage_bps: Mapped[Decimal | None] = mapped_column(Numeric)
+    qty: Mapped[int] = mapped_column(server_default="0")
+    stop_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    pnl_krw: Mapped[Decimal | None] = mapped_column(Numeric)
+    return_pct: Mapped[Decimal | None] = mapped_column(Numeric)
+    # Exit of a position rebuilt after a restart: P/L left empty because the peak and quotes were lost.
+    restored: Mapped[bool] = mapped_column(server_default="false")
+    created_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
