@@ -180,6 +180,31 @@ def test_collect_records_completion_time_and_counts_each_member_once(signed_in, 
         assert members(db) == {"T": ["005930"]}
 
 
+def test_the_themes_are_read_again_at_eleven_without_touching_the_morning_pick(signed_in, fake, monkeypatch):
+    assert signed_in.post("/api/accounts", json=KIWOOM).status_code == 201
+    morning = datetime(2026, 12, 2, 9, 35, tzinfo=KST)
+    eleven = morning.replace(hour=11, minute=5)
+    clock = {"now": morning}
+    monkeypatch.setattr(themes, "now", lambda: clock["now"])
+    fake.themes = {"T": ("테마", 1.0, [("005930", "종목", 100, 10), ("000660", "둘째", 50, 4)])}
+    half_hours = lambda db: sorted((r.symbol, int(r.turnover_krw), r.source, r.change_pct) for r in db.scalars(select(OpenTurnover)))
+    with session_factory()() as db:
+        assert themes.collect_due(db, morning) == 1
+        before = half_hours(db)
+        # Before 11:00 and after 11:15 nothing is due; at 11:05 the second reading comes once.
+        assert themes.due_slot(db, morning.replace(hour=10, minute=59)) is None and themes.due_slot(db, morning.replace(hour=11, minute=15)) is None
+        # At 11:00 the broker lists only one of the two stocks, with more traded.
+        fake.themes = {"T": ("테마", 3.0, [("005930", "종목", 103, 40)])}
+        clock["now"] = eleven
+        assert themes.collect_due(db, eleven) == 1
+        assert themes.due_slot(db, morning.replace(hour=11, minute=10)) is None
+        rows = {r.slot: (float(r.change_pct), int(r.turnover_krw), r.read_at) for r in db.scalars(select(ThemeDay))}
+        assert rows == {"0930": (1.0, 1_200, morning), "1100": (3.0, 4_120, eleven)}
+        assert sorted((r.slot, r.symbol) for r in db.scalars(select(ThemeStockDay))) == [("0930", "000660"), ("0930", "005930"), ("1100", "005930")]
+        # The half hours of 09:00 to 09:29 and the newest list of the theme, which the leading themes read, stay as 09:30 left them.
+        assert half_hours(db) == before and members(db) == {"T": ["000660", "005930"]}
+
+
 EOK = 100_000_000
 # Theme, its stocks, each stock's usual half hour in 억 won, and today's half hour and change.
 MARKET = {

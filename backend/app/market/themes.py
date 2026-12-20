@@ -1,4 +1,4 @@
-"""Themes of the day: how each of the broker's themes moved, read twice a day and kept raw.
+"""Themes of the day: how each of the broker's themes moved, read three times a day and kept raw.
 
     ./run.sh python -m app.market.themes           # reads the slot that is due now, if any
     ./run.sh python -m app.market.themes --close   # reads now as the close of today
@@ -27,11 +27,14 @@ from ..security import decrypt_json
 from . import open_money
 
 log = logging.getLogger(__name__)
-# 0930 is read from 09:30 for a quarter of an hour. close is read any time after the market has closed.
+# 0930 is read from 09:30 and 1100 from 11:00, each for a quarter of an hour. close is read any time after the market has closed.
+# 1100 is a second look at where the money of the morning went: the turnover and change so far, for research on a later pick.
 EARLY = ("09:30", "09:45")
+LATE_MORNING = ("11:00", "11:15")
 CLOSE_FROM = "15:45"
 # The reading that decides the leading themes of a day: the first half hour.
 LEADING_SLOT = "0930"
+LATE_SLOT = "1100"
 
 
 def _latest(rows: list[dict], key: str) -> list[dict]:
@@ -116,11 +119,14 @@ def stock_leader(members: list[dict]) -> dict:
 def store(db: Session, day: date, slot: str, rows: list[dict], source: str = "kiwoom", *, read_at: datetime | None = None) -> int:
     if rows:
         rows = _latest(rows, "theme_code")
-        try:  # which stocks the themes hold is an extra: the readings of the day are stored whether or not it can be
-            with db.begin_nested():
-                store_members(db, day, rows)
-        except Exception as error:  # noqa: BLE001
-            log.warning("theme members failed %s sqlstate=%s", type(error).__name__, getattr(getattr(error, "orig", None), "sqlstate", None))
+        # The 1100 reading is for research. The leading themes of the day read the newest members, so a list that moved
+        # at 11:00 would change a pick made at 09:30: theme_stocks is left to the 0930 and close readings.
+        if slot != LATE_SLOT:
+            try:  # which stocks the themes hold is an extra: the readings of the day are stored whether or not it can be
+                with db.begin_nested():
+                    store_members(db, day, rows)
+            except Exception as error:  # noqa: BLE001
+                log.warning("theme members failed %s sqlstate=%s", type(error).__name__, getattr(getattr(error, "orig", None), "sqlstate", None))
         try:  # the members of the day are for research: a failure here keeps the readings and the newest members
             with db.begin_nested():
                 store_member_days(db, day, slot, rows)
@@ -142,7 +148,8 @@ def due_slot(db: Session, moment: datetime) -> str | None:
     known = db.get(MarketDay, local.date())
     if local.weekday() >= 5 or (known and not known.is_open):
         return None
-    slot = "0930" if EARLY[0] <= clock < EARLY[1] else "close" if clock >= CLOSE_FROM else None
+    slot = ("0930" if EARLY[0] <= clock < EARLY[1] else LATE_SLOT if LATE_MORNING[0] <= clock < LATE_MORNING[1]
+            else "close" if clock >= CLOSE_FROM else None)
     if slot and db.scalar(select(func.count()).select_from(ThemeDay).where(ThemeDay.trade_date == local.date(), ThemeDay.slot == slot)):
         return None
     return slot

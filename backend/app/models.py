@@ -858,7 +858,7 @@ class ThemeDay(Base):
 
     __tablename__ = "theme_days"
     trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
-    # When it was read: 0930 (half an hour into the day) or close (after the market closed).
+    # When it was read: 0930 (half an hour into the day), 1100 (from 2026-12-21) or close (after the market closed).
     slot: Mapped[str] = mapped_column(Text, primary_key=True)
     theme_code: Mapped[str] = mapped_column(Text, primary_key=True)
     name: Mapped[str] = mapped_column(Text)
@@ -919,7 +919,7 @@ class ThemeStockDay(Base):
 
     __tablename__ = "theme_stock_days"
     __table_args__ = (
-        CheckConstraint("slot IN ('0930', 'close')", name="ck_theme_stock_days_slot"),
+        CheckConstraint("slot IN ('0930', '1100', 'close')", name="ck_theme_stock_days_slot"),
         Index("ix_theme_stock_days_symbol", "symbol", "trade_date"),
     )
     trade_date: Mapped[date] = mapped_column(Date, primary_key=True)
