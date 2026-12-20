@@ -3,14 +3,16 @@
     python3 scripts/ai/alpha_hunt.py          # one step: start the next experiment, or audit a candidate (the timer runs this)
     python3 scripts/ai/alpha_hunt.py status   # what has been tried, found and spent
 
-Codex (role quant) picks and runs each experiment in a chat of its own. A candidate is audited by Antigravity (role
-research), then by a Claude worker once the Claude budget allows; it waits for a later week otherwise, while new
-experiments go on. It counts as alpha only when both audits pass.
+Codex (role quant) and Antigravity (role research) take turns picking and running experiments, each in a chat of its
+own. A candidate is audited by the other of the two, then by a Claude worker once the Claude budget allows; it waits
+for a later week otherwise, while new experiments go on. It counts as alpha only when both audits pass.
 
 Limits, checked before every step:
 - Claude: the user shares the account with work. The hunt may spend at most CLAUDE_SHARE points of the weekly limit,
   measured as the rise of `claude -p /usage` across its own Claude steps. Only candidate audits use Claude.
 - Codex: no new experiment once its weekly limit is CODEX_STOP percent used.
+- Antigravity: none once AGY_STOP percent of its current quota window is used (the language server's GetUserStatus,
+  the least remaining model counts). Its quota resets within hours, not weekly.
 - No step on weekdays from 06:30 to 16:30 KST, so the trading processes keep the machine to themselves.
 
 State lives outside git in /root/stockpilot-research/alpha-hunt: state.json, ledger.md, ideas.md, runs/.
@@ -38,7 +40,11 @@ COMMON = HUNT / "common.txt"
 GOAL = 2
 CLAUDE_SHARE = 10.0  # points of the weekly Claude limit the hunt may use
 CLAUDE_AUDIT_COST = 3.0  # what one audit is assumed to use when deciding whether it still fits
-CODEX_STOP = 70.0
+CODEX_STOP = 50.0
+AGY_STOP = 70.0
+# Who runs an experiment, and who audits what the other wrote.
+RUNNERS = {"codex": "quant", "antigravity": "research"}
+AUDITORS = {"codex": ("research", "antigravity"), "antigravity": ("adversarial-review", "codex")}
 # An experiment can run for an hour or two: none starts after 06:30 on a weekday, so none is still running at the open.
 QUIET = ("06:30", "16:30")
 
@@ -83,6 +89,34 @@ def codex_used() -> float:
     return 0.0
 
 
+def agy_used() -> float:
+    """The share of Antigravity's current quota window used, for the model with the least left. 100 when unreadable."""
+    try:
+        sys.path.insert(0, str(MAIN / "scripts/ai"))
+        import team as team_tool
+        import urllib.request
+        env = team_tool.agy_env()
+        request = urllib.request.Request(f"http://{env['ANTIGRAVITY_LS_ADDRESS']}/exa.language_server_pb.LanguageServerService/GetUserStatus",
+                                         data=b'{"metadata":{}}', method="POST",
+                                         headers={"Content-Type": "application/json", "Connect-Protocol-Version": "1",
+                                                  "X-Codeium-Csrf-Token": env["ANTIGRAVITY_CSRF_TOKEN"]})
+        status = json.loads(urllib.request.urlopen(request, timeout=15).read()).get("userStatus", {})
+        left = [float((c.get("quotaInfo") or {}).get("remainingFraction", 1))
+                for c in (status.get("cascadeModelConfigData") or {}).get("clientModelConfigs") or []]
+        return round((1 - min(left)) * 100, 1) if left else 100.0
+    except (Exception, SystemExit):  # noqa: BLE001 - Antigravity not running counts as no room
+        return 100.0
+
+
+def room() -> dict[str, float]:
+    """Each experiment runner's use of its limit, and whether it still has room."""
+    return {"codex": codex_used(), "antigravity": agy_used()}
+
+
+def has_room(ai: str, used: float) -> bool:
+    return used < (CODEX_STOP if ai == "codex" else AGY_STOP)
+
+
 def quiet_now(moment: datetime) -> bool:
     return moment.weekday() < 5 and QUIET[0] <= moment.strftime("%H:%M") < QUIET[1]
 
@@ -112,12 +146,14 @@ def note(line: str) -> None:
         out.write(line.rstrip() + "\n")
 
 
-def experiment(state: dict) -> None:
+def experiment(state: dict, ai: str) -> None:
     hid = next_id()
-    folder = RESEARCH / f"{now():%Y%m%d}-{hid}-codex"
+    folder = RESEARCH / f"{now():%Y%m%d}-{hid}-{ai}"
     chat = f"hunt-{hid.lower()}"
+    role = RUNNERS[ai]
     prompt = f"""알파 자동 탐색의 실험 {hid}. 사람의 지시 없이 다음 실험 하나를 골라 사전 등록하고 실행한다.
-작업 폴더: {folder}/ (tools/new_experiment.sh {hid} codex 로 만든다. 폴더 이름의 날짜가 다르면 만들어진 폴더를 쓴다.)
+작업 폴더: {folder}/ (cd {RESEARCH} 에서 bash tools/new_experiment.sh {hid} {ai} 로 만든다. 폴더 이름의 날짜가 다르면 만들어진 폴더를 쓴다.)
+코드는 {RESEARCH}/.venv 의 Python으로 실행하고, 결과는 summary.json, report.md, 근거 csv로 남긴다. 실행이 길면 nice -n 15 로 돌리고 끝날 때까지 기다린 뒤 보고한다.
 
 1. 먼저 읽는다: {LEDGER} (지금까지의 자동 탐색 결과), {IDEAS} (아이디어 목록과 규칙), 저장소 루트의 연구-*.md 문서 제목과 결론(이미 기각한 것), /root/stockpilot/멀티 AI 퀀트 연구 가이드.md.
 2. 아이디어 목록에서 아직 하지 않은 것 가운데 가장 유망한 하나를 고르거나, 결과에서 새로 떠오른 가설을 하나 만든다. 이미 기각한 것과 사실상 같은 시험은 하지 않는다. 고른 이유를 hypothesis.md 첫머리에 적는다.
@@ -127,34 +163,37 @@ def experiment(state: dict) -> None:
 6. 답변 첫 줄은 정확히 "결과: {hid} <candidate|rejected|hold> <한 줄 요약>" 형식으로 쓴다.
 
 {COMMON.read_text()}"""
-    entry = {"id": hid, "chat": f"quant/{chat}", "folder": str(folder), "started": now().isoformat(timespec="minutes"), "status": "running"}
+    entry = {"id": hid, "author": ai, "chat": f"{role}/{chat}", "folder": str(folder), "started": now().isoformat(timespec="minutes"), "status": "running"}
     state["experiments"].append(entry)
     save(state)
-    answer = team("quant", chat, prompt, HUNT / "runs" / f"{hid}.log")
+    answer = team(role, chat, prompt, HUNT / "runs" / f"{hid}.log")
     found = re.search(rf"결과: {hid} (candidate|rejected|hold) ?(.*)", answer)
-    folders = sorted(RESEARCH.glob(f"*-{hid}-codex"))
+    folders = sorted(RESEARCH.glob(f"*-{hid}-*"))
     result = summary_of(folders[-1]) if folders else {}
     entry.update(status=(result.get("status") or (found.group(1) if found else "error")), line=(found.group(2).strip() if found else ""),
                  folder=str(folders[-1]) if folders else str(folder), finished=now().isoformat(timespec="minutes"))
     if entry["status"] == "candidate":
         entry["status"] = "audit"
     save(state)
-    note(f"- {hid} {entry['status']}: {entry['line']} ({entry['folder']})")
-    subprocess.run([*TEAM, "close", f"quant/{chat}"], cwd=MAIN, capture_output=True)
+    note(f"- {hid} {entry['status']} ({ai}): {entry['line']} ({entry['folder']})")
+    subprocess.run([*TEAM, "close", f"{role}/{chat}"], cwd=MAIN, capture_output=True)
 
 
 def audit(state: dict, entry: dict) -> None:
     """Two independent audits of a candidate. It is alpha only when every audit that ran passes."""
-    ask = f"""알파 후보 독립 감사: {entry['folder']} 의 실험 {entry['id']}(Codex 작성)를 처음부터 의심하며 검토한다. hypothesis.md, report.md, summary.json, 실행 코드와 거래 원장을 읽고, 필요하면 같은 데이터로 핵심 수치를 다시 계산한다.
+    author = entry.get("author", "codex")
+    role, auditor = AUDITORS[author]
+    ask = f"""알파 후보 독립 감사: {entry['folder']} 의 실험 {entry['id']}({author} 작성)를 처음부터 의심하며 검토한다. hypothesis.md, report.md, summary.json, 실행 코드와 거래 원장을 읽고, 필요하면 같은 데이터로 핵심 수치를 다시 계산한다.
 확인할 것: 미래 참조(그 시각에 알 수 없던 값), 사전 등록 뒤 규칙 변경, 비용과 체결 가정(개별주 매도세 0.20퍼센트, 체결 오차), 기간 분할과 파라미터 선택이 train에서만 이뤄졌는지, 시험한 조합 수 대비 우연 가능성, 이익 집중, 생존 편향과 테마 구성 사후 편향, 운영 엔진(/root/stockpilot/backend/app/backtest/engine.py)과의 차이.
 실험 폴더 밖에 쓰지 않고 실험 폴더 안에도 audit-<이름>.md 한 파일만 쓴다. 답변 첫 줄은 정확히 "감사: 통과" 또는 "감사: 불통과 <이유 한 줄>"로 쓴다. 가운뎃점 문자를 쓰지 않는다."""
     verdicts = entry.setdefault("audits", {})
-    if "antigravity" not in verdicts:
-        text = team("research", f"hunt-audit-{entry['id'].lower()}", ask, HUNT / "runs" / f"{entry['id']}-audit-antigravity.log")
-        verdicts["antigravity"] = "pass" if "감사: 통과" in text else "fail"
-        subprocess.run([*TEAM, "close", f"research/hunt-audit-{entry['id'].lower()}"], cwd=MAIN, capture_output=True)
+    if auditor not in verdicts:
+        chat = f"hunt-audit-{entry['id'].lower()}"
+        text = team(role, chat, ask, HUNT / "runs" / f"{entry['id']}-audit-{auditor}.log")
+        verdicts[auditor] = "pass" if "감사: 통과" in text else "fail"
+        subprocess.run([*TEAM, "close", f"{role}/{chat}"], cwd=MAIN, capture_output=True)
         save(state)
-    if verdicts["antigravity"] == "pass" and "claude" not in verdicts:
+    if verdicts[auditor] == "pass" and "claude" not in verdicts:
         before = claude_fits(state)
         if not before:
             save(state)
@@ -205,9 +244,10 @@ def write_doc(state: dict) -> None:
         f"- 찾은 알파: {len(state['found'])}개 {', '.join(state['found']) or ''}",
         f"- 실험 수: {len(state['experiments'])}",
         f"- 이번 주 Claude 사용(탐색분): {claude['spent']}퍼센트포인트, 상한 {CLAUDE_SHARE}",
-        f"- Codex 주간 사용: {codex_used()}퍼센트, {CODEX_STOP}퍼센트에서 새 실험을 멈춘다",
+        f"- Codex 주간 사용: {codex_used()}퍼센트, {CODEX_STOP}퍼센트에서 Codex 실험을 멈춘다",
+        f"- Antigravity 사용(지금 한도 구간): {agy_used()}퍼센트, {AGY_STOP}퍼센트에서 Antigravity 실험을 멈춘다",
         f"- 마지막 갱신: {now():%Y-%m-%d %H:%M}",
-        "- 알파의 조건: Codex 실험이 validation과 check에서 공통 기각 기준을 모두 통과하고, Antigravity 감사와 Claude 감사(예산 안에서)를 통과한다. 검증용 종목 시험과 운영 이식은 사용자가 정한다.", "",
+        "- 알파의 조건: 실험이 validation과 check에서 공통 기각 기준을 모두 통과하고, 다른 AI(Codex 실험은 Antigravity, Antigravity 실험은 Codex)의 감사와 Claude 감사를 통과한다. 검증용 종목 시험과 운영 이식은 사용자가 정한다.", "",
         "## 실험", "", *rows, ""]))
 
 
@@ -222,14 +262,20 @@ def step() -> str:
         return "done"
     if quiet_now(now()):
         return "quiet hours"
+    used = room()
     pending = next((e for e in state["experiments"] if e["status"] == "audit"
-                    and ("antigravity" not in e.get("audits", {}) or claude_fits(state))), None)
-    if pending:
+                    and (AUDITORS[e.get("author", "codex")][1] not in e.get("audits", {}) or claude_fits(state))), None)
+    if pending and (AUDITORS[pending.get("author", "codex")][1] in pending.get("audits", {})
+                    or has_room(AUDITORS[pending.get("author", "codex")][1], used[AUDITORS[pending.get("author", "codex")][1]])):
         audit(state, pending)
-    elif codex_used() >= CODEX_STOP:
-        return f"codex weekly {codex_used()} percent used"
     else:
-        experiment(state)
+        free = [ai for ai in RUNNERS if has_room(ai, used[ai])]
+        if not free:
+            write_doc(state)
+            return f"no room: {used}"
+        # Take turns: whoever ran fewer experiments goes next.
+        ai = min(free, key=lambda a: sum(e.get("author", "codex") == a for e in state["experiments"]))
+        experiment(state, ai)
     write_doc(state)
     return "stepped"
 
@@ -237,7 +283,7 @@ def step() -> str:
 def main() -> None:
     if sys.argv[1:] == ["status"]:
         state = load()
-        print(json.dumps({k: state[k] for k in ("found", "claude", "stopped")}, ensure_ascii=False), f"codex {codex_used()}")
+        print(json.dumps({k: state[k] for k in ("found", "claude", "stopped")}, ensure_ascii=False), room())
         for e in state["experiments"]:
             print(e["id"], e["status"], e.get("line", ""))
         return

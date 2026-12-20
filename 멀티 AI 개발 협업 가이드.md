@@ -56,7 +56,7 @@ python3 scripts/ai/team.py handoff "<메모>"    # 통합 관리의 인계 메�
 | 9 | 퀀트 실험(`quant`) | Codex | 연구 가이드에 따른 실험과 `summary.json` | `/root/stockpilot-research/` | 12 |
 | 10 | 적대적 리뷰어(`adversarial-review`) | Codex | 다른 AI가 만든 변경의 비판적 리뷰. 읽기만 한다. | 없음 | 없음 |
 | 11 | 제품 설계와 문서(`design`) | Antigravity | 기능과 화면 설계안, API 응답 형식, 작업 분해, 완료 기준, 문서 초안 | 없음(글로 낸다) | 5 |
-| 12 | 연구와 검수(`research`) | Antigravity | 외부 조사, 가설 사전 등록, 편향 감사, 사용성 검토 | 없음(글로 낸다) | 5 |
+| 12 | 연구와 검수(`research`) | Antigravity | 외부 조사, 가설 사전 등록, 편향 감사, 사용성 검토, 알파 자동 탐색의 실험과 감사 | `/root/stockpilot-research/` | 5 |
 
 "Claude 작업자"는 통합 관리가 `claude -p`로 띄우는 별도 Claude Code 세션이다. 프로젝트 훅이 그대로 돌아 스킬 읽기를 강제한다. 작업 세부 내용이 통합 관리의 맥락을 채우지 않게 하려고 분리했다.
 

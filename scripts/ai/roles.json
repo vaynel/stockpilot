@@ -214,10 +214,12 @@
       "no": 12,
       "name": "연구와 검수",
       "ai": "antigravity",
-      "write": false,
+      "write": true,
       "reviewer": "integrator",
-      "owns": [],
-      "duty": "외부 자료 조사, 연구 가설 사전 등록, 편향 감사, 완성된 화면과 설계의 사용성 검토를 글로 낸다.",
+      "owns": [
+        "/root/stockpilot-research/"
+      ],
+      "duty": "외부 자료 조사, 연구 가설 사전 등록, 편향 감사, 완성된 화면과 설계의 사용성 검토를 글로 낸다. 알파 자동 탐색에서는 연구 폴더에 실험을 만들어 실행하고 Codex 실험을 감사한다.",
       "skills": [
         "nielsen-usability-heuristics",
         "backtesting-frameworks",
