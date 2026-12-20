@@ -1,0 +1,11 @@
+# Starts the next step of the automatic alpha search half an hour after the last one ended.
+[Unit]
+Description=StockPilot automatic alpha search
+
+[Timer]
+OnBootSec=10min
+OnUnitInactiveSec=30min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

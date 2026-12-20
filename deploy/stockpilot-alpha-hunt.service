@@ -1,0 +1,16 @@
+# One step of the automatic alpha search: starts the next experiment or audits a candidate. Started by stockpilot-alpha-hunt.timer.
+# Install: cp deploy/stockpilot-alpha-hunt.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-alpha-hunt.timer
+# The script stops the timer itself once two strategies pass. It takes no step on weekdays from 06:30 to 16:30.
+[Unit]
+Description=StockPilot automatic alpha search, one step
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot
+Environment=HOME=/root
+Environment=PATH=/root/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/python3 /root/stockpilot/scripts/ai/alpha_hunt.py
+Nice=15
+# An experiment can take hours. The timer does not start a second one while this runs, and the script holds a lock too.
+TimeoutStartSec=8h

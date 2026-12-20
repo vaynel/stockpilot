@@ -147,6 +147,22 @@ nice -n 15 env OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2 NUMBA_NUM_THREADS=2 \
 
 연구 전용 가상환경은 `/root/stockpilot-research/.venv`다. 백엔드 가상환경에는 Parquet 라이브러리를 넣지 않는다.
 
+## 알파 자동 탐색
+
+2026-12-20에 사용자가 지시했다. 알파 2개를 찾을 때까지 사람이 지시하지 않아도 실험을 하나씩 이어 간다. 사용자가 Claude 계정을 업무에도 쓰므로 Claude 사용을 주간 한도의 10퍼센트 안으로 묶는다.
+
+| 항목 | 방식 |
+| --- | --- |
+| 실행 | `stockpilot-alpha-hunt.timer`가 앞 단계가 끝나고 30분 뒤에 `scripts/ai/alpha_hunt.py`를 한 단계 실행한다. 평일 06:30부터 16:30까지는 매매 프로세스를 위해 새 단계를 시작하지 않는다. |
+| 실험 | Codex(퀀트 실험)가 실험마다 새 대화를 연다. 아이디어 목록(`alpha-hunt/ideas.md`)과 지금까지의 기록(`alpha-hunt/ledger.md`)을 읽고 하나를 골라 사전 등록한 뒤 실행한다. 공통 조건은 `alpha-hunt/common.txt`에 있다. |
+| 알파의 조건 | 실험이 validation과 check에서 공통 기각 기준을 모두 통과하고(`candidate`), Antigravity(연구와 검수)의 독립 감사와 Claude 작업자의 감사를 모두 통과해야 한다. |
+| Claude 한도 | Claude는 후보 감사에만 쓴다. 감사 전후로 `claude -p /usage`의 주간 사용률을 읽어 늘어난 만큼을 탐색 몫으로 더한다. 감사 한 번에 3퍼센트포인트를 잡고, 합이 10퍼센트포인트를 넘을 것 같으면 감사를 다음 주로 미루고 실험은 계속한다. |
+| Codex 한도 | Codex 주간 사용이 70퍼센트에 이르면 새 실험을 멈춘다. 개발 작업에 쓸 몫을 남기기 위해서다. |
+| 끝 | 알파가 2개가 되면 스크립트가 타이머를 끈다. 검증용 종목 시험과 운영 이식은 사용자가 정한다. |
+| 기록 | 결과는 저장소 루트의 `연구-알파 자동 탐색.md`(커밋하지 않음)에 스크립트가 쓰고 Docmost에 올라간다. 상태는 `python3 scripts/ai/alpha_hunt.py status`로 본다. |
+
+같은 스냅샷으로 실험을 이어 가므로 validation과 check를 여러 번 본 효과가 쌓인다. 그래서 자동 탐색이 찾은 알파도 검증용 종목 시험을 거치기 전에는 운영에 옮기지 않는다.
+
 ## 결정한 사항
 
 2026-12-17에 아래와 같이 정했다.
