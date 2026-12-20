@@ -22,7 +22,7 @@
 | `trade_candidates` | 감시 프로세스 | 넓은 대상 배정이 있는 날의 첫 바퀴 |
 | `supply_snapshots` | 감시 프로세스 | 하루 6번 |
 | `investor_daily` | 수집 타이머 | 18:00 뒤에 하루 한 번 |
-| `theme_days` | 수집 타이머 | 09:30과 15:45 뒤 |
+| `theme_days`, `theme_stock_days` | 수집 타이머 | 09:30, 11:00, 15:45 뒤 |
 | `factor_stats` | 명령 (`python -m app.factors`) | 사람이 실행할 때 |
 | `backtest_runs`, `backtest_trades` | API 서버, 연구 스크립트 | 백테스트를 요청할 때 |
 | `combo_trials` | API 서버 | 규칙 조합 시험을 요청할 때. 조합 하나가 끝날 때마다 진행률을 고쳐 쓴다 |
