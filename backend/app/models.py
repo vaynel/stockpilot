@@ -1008,6 +1008,22 @@ class DailyBar(Base):
     turnover_krw: Mapped[Decimal] = mapped_column(Numeric)
 
 
+class MarketDailyBar(Base):
+    """Adjusted broker bars for market research. Live screens and assignments use DailyBar."""
+
+    __tablename__ = "market_daily_bars"
+    symbol: Mapped[str] = mapped_column(Text, primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    open_krw: Mapped[Decimal] = mapped_column(Numeric)
+    high_krw: Mapped[Decimal] = mapped_column(Numeric)
+    low_krw: Mapped[Decimal] = mapped_column(Numeric)
+    close_krw: Mapped[Decimal] = mapped_column(Numeric)
+    volume: Mapped[int] = mapped_column(BigInteger)
+    turnover_krw: Mapped[Decimal] = mapped_column(Numeric)
+    adjusted: Mapped[bool] = mapped_column()
+    read_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
 class FactorStat(Base):
     """How well a factor told stocks apart, measured on the research stocks. One row per factor: the newest measurement."""
 
