@@ -128,6 +128,42 @@ class Kiwoom:
         """Every one-minute bar of a past or running day up to a time."""
         return [bar for bar in self._minutes(token, symbol, day, MAX_PAGES) if bar[1] <= until[:4]]
 
+    def market_daily_bars(self, token: str, symbol: str, first: date, until: date) -> list[dict]:
+        """ka10081 adjusted bars. Keep base_dt fixed across pages so adjustments have the same basis."""
+        body = {"stk_cd": symbol, "base_dt": until.isoformat().replace("-", ""), "upd_stkpc_tp": "1"}
+        key = "stk_dt_pole_chart_qry"
+
+        def more(page: dict) -> bool:
+            rows = page.get(key)
+            return bool(rows) and date.fromisoformat(rows[-1]["dt"].strip()) > first
+
+        def amount(row: dict, field: str):
+            value = number(row[field], field)
+            if not value.is_finite():
+                raise BrokerError("broker_response_invalid", field)
+            return abs(value)
+
+        found = {}
+        try:
+            pages = self._call(token, "ka10081", body, "/api/dostk/chart", more=more)
+            for page in pages:
+                for row in page[key]:
+                    day = date.fromisoformat(row["dt"].strip())
+                    if not first <= day <= until or day in found:
+                        continue
+                    volume = amount(row, "trde_qty")
+                    if volume != int(volume):
+                        raise BrokerError("broker_response_invalid", "trde_qty")
+                    found[day] = {
+                        "symbol": symbol, "trade_date": day, "adjusted": True,
+                        "open_krw": amount(row, "open_pric"), "high_krw": amount(row, "high_pric"),
+                        "low_krw": amount(row, "low_pric"), "close_krw": amount(row, "cur_prc"),
+                        "volume": int(volume), "turnover_krw": amount(row, "trde_prica") * 1_000_000,
+                    }
+        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+            raise BrokerError("broker_response_invalid", "ka10081") from exc
+        return [found[day] for day in sorted(found)]
+
     # How many stocks go into one call of `prices`.
     PRICES_AT_ONCE = 100
 
