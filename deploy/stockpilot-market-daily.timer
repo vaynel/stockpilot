@@ -1,0 +1,10 @@
+# Every night after the investor numbers of the day are final and the trading processes are done with the broker.
+[Unit]
+Description=StockPilot full market daily bars and investor flows every night
+
+[Timer]
+OnCalendar=*-*-* 20:25:00 Asia/Seoul
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+# Full market daily bars and investor flows for research, the days not stored yet. Started by stockpilot-market-daily.timer.
+# Install: cp deploy/stockpilot-market-daily.* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now stockpilot-market-daily.timer
+# The collector paces its calls under the broker limits and stops by itself on weekdays from 07:50 to 20:10.
+# The investor step resumes a backfill that a night was too short for: stocks whose days are all stored are skipped.
+[Unit]
+Description=StockPilot full market daily bars and investor flows
+After=network-online.target docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+Nice=10
+ExecStart=/root/stockpilot/backend/run.sh python -m app.market.market_daily --daily
+ExecStart=/root/stockpilot/backend/run.sh python -m app.market.market_daily --investors --days 568
+TimeoutStartSec=11h
