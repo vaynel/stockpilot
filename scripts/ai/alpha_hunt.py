@@ -22,6 +22,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -47,6 +48,8 @@ RUNNERS = {"codex": "quant", "antigravity": "research"}
 AUDITORS = {"codex": ("research", "antigravity"), "antigravity": ("adversarial-review", "codex")}
 # An experiment can run for an hour or two: none starts after 06:30 on a weekday, so none is still running at the open.
 QUIET = ("06:30", "16:30")
+# How long to wait for an experiment that the AI left running in the background.
+WAIT_MINUTES = 180
 
 
 def now() -> datetime:
@@ -141,6 +144,23 @@ def summary_of(folder: Path) -> dict:
         return {}
 
 
+def headline(folder: Path) -> str:
+    """The first sentence of a report, when the AI gave no result line."""
+    try:
+        lines = [l.strip(" *#") for l in (folder / "report.md").read_text().splitlines() if l.strip() and not l.startswith("#")]
+    except OSError:
+        return ""
+    return (lines[0][:160] if lines else "")
+
+
+def reconcile(state: dict) -> None:
+    """An experiment marked error whose summary.json came later takes the status the summary gives."""
+    for e in state["experiments"]:
+        if e["status"] == "error" and (result := summary_of(Path(e["folder"]))).get("status"):
+            e.update(status="audit" if result["status"] == "candidate" else result["status"], line=e.get("line") or headline(Path(e["folder"])))
+            note(f"- {e['id']} {e['status']} ({e.get('author', 'codex')}, 늦게 확인): {e['line']} ({e['folder']})")
+
+
 def note(line: str) -> None:
     with LEDGER.open("a") as out:
         out.write(line.rstrip() + "\n")
@@ -168,9 +188,20 @@ def experiment(state: dict, ai: str) -> None:
     save(state)
     answer = team(role, chat, prompt, HUNT / "runs" / f"{hid}.log")
     found = re.search(rf"결과: {hid} (candidate|rejected|hold) ?(.*)", answer)
+    # Antigravity tends to end its turn once the backtest runs in the background. Wait for summary.json without
+    # spending tokens, then ask once for the report it owes.
+    waited = 0
+    while not found and not any((f / "summary.json").exists() for f in RESEARCH.glob(f"*-{hid}-*")) and waited < WAIT_MINUTES:
+        time.sleep(300)
+        waited += 5
+    if not found:
+        answer = team(role, chat, f"""실험 {hid}의 실행이 끝났는지 확인한다. 끝나지 않았으면 끝날 때까지 기다린다. 그다음 report.md와 summary.json을 마무리하고 {IDEAS} 의 해당 줄을 갱신한 뒤, 답변 첫 줄을 정확히 "결과: {hid} <candidate|rejected|hold> <한 줄 요약>"으로 쓴다.""",
+                      HUNT / "runs" / f"{hid}-followup.log")
+        found = re.search(rf"결과: {hid} (candidate|rejected|hold) ?(.*)", answer)
     folders = sorted(RESEARCH.glob(f"*-{hid}-*"))
     result = summary_of(folders[-1]) if folders else {}
-    entry.update(status=(result.get("status") or (found.group(1) if found else "error")), line=(found.group(2).strip() if found else ""),
+    entry.update(status=(result.get("status") or (found.group(1) if found else "error")),
+                 line=(found.group(2).strip() if found else headline(folders[-1]) if folders else ""),
                  folder=str(folders[-1]) if folders else str(folder), finished=now().isoformat(timespec="minutes"))
     if entry["status"] == "candidate":
         entry["status"] = "audit"
@@ -262,6 +293,8 @@ def step() -> str:
         return "done"
     if quiet_now(now()):
         return "quiet hours"
+    reconcile(state)
+    save(state)
     used = room()
     pending = next((e for e in state["experiments"] if e["status"] == "audit"
                     and (AUDITORS[e.get("author", "codex")][1] not in e.get("audits", {}) or claude_fits(state))), None)
@@ -273,8 +306,9 @@ def step() -> str:
         if not free:
             write_doc(state)
             return f"no room: {used}"
-        # Take turns: whoever ran fewer experiments goes next.
-        ai = min(free, key=lambda a: sum(e.get("author", "codex") == a for e in state["experiments"]))
+        # Take turns: the one that did not run the last experiment goes next, when it has room.
+        last = state["experiments"][-1].get("author", "codex") if state["experiments"] else "antigravity"
+        ai = next((a for a in free if a != last), free[0])
         experiment(state, ai)
     write_doc(state)
     return "stepped"
