@@ -192,6 +192,13 @@ def test_investors_unwatched_paging_and_resume(desk, fake, monkeypatch):
     assert (prior.etc_corp_mkrw, prior.foreign_qty) == (42, -10)
 
 
+def test_a_stock_the_broker_has_no_bars_for_is_empty_and_not_a_failure(desk, fake, monkeypatch):
+    nothing = {"dt": "", "open_pric": "", "high_pric": "", "low_pric": "", "cur_prc": "", "trde_qty": "", "trde_prica": ""}
+    monkeypatch.setattr(fake, "kiwoom", lambda request: httpx.Response(200, json={"return_code": 0, "stk_dt_pole_chart_qry": [nothing]}))
+    result = market.collect(desk)
+    assert result.empty == 1 and result.rows == 0 and not result.failed and not result.stopped
+
+
 def test_bad_symbol_does_not_undo_completed_symbols(desk, fake, monkeypatch):
     desk.add(Stock(symbol="000001", name="첫 종목"))
     desk.commit()

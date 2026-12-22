@@ -11,6 +11,6 @@ OnFailure=stockpilot-notify@%n.service
 Type=oneshot
 WorkingDirectory=/root/stockpilot/backend
 Nice=10
-ExecStart=/root/stockpilot/backend/run.sh python -m app.market.market_daily --daily
-ExecStart=/root/stockpilot/backend/run.sh python -m app.market.market_daily --investors --days 568
+# The investor step runs even when the bars of a few stocks failed. Either failure still fails the unit and notifies.
+ExecStart=/bin/bash -c 'code=0; ./run.sh python -m app.market.market_daily --daily || code=1; ./run.sh python -m app.market.market_daily --investors --days 568 || code=1; exit $$code'
 TimeoutStartSec=11h

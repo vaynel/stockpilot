@@ -135,7 +135,11 @@ class Kiwoom:
 
         def more(page: dict) -> bool:
             rows = page.get(key)
-            return bool(rows) and date.fromisoformat(rows[-1]["dt"].strip()) > first
+            return bool(rows) and not blank(rows[-1]) and date.fromisoformat(rows[-1]["dt"].strip()) > first
+
+        def blank(row: dict) -> bool:
+            # Kiwoom answers a stock it has no bars for with one row whose every field is empty.
+            return bool(row) and not any(str(value or "").strip() for value in row.values())
 
         def amount(row: dict, field: str):
             value = number(row[field], field)
@@ -148,6 +152,8 @@ class Kiwoom:
             pages = self._call(token, "ka10081", body, "/api/dostk/chart", more=more)
             for page in pages:
                 for row in page[key]:
+                    if blank(row):
+                        continue
                     day = date.fromisoformat(row["dt"].strip())
                     if not first <= day <= until or day in found:
                         continue
