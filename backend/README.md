@@ -946,6 +946,39 @@ journalctl -u stockpilot-widefill -n 5       # 실행 결과: wide {'symbols': 9
 ./run.sh python -m app.market.disclosures --force   # 보유 종목과 관심 종목을 모두 다시 읽는다
 ```
 
+## 연구용 DART 재무 자료와 발행 주식 수 수집
+
+`backend`에서 주요 계정을 먼저 받고 주식 수를 받는다. [공시 수집](#공시-수집)이 채운 `dart_corps`와 사용자가 저장한 DART 키를 쓴다. 회사 목록에 남은 상장폐지 회사도 포함한다. 검증용 종목과 회사 코드가 같은 회사는 제외한다. `/srv/stockpilot-infra/holdout-symbols.json`을 확인할 수 없으면 요청 전에 멈춘다. 운영 기능과 자동 수집은 이 연구용 표를 읽지 않는다.
+
+```bash
+./run.sh python -m app.market.dart_financials --from 2015
+./run.sh python -m app.market.dart_financials --shares --from 2015
+./run.sh python -m app.market.dart_financials --from 2015 --half --quarters
+```
+
+- 기본 기간은 2015년부터 한국 시간 기준 올해까지다. `--to 2025`를 붙이면 2025년까지 받는다.
+- [다중회사 주요계정](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS003&apiId=2019017)은 연도와 보고서별로 100개사씩 조회한다. 사업보고서(`11011`)를 먼저 받는다. `--half`는 반기(`11012`), `--quarters`는 1분기와 3분기(`11013`, `11014`)를 추가한다.
+- `dart_financials`는 연결과 별도의 자산총계, 부채총계, 자본총계, 매출액, 영업이익, 당기순이익을 구분한다. 계정명에서 지배주주 귀속 순이익을 식별할 수 있으면 `owners_income`에 따로 둔다. 분기와 반기 손익을 쓸 때는 당기금액(`amount`)과 누적금액(`ytd_amount`)을 구분하고 통화(`currency`)를 확인한다.
+- `--shares`는 주요 계정을 받을 때 사업보고서가 없던 회사와 연도를 건너뛴다. 그래서 주요 계정을 먼저 받는다. 나머지는 회사마다 사업보고서의 [주식의 총수 현황](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS002&apiId=2020002)을 조회한다. `dart_shares`에 보통주와 우선주 등 원래 주식 종류별로 발행 주식 수(`istc_totqy`), 자기주식 수(`tesstk_co`), 유통 주식 수(`distb_stock_co`)를 저장한다. 보통주 시가총액은 보통주 발행 주식 수에 같은 기준의 보통주 가격을 곱한다. 주식 분할 전 수량에 분할 후 기준의 수정주가를 곱하면 시가총액이 틀린다.
+
+### 중단한 수집 이어 받기
+
+시작할 때 미완료 호출 수, 오늘 남은 한도와 예상 일수를 표시한다. 예상 실행 시간은 응답당 0.5초를 가정한 값이다. 실제 응답 시간과 DB 저장 시간에 따라 달라진다. `--interval 0.2`가 기본이며 응답 뒤 다음 요청까지 초 단위로 기다린다.
+
+두 명령은 한국 날짜별로 호출 수를 합산한다. `--daily-limit`은 1~19,999회로 지정하며 기본은 15,000회다. DART는 보통 20,000건 이상에서 `020`을 반환하지만 키에 따라 한도가 다를 수 있다. 같은 키를 쓰는 공시 수집 등의 호출은 여기에 집계되지 않으므로 그만큼 여유를 둔다. 두 명령은 순서대로 실행한다.
+
+1. `daily_limit` 또는 `020`으로 멈추면 다음 날 같은 명령을 실행한다. 실패한 호출도 하루 호출 수에 포함한다. `020` 이후에는 그날 두 명령 모두 추가 호출을 하지 않는다.
+2. 종료 요약의 `calls`는 호출 수, `completed`는 완료한 호출 수, `remaining`은 남은 호출 수, `new`는 새로 저장한 행 수다. `saved`, `013`(자료 없음), `missing`(응답에 회사 없음), `skipped`(접수번호 누락 등으로 저장할 행 없음)는 회사와 사업연도, 보고서별 조회 건수다. 모두 기본 재실행에서 건너뛴다. 통신 장애나 키 오류는 원인을 해결하고 같은 명령으로 이어 받는다.
+3. 정정분이나 미제출 보고서를 다시 확인하려면 `--refresh-before YYYY-MM-DD`로 그날 전에 확인한 건도 조회한다. 여러 날에 걸쳐 받을 때는 기준일을 고정한다. 예를 들어 2026년 12월 22일에 2025년 사업보고서를 재확인하려면 `--from 2025 --to 2025 --refresh-before 2026-12-22`를 붙인다. 주식 수는 `--shares`로 따로 재조회한다.
+
+### 과거 거래일의 재무 자료 고르기
+
+[정기보고서 재무정보 안내](https://opendart.fss.or.kr/guide/main.do?apiGrpCd=DS003)는 정정으로 수치가 바뀔 수 있다고 설명한다. [공시검색](https://opendart.fss.or.kr/guide/detail.do?apiGrpCd=DS001&apiId=2019001)에는 최종보고서 선택 인자가 있다. 위 두 수집 API의 명세에는 접수번호나 조회 기준일을 지정하는 인자가 없고, 정정 후 마지막 접수분만 반환하는지도 명시돼 있지 않다. 과거 보고서를 지금 조회해도 처음 공개된 값을 복원할 수 있다는 보장은 없다.
+
+수집기는 14자리 접수번호 앞 8자리로 접수일을 정한다. 날짜가 잘못됐거나 접수번호가 없는 행은 저장하지 않는다. 새 접수번호가 오면 이전 행을 보존한다. 같은 접수번호의 같은 계정이나 주식 종류는 처음 저장한 값을 유지한다.
+
+연구에서 `db.scalars(dart_financials.as_of(DartFinancial, trade_date))`와 `db.scalars(dart_financials.as_of(DartShare, trade_date))`로 조회한다. 거래일보다 접수일이 이른 행 중 회사, 사업연도, 보고서마다 가장 큰 접수번호를 고른다. 접수일 다음 거래일부터 쓰는 규칙이다. 정정분만 있으면 정정 접수일까지 해당 기간의 값을 비워 둔다. 결산일로 소급하거나 나중 보고서의 전기 비교 금액으로 메우면 미래 참조가 생긴다.
+
 ## MyFin의 검증 룰
 
 MyFin이 검증한 룰 32개와 그 판정을 `myfin_rules`에 옮겼다 (`./run.sh python -m app.import_myfin_rules`). 참고 기록이고 거래에는 쓰지 않는다. `GET /api/myfin-rules`가 통과한 룰부터 준다. 분석은 저장소에 두지 않는다.

@@ -941,6 +941,77 @@ class DartCorp(Base):
     checked_at: Mapped[datetime | None] = mapped_column(Time)
 
 
+class DartFinancial(Base):
+    """One account as filed. Corrections have their own receipt numbers."""
+
+    __tablename__ = "dart_financials"
+    __table_args__ = (
+        CheckConstraint("fs_div IN ('CFS', 'OFS')", name="ck_dart_financials_fs"),
+        Index("ix_dart_financials_symbol_date", "symbol", "rcept_dt"),
+    )
+    corp_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    bsns_year: Mapped[int] = mapped_column(primary_key=True)
+    reprt_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    rcept_no: Mapped[str] = mapped_column(Text, primary_key=True)
+    fs_div: Mapped[str] = mapped_column(Text, primary_key=True)
+    account: Mapped[str] = mapped_column(Text, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    rcept_dt: Mapped[date] = mapped_column(Date)
+    account_nm: Mapped[str] = mapped_column(Text)
+    currency: Mapped[str | None] = mapped_column(Text)
+    thstrm_dt: Mapped[str | None] = mapped_column(Text)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric)
+    ytd_amount: Mapped[Decimal | None] = mapped_column(Numeric)
+    collected_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class DartShare(Base):
+    """Annual share counts by security class, as filed."""
+
+    __tablename__ = "dart_shares"
+    __table_args__ = (
+        CheckConstraint("reprt_code = '11011'", name="ck_dart_shares_annual"),
+        Index("ix_dart_shares_symbol_date", "symbol", "rcept_dt"),
+    )
+    corp_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    bsns_year: Mapped[int] = mapped_column(primary_key=True)
+    reprt_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    rcept_no: Mapped[str] = mapped_column(Text, primary_key=True)
+    share_class: Mapped[str] = mapped_column(Text, primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    rcept_dt: Mapped[date] = mapped_column(Date)
+    stlm_dt: Mapped[date | None] = mapped_column(Date)
+    issued: Mapped[int | None] = mapped_column(BigInteger)
+    treasury: Mapped[int | None] = mapped_column(BigInteger)
+    circulating: Mapped[int | None] = mapped_column(BigInteger)
+    collected_at: Mapped[datetime] = mapped_column(Time, server_default=func.now())
+
+
+class DartFinancialCheck(Base):
+    """One completed lookup per company, including negative results."""
+
+    __tablename__ = "dart_financial_checks"
+    __table_args__ = (
+        CheckConstraint("kind IN ('accounts', 'shares')", name="ck_dart_financial_checks_kind"),
+        CheckConstraint("status IN ('saved', '013', 'missing', 'skipped')", name="ck_dart_financial_checks_status"),
+    )
+    kind: Mapped[str] = mapped_column(Text, primary_key=True)
+    reprt_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    bsns_year: Mapped[int] = mapped_column(primary_key=True)
+    corp_code: Mapped[str] = mapped_column(Text, primary_key=True)
+    status: Mapped[str] = mapped_column(Text)
+    checked_on: Mapped[date] = mapped_column(Date)
+
+
+class DartFinancialDay(Base):
+    """The two research endpoints share a daily allowance."""
+
+    __tablename__ = "dart_financial_days"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column()
+    blocked: Mapped[bool] = mapped_column(server_default="false")
+
+
 # A disclosure whose report name holds one of these is a risk disclosure (리포트 명세서.md).
 RISK_WORDS = ("유상증자", "감자", "거래정지", "관리종목", "상장폐지", "횡령", "배임", "불성실공시")
 
