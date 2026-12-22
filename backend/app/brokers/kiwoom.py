@@ -27,12 +27,16 @@ class Kiwoom:
 
     # Kiwoom allows five queries a second per token. Calls are spaced out, and a refused call waits and tries again.
     PAUSE = 0.25
+    # Since 2026-12-09 the quote and chart queries of domestic stocks are cut to three a second until further notice.
+    # The notice names the categories only, so every market data path keeps the wider gap. Orders and accounts do not.
+    MARKET_PAUSE = 0.36
+    MARKET_PATHS = ("/api/dostk/chart", "/api/dostk/mrkcond", "/api/dostk/stkinfo", "/api/dostk/thme")
     RETRIES = 3
 
     def _post(self, path: str, body: dict, headers: dict | None = None) -> httpx.Response:
         for attempt in range(self.RETRIES):
             scope = (headers or {}).get("authorization", "auth")
-            pacing.wait_turn(f"kiwoom:{self.environment}:{scope}", self.PAUSE)
+            pacing.wait_turn(f"kiwoom:{self.environment}:{scope}", max(self.PAUSE, self.MARKET_PAUSE) if path in self.MARKET_PATHS else self.PAUSE)
             try:
                 response = self.http.post(path, json=body, headers={"content-type": "application/json;charset=UTF-8", **(headers or {})})
             except httpx.HTTPError as error:

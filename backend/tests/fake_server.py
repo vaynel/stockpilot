@@ -37,7 +37,7 @@ if __name__ == "__main__":
             fake.realized.append({"dt": key, "stk_cd": "005930", "stk_nm": "삼성전자", "cntr_qty": "4", "buy_uv": "80000", "cntr_pric": "82000",
                                   "tdy_sel_pl": str(7200 * (-1 if n % 3 == 0 else 1) * n), "pl_rt": "2.25", "tdy_trde_cmsn": "100", "tdy_trde_tax": "700"})
         day -= timedelta(days=1)
-    brokers.Kiwoom.PAUSE = 0
+    brokers.Kiwoom.PAUSE = brokers.Kiwoom.MARKET_PAUSE = 0
     brokers.Kis.PAUSE = {"real": 0, "paper": 0}
     brokers.Kis.BUSY_WAITS = (0, 0)
     sync.STOCK_LIST_MIN = 1

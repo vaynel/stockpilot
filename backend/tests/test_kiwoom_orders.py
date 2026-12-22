@@ -2,11 +2,12 @@
 from datetime import timedelta
 from decimal import Decimal
 
+import httpx
 import pytest
 from sqlalchemy import select
 
 from app import brokers, sync
-from app.brokers import BrokerError
+from app.brokers import BrokerError, Kiwoom, pacing
 from app.config import settings
 from app.db import session_factory
 from app.models import Account, AccountStop, AccountTradingSetting, Order, OrderIntent
@@ -171,3 +172,17 @@ def test_limits_hold_a_kiwoom_order_as_they_hold_any_other(desk, fake, switch):
     db.commit()
     assert executor.send(db, small.intent_id) == "held" and db.get(OrderIntent, small.intent_id).hold_reason == "halted"
     assert fake.placed == [] and brokers.client("kiwoom", "real").buying_power("token-1") == Decimal(2_350_000)
+
+
+def test_market_data_calls_stay_under_three_a_second_and_accounts_keep_the_shorter_gap(monkeypatch):
+    waits = []
+    monkeypatch.setattr(pacing, "wait_turn", lambda scope, interval, recheck=None: waits.append(interval) or 0.0)
+    api = Kiwoom("real", httpx.MockTransport(lambda request: httpx.Response(200, json={"return_code": 0})))
+    monkeypatch.setattr(Kiwoom, "PAUSE", 0.25)
+    monkeypatch.setattr(Kiwoom, "MARKET_PAUSE", 0.36)
+    for path in ("/api/dostk/chart", "/api/dostk/mrkcond", "/api/dostk/stkinfo", "/api/dostk/thme", "/api/dostk/acnt"):
+        api._call("token", "ka00000", {}, path)
+    assert waits == [0.36, 0.36, 0.36, 0.36, 0.25] and 1 / waits[0] < 3
+    api.PAUSE = 0.8  # a bulk job that asks for an even wider gap keeps it
+    api._call("token", "ka00000", {}, "/api/dostk/chart")
+    assert waits[-1] == 0.8

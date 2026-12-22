@@ -252,7 +252,7 @@ class FakeBrokers:
 def fake():
     fake = FakeBrokers()
     brokers.transport = httpx.MockTransport(fake)
-    brokers.Kiwoom.PAUSE = 0
+    brokers.Kiwoom.PAUSE = brokers.Kiwoom.MARKET_PAUSE = 0
     brokers.Kis.PAUSE = {"real": 0, "paper": 0}
     brokers.Kis.BUSY_WAITS = (0, 0)
     sync.STOCK_LIST_MIN = 1
