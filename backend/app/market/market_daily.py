@@ -17,7 +17,7 @@ from ..auth import now
 from ..brokers import BrokerError
 from ..brokers.base import KST
 from ..db import session_factory
-from ..models import DailyBar, InvestorDaily, MarketDailyBar, MarketDay, MarketQuote, Stock
+from ..models import DailyBar, DartCorp, InvestorDaily, MarketDailyBar, MarketDay, MarketQuote, Stock
 from . import feed
 
 HOLDOUT_FILE = Path("/srv/stockpilot-infra/holdout-symbols.json")
@@ -171,6 +171,35 @@ def _flows(api, token: str, job: Job) -> list[dict]:
     return list(found.values())
 
 
+def _past(api, token: str, job: Job) -> list[dict]:
+    """Every bar of a stock that left the exchange, a hundred at a time from its last day back."""
+    until = job.last
+    found = {}
+    while until >= job.first:
+        page = _retry(api.past_daily_bars, token, job.symbol, job.first, until)
+        if not page:
+            break
+        oldest = min(row["trade_date"] for row in page)
+        if oldest > until:
+            raise BrokerError("broker_response_invalid", "daily bars did not advance")
+        found.update({row["trade_date"]: row for row in page if job.first <= row["trade_date"] <= until})
+        until = oldest - DAY
+    return list(found.values())
+
+
+def _delisted_plan(db: Session, first: date, last: date) -> tuple[int, list[Job]]:
+    """Codes DART knows and the exchange list no longer has, and listed ones marked gone, that have no bar yet."""
+    excluded = _holdout()
+    known = set(db.scalars(select(Stock.symbol).where(Stock.is_trading.is_(True))))
+    codes = set(db.scalars(select(DartCorp.symbol))) | set(db.scalars(select(Stock.symbol).where(Stock.is_trading.is_(False))))
+    codes -= known | excluded
+    # The first backfill began in June 2025 and Kiwoom answered for a few of these. Bars from before that mean this
+    # job has read the stock, so a run that stopped goes on where it was.
+    have = dict(db.execute(select(MarketDailyBar.symbol, func.min(MarketDailyBar.trade_date)).group_by(MarketDailyBar.symbol)).all())
+    todo = sorted(code for code in codes if code not in have or have[code] >= date(2025, 6, 1))
+    return len(codes), [Job(code, first, last, 1) for code in todo]
+
+
 def _store(db: Session, rows: list[dict], investors: bool) -> int:
     model = InvestorDaily if investors else MarketDailyBar
     count = 0
@@ -205,11 +234,18 @@ def collect(db: Session, *, first: date | None = None, interval: float = 0.5) ->
     return _run(db, first, last, interval, investors=False)
 
 
-def _run(db: Session, first: date | None, last: date, interval: float, *, investors: bool) -> Progress:
-    if not 0.5 <= interval <= 5:
-        raise CollectionError("호출 간격은 0.5초부터 5초까지 지정하세요.")
+def collect_delisted(db: Session, first: date, interval: float = 0.5) -> Progress:
+    """Backfill the stocks that left the exchange, which a study of the past has to hold."""
+    return _run(db, first, _cutoff(False), interval, investors=False, delisted=True)
+
+
+def _run(db: Session, first: date | None, last: date, interval: float, *, investors: bool, delisted: bool = False) -> Progress:
+    # KIS takes twenty quotes a second. Kiwoom takes three, and a trading process shares its token.
+    fastest = 0.2 if investors or delisted else 0.5
+    if not fastest <= interval <= 5:
+        raise CollectionError(f"호출 간격은 {fastest}초부터 5초까지 지정하세요.")
     daily = first is None
-    total, jobs = _plan(db, first, last, investors)
+    total, jobs = _delisted_plan(db, first, last) if delisted else _plan(db, first, last, investors)
     db.commit()
     progress = Progress(total, total - len(jobs))
     expected = sum(job.pages for job in jobs)
@@ -225,13 +261,13 @@ def _run(db: Session, first: date | None, last: date, interval: float, *, invest
         progress.calls += 1
 
     _cutoff(daily)
-    quotes = feed.quote_api(db, "investor_daily" if investors else "market_daily_bars")
+    quotes = feed.quote_api(db, "investor_daily" if investors else "past_daily_bars" if delisted else "market_daily_bars")
     if not quotes:
         raise CollectionError("수집에 필요한 증권사 계좌를 사용할 수 없습니다.")
     api, token = quotes
     db.commit()
     # Only this client gets the longer shared pacing interval and one bounded retry loop.
-    if investors:
+    if investors or delisted:
         api.QUOTE_PAUSE = interval
         api.BUSY_WAITS = ()
     else:
@@ -242,7 +278,7 @@ def _run(db: Session, first: date | None, last: date, interval: float, *, invest
     with closing(api.http):
         for job in jobs:
             try:
-                rows = (_flows(api, token, job) if investors else
+                rows = (_flows(api, token, job) if investors else _past(api, token, job) if delisted else
                         _retry(api.market_daily_bars, token, job.symbol, job.first, job.last))
                 if rows:
                     progress.rows += _store(db, rows, investors)
@@ -275,6 +311,7 @@ def main() -> None:
     mode.add_argument("--from", dest="first", type=date.fromisoformat, help="일봉 시작일")
     mode.add_argument("--daily", action="store_true", help="종목마다 마지막 저장일 이후 일봉")
     mode.add_argument("--investors", action="store_true", help="전 종목 투자자별 수급")
+    mode.add_argument("--delisted", type=date.fromisoformat, metavar="FROM", help="상장폐지 종목의 일봉 시작일")
     parser.add_argument("--days", type=int, help="수급을 조회할 달력 일수")
     parser.add_argument("--interval", type=float, default=0.5, help="호출 간격(초)")
     args = parser.parse_args()
@@ -284,6 +321,8 @@ def main() -> None:
         with session_factory()() as db:
             if args.investors:
                 result = collect_investors(db, args.days, args.interval)
+            elif args.delisted:
+                result = collect_delisted(db, args.delisted, args.interval)
             else:
                 result = collect(db, first=args.first, interval=args.interval)
     except CollectionError as error:

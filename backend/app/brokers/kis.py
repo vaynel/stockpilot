@@ -286,6 +286,21 @@ class Kis:
             raise BrokerError("broker_unavailable", self._message(response), retryable=True)
         return data
 
+    def past_daily_bars(self, token: str, symbol: str, first: date, until: date) -> list[dict]:
+        """The newest 100 adjusted daily bars between two days (FHKST03010100), newest first. It also answers for
+        stocks that have left the exchange. Empty when there is no bar in the range."""
+        data = self._quote(token, "inquire-daily-itemchartprice", "FHKST03010100", {
+            "FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": symbol, "FID_INPUT_DATE_1": first.strftime("%Y%m%d"),
+            "FID_INPUT_DATE_2": until.strftime("%Y%m%d"), "FID_PERIOD_DIV_CODE": "D", "FID_ORG_ADJ_PRC": "0"})
+        rows = [row for row in data.get("output2") or [] if str(row.get("stck_bsop_date") or "").strip()]
+        try:
+            return [{"symbol": symbol, "trade_date": date.fromisoformat(row["stck_bsop_date"].strip()), "adjusted": True,
+                     "open_krw": number(row["stck_oprc"], "stck_oprc"), "high_krw": number(row["stck_hgpr"], "stck_hgpr"),
+                     "low_krw": number(row["stck_lwpr"], "stck_lwpr"), "close_krw": number(row["stck_clpr"], "stck_clpr"),
+                     "volume": int(number(row["acml_vol"], "acml_vol")), "turnover_krw": number(row["acml_tr_pbmn"], "acml_tr_pbmn")} for row in rows]
+        except (KeyError, ValueError) as exc:
+            raise BrokerError("broker_response_invalid", "FHKST03010100") from exc
+
     @staticmethod
     def _bars(rows: list[dict]) -> list[tuple[str, str, float, float, float, float, int]]:
         """(YYYYMMDD, HHMM, open, high, low, close, volume), oldest first. Rows without a price are left out."""

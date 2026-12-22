@@ -684,8 +684,11 @@ journalctl -u stockpilot-widefill -n 5       # 실행 결과: wide {'symbols': 9
 ./run.sh python -m app.market.market_daily --from 2025-06-01
 ./run.sh python -m app.market.market_daily --daily
 ./run.sh python -m app.market.market_daily --investors --days 568
+./run.sh python -m app.market.market_daily --delisted 2015-01-02 --interval 0.2
 ```
 
+- `--delisted`는 상장폐지 종목의 일봉을 받는다. DART 회사 목록에는 있고 거래소 목록에는 없는 종목과 상장폐지로 표시된 종목을 한국투자 기간별 시세(`FHKST03010100`)로 마지막 날부터 100일씩 거꾸로 읽는다. 키움은 이런 종목의 자료를 거의 주지 않는다. 한국투자를 쓰는 다른 수집과 같이 돌리지 않는다. 같은 호출 간격을 나눠 쓰므로 더 느린 쪽이 차례를 얻지 못한다.
+- 매일 밤 타이머는 `--daily`와 `--investors --days 30`을 차례로 돌린다. 수급은 한 번 조회에 30거래일을 주므로 종목마다 한 번이면 된다.
 - `--from`은 시작일부터 마지막으로 장이 끝난 날까지 [키움 일봉 조회](https://openapi.kiwoom.com/guide/apiGuideContents/07/ka10081)로 수정주가를 받는다. 거래대금은 백만 원 단위 값에 1,000,000을 곱한다. 연구용 일봉은 `market_daily_bars`에 저장한다. 넓은 대상 배정과 리포트, 위험 지표는 계속 `daily_bars`를 읽는다.
 - `--daily`는 종목마다 마지막 저장일 뒤의 일봉만 추가한다. 처음 보는 종목은 최근 거래일 하루만 받는다. 권리 발생으로 과거 수정주가가 바뀌어도 이 명령은 이전 행을 다시 계산하지 않는다.
 - `--investors --days 568`은 기준일 568일 전부터 기준일까지 한국투자 `FHPTJ04160001`로 외국인과 기관의 순매수 수량과 금액을 받는다. `investor_daily`에 없는 행만 넣는다. 관심 그룹의 매일 수집과 기타법인 수집은 기존 명령을 쓴다.

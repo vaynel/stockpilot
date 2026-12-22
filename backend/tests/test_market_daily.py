@@ -11,7 +11,7 @@ from app.brokers import Kiwoom, Kis, pacing
 from app.brokers.base import KST
 from app.db import session_factory
 from app.market import market_daily as market
-from app.models import DailyBar, InvestorDaily, MarketDailyBar, MarketDay, Stock
+from app.models import DailyBar, DartCorp, InvestorDaily, MarketDailyBar, MarketDay, Stock
 from tests.test_accounts import KIS, KIWOOM
 
 LAST = date(2026, 12, 21)  # Monday
@@ -197,6 +197,31 @@ def test_a_stock_the_broker_has_no_bars_for_is_empty_and_not_a_failure(desk, fak
     monkeypatch.setattr(fake, "kiwoom", lambda request: httpx.Response(200, json={"return_code": 0, "stk_dt_pole_chart_qry": [nothing]}))
     result = market.collect(desk)
     assert result.empty == 1 and result.rows == 0 and not result.failed and not result.stopped
+
+
+def test_stocks_that_left_the_exchange_are_read_back_a_page_at_a_time(desk, fake, monkeypatch):
+    # 000360 is only in DART's list, 005930 is still listed, 000660 is held out.
+    desk.add_all([DartCorp(symbol=s, corp_code="0" * 7 + str(n), corp_name=s) for n, s in enumerate(("000360", "005930", "000660"))])
+    desk.commit()
+    pages = {"20261221": [("20150414", 1100), ("20150413", 1350)], "20150412": []}
+
+    def respond(request):
+        query = request.url.params
+        fake.requests.append((query["FID_INPUT_ISCD"], query["FID_INPUT_DATE_2"]))
+        assert request.headers["tr_id"] == "FHKST03010100" and query["FID_INPUT_DATE_1"] == "20150102"
+        return httpx.Response(200, json={"rt_cd": "0", "output2": [
+            {"stck_bsop_date": d, "stck_oprc": "1100", "stck_hgpr": "1205", "stck_lwpr": "975", "stck_clpr": str(c), "acml_vol": "1099733",
+             "acml_tr_pbmn": "1171114390"} for d, c in pages[query["FID_INPUT_DATE_2"]]] or [{}]})
+
+    monkeypatch.setattr(fake, "kis", respond)
+    result = market.collect_delisted(desk, date(2015, 1, 2), interval=0.2)
+    assert fake.requests == [("000360", "20261221"), ("000360", "20150412")]
+    assert result.rows == 2 and not result.failed and not result.stopped
+    row = desk.get(MarketDailyBar, ("000360", date(2015, 4, 14)))
+    assert row.close_krw == 1100 and row.turnover_krw == 1_171_114_390 and row.adjusted
+    assert market.collect_delisted(desk, date(2015, 1, 2)).skipped == 1 and len(fake.requests) == 2
+    with pytest.raises(market.CollectionError):
+        market.collect(desk, first=date(2015, 1, 2), interval=0.2)  # Kiwoom keeps its slower pace
 
 
 def test_bad_symbol_does_not_undo_completed_symbols(desk, fake, monkeypatch):
