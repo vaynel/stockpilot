@@ -13,7 +13,7 @@ import { PricePeriod, type TradingPeriod } from './PricePeriod'
 import './holding-detail.css'
 import { StockState } from './StockState'
 import type { GuardRecord } from './HoldingGuard'
-import { HoldingPrices, type PriceHistory } from './HoldingPrices'
+import { HoldingPrices, type Held, type PriceHistory } from './HoldingPrices'
 
 interface History extends PriceHistory {
   symbol: string
@@ -27,6 +27,15 @@ interface History extends PriceHistory {
   days: { date: string; position_qty: number; value_krw: number; valuation_pnl_krw: number; close_price_krw: number }[]
 }
 const daysAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10)
+const shifted = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10)
+
+// The period the chart opens on: the holding and some days around it, more for a longer holding.
+function periodOf(held: Held): TradingPeriod {
+  const today = todayKst()
+  const around = Math.min(45, Math.max(14, Math.round((Date.parse(held.until ?? today) - Date.parse(held.since)) / 86_400_000 / 4)))
+  const end = held.until ? shifted(held.until, around) : today
+  return { start: shifted(held.since, -around), end: end < today ? end : today }
+}
 
 // One holding: what it is worth now, how its profit moved day by day, and which accounts hold it.
 export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: string; position: Position | undefined; accounts: AccountDetail[]; scope: string; asOf: string | null }) {
@@ -40,7 +49,9 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
   const [loadedPeriod, setLoadedPeriod] = useState<TradingPeriod>()
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
-  const active = loadedPeriod ?? { start: daysAgo(91), end: todayKst() }
+  // The fills can disagree with the balance when shares came from before the account was connected. Then no holding is claimed.
+  const held = history?.held && !history.held.until === !!position ? history.held : null
+  const active = loadedPeriod ?? (held ? periodOf(held) : { start: daysAgo(91), end: todayKst() })
   useEffect(() => {
     let current = true
     setLoading(true)
@@ -89,10 +100,7 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
     <section className="card portfolio-card holding-detail" aria-label={name + ' 보유 상세'}>
       <div className="stock-title">
         <h2>{name}</h2>
-        <small>
-          {symbol}
-          {history?.market ? ' / ' + history.market : ''}
-        </small>
+        {history?.market && <small>{history.market}</small>}
         {history && <StockState stock={history} all />}
         {asOf && <small className="hd-asof">잔고 기준 {stamp(asOf)}</small>}
       </div>
@@ -120,7 +128,7 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
         <div className="hd-chart-column">
           {error && <><p role="alert">{error}</p><PricePeriod initial={period ?? active} onApply={setPeriod} /></>}
           {loading && <p role="status">시세를 불러오는 중입니다.</p>}
-          {history && <HoldingPrices onApplyPeriod={setPeriod} history={history} profits={profits} start={active.start} end={active.end}
+          {history && <HoldingPrices held={held} price={Number(position?.price_krw ?? 0)} onApplyPeriod={setPeriod} history={history} profits={profits} start={active.start} end={active.end}
             defaultPeriod={!loadedPeriod} guards={active.end >= todayKst() ? accountGuards : []}
             average={active.end === todayKst() ? Number(position?.avg_price_krw ?? 0) : 0} />}
         </div>
@@ -134,7 +142,7 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
         <Tabs label="내역 보기" views={views.map(label => ({ label, selected: label === tab, select: () => setTab(label) }))} />
         {tab === '손절 모의운용' && <HoldingPaperStop symbol={symbol} scope={scope} />}
         {tab === '체결 내역' && <>
-          <HoldingFills symbol={symbol} scope={scope} start={active.start} end={active.end} />
+          {(history || error) && <HoldingFills symbol={symbol} scope={scope} start={active.start} end={active.end} />}
           <a className="hd-orders-link" href={'#/orders?' + ordersQuery}>이 종목의 체결 전체 보기 <span aria-hidden="true">→</span></a>
         </>}
         {tab === '일별 손익' && (visibleDays.length ? <DataTable compact grid label={name + ' 일별 손익 내역'}

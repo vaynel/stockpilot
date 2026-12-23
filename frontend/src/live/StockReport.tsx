@@ -102,7 +102,7 @@ function Stock({ report }: { report: ReportDetail }) {
   const trades = (f.trades?.rows ?? []).filter((t): t is { date: string; return_pct: number } => t.return_pct !== null).slice(-6)
   const values = price?.series.map((p, i) => ({ ...p, rsi: tech?.rsi?.series[i - price.series.length + tech.rsi.series.length]?.value ?? null, macd: tech?.macd?.series[i - price.series.length + tech.macd.series.length]?.macd ?? null })) ?? []
   const states = [f.stock.trading_status !== 'normal' && f.stock.trading_status, f.stock.is_managed, f.stock.caution].some(Boolean)
-  const dateline = [f.stock.symbol, f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : f.stock.market, price && '기준일 ' + day(price.as_of), price && '종가 ' + won(Math.round(price.close_krw))].filter(Boolean)
+  const dateline = [f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : f.stock.market, price && '기준일 ' + day(price.as_of), price && '종가 ' + won(Math.round(price.close_krw))].filter(Boolean)
   return (
     <article className="card report-brief sr" aria-label="종목 분석 본문">
       <header className="sr-head">
@@ -331,7 +331,7 @@ export function StockReport({ params }: { params: URLSearchParams }) {
   const ready = report?.status === 'done' && report.kind === 'stock' && report.facts
   const hasArticle = Boolean(ready && report.body?.lines)
   const f = ready ? (report.facts as unknown as Facts) : null
-  const caption = f ? [f.stock.symbol, f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : null, f.price && '종가 ' + won(Math.round(f.price.close_krw)), f.price && '기준일 ' + day(f.price.as_of)].filter(Boolean).join(', ') : ''
+  const caption = f ? [f.stock.market === 'KOSDAQ' ? '코스닥' : f.stock.market === 'KOSPI' ? '코스피' : null, f.price && '종가 ' + won(Math.round(f.price.close_krw)), f.price && '기준일 ' + day(f.price.as_of)].filter(Boolean).join(', ') : ''
   return (
     <Frame screen="stockReport" title={report?.title ?? '종목 분석 리포트'} params={params} caption={caption}>
       <ReportState report={report} failed={failed} none={nothing} name="종목 리포트" />

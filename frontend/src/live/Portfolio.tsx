@@ -235,7 +235,7 @@ export function Portfolio({ route }: { route: string }) {
                           <a className="text-link" href={href} aria-label={p.name + ' 보유 종목 상세'}>
                             {p.name}
                           </a>{' '}
-                          <small>{p.symbol}</small> <StockState stock={p} />
+                          <StockState stock={p} />
                         </>,
                         p.position_qty.toLocaleString('ko-KR') + '주',
                         won(Math.round(Number(p.avg_price_krw))),

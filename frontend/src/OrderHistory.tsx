@@ -62,10 +62,6 @@ function OrderDetail({ fill }: { fill: Fill }) {
           <dd>{fill.account}</dd>
         </div>
         <div>
-          <dt>종목 코드</dt>
-          <dd>{fill.code}</dd>
-        </div>
-        <div>
           <dt>주문 출처</dt>
           <dd>{fill.source} 주문</dd>
         </div>

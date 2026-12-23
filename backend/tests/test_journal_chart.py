@@ -75,6 +75,36 @@ def test_the_chart_of_either_day_holds_the_whole_trade_and_not_the_next_one(sign
     assert len(held["fills"]) == 1 and held["open"]
 
 
+def test_holding_history_says_how_long_it_was_held_and_how_far_the_price_went(signed_in):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+
+    def add(day, side, qty, price):
+        with session_factory()() as db:
+            db.add(Fill(account_id=account, fill_key=f"{day}-{side}", symbol="035420", name="NAVER", side=side, qty=qty, source="broker", granularity="single",
+                        executed_at=datetime.fromisoformat(f"2026-11-{day}T10:00:00").replace(tzinfo=KST), price_krw=Decimal(price), amount_krw=Decimal(price) * qty))
+            db.commit()
+
+    def held(**params):
+        found = signed_in.get("/api/positions/035420/history", params=params).json()["held"]
+        return found and {**found, "first_price": float(found["first_price"]), "last_price": found["last_price"] and float(found["last_price"])}
+
+    assert held() is None
+    with session_factory()() as db:
+        for day, close in ((9, 10), (10, 105), (11, 130), (12, 90), (13, 120), (16, 500)):
+            db.add(MarketDailyBar(symbol="035420", trade_date=date(2026, 11, day), open_krw=1, high_krw=1, low_krw=1, close_krw=close, volume=1, turnover_krw=1, adjusted=True))
+        db.commit()
+    add("02", "buy", 1, 50), add("03", "sell", 1, 60)       # an earlier trade is not part of the holding
+    add("10", "buy", 2, 100), add("11", "buy", 1, 125), add("12", "sell", 1, 95)
+    now = held()
+    assert (now["since"], now["until"], now["first_price"], now["last_price"]) == ("2026-11-10", None, 100, None)
+    assert now["high"] == {"date": "2026-11-16", "close": 500} and now["low"] == {"date": "2026-11-12", "close": 90}
+    add("13", "sell", 2, 118)
+    done = held()
+    assert (done["since"], done["until"], done["last_price"], done["high"]["close"]) == ("2026-11-10", "2026-11-13", 118, 130)
+    # The period of the chart does not change what the holding was.
+    assert held(start="2026-11-12", end="2026-11-12") == done
+
+
 def test_a_sale_without_its_buy_says_so(signed_in, fake, monkeypatch):
     account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
     with session_factory()() as db:

@@ -10,7 +10,7 @@ import { Icon } from './icons'
 import { NoteCard } from './Notes'
 import { TradeChart } from './TradeChart'
 import type { ChartBar, ChartFill } from './TradeChart'
-import { WholeTradeChart, dayOf } from './WholeTradeChart'
+import { TradeResult, WholeTradeChart, dayOf } from './WholeTradeChart'
 import type { WholeTrade } from './WholeTradeChart'
 
 interface Entry {
@@ -301,6 +301,7 @@ export function Journal({ date }: { date: string }) {
               {chart?.trade && (
                 <div className="trade-part">
                   <h3>매매 전체</h3>
+                  <TradeResult trade={chart.trade} />
                   <WholeTradeChart key={date + symbol} name={chart.name} date={date} trade={chart.trade} />
                 </div>
               )}

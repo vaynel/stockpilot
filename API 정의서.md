@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.4 |
 | 작성일 | 2026-12-23 |
-| 기준 커밋 | `e19a3c0` |
+| 기준 커밋 | `d9335d5` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 123개 |
 | 서버 | FastAPI |
@@ -401,8 +401,9 @@
 | `start` | 쿼리 | string | 선택 | |
 | `end` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sells[]`(`buys[]`와 같은 항목의 매도), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가)
+- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sells[]`(`buys[]`와 같은 항목의 매도), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가), `held`(`since` 첫 매수일, `until` 다 판 날, `first_price` 첫 매수가, `last_price` 마지막 매도가, 보유 기간의 최고 종가 `high`와 최저 종가 `low`)
 - **오류**: `404 account_not_found`
+- `held`는 지금 보유한 매매이고, 보유하지 않으면 마지막 매매다. 보유 중이면 `until`과 `last_price`가 `null`이다. 체결 기록이 없으면 `held`가 `null`이다. 조회 기간을 바꿔도 `held`는 바뀌지 않는다.
 - 가격은 원 단위다. 수집된 일봉을 우선하고 없는 날에는 잔고의 기준가를 쓴다. 과거 종료일을 지정하면 현재 매도선은 반환하지 않는다.
 
 ### GET /api/positions/{symbol}/paper-stop

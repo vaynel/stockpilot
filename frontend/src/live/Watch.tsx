@@ -290,7 +290,6 @@ export function Watch({ params }: { params: URLSearchParams }) {
                   cells: [
                     <>
                       <a className="text-link" href={href} aria-label={item.name + ' 관심종목 상세'}>{item.name}</a>
-                      <small className="watch-code">{item.symbol}</small>
                       {item.price_krw != null && <small className="watch-inline-price" aria-label="현재가">{won(Math.round(item.price_krw))}</small>} <StockState stock={item} />
                     </>,
                     item.price_krw ? item.price_at ? <span title={stamp(item.price_at) + ' 분봉의 종가'}>{won(Math.round(item.price_krw))}</span> : won(Math.round(item.price_krw)) : none,
@@ -367,7 +366,6 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 <label key={stock.symbol}>
                   <input type="checkbox" checked={checked} disabled={!destination || inGroup || (!checked && picked.length >= room)} onChange={(e) => setPicked(e.target.checked ? [...picked, stock] : picked.filter((p) => p.symbol !== stock.symbol))} />
                   <span>{stock.name}</span>
-                  <small>{stock.symbol}</small>
                   <small className="numeric">{inGroup ? '이미 있음' : stock.trading_status === 'delisted' ? '상장폐지' : stock.trading_status === 'halted' ? '거래정지' : stock.market}</small>
                 </label>
               )

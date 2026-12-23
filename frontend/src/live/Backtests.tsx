@@ -782,9 +782,7 @@ function RunDetail({ run }: { run: Run }) {
             rows={run.trades.map((t) => ({
               key: String(t.seq),
               cells: [
-                <>
-                  <strong>{t.name}</strong> <small>{t.symbol}</small>
-                </>,
+                <strong>{t.name}</strong>,
                 t.trade_date.replaceAll('-', '.'),
                 t.entry_at + ' ' + won(Math.round(t.entry_price_krw)),
                 (t.exit_date && t.exit_date !== t.trade_date ? t.exit_date.slice(5).replace('-', '.') + ' ' : '') + t.exit_at + ' ' + won(Math.round(t.exit_price_krw)),

@@ -572,9 +572,8 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                   return {
                     key: `${r.assignment_id ?? '0'}-${r.symbol}`,
                     cells: [
-                      <span className="dt-stock-cell" key="name" title={`${r.name} (${r.symbol})`}>
+                      <span className="dt-stock-cell" key="name" title={r.name}>
                         <strong className="dt-stock-name">{r.name}</strong>
-                        <small>{r.symbol}</small>
                       </span>,
                       ...(multiStrategy
                         ? [
@@ -657,7 +656,7 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                       // Minutes are enough to place an event in the day, and the phone needs the seconds' width for the price difference.
                       kst(ev.created_at).time.slice(0, 5),
                       ev.mode === 'live' ? '실전' : '모의',
-                      <span className="dt-stock-name" key="nm" title={`${ev.name} (${ev.symbol})`}>
+                      <span className="dt-stock-name" key="nm" title={ev.name || ev.symbol}>
                         {ev.name || ev.symbol}
                       </span>,
                       <Badge key="tp" tone={tTone}>

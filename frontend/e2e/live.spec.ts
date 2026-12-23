@@ -1247,6 +1247,39 @@ test('a holding says which fills lie before the three months and opens the chart
   await expect(prices).not.toContainText('더 있습니다')
 })
 
+test('the chart of a holding opens on the days it was held and says how far the price went', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  await page.goto('/#/portfolio')
+  await page.evaluate(() => fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account_alias: '키움 주계좌', app_key: 'good-key', app_secret: 's', broker: 'kiwoom' }) }))
+  const closes = ['09-01', '10-20', '11-02', '11-10', '11-20', '11-25', '11-27'].map((day, i) => ({ date: '2026-' + day, close: 70000 + i * 2000, source: 'daily' }))
+  const buy = { id: '1', at: '2026-11-20T01:00:00Z', date: '2026-11-20', account: '예시 계좌', qty: 2, price: 80000, amount: 160000, granularity: 'single' }
+  const sell = { ...buy, id: '2', at: '2026-11-20T05:00:00Z', price: 78400, amount: 156800 }
+  let symbol = '005930'
+  await page.route('**/api/positions/*/history*', route => route.fulfill({ json: { symbol, name: '예시', market: 'KOSPI', first_date: '2026-11-20', last_date: '2026-11-27', sell_lines: [], days: [], prices: closes, buys: [buy],
+    ...(symbol === '005930' ? { sells: [], held: { since: '2026-11-20', until: null, first_price: 80000, last_price: null, high: { date: '2026-11-25', close: 88000 }, low: { date: '2026-11-20', close: 78000 } } }
+      : { sells: [sell], held: { since: '2026-11-20', until: '2026-11-20', first_price: 80000, last_price: 78400, high: { date: '2026-11-20', close: 78000 }, low: { date: '2026-11-20', close: 78000 } } }) } }))
+  await page.goto('/#/portfolio?stock=005930')
+  const prices = page.getByRole('region', { name: '주가 차트' })
+  const summary = prices.locator('.hp-held')
+  await expect(summary).toContainText('11.20 첫 매수')
+  await expect(summary.locator('div').filter({ hasText: '첫 매수가 대비 지금' })).toContainText('+5.62%')
+  await expect(summary.locator('div').filter({ hasText: '가장 높았던 날' })).toContainText('+10.00%11.25 88,000원')
+  await expect(summary.locator('div').filter({ hasText: '가장 낮았던 날' })).toContainText('-2.50%')
+  // Two weeks before the buy, not the price of September.
+  await expect(prices.locator('.hd-chart-meta')).toContainText('2026.11.06 ~')
+  await expect(prices.locator('.hp-held-band')).toHaveCount(1)
+  expect(await prices.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  if (process.env.SHOTS) await prices.screenshot({ path: process.env.SHOTS + '/held-' + test.info().project.name + '.png' })
+  // Bought and sold on one day: one day, and no highest or lowest day.
+  symbol = '000660'
+  await page.goto('/#/portfolio?stock=000660')
+  await expect(summary).toContainText('1일')
+  await expect(summary).toContainText('11.20 하루')
+  await expect(summary.locator('div').filter({ hasText: '첫 매수가 대비 매도가' })).toContainText('-2.00%')
+  await expect(summary).not.toContainText('가장 높았던 날')
+  await expect(prices.locator('.hd-chart-meta')).toContainText('2026.11.06 ~')
+})
+
 test('a day that only sold shows the buy of days before on the chart of the whole trade', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
   const fill = (date: string, time: string, side: string, price_krw: number) => ({ date, time, side, qty: 4, price_krw, account_alias: '키움 주계좌' })
@@ -1264,6 +1297,7 @@ test('a day that only sold shows the buy of days before on the chart of the whol
   await expect(whole.locator('.mark.buy')).toHaveCount(1)
   await expect(whole.locator('.mark.sell')).toHaveCount(1)
   await expect(card.getByRole('heading', { level: 3 })).toHaveText(['매매 전체', '11.03 하루'])
+  await expect(card).toContainText('6일 보유, 평균 80,100원에 사서 82,500원에 매도 +3.00%')
   await expect(card.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['10.29 10:05 매수 4주, 80,100원', '11.03 09:50 매도 4주, 82,500원'])
   // The keyboard starts on the journal's day and reaches the buy.
   await whole.focus()
@@ -1351,14 +1385,14 @@ test('watch groups: make a group, add a stock by search, remove it and undo, del
   expect(Math.max(...heights)).toBeLessThanOrEqual(56)
   await main.getByRole('button', { name: '편집', exact: true }).click()
   await added.getByRole('button', { name: '삭제 SK하이닉스' }).click()
-  await expect(main.getByRole('status')).toHaveText('2차전지에서 삭제했습니다. SK하이닉스')
+  await expect(main.locator('.work-status')).toHaveText('2차전지에서 삭제했습니다. SK하이닉스')
   await main.getByRole('button', { name: '되돌리기' }).click()
   await expect(added.getByRole('row').filter({ hasText: 'SK하이닉스' })).toBeVisible()
   await main.getByRole('button', { name: '2차전지 그룹 삭제' }).click()
   await page.getByRole('dialog', { name: '2차전지 그룹 삭제' }).getByRole('button', { name: '그룹 삭제' }).click()
   await expect(main.getByRole('option', { name: /2차전지/ })).toHaveCount(0)
   await expect(main.getByRole('table', { name: '전체 종목' })).toBeVisible()
-  await expect(main.getByRole('status')).toHaveText('2차전지 그룹을 삭제했습니다.')
+  await expect(main.locator('.work-status')).toHaveText('2차전지 그룹을 삭제했습니다.')
 })
 
 test('paper stop shows the selected account and the remaining simulated sale', async ({ page }, testInfo) => {
@@ -3780,7 +3814,7 @@ test('rounds: candidates that got no plan are listed under the rounds with their
   await expect(table.getByRole('row').filter({ hasText: 'SK하이닉스' })).toContainText('이미 보유 중')
   await expect(table.getByRole('row').filter({ hasText: '현대차' })).toContainText('감시 한도 초과 (30종목)')
   await expect(table.getByRole('row').filter({ hasText: '후보1' }).first()).toContainText('선 근처에 오지 않음')
-  await expect(table.getByRole('row').filter({ hasText: '100000' })).toContainText('12,300원')
+  await expect(table.getByRole('row').filter({ has: page.getByText('후보1', { exact: true }) })).toContainText('12,300원')
   await oneLine(table)
   expect(await table.evaluate((el) => el.parentElement!.scrollWidth - el.parentElement!.clientWidth)).toBeLessThanOrEqual(1)
   if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/plan-skips-' + test.info().project.name + '.png', fullPage: true })

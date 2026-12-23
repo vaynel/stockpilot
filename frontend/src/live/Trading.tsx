@@ -466,8 +466,7 @@ function HoldingsCheck() {
                   </a>
                 ) : (
                   h.name
-                )}{' '}
-                <small>{h.symbol}</small>
+                )}
               </>,
               h.account,
               h.plan_qty + '주',
@@ -645,8 +644,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                       <>
                         <a className="text-link plan-stock-name" href={href} aria-label={p.name + ' 계획 상세'} title={p.name}>
                           {p.name}
-                        </a>{' '}
-                        <small>{p.symbol}</small>
+                        </a>
                       </>,
                       <span className="plan-strategy-name" title={strategy}>{strategy}</span>,
                       // A long alias or next step is cut with its whole text in the title; the plan's page shows it in full.
@@ -684,7 +682,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                 오늘의 매매 계획
               </a>
               <h2 id="plan-title">
-                {plan.name} <small>{plan.symbol}</small>
+                {plan.name}
               </h2>
               <Badge tone={plan.state === 'closed' ? 'none' : 'ok'}>{plan.state === 'closed' ? closeNames[plan.close_reason ?? ''] ?? '종료' : stateNames[plan.state]}</Badge>
             </div>

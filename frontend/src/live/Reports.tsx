@@ -325,7 +325,6 @@ export function ReportList({ params }: { params: URLSearchParams }) {
               <label key={stock.symbol}>
                 <input type="radio" name="report-stock" checked={picked === stock.symbol} onChange={() => setPicked(stock.symbol)} />
                 <span>{stock.name}</span>
-                <small>{stock.symbol}</small>
                 <small className="numeric">{stock.market}</small>
               </label>
             ))}

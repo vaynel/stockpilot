@@ -325,7 +325,7 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
               cells: [
                 day(p.trade_date),
                 <a href={onward('log', 'decision', params, { run: p.plan_id })}>
-                  <strong>{p.name}</strong> <small className="muted">{p.symbol}</small>
+                  <strong>{p.name}</strong>
                 </a>,
                 strategyOf(p),
                 p.account_alias,
@@ -485,7 +485,7 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
               cells: [
                 day(kst(r.executed_at).date) + ' ' + kst(r.executed_at).time.slice(0, 5),
                 <a href={onward('log', 'decision', params, { run: r.plan_id })}>
-                  <strong>{r.name}</strong> <small className="muted">{r.symbol}</small>
+                  <strong>{r.name}</strong>
                 </a>,
                 r.purpose === 'entry' ? '진입 매수' : '청산 매도',
                 r.strategy_name ? r.strategy_name + ' v' + r.version_no : '직접 만든 계획',
@@ -600,7 +600,7 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
               cells: [
                 day(s.trade_date),
                 <>
-                  <strong>{s.name}</strong> <small className="muted">{s.symbol}</small>
+                  <strong>{s.name}</strong>
                 </>,
                 <span title={skipNames[s.reason]?.[1]}>{skipName(s.reason) + (s.reason === 'over_limit' && s.limit && s.line_krw === null ? ' (' + s.limit + '종목)' : '')}</span>,
                 money(s.line_krw),

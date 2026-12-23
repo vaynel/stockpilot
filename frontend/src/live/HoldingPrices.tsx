@@ -4,7 +4,7 @@ import { scaleLinear } from '@visx/scale'
 import { LinePath } from '@visx/shape'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
-import { stamp } from './api'
+import { stamp, todayKst } from './api'
 import { useChartWidth } from './useChartWidth'
 import type { GuardRecord } from './HoldingGuard'
 import { guardLevels } from './guardChart'
@@ -15,7 +15,11 @@ import './holding-prices.css'
 type Price = string | number
 type Fill = { id: string; date: string; at: string; account: string; qty: number; price: Price; amount: Price; granularity: string }
 type SellLine = { id: string; account: string; strategy: string; qty: number; price: Price; reason: string }
+type Close = { date: string; close: Price }
+// The holding the screen is about: the shares held now, or the last ones that were sold.
+export interface Held { since: string; until: string | null; first_price: Price; last_price: Price | null; high: Close | null; low: Close | null }
 export interface PriceHistory {
+  held?: Held | null
   prices?: { date: string; close: Price; source?: string }[]
   buys?: Fill[]
   sells?: Fill[]
@@ -61,7 +65,37 @@ function GuardGuides({ marks, left, right, y }: { marks: GuardMark[]; left: numb
   })
 }
 
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
+
+// How long the stock was held and how far its price went meanwhile, all against the price of the first buy.
+function HeldSummary({ held, price }: { held: Held; price: number }) {
+  const today = todayKst()
+  const last = held.until ? Number(held.last_price) : price
+  const day = (date: string) => date === today ? '오늘' : date.slice(0, 4) === today.slice(0, 4) ? tradeDay(date.slice(5)) : tradeDay(date)
+  const days = daysBetween(held.since, held.until ?? today) + 1
+  const closes = [held.high, held.low].filter(p => p !== null)
+  // While it is held, the price of now can be beyond every close so far.
+  const seen = held.until || !price ? closes : [...closes.filter(p => p.date !== today), { date: today, close: price }]
+  const high = seen.length ? seen.reduce((a, b) => Number(b.close) > Number(a.close) ? b : a) : null
+  const low = seen.length ? seen.reduce((a, b) => Number(b.close) < Number(a.close) ? b : a) : null
+  const moved = (label: string, to: number, note: string) => {
+    const rate = (to / Number(held.first_price) - 1) * 100
+    return <div><dt>{label}</dt><dd className={profitClass(rate)}>{(rate > 0 ? '+' : '') + rate.toFixed(2)}%</dd><dd className="hp-held-note">{note}</dd></div>
+  }
+  return <dl className="hp-held" aria-label="보유 기간의 주가">
+    <div><dt>보유 기간</dt><dd>{days}일{held.until ? '' : '째'}</dd>
+      <dd className="hp-held-note">{held.until && held.until !== held.since ? day(held.since) + ' ~ ' + day(held.until) : day(held.since) + (held.until ? ' 하루' : ' 첫 매수')}</dd></div>
+    {last > 0 && moved(held.until ? '첫 매수가 대비 매도가' : '첫 매수가 대비 지금', last, amount(held.first_price) + ' → ' + amount(last))}
+    {high && low && high.date !== low.date && <>
+      {moved('가장 높았던 날', Number(high.close), day(high.date) + ' ' + amount(high.close))}
+      {moved('가장 낮았던 날', Number(low.close), day(low.date) + ' ' + amount(low.close))}
+    </>}
+  </dl>
+}
+
 interface Props {
+  held: Held | null
+  price: number
   guards: GuardRecord[]
   history: PriceHistory
   profits: Profit[]
@@ -71,7 +105,7 @@ interface Props {
   defaultPeriod: boolean
   onApplyPeriod: (range: TradingPeriod) => void
 }
-export function HoldingPrices({ history, profits, start, end, average, guards, defaultPeriod, onApplyPeriod }: Props) {
+export function HoldingPrices({ held, price, history, profits, start, end, average, guards, defaultPeriod, onApplyPeriod }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [hidden, setHidden] = useState<ChartLayer[]>(['average', 'exits', 'floors', 'targets'])
   const [draftHidden, setDraftHidden] = useState<ChartLayer[]>(hidden)
@@ -169,6 +203,10 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
   const right = Math.max(left + 2, width - (labeledAxes[1]?.margin ?? 10))
   const x = (date: string) => left + (right - left) * (dates.length === 1 ? .5 : (slots.get(date) ?? 0) / Math.max(1, dates.length - 1))
   const y = (price: Price) => priceScale(Number(price))
+  // The days of the holding are shaded, half a day beyond the first and the last, so that one day is a band too.
+  const heldDays = held ? dates.filter(date => date >= held.since && (!held.until || date <= held.until)) : []
+  const half = dates.length > 1 ? (right - left) / (dates.length - 1) / 2 : (right - left) / 2
+  const band = heldDays.length ? { from: Math.max(left, x(heldDays[0]) - half), to: Math.min(right, x(heldDays[heldDays.length - 1]) + half) } : null
   const selectedDay = active?.date ?? (slots.has(hoverDay) ? hoverDay : dates.at(-1))
   const quote = prices.find(p => p.date === selectedDay)
   const dailyProfit = profitByDate.get(selectedDay ?? '')
@@ -195,8 +233,9 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
         setSettingsOpen(true)
       }}>기간 및 표시</button>
     </div>
-    <div className="hd-chart-meta"><span>{defaultPeriod ? '최근 3개월' : tradeDay(start) + ' ~ ' + tradeDay(end)}</span>
-      <div className="hd-legend">{(Object.keys(series) as ChartLayer[]).filter(shown).map(layer =>
+    {held && <HeldSummary held={held} price={price} />}
+    <div className="hd-chart-meta"><span>{defaultPeriod && !held ? '최근 3개월' : tradeDay(start) + ' ~ ' + tradeDay(end)}</span>
+      <div className="hd-legend">{band && <span><i aria-hidden="true" className="hp-held-key" />보유한 날</span>}{(Object.keys(series) as ChartLayer[]).filter(shown).map(layer =>
         <span key={layer}><i aria-hidden="true" className={series[layer][1]} />{series[layer][0]}</span>)}</div>
     </div>
     {settingsOpen && <HoldingDialog title="기간 및 표시" onClose={() => setSettingsOpen(false)}>
@@ -231,6 +270,7 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
           setPicked('')
           setHoverDay(dates[Math.min(dates.length - 1, Math.max(0, at + (e.key === 'ArrowRight' ? 1 : -1)))])
         }}>
+        {band && <rect className="hp-held-band" x={band.from} y={10} width={band.to - band.from} height={150} />}
         {labeledAxes.map((axis, index) => <g key={axis.name} aria-hidden="true">
           {axis.ticks.map(t => <g key={t.value}>
             {index === 0 && <line x1={left} x2={right} y1={axis.scale(t.value)} y2={axis.scale(t.value)} stroke="var(--divider)" />}

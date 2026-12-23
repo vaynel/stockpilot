@@ -206,7 +206,7 @@ export function WatchStock({ symbol, params, item, report, onMakeReport }: {
         <section className="card ws-price" aria-label="종목 시세">
           <div className="ws-price-head">
             <div className="ws-price-summary">
-              <div className="ws-meta">{[quote?.market ?? summary?.market, symbol].filter(Boolean).join(' / ')} {quote && <StockState stock={quote} all />}</div>
+              <div className="ws-meta">{quote?.market ?? summary?.market} {quote && <StockState stock={quote} all />}</div>
               {latest && <>
                 <div className="ws-close"><strong>{won(latest.close_krw)}</strong>
                   {delta !== null && previous && previous > 0 && <span className={delta > 0 ? 'buy' : delta < 0 ? 'sell' : ''}>전일 대비 {delta > 0 ? '+' : ''}{won(delta)} ({signedPct(delta / previous * 100)})</span>}

@@ -121,10 +121,6 @@ function Detail({ id }: { id: string }) {
           <dd>{order.account_alias}</dd>
         </div>
         <div>
-          <dt>종목 코드</dt>
-          <dd>{order.symbol}</dd>
-        </div>
-        <div>
           <dt>주문 출처</dt>
           <dd>
             {sourceNames[order.source]} 주문{order.channel ? ', ' + order.channel : ''}
