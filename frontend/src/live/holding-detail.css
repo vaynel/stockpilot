@@ -25,6 +25,7 @@
 .holding-detail .hp-profit-key, .holding-detail .hp-profit path { border-color: #255cc4; stroke: #255cc4; }
 .holding-detail .hp-profit circle { fill: #255cc4; }
 .holding-detail .hd-legend .hp-buy-key { width: 0; height: 0; border-radius: 0; background: transparent; border: solid transparent; border-width: 0 4px 7px; border-bottom-color: var(--up); }
+.holding-detail .hd-legend .hp-sell-key { width: 0; height: 0; border: solid transparent; border-width: 7px 4px 0; border-top-color: var(--down); }
 .holding-detail .hp-readout { margin: 8px 0 0; padding: 10px 0 0; border-top: 1px solid var(--divider); font-size: 13px; }
 .holding-detail .hp-fill { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .hp-marker:focus-visible { outline: 2px solid var(--text); }

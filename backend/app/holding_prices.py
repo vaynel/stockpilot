@@ -1,5 +1,5 @@
-"""Read prices, confirmed buys and current strategy exits for the selected holding."""
-from datetime import datetime, time, timedelta
+"""Read prices, confirmed buys and sells, whole trades, and current strategy exits for one stock."""
+from datetime import date, datetime, time, timedelta
 from inspect import Parameter, signature
 
 from sqlalchemy import select
@@ -7,21 +7,55 @@ from sqlalchemy.orm import Session
 
 from .auth import now
 from .brokers.base import KST
-from .models import DailyBar, Fill, Strategy, StrategyVersion, TradePlan
+from .models import DailyBar, Fill, MarketDailyBar, Strategy, StrategyVersion, TradePlan
 from .strategy import common
 
 
-def buy_fills(db: Session, symbol, aliases, start, end):
-    query = select(Fill).where(Fill.symbol == symbol, Fill.account_id.in_(aliases), Fill.side == "buy", Fill.qty > 0, Fill.price_krw > 0)
+def fills_of(db: Session, symbol: str, account_ids, start: date | None = None, end: date | None = None) -> list[Fill]:
+    """The fills of one stock, oldest first. An order read fill by fill may also have a row for its total: that row is left out."""
+    query = select(Fill).where(Fill.symbol == symbol, Fill.account_id.in_(account_ids), Fill.qty > 0, Fill.price_krw > 0)
     if start:
         query = query.where(Fill.executed_at >= datetime.combine(start, time.min, KST))
     if end:
         query = query.where(Fill.executed_at < datetime.combine(end + timedelta(days=1), time.min, KST))
     fills = db.scalars(query.order_by(Fill.executed_at, Fill.fill_id)).all()
     singles = {f.order_id for f in fills if f.granularity == "single" and f.order_id is not None}
-    return [{"id": str(f.fill_id), "date": f.executed_at.astimezone(KST).date(), "at": f.executed_at,
-             "account": aliases[f.account_id], "qty": f.qty, "price": f.price_krw, "amount": f.amount_krw, "granularity": f.granularity}
-            for f in fills if f.granularity != "order_total" or f.order_id not in singles]
+    return [f for f in fills if f.granularity != "order_total" or f.order_id not in singles]
+
+
+def trades_of(fills: list[Fill], day: date) -> tuple[list[Fill], bool, bool]:
+    """Every fill of the trades that were bought or sold on a day, account by account.
+
+    A trade runs from holding none to holding none again. Also says whether one of them is still held, and whether more was
+    sold than bought, which happens to shares bought before the account was connected."""
+    found: list[Fill] = []
+    still_held = unbought = False
+    for account in dict.fromkeys(f.account_id for f in fills):
+        held, rows = 0, []
+        trades = []
+        for fill in (f for f in fills if f.account_id == account):
+            rows.append(fill)
+            held += fill.qty if fill.side == "buy" else -fill.qty
+            if held <= 0:
+                trades.append((rows, False, held < 0))
+                held, rows = 0, []
+        if rows:
+            trades.append((rows, True, False))
+        for rows, is_open, short in trades:
+            if any(f.executed_at.astimezone(KST).date() == day for f in rows):
+                found += rows
+                still_held, unbought = still_held or is_open, unbought or short
+    return sorted(found, key=lambda f: (f.executed_at, f.fill_id)), still_held, unbought
+
+
+def closes(db: Session, symbol: str, start: date, end: date) -> list[tuple[date, float]]:
+    """Daily closes between two days. A stock whose minute bars are not collected takes them from market_daily_bars."""
+    found: dict[date, float] = {}
+    for table in (MarketDailyBar, DailyBar):
+        rows = db.execute(select(table.trade_date, table.close_krw).where(
+            table.symbol == symbol, table.trade_date.between(start, end), table.close_krw > 0))
+        found.update({day: float(close) for day, close in rows})
+    return sorted(found.items())
 
 
 def exit_lines(db: Session, symbol, aliases):
@@ -69,7 +103,11 @@ def exit_lines(db: Session, symbol, aliases):
 
 def annotations(db: Session, symbol, accounts, start, end, first_day, days):
     aliases = {account.account_id: account.account_alias for account in accounts}
-    buys = buy_fills(db, symbol, aliases, start, end)
+    marks: dict[str, list[dict]] = {"buy": [], "sell": []}
+    for f in fills_of(db, symbol, aliases, start, end):
+        marks[f.side].append({"id": str(f.fill_id), "date": f.executed_at.astimezone(KST).date(), "at": f.executed_at, "account": aliases[f.account_id],
+                              "qty": f.qty, "price": f.price_krw, "amount": f.amount_krw, "granularity": f.granularity})
+    buys = marks["buy"]
     today = now().astimezone(KST).date()
     until = min(end or today, today)
     # A recently bought holding still has a market price history before the purchase.
@@ -79,5 +117,5 @@ def annotations(db: Session, symbol, accounts, start, end, first_day, days):
         DailyBar.symbol == symbol, DailyBar.trade_date.between(since, until), DailyBar.close_krw > 0)
     for day, close in db.execute(daily):
         prices[day] = {"date": day, "close": close, "source": "daily"}
-    return {"buys": buys, "prices": [prices[d] for d in sorted(prices)],
+    return {"buys": buys, "sells": marks["sell"], "prices": [prices[d] for d in sorted(prices)],
             "sell_lines": exit_lines(db, symbol, aliases) if end is None or end >= today else []}

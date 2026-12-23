@@ -13,20 +13,26 @@ import { HoldingDialog } from './HoldingDialog'
 import './holding-prices.css'
 
 type Price = string | number
-type Buy = { id: string; date: string; at: string; account: string; qty: number; price: Price; amount: Price; granularity: string }
+type Fill = { id: string; date: string; at: string; account: string; qty: number; price: Price; amount: Price; granularity: string }
 type SellLine = { id: string; account: string; strategy: string; qty: number; price: Price; reason: string }
 export interface PriceHistory {
   prices?: { date: string; close: Price; source?: string }[]
-  buys?: Buy[]
+  buys?: Fill[]
+  sells?: Fill[]
   sell_lines?: SellLine[]
 }
+// How a buy and a sell are drawn: a triangle up and a triangle down, so that they differ without the color.
+const sides = {
+  buy: { name: '매수', mark: '▲', shape: 'M 0 -6 L 6 5 L -6 5 Z', fill: 'var(--up)' },
+  sell: { name: '매도', mark: '▼', shape: 'M 0 6 L 6 -5 L -6 -5 Z', fill: 'var(--down)' },
+} as const
 const amount = (n: Price) => won(Number(n))
 const tradeDay = (date: string) => date.replaceAll('-', '.')
 
 type Profit = { date: string; profit: number }
 const series = {
   close: ['주가', 'hp-close-key'], profit: ['평가손익', 'hp-profit-key'],
-  average: ['평균 매입가', 'hp-avg-key'], buys: ['매수 체결', 'hp-buy-key'],
+  average: ['평균 매입가', 'hp-avg-key'], buys: ['매수 체결', 'hp-buy-key'], sells: ['매도 체결', 'hp-sell-key'],
   exits: ['전략 매도선', 'hp-exit-key'], floors: ['보호 매도선', 'hp-floor-key'], targets: ['도달가', 'hp-target-key'],
 } as const
 export type ChartLayer = keyof typeof series
@@ -80,6 +86,7 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
   }, [picked])
   const prices = (history.prices ?? []).filter(p => p.date >= start && p.date <= end)
   const buys = (history.buys ?? []).filter(b => b.date >= start && b.date <= end)
+  const sells = (history.sells ?? []).filter(s => s.date >= start && s.date <= end)
   const previousBuy = !buys.length && history.buys?.filter(b => b.date < start).at(-1)
   const [allLevels, setAllLevels] = useState(false)
   const lines = (history.sell_lines ?? []).filter(line => !guards.some(g => g.plan_id === line.id))
@@ -112,19 +119,26 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
     }
     return marks
   })
-  const active = !hidden.includes('buys') ? buys.find(b => b.id === picked) : undefined
+  const fills = [
+    ...(hidden.includes('buys') ? [] : buys.map(fill => ({ ...fill, side: 'buy' as const }))),
+    ...(hidden.includes('sells') ? [] : sells.map(fill => ({ ...fill, side: 'sell' as const }))),
+  ].sort((a, b) => a.at.localeCompare(b.at))
+  // A day with both sides sets them apart, or one would cover the other at a close price.
+  const apart = (fill: { date: string; side: 'buy' | 'sell' }) =>
+    fills.some(other => other.date === fill.date && other.side !== fill.side) ? (fill.side === 'buy' ? -6 : 6) : 0
+  const active = fills.find(fill => fill.id === picked)
   const available: Record<ChartLayer, boolean> = {
-    close: !!prices.length, profit: !!profits.length, average: average > 0, buys: !!buys.length, exits: !!lines.length,
+    close: !!prices.length, profit: !!profits.length, average: average > 0, buys: !!buys.length, sells: !!sells.length, exits: !!lines.length,
     floors: guardLines.some(l => l.kind !== 'target'), targets: guardLines.some(l => l.kind === 'target'),
   }
   const shown = (layer: ChartLayer) => available[layer] && !hidden.includes(layer)
   const visibleGuards = guardLines.filter(l => shown(l.kind === 'target' ? 'targets' : 'floors'))
-  const dates = [...new Set([...prices.map(p => p.date), ...buys.map(b => b.date), ...profits.map(p => p.date)])].sort()
+  const dates = [...new Set([...prices.map(p => p.date), ...buys.map(b => b.date), ...sells.map(s => s.date), ...profits.map(p => p.date)])].sort()
   const profitByDate = new Map(profits.map(p => [p.date, p.profit]))
   const slots = new Map(dates.map((d, i) => [d, i]))
   const values = [
     ...(shown('close') ? prices.map(p => Number(p.close)) : []),
-    ...(shown('buys') ? buys.map(b => Number(b.price)) : []),
+    ...fills.map(fill => Number(fill.price)),
     ...(shown('exits') ? lines.map(l => Number(l.price)) : []),
     ...visibleGuards.map(l => l.price),
   ]
@@ -156,11 +170,11 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
   const selectedDay = active?.date ?? (slots.has(hoverDay) ? hoverDay : dates.at(-1))
   const quote = prices.find(p => p.date === selectedDay)
   const dailyProfit = profitByDate.get(selectedDay ?? '')
-  function showBuy(id: string, marker: SVGGElement) {
+  function showFill(id: string, marker: SVGGElement) {
     markerRef.current = marker
     setPicked(id)
   }
-  function closeBuy() {
+  function closeFill() {
     setPicked('')
     markerRef.current?.focus()
   }
@@ -231,14 +245,14 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
           <LinePath data={dates} defined={date => profitByDate.has(date)} x={x} y={date => profitScale(profitByDate.get(date)!)} />
           {profits.filter(p => profits.length === 1 || p.date === selectedDay).map(p => <circle key={p.date} cx={x(p.date)} cy={profitScale(p.profit)} r={p.date === selectedDay ? 4 : 2.5} />)}
         </g>}
-        {shown('buys') && buys.map(b => <g key={b.id} tabIndex={0} aria-label={tradeDay(b.date) + ' 매수 ' + amount(b.price) + ' / ' + b.qty + '주 / ' + amount(b.amount)} role="button" aria-pressed={active?.id === b.id} onClick={event => showBuy(b.id, event.currentTarget)} onKeyDown={event => {
+        {fills.map(f => <g key={f.id} tabIndex={0} aria-label={tradeDay(f.date) + ' ' + sides[f.side].name + ' ' + amount(f.price) + ' / ' + f.qty + '주 / ' + amount(f.amount)} role="button" aria-pressed={active?.id === f.id} onClick={event => showFill(f.id, event.currentTarget)} onKeyDown={event => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
-            showBuy(b.id, event.currentTarget)
+            showFill(f.id, event.currentTarget)
           }
-        }} className="hp-marker">
-          <circle cx={x(b.date)} cy={y(b.price)} r={22} fill="transparent" />
-          <path d="M 0 -6 L 6 5 L -6 5 Z" transform={`translate(${x(b.date)} ${y(b.price)})`} fill="var(--up)" stroke="white" strokeWidth={1} />
+        }} className="hp-marker" transform={`translate(${x(f.date) + apart(f)} ${y(f.price)})`}>
+          <rect x={apart(f) > 0 ? -6 : -22} y={-22} width={apart(f) ? 28 : 44} height={44} fill="transparent" />
+          <path d={sides[f.side].shape} fill={sides[f.side].fill} stroke="white" strokeWidth={1} />
         </g>)}
         {dates.length > 0 && <text x={left} y={180}>{tradeDay(dates[0])}</text>}
         {dates.length > 1 && <text x={right} y={180} textAnchor="end">{tradeDay(dates[dates.length - 1])}</text>}
@@ -251,16 +265,16 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
       {shown('profit') && <span>평가손익 <b className={dailyProfit === undefined ? '' : profitClass(dailyProfit)}>{dailyProfit === undefined ? '기록 없음' : signedWon(dailyProfit)}</b></span>}
     </div>}
     {previousBuy && <p className="muted">조회 기간 전 마지막 매수는 {tradeDay(previousBuy.date)}, {amount(previousBuy.amount)}입니다.</p>}
-    {active && <div ref={fillRef} tabIndex={-1} className="hp-fill" role="region" aria-label="선택한 매수 체결">
-      <div>{buys.length > 1 && <label>매수 체결 선택
+    {active && <div ref={fillRef} tabIndex={-1} className="hp-fill" role="region" aria-label={'선택한 ' + sides[active.side].name + ' 체결'}>
+      <div>{fills.length > 1 && <label>체결 선택
         <select value={active.id} onChange={event => setPicked(event.target.value)}>
-          {buys.map(b => <option key={b.id} value={b.id}>{stamp(b.at)} / {b.account} / {amount(b.price)} / {b.qty}주</option>)}
+          {fills.map(f => <option key={f.id} value={f.id}>{sides[f.side].name} / {stamp(f.at)} / {f.account} / {amount(f.price)} / {f.qty}주</option>)}
         </select>
-      </label>}<strong className="buy">▲ 매수</strong>　{stamp(active.at)}　{active.account}
+      </label>}<strong className={active.side}>{sides[active.side].mark} {sides[active.side].name}</strong>　{stamp(active.at)}　{active.account}
         <p>{active.granularity === 'order_total' ? '주문 평균 체결가' : '체결가'} {amount(active.price)} × {active.qty.toLocaleString('ko-KR')}주
-          <strong>매수금액 {amount(active.amount)}</strong></p>
+          <strong>{sides[active.side].name}금액 {amount(active.amount)}</strong></p>
       </div>
-      <button type="button" onClick={closeBuy}>닫기</button>
+      <button type="button" onClick={closeFill}>닫기</button>
     </div>}
     {shown('exits') && lines.map(l => <p className="hp-strategy" key={l.id}><i className="hp-exit-key" />{l.strategy} / {l.account} / {l.qty.toLocaleString('ko-KR')}주<br />
       <strong>현재 {l.reason === 'trail' ? '추적 매도선' : '손절선'} {amount(l.price)}</strong></p>)}

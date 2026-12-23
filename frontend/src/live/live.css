@@ -730,6 +730,11 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 /* The journal's chart: a neutral price line, and the investor's buys and sells as the only color. */
 .trade-chart { margin: 16px 0 0; }
 .trade-plot { position: relative; min-height: 240px; }
+.trade-plot.whole { min-height: 200px; }
+.trade-plot .day { fill: var(--surface-selected); }
+.trade-part + .trade-part { margin-top: 24px; }
+.trade-part h3 { margin: 16px 0 0; font-size: 14px; font-weight: 700; }
+.trade-part h3 + .trade-chart { margin-top: 6px; }
 .trade-plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .trade-plot .grid { stroke: var(--border); stroke-width: 1; }
 .trade-plot .tick { fill: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
@@ -745,6 +750,7 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .trade-chart figcaption span::before { content: ""; width: 8px; height: 8px; background: currentColor; }
 .trade-chart figcaption .price-key::before { width: 16px; height: 2px; }
 .trade-chart figcaption .buy::before { border-radius: 50%; }
+.trade-chart figcaption .day-key::before { width: 12px; height: 12px; background: var(--surface-selected); box-shadow: inset 0 0 0 1px var(--border-strong); }
 .trade-chart figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-bottom: 4px; color: var(--secondary); font-size: 12px; }
 /* The journal's date: a crisp interactive selector box with the native date input layered over it. */
 .journal-date-nav { display: inline-flex; align-items: center; gap: 6px; }
@@ -771,6 +777,7 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
   .journal-review-grid.two-col { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 .trade-list { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.trade-list .other-day { color: var(--secondary); }
 
 /* The weekly report: six cards read downward. Each opens with its conclusion, then numbers and one chart. */
 .weekly-report { display: grid; gap: 12px; max-width: 560px; }

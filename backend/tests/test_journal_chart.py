@@ -1,10 +1,10 @@
 """The journal's chart: a day's minute bars of one stock with the investor's own fills on them."""
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.db import session_factory
 from app.market import bars, feed
-from app.models import Account, Fill
+from app.models import Account, DailyBar, Fill, MarketDailyBar
 from tests.test_accounts import KIWOOM
 from tests.test_backtest import breakout_day
 
@@ -46,3 +46,40 @@ def test_chart_reads_the_broker_when_no_bars_are_stored_and_lays_the_fills_on_th
     fake.kiwoom_bars = {}
     none = signed_in.get("/api/journal/days/2026-11-30/chart", params={"symbol": "035420"}).json()
     assert (none["source"], none["bars"], len(none["fills"])) == (None, [], 2)
+
+
+def test_the_chart_of_either_day_holds_the_whole_trade_and_not_the_next_one(signed_in, fake, monkeypatch):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    with session_factory()() as db:
+        def add(day, side, qty, price, **extra):
+            db.add(Fill(**{"account_id": account, "fill_key": f"{day}-{side}-{qty}-{extra.get('granularity')}", "symbol": "035420", "name": "NAVER", "side": side, "qty": qty,
+                           "executed_at": datetime.fromisoformat(f"2026-11-{day}T10:00:00").replace(tzinfo=KST), "price_krw": Decimal(price),
+                           "amount_krw": Decimal(price) * qty, "source": "broker", "granularity": "single", **extra}))
+        add("02", "buy", 1, 90), add("02", "sell", 1, 95)      # done in a day
+        add("10", "buy", 2, 100), add("12", "buy", 1, 110)     # bought twice, sold twice
+        add("17", "sell", 1, 120), add("20", "sell", 2, 130)
+        add("25", "buy", 5, 140)                                # still held
+        db.add(DailyBar(symbol="035420", trade_date=date(2026, 11, 11), open_krw=1, high_krw=1, low_krw=1, close_krw=105, volume=1, turnover_krw=1))
+        for day, close in ((11, 999), (13, 108)):  # its own daily bar comes first, the other table fills the rest
+            db.add(MarketDailyBar(symbol="035420", trade_date=date(2026, 11, day), open_krw=1, high_krw=1, low_krw=1, close_krw=close, volume=1, turnover_krw=1, adjusted=True))
+        db.commit()
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [breakout_day(start)])
+    read = lambda day: signed_in.get(f"/api/journal/days/2026-11-{day}/chart", params={"symbol": "035420"}).json()
+    assert read("02")["trade"] is None
+    for day in ("10", "12", "17", "20"):
+        trade = read(day)["trade"]
+        assert [(f["date"][-2:], f["side"], f["qty"]) for f in trade["fills"]] == [("10", "buy", 2), ("12", "buy", 1), ("17", "sell", 1), ("20", "sell", 2)]
+        assert (trade["open"], trade["unbought"]) == (False, False)
+        assert trade["closes"] == [{"date": "2026-11-11", "close": 105}, {"date": "2026-11-13", "close": 108}]
+    held = read("25")["trade"]
+    assert len(held["fills"]) == 1 and held["open"]
+
+
+def test_a_sale_without_its_buy_says_so(signed_in, fake, monkeypatch):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    with session_factory()() as db:
+        fill(db, account, "10:00", "sell", 3, 100)
+        db.commit()
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [breakout_day(start)])
+    trade = signed_in.get("/api/journal/days/2026-11-30/chart", params={"symbol": "035420"}).json()["trade"]
+    assert trade["unbought"] and not trade["open"] and len(trade["fills"]) == 1

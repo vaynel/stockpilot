@@ -160,6 +160,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       return json(200, { symbol: '005930', name: '삼성전자', market: 'KOSPI', first_date: '2026-11-02', last_date: '2026-11-04',
         prices: [{ date: '2026-11-02', close: 80000, source: 'daily' }, { date: '2026-11-03', close: 82000, source: 'daily' }],
         buys: [{ id: '1', at: '2026-11-03T01:00:00Z', date: '2026-11-03', account: '예시 계좌', qty: 2, price: 81000, amount: 162000, granularity: 'single' }],
+        sells: [{ id: '2', at: '2026-11-03T05:00:00Z', date: '2026-11-03', account: '예시 계좌', qty: 1, price: 81900, amount: 81900, granularity: 'single' }],
         sell_lines: new URL(request.url()).searchParams.has('end') ? [] : [{ id: '1', account: '예시 계좌', strategy: '테스트 전략', qty: 2, price: 79000, reason: 'stop' }],
         days: [['2026-11-02', 0], ['2026-11-03', 48000], ['2026-11-04', 72000]].map(([date, pnl]) => ({ date, position_qty: 24, value_krw: 2028000, valuation_pnl_krw: pnl, close_price_krw: 84500 })) })
     const stocks = [{ symbol: '000660', name: 'SK하이닉스', market: 'KOSPI' }, { symbol: '005930', name: '삼성전자', market: 'KOSPI' }]
@@ -1227,6 +1228,32 @@ test('the journal keeps unsaved input, tells a failed save apart, and the calend
   await expect(journal.getByLabel('오늘의 매매를 돌아보며')).toHaveValue('')
 })
 
+test('a day that only sold shows the buy of days before on the chart of the whole trade', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
+  const fill = (date: string, time: string, side: string, price_krw: number) => ({ date, time, side, qty: 4, price_krw, account_alias: '키움 주계좌' })
+  const closes = ['10-26', '10-27', '10-28', '10-29', '10-30', '11-02', '11-03', '11-04'].map((day, i) => ({ date: '2026-' + day, close: 78000 + i * 700 }))
+  await page.route('**/api/journal/days/2026-11-03/chart*', route => route.fulfill({ json: {
+    date: '2026-11-03', symbol: '005930', name: '삼성전자', source: 'stored',
+    bars: Array.from({ length: 60 }, (_, i) => ({ time: '09:' + String(i).padStart(2, '0'), open: 82000, high: 82100, low: 81900, close: 82000 + i, volume: 1 })),
+    fills: [fill('2026-11-03', '09:50', 'sell', 82500)],
+    trade: { fills: [fill('2026-10-29', '10:05', 'buy', 80100), fill('2026-11-03', '09:50', 'sell', 82500)], closes, open: false, unbought: false },
+  } }))
+  await page.goto('/#/journal/2026-11-03')
+  const card = page.getByRole('region', { name: /차트$/ })
+  const whole = card.getByRole('img', { name: /매매 전체/ })
+  await expect(whole).toHaveAccessibleName(/10\.29 10:05 매수 4주 80,100원, 11\.03 09:50 매도 4주 82,500원/)
+  await expect(whole.locator('.mark.buy')).toHaveCount(1)
+  await expect(whole.locator('.mark.sell')).toHaveCount(1)
+  await expect(card.getByRole('heading', { level: 3 })).toHaveText(['매매 전체', '11.03 하루'])
+  await expect(card.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['10.29 10:05 매수 4주, 80,100원', '11.03 09:50 매도 4주, 82,500원'])
+  // The keyboard starts on the journal's day and reaches the buy.
+  await whole.focus()
+  await expect(card.getByRole('status')).toContainText('09:50 매도 4주')
+  for (let i = 0; i < 3; i++) await whole.press('ArrowLeft')
+  await expect(card.getByRole('status')).toContainText('10:05 매수 4주 80,100원')
+  expect(await card.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+})
+
 test('the journal shows the date once, a stock opens its chart with the buys and sells on it, and notes per stock written earlier stay readable', async ({ page }) => {
   const state = { user: 'investor', signupOpen: false, accounts: [{}] as Record<string, unknown>[], journal: { status: 'saved', memo: '', next_action: '', stock_notes: { '005930': '고점에서 샀다' }, updated_at: '2026-11-03T08:00:00Z' } }
   await serve(page, state)
@@ -1430,6 +1457,13 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(selected).toContainText('예시 계좌')
   await selected.getByRole('button', { name: '닫기' }).click()
   await expect(marker).toBeFocused()
+  // The sale of the same day stands beside the buy and opens on its own.
+  await expect(prices.locator('.hd-legend')).toContainText('매도 체결')
+  await prices.getByRole('button', { name: /매도 81,900원/ }).click()
+  const sold = prices.getByRole('region', { name: '선택한 매도 체결' })
+  await expect(sold).toContainText('매도금액 81,900원')
+  await expect(sold.getByLabel('체결 선택').locator('option')).toHaveCount(2)
+  await sold.getByRole('button', { name: '닫기' }).click()
   const controls = prices.getByRole('button', { name: '기간 및 표시' })
   const settings = page.getByRole('dialog', { name: '기간 및 표시' })
   await controls.press('Enter')
@@ -1442,7 +1476,7 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await settings.getByRole('button', { name: '조회' }).click()
   await expect(prices).toContainText('현재 손절선 79,000원')
   await controls.click()
-  for (const item of ['주가', '매수 체결', '전략 매도선']) await settings.getByLabel(item, { exact: true }).uncheck()
+  for (const item of ['주가', '매수 체결', '매도 체결', '전략 매도선']) await settings.getByLabel(item, { exact: true }).uncheck()
   await settings.getByRole('button', { name: '조회' }).click()
   await expect(prices.locator('.hp-axis-titles span')).toHaveText(['평가손익 (원)'])
   await controls.click()

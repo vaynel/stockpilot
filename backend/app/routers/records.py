@@ -100,6 +100,22 @@ class ChartFill(BaseModel):
     account_alias: str
 
 
+class TradeFill(ChartFill):
+    date: date
+
+
+class TradeClose(BaseModel):
+    date: date
+    close: float
+
+
+class WholeTrade(BaseModel):
+    fills: list[TradeFill] = Field(description="그날 사거나 판 매매의 모든 체결. 다른 날의 매수와 매도도 들어 있다. 시간순이다.")
+    closes: list[TradeClose] = Field(description="첫 체결 14일 전부터 마지막 체결 7일 뒤까지의 일별 종가. 저장된 일봉이 없으면 비어 있다.")
+    open: bool = Field(description="아직 다 팔지 않은 매매가 있는지")
+    unbought: bool = Field(description="산 기록보다 많이 판 매매가 있는지. 계좌를 연결하기 전에 산 주식이 그렇다.")
+
+
 class DayChart(BaseModel):
     date: date
     symbol: str
@@ -107,6 +123,7 @@ class DayChart(BaseModel):
     source: str | None = Field(description="분봉을 읽은 곳. `stored`는 저장된 분봉, `broker`는 증권사에서 지금 읽은 것, `null`은 분봉이 없는 것이다.")
     bars: list[ChartBar]
     fills: list[ChartFill] = Field(description="그날 이 종목의 체결. 시간순이다.")
+    trade: WholeTrade | None = Field(description="그날 사거나 판 매매의 전체. 산 것부터 다 판 것까지 그날 안에 끝났으면 `null`이다.")
 
 
 @router.get("/journal/days/{day}/chart", response_model=DayChart)
@@ -115,7 +132,9 @@ def journal_chart(day: date, symbol: str = Query(min_length=1, max_length=12), u
     accounts = user_accounts(db, user, [])
     alias = {a.account_id: a.account_alias for a in accounts}
     window = (day_start(day), day_start(day + timedelta(days=1)))
-    fills = db.scalars(select(Fill).where(Fill.account_id.in_(list(alias) or [0]), Fill.symbol == symbol, Fill.executed_at >= window[0], Fill.executed_at < window[1]).order_by(Fill.executed_at, Fill.fill_id)).all()
+    every = holding_prices.fills_of(db, symbol, list(alias) or [0])
+    fills = [f for f in every if window[0] <= f.executed_at < window[1]]
+    whole, still_held, unbought = holding_prices.trades_of(every, day)
     stock = db.get(Stock, symbol)
     name = stock.name if stock else next((f.name for f in fills if f.name), symbol)
     rows, source = [], None
@@ -141,8 +160,18 @@ def journal_chart(day: date, symbol: str = Query(min_length=1, max_length=12), u
                 feed.store({symbol: read})
             except Exception:  # noqa: BLE001  the chart is shown either way; the next visit asks the broker again
                 pass
-    return {"date": day, "symbol": symbol, "name": name, "source": source, "bars": rows,
-            "fills": [{"time": f.executed_at.astimezone(KST).strftime("%H:%M"), "side": f.side, "qty": f.qty, "price_krw": f.price_krw, "account_alias": alias.get(f.account_id, "")} for f in fills]}
+
+    def mark(f: Fill) -> dict:
+        at = f.executed_at.astimezone(KST)
+        return {"date": at.date(), "time": at.strftime("%H:%M"), "side": f.side, "qty": f.qty, "price_krw": f.price_krw, "account_alias": alias.get(f.account_id, "")}
+
+    trade = None
+    if whole and (len(whole) > len(fills) or still_held or unbought):
+        # Some days on each side, so that a stock held for one night still shows where its price came from and went.
+        first, last = mark(whole[0])["date"] - timedelta(days=14), mark(whole[-1])["date"] + timedelta(days=7)
+        trade = {"fills": [mark(f) for f in whole], "open": still_held, "unbought": unbought,
+                 "closes": [{"date": d, "close": close} for d, close in holding_prices.closes(db, symbol, first, last)]}
+    return {"date": day, "symbol": symbol, "name": name, "source": source, "bars": rows, "fills": [mark(f) for f in fills], "trade": trade}
 
 
 @router.put("/journal/days/{day}")

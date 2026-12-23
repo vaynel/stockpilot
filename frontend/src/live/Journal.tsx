@@ -10,6 +10,8 @@ import { Icon } from './icons'
 import { NoteCard } from './Notes'
 import { TradeChart } from './TradeChart'
 import type { ChartBar, ChartFill } from './TradeChart'
+import { WholeTradeChart, dayOf } from './WholeTradeChart'
+import type { WholeTrade } from './WholeTradeChart'
 
 interface Entry {
   memo: string
@@ -82,6 +84,8 @@ interface DayChart {
   source: string | null
   bars: ChartBar[]
   fills: ChartFill[]
+  // The trades of the day from their first buy to their last sell, when that reaches past the day.
+  trade: WholeTrade | null
 }
 
 // One day: its trades on their charts, one review of the whole day, and what to do differently next time.
@@ -206,6 +210,7 @@ export function Journal({ date }: { date: string }) {
   }
   // Notes per stock written before the journal became one entry a day. They are kept and shown, not edited.
   const names = new Map((day?.fills ?? []).map((f) => [f.symbol, f.name]))
+  const listed: (ChartFill & { date?: string })[] = chart?.trade?.fills ?? chart?.fills ?? []
   const oldNotes = Object.entries(day?.stock_notes ?? {}).filter(([, text]) => text.trim())
   const profit = day?.realized_pnl_krw == null ? null : Math.round(day.realized_pnl_krw)
   return (
@@ -293,12 +298,25 @@ export function Journal({ date }: { date: string }) {
                 </p>
               )}
               {!chart && !chartError && <p className="muted">차트를 불러오는 중입니다.</p>}
-              {chart && (chart.bars.length ? <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>)}
-              {chart && chart.fills.length > 0 && (
+              {chart?.trade && (
+                <div className="trade-part">
+                  <h3>매매 전체</h3>
+                  <WholeTradeChart key={date + symbol} name={chart.name} date={date} trade={chart.trade} />
+                </div>
+              )}
+              {chart && (
+                <div className="trade-part">
+                  {chart.trade && <h3>{dayOf(date)} 하루</h3>}
+                  {chart.bars.length ? <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>}
+                </div>
+              )}
+              {chart?.trade?.open && <p className="muted">{chart.trade.fills.some((f) => f.side === 'sell') ? '일부는 아직 보유 중입니다.' : '아직 보유 중이라 매도가 없습니다.'}</p>}
+              {chart?.trade?.unbought && <p className="muted">산 기록이 없는 매도가 있습니다. 계좌를 연결하기 전에 산 주식일 수 있습니다.</p>}
+              {chart && listed.length > 0 && (
                 <ul className="trade-list" aria-label={chart.name + ' 체결 요약'}>
-                  {chart.fills.map((f, i) => (
-                    <li key={i}>
-                      {f.time} <span className={f.side}>{f.side === 'buy' ? '매수' : '매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
+                  {listed.map((f, i) => (
+                    <li key={i} className={f.date && f.date !== date ? 'other-day' : undefined}>
+                      {f.date && dayOf(f.date) + ' '}{f.time} <span className={f.side}>{f.side === 'buy' ? '매수' : '매도'}</span> {f.qty}주, {Math.round(Number(f.price_krw)).toLocaleString('ko-KR')}원
                     </li>
                   ))}
                 </ul>

@@ -165,6 +165,7 @@ def test_holding_chart_prices_fills_and_current_exit(signed_in):
     result = signed_in.get(path, params={"account_ids": [str(first)]}).json()
     buys = [f for f in result["buys"] if f["date"] == when.date().isoformat()]
     assert len(buys) == 1 and Decimal(buys[0]["amount"]) == 160000
+    assert result["sells"] and all(set(f) == set(buys[0]) for f in result["sells"])
     assert any(p["source"] == "daily" and Decimal(p["close"]) == 81500 for p in result["prices"])
     assert len(result["sell_lines"]) == 1 and result["sell_lines"][0]["price"] == 81480
     assert not signed_in.get(path, params={"account_ids": [str(other)]}).json()["sell_lines"]
