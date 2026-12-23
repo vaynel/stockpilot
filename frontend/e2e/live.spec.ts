@@ -2544,6 +2544,8 @@ test('a session that runs out says so on the login and returns to the screen, an
   // What a number means opens from the question mark, inside the screen, and closes with Escape.
   const note = main.getByRole('note', { name: '가격과 추이 설명' })
   await expect(note).toBeHidden()
+  const mark = (await main.getByRole('button', { name: '가격과 추이 설명' }).boundingBox())!
+  expect([mark.width, mark.height]).toEqual([24, 24])
   await main.getByRole('button', { name: '가격과 추이 설명' }).click()
   const box = (await note.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(8)
