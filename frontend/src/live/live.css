@@ -250,7 +250,6 @@ main[data-screen="strategies"] > .help { margin-top: 16px !important; }
 }
 .backtest-form .with-action .icon-button { width: 40px; height: 40px; flex: none; }
 .backtest-form .with-action select { width: 100%; min-width: 0; text-overflow: ellipsis; }
-.watch-note { margin-top: 12px !important; }
 main[data-screen="login"] .notice { margin: 0 0 16px; }
 @media (max-width: 620px) { .backtest-form .with-action .icon-button { width: 44px; height: 44px; } }
 /* Strategy cards: the version is a small note under the name, and the two returns sit side by side. */
@@ -732,10 +731,12 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 .trade-plot { position: relative; min-height: 240px; }
 .trade-plot.whole { min-height: 200px; }
 .trade-plot .day { fill: var(--surface-selected); }
-.trade-part + .trade-part { margin-top: 24px; }
-.trade-part h3 { margin: 16px 0 0; font-size: 14px; font-weight: 700; }
-.trade-part h3 + .trade-chart { margin-top: 6px; }
-.trade-result { margin: 4px 0 6px; color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* What the trade earned leads the card. The prices and the chart explain it. */
+.trade-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; color: var(--secondary); font-size: 13px; }
+.trade-money > :first-child { flex-basis: 100%; }
+.trade-money strong { font-size: 26px; line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; }
+.trade-money strong small { font-size: 15px; font-weight: 600; color: inherit; }
+.trade-result { margin: 4px 0 12px; color: var(--secondary); font-size: 13px; font-variant-numeric: tabular-nums; }
 .trade-plot svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
 .trade-plot .grid { stroke: var(--border); stroke-width: 1; }
 .trade-plot .tick { fill: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }

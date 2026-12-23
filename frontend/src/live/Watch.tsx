@@ -11,6 +11,7 @@ import type { ReportRow } from './Reports'
 import { WatchChange, WatchSparkline, type WatchTrendData } from './WatchTrend'
 import { WatchStock } from './WatchStock'
 import { StockState } from './StockState'
+import { HelpTip } from './HelpTip'
 
 interface Item {
   symbol: string
@@ -187,7 +188,17 @@ export function Watch({ params }: { params: URLSearchParams }) {
       {groups && (
         <section className="card watch-panel" aria-labelledby="watch-list-title">
           <div className="section-head watch-head">
-            <h2 id="watch-list-title">관심종목 조회</h2>
+            <div className="tip-head">
+              <h2 id="watch-list-title">관심종목 조회</h2>
+              {!!items.length && (
+                <HelpTip about="가격과 추이">
+                  <p>추이는 최근 최대 20거래일의 가격입니다. 오늘은 전 거래일 종가 대비, 1주는 마지막 시세와 7일 전 종가를 비교합니다. 휴장일에는 직전 거래일 종가를 씁니다.</p>
+                  {items.some((item) => item.price_at) && (
+                    <p>보유하지 않은 종목의 현재가는 마지막으로 수집한 1분봉의 종가입니다. 가장 최근 분봉은 {stamp(items.map((item) => item.price_at ?? '').sort().at(-1)!)}입니다.</p>
+                  )}
+                </HelpTip>
+              )}
+            </div>
             {groups.length > 0 && (
               <div className="watch-toolbar-actions">
                 <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? '완료' : '편집'}</button>
@@ -315,10 +326,6 @@ export function Watch({ params }: { params: URLSearchParams }) {
                 </button>
               )}
             </div>
-          )}
-          {!!items.length && <p className="help watch-note">추이는 최근 최대 20거래일의 가격입니다. 오늘은 전 거래일 종가 대비, 1주는 마지막 시세와 7일 전 종가를 비교합니다. 휴장일에는 직전 거래일 종가를 씁니다.</p>}
-          {items.some((item) => item.price_at) && (
-            <p className="help watch-note">보유하지 않은 종목의 현재가는 마지막으로 수집한 1분봉의 종가입니다. 가장 최근 분봉은 {stamp(items.map((item) => item.price_at ?? '').sort().at(-1)!)}입니다.</p>
           )}
         </section>
       )}

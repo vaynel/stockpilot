@@ -169,7 +169,7 @@ def test_sending_and_a_confirmed_cancel_are_each_told_once(desk, fake, hooks, si
     executor.settle(db, account)
     executor.settle(db, account)
     notify.deliver(db)
-    assert [text for _, text in hooks["sent"][3:]] == [f"[한투 계좌] 삼성전자 진입 매수 주문 취소 확정: 취소 6주, 체결 4주, 주문번호 {intent.broker_order_no}"]
+    assert [text for _, text in hooks["sent"][3:]] == ["[한투 계좌] 삼성전자 진입 매수 주문 취소 확정: 취소 6주, 체결 4주"]
     kinds = [n.kind for n in db.scalars(select(Notification).order_by(Notification.notification_id))]
     assert kinds == ["order_sent", "order_accepted", "filled", "order_cancelled"]
 

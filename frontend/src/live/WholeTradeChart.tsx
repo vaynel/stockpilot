@@ -3,7 +3,6 @@ import type { KeyboardEvent, PointerEvent } from 'react'
 import { scaleLinear } from '@visx/scale'
 import { Bar, Circle, Line, LinePath } from '@visx/shape'
 import { won } from '../orders'
-import { profitClass } from '../portfolioData'
 import type { ChartFill } from './TradeChart'
 import { useChartWidth } from './useChartWidth'
 
@@ -21,7 +20,7 @@ const sideName = { buy: '매수', sell: '매도' } as const
 const priced = (value: number) => won(Math.round(value))
 export const dayOf = (date: string) => date.slice(5).replace('-', '.')
 
-// How long a finished trade took and how far the sale price was from the buy price. Fees and taxes are not in it.
+// How long a finished trade took, and the average prices it was bought and sold at.
 export function TradeResult({ trade }: { trade: WholeTrade }) {
   if (trade.open || trade.unbought) return null
   const average = (side: 'buy' | 'sell') => {
@@ -31,8 +30,7 @@ export function TradeResult({ trade }: { trade: WholeTrade }) {
   const [bought, sold] = [average('buy'), average('sell')]
   if (!(bought > 0 && sold > 0)) return null
   const days = Math.round((Date.parse(trade.fills[trade.fills.length - 1].date) - Date.parse(trade.fills[0].date)) / 86_400_000) + 1
-  const rate = (sold / bought - 1) * 100
-  return <p className="trade-result">{days}일 보유, 평균 {priced(bought)}에 사서 {priced(sold)}에 매도 <b className={profitClass(rate)}>{(rate > 0 ? '+' : '') + rate.toFixed(2)}%</b></p>
+  return <p className="trade-result">{days}일 보유, 평균 {priced(bought)}에 사서 {priced(sold)}에 매도</p>
 }
 
 // A trade from its first buy to its last sell over the daily closes. The day the journal is about is shaded.

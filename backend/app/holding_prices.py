@@ -1,13 +1,15 @@
 """Read prices, confirmed buys and sells, whole trades, and current strategy exits for one stock."""
 from datetime import date, timedelta
+from decimal import Decimal
 from inspect import Parameter, signature
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import sync
 from .auth import now
 from .brokers.base import KST
-from .models import DailyBar, Fill, MarketDailyBar, Strategy, StrategyVersion, TradePlan
+from .models import DailyBar, Fill, MarketDailyBar, RealizedMatch, Strategy, StrategyVersion, TradePlan
 from .strategy import common
 
 
@@ -49,16 +51,81 @@ def trades_of(fills: list[Fill], day: date) -> tuple[list[Fill], bool, bool]:
     return found, any(is_open for _, is_open, _ in mine), any(short for _, _, short in mine)
 
 
+def realized_of(db: Session, symbol: str, chosen: list, every: list) -> tuple[Decimal, Decimal, bool, int] | None:
+    """What the sales of some trades earned, what those shares had cost, whether fees and taxes are taken off, and how
+    many sold shares are left out because no record says what they earned.
+
+    The broker reports profit per day, not per trade. A day whose sales belong to a trade outside `chosen` can not be split,
+    and a sale of today may not be reported yet. A finished trade is then counted from its own fills, before costs."""
+    def sales(trades):
+        return [f for rows, _, _ in trades for f in rows if f.side == "sell"]
+
+    ours = sales(chosen)
+    if not ours:
+        return Decimal(0), Decimal(0), True, 0
+    mine = {f.fill_id for f in ours}
+    orders = {f.order_id for f in ours if f.order_id is not None}
+    days = {(f.account_id, day_of(f)) for f in ours}
+    shared = days & {(f.account_id, day_of(f)) for f in sales(every) if f.fill_id not in mine}
+    matches = db.scalars(select(RealizedMatch).where(RealizedMatch.symbol == symbol, RealizedMatch.account_id.in_({f.account_id for f in ours}))).all()
+    split = True
+    picked = []
+    for m in matches:
+        key = (m.account_id, m.exit_at.astimezone(KST).date())
+        if m.exit_order_id is not None:
+            if m.exit_order_id in orders:
+                picked.append(m)
+        elif key in days:
+            split = split and key not in shared
+            picked.append(m)
+    left_out = sum(f.qty for f in ours) - sum(m.qty for m in picked)
+    if split and (left_out == 0 or (left_out > 0 and picked and any(is_open or short for _, is_open, short in chosen))):
+        return sum((m.net_pnl_krw for m in picked), Decimal(0)), sum((m.entry_price_krw * m.qty for m in picked), Decimal(0)), True, left_out
+    if any(is_open or short for _, is_open, short in chosen):
+        return None
+    bought = sum((f.amount_krw for rows, _, _ in chosen for f in rows if f.side == "buy"), Decimal(0))
+    return sum((f.amount_krw for f in ours), Decimal(0)) - bought, bought, False, 0
+
+
+def profit_of(db: Session, symbol: str, chosen: list, every: list, holders) -> dict:
+    """What trades earned in won: the sales so far and the shares still held by the accounts of `holders`.
+
+    A part that is not known is null, and then so is the total."""
+    whole = realized_of(db, symbol, chosen, every)
+    each = [whole] if whole and not whole[3] else [realized_of(db, symbol, [trade], every) for trade in chosen]
+    parts = [p for p in each if p]
+    known = bool(parts) or not chosen
+    realized, cost = (sum((p[i] for p in parts), Decimal(0)) for i in (0, 1)) if known else (None, None)
+    left_out = sum(p[3] for p in parts)
+    if len(each) == len(chosen):
+        left_out += sum(f.qty for (rows, _, _), p in zip(chosen, each) if not p for f in rows if f.side == "sell")
+    held = [p for account in holders if account.credential and (balance := sync.latest_snapshot(db, account.account_id))
+            for p in balance.positions if p.symbol == symbol and p.position_qty]
+    valuation = sum((p.valuation_pnl_krw for p in held), Decimal(0)) if held else None
+    missing = not known or (valuation is None and any(is_open for _, is_open, _ in chosen))
+    total = None if missing else realized + (valuation or 0)
+    paid = None if missing else cost + sum((p.value_krw - p.valuation_pnl_krw for p in held), Decimal(0))
+    sold = any(f.side == "sell" for rows, _, _ in chosen for f in rows)
+    return {"total_krw": total, "return_pct": round(float(total / paid) * 100, 2) if paid else None, "realized_krw": realized if sold else None,
+            "valuation_krw": valuation, "after_costs": known and all(p[2] for p in parts), "left_out_qty": left_out}
+
+
+def held_trades(fills: list[Fill]) -> list:
+    """The trades held now, or else the last one that was sold."""
+    trades = [trade for trade in split_trades(fills) if not trade[2]]
+    now_held = [trade for trade in trades if trade[1]]
+    return now_held or sorted(trades, key=lambda trade: trade[0][-1].executed_at)[-1:]
+
+
 def held_period(fills: list[Fill]) -> dict | None:
     """From when to when the stock was held: the trades held now, or else the last one.
 
     `first_price` is the first buy, and `last_price` the last sale. `until` and `last_price` are null while it is held."""
-    trades = [(rows, is_open) for rows, is_open, short in split_trades(fills) if not short]
-    now_held = [rows for rows, is_open in trades if is_open]
-    last = max((rows for rows, _ in trades), key=lambda rows: rows[-1].executed_at, default=None)
-    rows = sorted((f for trade in now_held for f in trade), key=lambda f: f.executed_at) or last
-    if not rows:
+    trades = held_trades(fills)
+    if not trades:
         return None
+    now_held = trades[0][1]
+    rows = sorted((f for trade, _, _ in trades for f in trade), key=lambda f: f.executed_at)
     return {"since": day_of(rows[0]), "until": None if now_held else day_of(rows[-1]),
             "first_price": rows[0].price_krw, "last_price": None if now_held else rows[-1].price_krw}
 
@@ -133,11 +200,16 @@ def annotations(db: Session, symbol, accounts, start, end, first_day, days):
     prices = {d: {"date": d, "close": price, "source": "balance"} for d, _, _, _, price, _ in days if price and price > 0}
     for day, close in closes(db, symbol, since, until):
         prices[day] = {"date": day, "close": close, "source": "daily"}
-    held = held_period(every)
+    held, trades = held_period(every), split_trades(every)
     if held:
         # The highest and lowest close of the holding, whatever period the chart shows.
         range_ = [{"date": d, "close": c} for d, c in closes(db, symbol, held["since"], held["until"] or today)]
         held["high"] = max(range_, key=lambda p: p["close"], default=None)
         held["low"] = min(range_, key=lambda p: p["close"], default=None)
-    return {"held": held, "buys": buys, "sells": marks["sell"], "prices": [prices[d] for d in sorted(prices)],
+        mine = held_trades(every)
+        openers = {rows[0].account_id for rows, is_open, _ in mine if is_open}
+        held["profit"] = profit_of(db, symbol, mine, trades, [a for a in accounts if a.account_id in openers])
+    # Every trade of the stock added up, with the shares held now.
+    whole = {**profit_of(db, symbol, trades, trades, accounts), "trades": sum(not is_open for _, is_open, _ in trades)}
+    return {"held": held, "profit": whole, "buys": buys, "sells": marks["sell"], "prices": [prices[d] for d in sorted(prices)],
             "sell_lines": exit_lines(db, symbol, aliases) if end is None or end >= today else []}

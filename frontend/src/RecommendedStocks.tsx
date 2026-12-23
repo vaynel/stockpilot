@@ -1,3 +1,4 @@
+import { HelpTip } from './live/HelpTip'
 import './recommended-stocks.css'
 
 export interface RecommendationSnapshot {
@@ -15,7 +16,10 @@ export function RecommendedStocks({ snapshot }: { snapshot?: RecommendationSnaps
   return (
     <section className="card recommended-stocks" aria-labelledby="recommend-title">
       <div className="section-head">
-        <h2 id="recommend-title">돈이 몰린 종목</h2>
+        <div className="tip-head">
+          <h2 id="recommend-title">돈이 몰린 종목</h2>
+          <HelpTip about="돈이 몰린 종목">주도 테마마다, 종목의 거래대금이 그 종목 평소의 2배를 넘은 종목 가운데 가장 큰 종목입니다.</HelpTip>
+        </div>
         {snapshot?.date && <small>{snapshot.date.slice(5).replace('-', '.')} {time ? time + ' 기준' : '09:30 회차'}</small>}
       </div>
       {stocks.length > 0 ? <>
@@ -31,7 +35,7 @@ export function RecommendedStocks({ snapshot }: { snapshot?: RecommendationSnaps
             </tr>
           })}</tbody>
         </table>
-        <small>주도 테마마다, 종목의 거래대금이 그 종목 평소의 2배를 넘은 종목 가운데 가장 큰 종목입니다. 매수 추천이 아닙니다.</small>
+        <small>매수 추천이 아닙니다.</small>
       </> : <p className="muted">{snapshot?.ready ? '이날은 평소보다 돈이 몰린 테마가 없습니다.' : '09:30 회차의 종목별 거래대금 자료를 기다리고 있습니다.'}</p>}
     </section>
   )

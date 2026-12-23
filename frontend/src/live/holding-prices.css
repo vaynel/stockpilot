@@ -1,13 +1,13 @@
 .hp-chart { min-width: 0; margin-block: 18px 28px; }
 .hp-cross { stroke: #94a3b8; stroke-dasharray: 2 4; }
-.hp-held { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: space-between; gap: 12px 20px; margin: 12px 0 16px; }
+.hp-held { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 20px; margin: 12px 0 16px; }
 .hp-held dt { color: var(--secondary); font-size: 12px; }
 .hp-held dd { margin: 2px 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .hp-held .hp-held-note { color: var(--secondary); font-size: 12px; font-weight: 400; }
 .hp-held-band { fill: #255cc4; fill-opacity: .07; }
 .hp-chart .hp-held-key { width: 14px; height: 10px; background: rgb(37 92 196 / .14); }
 @media (max-width: 760px) {
-  .hp-held { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; }
+  .hp-held { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .hp-plot { min-width: 0; }
 .hp-plot svg { display: block; overflow: visible; touch-action: pan-y; }

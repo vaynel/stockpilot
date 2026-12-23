@@ -339,7 +339,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       const list: [string, string, string, string][] = [['dart', 'DART 전자공시', 'data', '국내 종목의 공시와 재무 자료'], ['tavily', 'Tavily', 'data', '뉴스와 웹 검색'], ['finnhub', 'Finnhub', 'data', '미국 종목의 재무 지표'],
         ['anthropic', 'Anthropic Claude', 'ai', '리포트와 판단에 쓰는 AI'], ['openai', 'OpenAI', 'ai', '리포트와 판단에 쓰는 AI'], ['google', 'Google Gemini', 'ai', '리포트와 판단에 쓰는 AI'],
         // Coding agents signed in on the server: no key. Claude Code is installed here, Codex is not.
-        ['claude_code', 'Claude Code', 'ai', '서버에 로그인된 Claude Code로 쓰는 AI. 키가 필요 없다'], ['codex', 'Codex', 'ai', '서버에 로그인된 Codex로 쓰는 AI. 키가 필요 없다']]
+        ['claude_code', 'Claude Code', 'ai', '키 없이 쓰는 AI'], ['codex', 'Codex', 'ai', '키 없이 쓰는 AI']]
       const agent = (p: string) => p === 'claude_code' || p === 'codex'
       const row = (p: string) => {
         const [provider, name, category, purpose] = list.find((x) => x[0] === p)!
@@ -1254,13 +1254,19 @@ test('the chart of a holding opens on the days it was held and says how far the 
   const closes = ['09-01', '10-20', '11-02', '11-10', '11-20', '11-25', '11-27'].map((day, i) => ({ date: '2026-' + day, close: 70000 + i * 2000, source: 'daily' }))
   const buy = { id: '1', at: '2026-11-20T01:00:00Z', date: '2026-11-20', account: '예시 계좌', qty: 2, price: 80000, amount: 160000, granularity: 'single' }
   const sell = { ...buy, id: '2', at: '2026-11-20T05:00:00Z', price: 78400, amount: 156800 }
+  const money = (total: number, realized: number | null, valuation: number | null, trades = 0) => ({ total_krw: total, return_pct: total / 1600, realized_krw: realized, valuation_krw: valuation, after_costs: true, left_out_qty: 0, trades })
   let symbol = '005930'
   await page.route('**/api/positions/*/history*', route => route.fulfill({ json: { symbol, name: '예시', market: 'KOSPI', first_date: '2026-11-20', last_date: '2026-11-27', sell_lines: [], days: [], prices: closes, buys: [buy],
-    ...(symbol === '005930' ? { sells: [], held: { since: '2026-11-20', until: null, first_price: 80000, last_price: null, high: { date: '2026-11-25', close: 88000 }, low: { date: '2026-11-20', close: 78000 } } }
-      : { sells: [sell], held: { since: '2026-11-20', until: '2026-11-20', first_price: 80000, last_price: 78400, high: { date: '2026-11-20', close: 78000 }, low: { date: '2026-11-20', close: 78000 } } }) } }))
+    ...(symbol === '005930' ? { sells: [], profit: money(-51000, -60000, 9000, 3), held: { since: '2026-11-20', until: null, first_price: 80000, last_price: null, high: { date: '2026-11-25', close: 88000 }, low: { date: '2026-11-20', close: 78000 }, profit: money(9000, 1000, 8000) } }
+      : { sells: [sell], profit: money(-3400, -3400, null, 1), held: { since: '2026-11-20', until: '2026-11-20', first_price: 80000, last_price: 78400, high: { date: '2026-11-20', close: 78000 }, low: { date: '2026-11-20', close: 78000 }, profit: money(-3400, -3400, null) } }) } }))
   await page.goto('/#/portfolio?stock=005930')
   const prices = page.getByRole('region', { name: '주가 차트' })
   const summary = prices.locator('.hp-held')
+  // Did the stock make money: every sale so far and the shares held now, above everything about its price.
+  const detail = page.locator('.holding-detail')
+  await expect(detail.locator('.hd-money')).toContainText('이 종목 총손익-51,000원')
+  await expect(detail.locator('.hd-money')).toContainText('사고판 매매 3번, 판 것 -60,000원 (수수료와 세금 뺀 값), 보유 중 +9,000원')
+  await expect(summary).toContainText('이번 보유 손익+9,000원')
   await expect(summary).toContainText('11.20 첫 매수')
   await expect(summary.locator('div').filter({ hasText: '첫 매수가 대비 지금' })).toContainText('+5.62%')
   await expect(summary.locator('div').filter({ hasText: '가장 높았던 날' })).toContainText('+10.00%11.25 88,000원')
@@ -1269,10 +1275,13 @@ test('the chart of a holding opens on the days it was held and says how far the 
   await expect(prices.locator('.hd-chart-meta')).toContainText('2026.11.06 ~')
   await expect(prices.locator('.hp-held-band')).toHaveCount(1)
   expect(await prices.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-  if (process.env.SHOTS) await prices.screenshot({ path: process.env.SHOTS + '/held-' + test.info().project.name + '.png' })
+  if (process.env.SHOTS) await detail.screenshot({ path: process.env.SHOTS + '/held-' + test.info().project.name + '.png' })
   // Bought and sold on one day: one day, and no highest or lowest day.
   symbol = '000660'
   await page.goto('/#/portfolio?stock=000660')
+  await expect(detail.locator('.hd-money')).toContainText('이 종목 총손익-3,400원')
+  // The only trade is the total already, so it is not said twice.
+  await expect(summary).not.toContainText('마지막 매매 손익')
   await expect(summary).toContainText('1일')
   await expect(summary).toContainText('11.20 하루')
   await expect(summary.locator('div').filter({ hasText: '첫 매수가 대비 매도가' })).toContainText('-2.00%')
@@ -1289,6 +1298,7 @@ test('a day that only sold shows the buy of days before on the chart of the whol
     bars: Array.from({ length: 60 }, (_, i) => ({ time: '09:' + String(i).padStart(2, '0'), open: 82000, high: 82100, low: 81900, close: 82000 + i, volume: 1 })),
     fills: [fill('2026-11-03', '09:50', 'sell', 82500)],
     trade: { fills: [fill('2026-10-29', '10:05', 'buy', 80100), fill('2026-11-03', '09:50', 'sell', 82500)], closes, open: false, unbought: false },
+    profit: { total_krw: 8900, return_pct: 2.78, realized_krw: 8900, valuation_krw: null, after_costs: true, left_out_qty: 0 },
   } }))
   await page.goto('/#/journal/2026-11-03')
   const card = page.getByRole('region', { name: /차트$/ })
@@ -1296,8 +1306,18 @@ test('a day that only sold shows the buy of days before on the chart of the whol
   await expect(whole).toHaveAccessibleName(/10\.29 10:05 매수 4주 80,100원, 11\.03 09:50 매도 4주 82,500원/)
   await expect(whole.locator('.mark.buy')).toHaveCount(1)
   await expect(whole.locator('.mark.sell')).toHaveCount(1)
-  await expect(card.getByRole('heading', { level: 3 })).toHaveText(['매매 전체', '11.03 하루'])
-  await expect(card).toContainText('6일 보유, 평균 80,100원에 사서 82,500원에 매도 +3.00%')
+  // The money first, then one chart: the day's own is behind the other tab.
+  await expect(card.locator('.trade-money')).toContainText('+8,900원 +2.78%')
+  await expect(card.locator('.trade-money')).toContainText('수수료와 세금 뺀 값')
+  await expect(card).toContainText('6일 보유, 평균 80,100원에 사서 82,500원에 매도')
+  await expect(card.getByRole('img')).toHaveCount(1)
+  const spans = card.getByRole('group', { name: '차트 기간' })
+  await spans.getByRole('button', { name: '11.03 하루' }).click()
+  await expect(whole).toHaveCount(0)
+  await expect(card.getByRole('img')).toHaveCount(1)
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/journal-day-' + test.info().project.name + '.png' })
+  await spans.getByRole('button', { name: '매매 전체' }).click()
+  if (process.env.SHOTS) await card.screenshot({ path: process.env.SHOTS + '/journal-whole-' + test.info().project.name + '.png' })
   await expect(card.getByRole('list', { name: '삼성전자 체결 요약' }).getByRole('listitem')).toHaveText(['10.29 10:05 매수 4주, 80,100원', '11.03 09:50 매도 4주, 82,500원'])
   // The keyboard starts on the journal's day and reaches the buy.
   await whole.focus()
@@ -1898,7 +1918,6 @@ test('today: the holdings of the plans are shown next to the broker balance, wit
   await expect(rows.first()).toContainText('-2주')
   await expect(rows.first()).toContainText('증권사가 적음')
   await expect(check).toContainText('한투 계좌 09:55 기준')
-  await expect(check).toContainText('계획 없이 계좌에만 있는 2종목은 직접 보유로 보고 차이로 세지 않습니다.')
   await oneLine(check.getByRole('table'))
   // The row of a stock with one plan opens that plan.
   await rows.first().click()
@@ -1958,7 +1977,6 @@ test('today: a plan shows where it stands and why its order waits, a stopped wat
   // Held: NAVER. New today: 삼성전자, LG전자 and SK하이닉스. Closed today: SK하이닉스 and the earlier plan from the record.
   // NAVER is held without a last price, so its value now is unknown. The realized profit is the dashboard's.
   await expect(summary.locator('dd')).toHaveText(['한투 계좌', '1건', '3건', '2건', '+13,000원 모든 매매, 수수료와 세금 뺀 값', '미확인'])
-  await expect(main.getByText('표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다.')).toBeVisible()
   // The summary holds only the count; the period it covers is said in words under the table.
   await expect(main.getByText('오늘 종료는 최근 92일 안에 만든 계획 가운데 오늘 끝난 계획만 셉니다.')).toBeVisible()
   // A sell order already with the broker is the next thing, and a plan sold today by its own orders has a known profit.
@@ -2126,7 +2144,7 @@ const shot = async (page: Page, name: string) => {
 }
 
 test('alerts: sending and confirmed cancels can be chosen, and a failed notification is sent again from its row', async ({ page }) => {
-  const sent = [{ notification_id: '3', created_at: '2026-11-30T00:25:10Z', kind: 'order_cancelled', text: '[한투 계좌] 삼성전자 진입 매수 주문 취소 확정: 취소 6주, 체결 4주, 주문번호 0000000001', status: 'failed', error: 'HTTP 500' },
+  const sent = [{ notification_id: '3', created_at: '2026-11-30T00:25:10Z', kind: 'order_cancelled', text: '[한투 계좌] 삼성전자 진입 매수 주문 취소 확정: 취소 6주, 체결 4주', status: 'failed', error: 'HTTP 500' },
     { notification_id: '2', created_at: '2026-11-30T00:22:10Z', kind: 'filled', text: '[한투 계좌] 삼성전자 매수 부분 체결: 4주, 19,900원, 누적 4주, 잔량 6주, 보유 4주', status: 'sent', error: null },
     { notification_id: '1', created_at: '2026-11-30T00:22:06Z', kind: 'order_sent', text: '[한투 계좌] 삼성전자 진입 매수 주문 전송: 10주, 지정가 20,000원, 전송 09:22:06', status: 'skipped', error: null }]
   const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [], sent }
@@ -2523,7 +2541,16 @@ test('a session that runs out says so on the login and returns to the screen, an
   const row = main.getByRole('row').filter({ hasText: 'SK하이닉스' })
   await expect(row).toContainText('1,238,000원')
   await expect(row).toContainText('+3.17%')
-  await expect(main).toContainText('보유하지 않은 종목의 현재가는 마지막으로 수집한 1분봉의 종가입니다. 가장 최근 분봉은 2026.11.30 15:30입니다.')
+  // What a number means opens from the question mark, inside the screen, and closes with Escape.
+  const note = main.getByRole('note', { name: '가격과 추이 설명' })
+  await expect(note).toBeHidden()
+  await main.getByRole('button', { name: '가격과 추이 설명' }).click()
+  const box = (await note.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(8)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width - 8)
+  await expect(note).toContainText('보유하지 않은 종목의 현재가는 마지막으로 수집한 1분봉의 종가입니다. 가장 최근 분봉은 2026.11.30 15:30입니다.')
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
   // A plain logout gives no such notice.
   await page.getByRole('link', { name: '로그아웃' }).click()
   await expect(page).toHaveURL(/#\/login$/)
@@ -5010,9 +5037,10 @@ test('rounds: a stop is a grey result whatever its profit, an all-empty signal c
   // No round had a signal time, so the column is not drawn.
   await expect(table.getByRole('columnheader', { name: '신호 시각' })).toHaveCount(0)
   // The names on screen open their meaning by keyboard.
-  await main.getByText('결과 이름의 뜻').focus()
+  await main.getByRole('button', { name: '회차와 결과 이름 설명' }).focus()
   await page.keyboard.press('Enter')
-  const meaning = main.locator('details')
+  const meaning = main.getByRole('note', { name: '회차와 결과 이름 설명' })
+  await expect(meaning).toBeVisible()
   await expect(meaning).toContainText('가격이 손절선에 닿아 낸 매도 주문으로 끝났습니다.')
   await expect(meaning).toContainText('진입 없이 마감')
   await oneLine(table)
@@ -5189,7 +5217,6 @@ test('today: the server matches each plan its realized profit, counts every clos
   await expect(row('삼성전자')).toContainText('+6,000원')
   await expect(row('삼성전자').getByText('+6,000원')).toHaveAttribute('title', '실현손익 +3,000원 수수료와 세금 뺀 값, 평가손익 +3,000원 수수료와 세금 전')
   await expect(row('SK하이닉스')).toContainText('미확인')
-  await expect(main.getByText('표의 손익 합계는 수수료와 세금을 뺀 실현손익에 수수료와 세금을 빼기 전 평가손익을 더한 금액입니다.')).toBeVisible()
   await expect(row('NAVER')).toContainText('10,200원 이하면, 2주 매도')
   await expect(row('NAVER')).not.toContainText('설정한 비중')
   await expect(row('LG전자')).toContainText('10,200원 이하면, 매도 안 함, 전체 정지 중이라 매도 주문을 내지 않습니다')
@@ -5262,7 +5289,7 @@ test('assign and strategy detail: each switched-on assignment says whether it ca
   }
   await page.goto('/#/strategy?strategy=1&version=2')
   const line = page.locator('.strategy-work-line')
-  await expect(line).toContainText('이 버전의 배정이 한투 계좌에서 켜져 있고, 설정상 새 매매 계획을 만들 수 있습니다. 주문이 실제로 나가는지는 계좌 연결과 시세에 따라 다르며')
+  await expect(line).toContainText('이 버전의 배정이 한투 계좌에서 켜져 있습니다. 오늘 만든 계획과 주문은')
   await expect(line).toContainText('키움 보조의 배정은 켜져 있지만 계좌 자동 중지 상태라 새 매매 계획을 만들 수 없습니다. 이 계좌의 자동 중지를 해제해야 새 계획을 만들 수 있습니다.')
   await expect(line).not.toContainText('주문 가능')
   await expect(line).not.toContainText('실제로 주문하는지는')

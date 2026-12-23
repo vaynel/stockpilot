@@ -585,7 +585,7 @@ export function StrategyDetail({ params }: { params: URLSearchParams }) {
       <>
         {canOrder.length > 0 && (
           <>
-            이 버전의 배정이 {canOrder.map((a) => a.account_alias).join(', ')}에서 켜져 있고, 설정상 새 매매 계획을 만들 수 있습니다. 주문이 실제로 나가는지는 계좌 연결과 시세에 따라 다르며, 오늘 만든 계획과 주문은{' '}
+            이 버전의 배정이 {canOrder.map((a) => a.account_alias).join(', ')}에서 켜져 있습니다. 오늘 만든 계획과 주문은{' '}
             <a className="text-link" href={onward('strategy', 'monitor', params)}>
               오늘의 운용
             </a>

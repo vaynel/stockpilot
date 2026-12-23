@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { won } from '../orders'
+import { profitClass, signedWon } from '../portfolioData'
 import { DataTable, SideMark, Stamp } from '../strategy/Table'
 import { api, explain, kst, type FillRow } from './api'
 
@@ -25,11 +26,14 @@ export function HoldingFills({ symbol, scope, start, end }: { symbol: string; sc
   return <>
     {result.total > result.fills.length && <p className="muted">최근 {result.fills.length.toLocaleString('ko-KR')}건까지 표시합니다. 기간을 줄여 이전 체결을 조회하세요.</p>}
     {fills.length ? <DataTable grid compact label="종목 체결 내역"
-      columns={[{ label: '체결 일시' }, { label: '구분' }, { label: '계좌', detail: true }, { label: '수량', numeric: true }, { label: '체결가', numeric: true }]}
+      columns={[{ label: '체결 일시' }, { label: '구분' }, { label: '계좌', detail: true }, { label: '수량', numeric: true, detail: true }, { label: '체결가', numeric: true }, { label: '실현손익', numeric: true }]}
       rows={fills.map(f => ({
         key: f.fill_id,
         cells: [<Stamp {...kst(f.executed_at)} />, <SideMark side={f.side === 'buy' ? '매수' : '매도'} />, f.account_alias,
-          f.qty.toLocaleString('ko-KR') + '주', won(Number(f.price_krw))],
+          f.qty.toLocaleString('ko-KR') + '주', won(Number(f.price_krw)),
+          f.side === 'sell' && f.realized_pnl_krw !== null
+            ? <span className={profitClass(Number(f.realized_pnl_krw))}>{signedWon(Math.round(Number(f.realized_pnl_krw)))}</span>
+            : <span className="muted empty-value" aria-label={f.side === 'buy' ? '매수라 손익 없음' : '손익 기록 없음'}>–</span>],
       }))}/> : <p className="muted">이 기간에 체결이 없습니다.</p>}
   </>
 }

@@ -10,6 +10,7 @@ import { DataTable } from '../strategy/Table'
 import { api, explain, stamp, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
+import { moneyBasis, signedWhole } from './TradeMoney'
 import './holding-detail.css'
 import { StockState } from './StockState'
 import type { GuardRecord } from './HoldingGuard'
@@ -94,6 +95,8 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
   const profit = position ? Number(position.valuation_pnl_krw) : 0
   const paid = position ? Number(position.value_krw) - profit : 0
   const visibleDays = (history?.days ?? []).filter(d => d.date >= active.start && d.date <= active.end)
+  const whole = history?.profit
+  const traded = whole?.total_krw != null && whole.realized_krw !== null
   const views = ['체결 내역', '일별 손익', '계좌별 보유', '손절 모의운용']
   const profits = visibleDays.map(d => ({ date: d.date, profit: Math.round(d.valuation_pnl_krw) }))
   return (
@@ -104,10 +107,24 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
         {history && <StockState stock={history} all />}
         {asOf && <small className="hd-asof">잔고 기준 {stamp(asOf)}</small>}
       </div>
+      {/* Did this stock make money: every sale so far and the shares held now, before anything about its price. */}
+      {traded && (
+        <div className="hd-money">
+          <dl className="metrics">
+            <div>
+              <dt>이 종목 총손익</dt>
+              <dd className={'pnl ' + profitClass(Math.round(whole!.total_krw!))}>
+                {signedWhole(whole!.total_krw!)} {whole!.return_pct !== null && <small>{(whole!.return_pct > 0 ? '+' : '') + whole!.return_pct.toFixed(2)}%</small>}
+              </dd>
+            </div>
+          </dl>
+          <p className="muted">{(whole!.trades ? '사고판 매매 ' + whole!.trades + '번, ' : '') + moneyBasis(whole!)}</p>
+        </div>
+      )}
       {position ? (
         <dl className="metrics">
           <div>
-            <dt>평가손익</dt>
+            <dt>{traded ? '지금 보유분 평가손익' : '평가손익'}</dt>
             <dd className={'pnl ' + profitClass(profit)}>
               {signedWon(Math.round(profit))} {paid > 0 && <small>{(profit > 0 ? '+' : '') + ((profit / paid) * 100).toFixed(2)}%</small>}
             </dd>

@@ -529,7 +529,7 @@ def apply_fills(db: Session, account: Account, *, plans: set[int] | None = None)
         finished = order.status in ("filled", "cancelled", "expired") or _left_open(order) == 0
         if finished and order.status != "expired" and order.filled_qty < order.order_qty:
             # The broker no longer holds the rest. This is the confirmation, not the request: `cancel` only asks.
-            tell(db, account, "order_cancelled", plan, f"{_side(intent)} 주문 취소 확정: 취소 {order.order_qty - order.filled_qty}주, 체결 {order.filled_qty}주, 주문번호 {intent.broker_order_no}",
+            tell(db, account, "order_cancelled", plan, f"{_side(intent)} 주문 취소 확정: 취소 {order.order_qty - order.filled_qty}주, 체결 {order.filled_qty}주",
                  dedupe=f"order_cancelled:{intent.intent_id}")
         if intent.purpose == "entry" and plan.state == "holding" and not finished and order.status == "partially_filled" and not intent.cancel_requested_at:
             # Part of the entry filled. The plan holds that much and the rest is withdrawn.

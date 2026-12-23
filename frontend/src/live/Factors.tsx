@@ -6,6 +6,7 @@ import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { ApiError, api, explain, stamp } from './api'
 import { grouped, ungrouped } from './number'
+import { HelpTip } from './HelpTip'
 
 interface Stat {
   computed_at: string
@@ -125,6 +126,11 @@ export function FactorList({ params }: { params: URLSearchParams }) {
             <h2 id="factor-list-title">
               팩터 목록 <small>{factors.length}개</small>
             </h2>
+            <HelpTip about="팩터 표">
+              <p>값은 종목마다 다른 숫자이고, 조건은 전략 안의 규칙 하나가 그날 맞았는지입니다.</p>
+              <p>이후 수익 차는 값이면 가장 큰 묶음에서 가장 작은 묶음을 뺀 수익률이고, 조건이면 맞은 날에서 맞지 않은 날을 뺀 수익률입니다. 정보계수는 값의 순위와 그 뒤 수익률 순위의 상관입니다.</p>
+              {measured && <p>{dot(measured.start_date)}부터 {dot(measured.end_date)}까지, 연구용 {measured.symbol_count.toLocaleString('ko-KR')}종목에서 쟀습니다. 값이 나온 다음 날 시가에 사서 {measured.horizon_days}거래일째 종가에 판 수익률입니다.</p>}
+            </HelpTip>
             {templates.length > 0 && (
               <button type="button" className="primary" onClick={open}>
                 팩터 등록
@@ -204,14 +210,18 @@ export function FactorList({ params }: { params: URLSearchParams }) {
               }
             })}
           />
-          <p className="help">
-            값은 종목마다 다른 숫자이고, 조건은 전략 안의 규칙 하나가 그날 맞았는지입니다. 이후 수익 차는 값이면 가장 큰 묶음에서 가장 작은 묶음을 뺀 수익률이고, 조건이면 맞은 날에서 맞지 않은 날을 뺀 수익률입니다. 정보계수는 값의 순위와 그 뒤 수익률 순위의 상관입니다.
-            {measured &&
-              ' ' + dot(measured.start_date) + '부터 ' + dot(measured.end_date) + '까지, 연구용 ' + measured.symbol_count.toLocaleString('ko-KR') + '종목에서 쟀습니다. 값이 나온 다음 날 시가에 사서 ' + measured.horizon_days + '거래일째 종가에 판 수익률입니다.'}
-          </p>
         </section>
       )}
     </Frame>
+  )
+}
+
+// How to read the months of a factor, and what they were measured on.
+function MonthsHelp({ stat: s }: { stat: { start_date: string; end_date: string; day_count: number; symbol_count: number; computed_at: string } }) {
+  return (
+    <HelpTip about="월별 값">
+      달마다 부호가 바뀌면 운으로 나온 값일 수 있습니다. {dot(s.start_date)}부터 {dot(s.end_date)}까지 {s.day_count}거래일, 연구용 {s.symbol_count.toLocaleString('ko-KR')}종목에서 쟀습니다. 정식 검증에 쓰는 종목은 읽지 않았습니다. 잰 시각은 {stamp(s.computed_at)}입니다.
+    </HelpTip>
   )
 }
 
@@ -318,8 +328,10 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
             <>
               <div className="card-row work-panels">
                 <section className="card" aria-labelledby="factor-cond-title">
-                  <h2 id="factor-cond-title">맞은 날과 아닌 날의 이후 수익률</h2>
-                  <p>이 조건이 맞은 종목과 맞지 않은 종목을 같은 날끼리 견준 그 뒤 {s.horizon_days}거래일 수익률입니다. 맞은 쪽이 꾸준히 높아야 전략에 쓸 만한 조건입니다.</p>
+                  <div className="tip-head">
+                    <h2 id="factor-cond-title">맞은 날과 아닌 날의 이후 수익률</h2>
+                    <HelpTip about="이후 수익률">이 조건이 맞은 종목과 맞지 않은 종목을 같은 날끼리 견준 그 뒤 {s.horizon_days}거래일 수익률입니다. 맞은 쪽이 꾸준히 높아야 전략에 쓸 만한 조건입니다.</HelpTip>
+                  </div>
                   <div className="fifths two" role="img" aria-label={'조건이 맞은 날 ' + signed(s.condition.on_pct) + '%, 맞지 않은 날 ' + signed(s.condition.off_pct) + '%'}>
                     {([['맞은 날', s.condition.on_pct], ['맞지 않은 날', s.condition.off_pct]] as const).map(([label, v]) => (
                       <div key={label} {...chartValue(label + ' 이후 수익률 ' + signed(v) + '%')}>
@@ -331,7 +343,10 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                   </div>
                 </section>
                 <section className="card" aria-labelledby="factor-cond-stat-title">
-                  <h2 id="factor-cond-stat-title">조건의 성적</h2>
+                  <div className="tip-head">
+                    <h2 id="factor-cond-stat-title">조건의 성적</h2>
+                    <HelpTip about="조건의 성적">맞은 횟수는 {s.condition.met.toLocaleString('ko-KR')}번입니다(종목과 날짜의 짝). 꾸준함은 수익 차의 평균을 날마다의 흔들림으로 나눈 값입니다.</HelpTip>
+                  </div>
                   <dl className="state-grid">
                     <div>
                       <dt>이후 수익 차</dt>
@@ -346,11 +361,13 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                       <dd>{s.condition.share_pct.toFixed(1)}%</dd>
                     </div>
                   </dl>
-                  <p className="help">맞은 횟수는 {s.condition.met.toLocaleString('ko-KR')}번입니다(종목과 날짜의 짝). 꾸준함은 수익 차의 평균을 날마다의 흔들림으로 나눈 값입니다.</p>
                 </section>
               </div>
               <section className="card" aria-labelledby="factor-months-title">
-                <h2 id="factor-months-title">월별 이후 수익 차</h2>
+                <div className="tip-head">
+                  <h2 id="factor-months-title">월별 이후 수익 차</h2>
+                  <MonthsHelp stat={s} />
+                </div>
                 <div className="fifths months all-months" style={{ gridTemplateColumns: 'repeat(' + months.length + ', minmax(0, 1fr))' }} role="img" aria-label={'월별 이후 수익 차: ' + months.map((m) => m.month + ' ' + signed(m.ic) + '%p').join(', ')}>
                   {months.map((m) => (
                     <div key={m.month} {...chartValue(m.month + ' 이후 수익 차 ' + signed(m.ic) + '%p')}>
@@ -360,9 +377,6 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                     </div>
                   ))}
                 </div>
-                <p className="help">
-                  달마다 부호가 바뀌면 운으로 나온 값일 수 있습니다. {dot(s.start_date)}부터 {dot(s.end_date)}까지 {s.day_count}거래일, 연구용 {s.symbol_count.toLocaleString('ko-KR')}종목에서 쟀습니다. 정식 검증에 쓰는 종목은 읽지 않았습니다. 잰 시각은 {stamp(s.computed_at)}입니다.
-                </p>
               </section>
             </>
           )}
@@ -370,8 +384,10 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
             <>
               <div className="card-row work-panels">
                 <section className="card" aria-labelledby="factor-fifths-title">
-                  <h2 id="factor-fifths-title">묶음별 이후 수익률</h2>
-                  <p>팩터 값이 작은 종목부터 큰 종목까지 다섯 묶음으로 나눴을 때 각 묶음의 그 뒤 {s.horizon_days}거래일 수익률입니다. 한쪽으로 고르게 커지거나 작아져야 종목을 가려내는 값입니다.</p>
+                  <div className="tip-head">
+                    <h2 id="factor-fifths-title">묶음별 이후 수익률</h2>
+                    <HelpTip about="묶음별 수익률">팩터 값이 작은 종목부터 큰 종목까지 다섯 묶음으로 나눴을 때 각 묶음의 그 뒤 {s.horizon_days}거래일 수익률입니다. 한쪽으로 고르게 커지거나 작아져야 종목을 가려내는 값입니다.</HelpTip>
+                  </div>
                   <div className="fifths" role="img" aria-label={'다섯 묶음의 이후 수익률: ' + s.fifths.map((v) => (v === null ? '없음' : signed(v) + '%')).join(', ')}>
                     {s.fifths.map((v, i) => (
                       <div key={i} {...chartValue((i + 1) + '번째 묶음 수익률 ' + (v === null ? '없음' : signed(v) + '%'))}>
@@ -383,7 +399,10 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                   </div>
                 </section>
                 <section className="card" aria-labelledby="factor-ic-title">
-                  <h2 id="factor-ic-title">정보계수</h2>
+                  <div className="tip-head">
+                    <h2 id="factor-ic-title">정보계수</h2>
+                    <HelpTip about="정보계수">꾸준함은 평균 정보계수를 날마다의 흔들림으로 나눈 값입니다. 회전율은 값이 가장 큰 묶음의 종목이 하루 사이에 바뀌는 비율이고, 높으면 거래가 잦아 비용이 커집니다.</HelpTip>
+                  </div>
                   <dl className="state-grid">
                     <div>
                       <dt>평균 정보계수</dt>
@@ -398,11 +417,13 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                       <dd>{s.turnover_pct === null ? '없음' : s.turnover_pct.toFixed(1) + '%'}</dd>
                     </div>
                   </dl>
-                  <p className="help">꾸준함은 평균 정보계수를 날마다의 흔들림으로 나눈 값입니다. 회전율은 값이 가장 큰 묶음의 종목이 하루 사이에 바뀌는 비율이고, 높으면 거래가 잦아 비용이 커집니다.</p>
                 </section>
               </div>
               <section className="card" aria-labelledby="factor-months-title">
-                <h2 id="factor-months-title">월별 정보계수</h2>
+                <div className="tip-head">
+                  <h2 id="factor-months-title">월별 정보계수</h2>
+                  <MonthsHelp stat={s} />
+                </div>
                 <div className="fifths months all-months" style={{ gridTemplateColumns: 'repeat(' + months.length + ', minmax(0, 1fr))' }} role="img" aria-label={'월별 정보계수: ' + months.map((m) => m.month + ' ' + signed(m.ic, 3)).join(', ')}>
                   {months.map((m) => (
                     <div key={m.month} {...chartValue(m.month + ' 정보계수 ' + signed(m.ic, 3))}>
@@ -412,9 +433,6 @@ export function FactorDetail({ params }: { params: URLSearchParams }) {
                     </div>
                   ))}
                 </div>
-                <p className="help">
-                  달마다 부호가 바뀌면 운으로 나온 값일 수 있습니다. {dot(s.start_date)}부터 {dot(s.end_date)}까지 {s.day_count}거래일, 연구용 {s.symbol_count.toLocaleString('ko-KR')}종목에서 쟀습니다. 정식 검증에 쓰는 종목은 읽지 않았습니다. 잰 시각은 {stamp(s.computed_at)}입니다.
-                </p>
               </section>
             </>
           ) : (

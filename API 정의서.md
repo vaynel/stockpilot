@@ -6,7 +6,7 @@
 | --- | --- |
 | 문서 버전 | 2.4 |
 | 작성일 | 2026-12-23 |
-| 기준 커밋 | `d9335d5` |
+| 기준 커밋 | `f8c6dcc` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 123개 |
 | 서버 | FastAPI |
@@ -401,7 +401,7 @@
 | `start` | 쿼리 | string | 선택 | |
 | `end` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sells[]`(`buys[]`와 같은 항목의 매도), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가), `held`(`since` 첫 매수일, `until` 다 판 날, `first_price` 첫 매수가, `last_price` 마지막 매도가, 보유 기간의 최고 종가 `high`와 최저 종가 `low`)
+- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sells[]`(`buys[]`와 같은 항목의 매도), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가), `held`(`since` 첫 매수일, `until` 다 판 날, `first_price` 첫 매수가, `last_price` 마지막 매도가, 보유 기간의 최고 종가 `high`와 최저 종가 `low`, 그 매매의 손익 `profit`), `profit`(이 종목의 모든 매매를 더한 손익. 항목은 `GET /journal/days/{day}/chart`의 `profit`과 같고, 다 판 매매의 수 `trades`가 더 있다)
 - **오류**: `404 account_not_found`
 - `held`는 지금 보유한 매매이고, 보유하지 않으면 마지막 매매다. 보유 중이면 `until`과 `last_price`가 `null`이다. 체결 기록이 없으면 `held`가 `null`이다. 조회 기간을 바꿔도 `held`는 바뀌지 않는다.
 - 가격은 원 단위다. 수집된 일봉을 우선하고 없는 날에는 잔고의 기준가를 쓴다. 과거 종료일을 지정하면 현재 매도선은 반환하지 않는다.
@@ -542,7 +542,8 @@
 | `day` | 경로 | date | 필수 | |
 | `symbol` | 쿼리 | string | 필수 | |
 
-- **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`), `trade`(`fills[]`에 `date`가 더 있음, `closes[]`, `open`, `unbought`)
+- **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`), `trade`(`fills[]`에 `date`가 더 있음, `closes[]`, `open`, `unbought`), `profit`(`total_krw`, `return_pct`, `realized_krw`, `valuation_krw`, `after_costs`, `left_out_qty`)
+- `profit`은 그날 사거나 판 매매가 지금까지 번 돈이다. 판 것은 증권사의 손익 기록에서 읽어 수수료와 세금을 뺀 값이고, 아직 보유한 주식은 마지막 잔고의 평가손익을 더한다. 증권사의 기록이 아직 없으면 체결 금액의 차이를 쓰고 `after_costs`가 `false`다.
 - `trade`는 그날 사거나 판 매매를 산 것부터 다 판 것까지 묶은 것이다. 산 날과 판 날이 다르면 두 날의 응답에 같은 매매가 온다. 보유 수량이 0에서 다시 0이 될 때까지를 계좌마다 한 매매로 본다.
 - 저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.
 - 분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다.

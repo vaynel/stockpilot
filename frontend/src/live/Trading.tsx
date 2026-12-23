@@ -438,9 +438,8 @@ function HoldingsCheck() {
   }, [])
   if (error) return null // The check is an extra: the plans above are shown whether or not it can be read.
   if (!data) return null
-  // Stocks held without a plan are the investor's own and are only counted.
+  // Stocks held without a plan are the investor's own and are not a difference.
   const rows = data.accounts.flatMap((a) => a.holdings.filter((h) => h.status !== 'outside').map((h) => ({ ...h, account: a.account_alias, account_id: a.account_id })))
-  const outside = data.accounts.reduce((sum, a) => sum + a.outside, 0)
   const read = data.accounts.filter((a) => a.as_of).map((a) => a.account_alias + ' ' + kst(a.as_of!).time.slice(0, 5))
   const failed = data.accounts.filter((a) => a.sync_error)
   return (
@@ -448,6 +447,7 @@ function HoldingsCheck() {
       <div className="list-head">
         <h2 id="holdings-check">증권사 잔고 대조</h2>
         <Badge tone={data.mismatched ? 'bad' : 'ok'}>{data.mismatched ? '차이 ' + data.mismatched + '종목' : '차이 없음'}</Badge>
+        {read.length > 0 && <small>{read.join(', ')} 기준</small>}
       </div>
       {failed.length > 0 && <p className="notice warn">{failed.map((a) => a.account_alias).join(', ')} 계좌의 마지막 잔고 읽기가 실패했습니다. 아래는 마지막으로 읽은 잔고와 견준 결과입니다.</p>}
       {rows.length ? (
@@ -479,10 +479,6 @@ function HoldingsCheck() {
       ) : (
         <p className="muted">주식을 보유한 계획이 없습니다.</p>
       )}
-      <p className="help">
-        열려 있는 계획이 보유한다고 적은 수량을 마지막으로 읽은 증권사 잔고와 견줍니다{read.length ? ' (' + read.join(', ') + ' 기준)' : ''}. 자동으로 고치지 않습니다.
-        {outside ? ' 계획 없이 계좌에만 있는 ' + outside + '종목은 직접 보유로 보고 차이로 세지 않습니다.' : ''}
-      </p>
     </section>
   )
 }
@@ -548,10 +544,6 @@ export function Monitor({ params }: { params: URLSearchParams }) {
   }
   const accountCount = new Set(plans.map((p) => p.account_id)).size
   const closedNote = counted ? '' : '오늘 종료는 최근 ' + recordDays + '일 안에 만든 계획 가운데 오늘 끝난 계획만 셉니다.'
-  // The sum of a row adds the server's 실현손익, after fees and taxes, to 평가손익 before them. The line under the table says which.
-  const sumNote = plans.some(serverRealized)
-    ? '표의 손익 합계는 수수료와 세금을 뺀 실현손익에 수수료와 세금을 빼기 전 평가손익을 더한 금액입니다.'
-    : '표의 손익 합계는 수수료와 세금을 빼기 전 금액입니다.'
   return (
     <Frame screen="monitor" title="오늘의 운용" params={params} caption="">
       {error && !state && (
@@ -662,9 +654,7 @@ export function Monitor({ params }: { params: URLSearchParams }) {
                   }
                 })}
               />
-              <p className="help">
-                {sumNote} 계획을 열면 실현손익과 평가손익이 따로 보입니다.{closedNote && ' ' + closedNote}
-              </p>
+              {closedNote && <p className="help">{closedNote}</p>}
             </>
           ) : (
             <div className="empty-state">

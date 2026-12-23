@@ -12,6 +12,9 @@ import { TradeChart } from './TradeChart'
 import type { ChartBar, ChartFill } from './TradeChart'
 import { TradeResult, WholeTradeChart, dayOf } from './WholeTradeChart'
 import type { WholeTrade } from './WholeTradeChart'
+import { TradeMoney } from './TradeMoney'
+import type { TradeProfit } from './TradeMoney'
+import { Tabs } from '../workspace/Tabs'
 
 interface Entry {
   memo: string
@@ -86,6 +89,7 @@ interface DayChart {
   fills: ChartFill[]
   // The trades of the day from their first buy to their last sell, when that reaches past the day.
   trade: WholeTrade | null
+  profit?: TradeProfit | null
 }
 
 // One day: its trades on their charts, one review of the whole day, and what to do differently next time.
@@ -105,6 +109,7 @@ export function Journal({ date }: { date: string }) {
   const [symbol, setSymbol] = useState('')
   const [chart, setChart] = useState<DayChart | null>(null)
   const [chartError, setChartError] = useState('')
+  const [dayOnly, setDayOnly] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   // The later review being typed, and the review about to be removed.
   const [review, setReview] = useState('')
@@ -290,7 +295,6 @@ export function Journal({ date }: { date: string }) {
             <section className="card" aria-labelledby="journal-chart-title">
               <div className="list-head">
                 <h2 id="journal-chart-title">{names.get(symbol) ?? symbol} 차트</h2>
-                <small>종목을 누르면 그 종목의 차트로 바뀝니다</small>
               </div>
               {chartError && (
                 <p className="field-error" role="alert">
@@ -298,19 +302,26 @@ export function Journal({ date }: { date: string }) {
                 </p>
               )}
               {!chart && !chartError && <p className="muted">차트를 불러오는 중입니다.</p>}
+              {chart?.profit && <TradeMoney profit={chart.profit} />}
+              {chart?.trade && <TradeResult trade={chart.trade} />}
+              {/* One chart at a time. A trade over several days opens on the whole of it: that chart has both its buys and its sells. */}
               {chart?.trade && (
-                <div className="trade-part">
-                  <h3>매매 전체</h3>
-                  <TradeResult trade={chart.trade} />
+                <Tabs
+                  label="차트 기간"
+                  views={[
+                    { label: '매매 전체', selected: !dayOnly, select: () => setDayOnly(false) },
+                    { label: dayOf(date) + ' 하루', selected: dayOnly, select: () => setDayOnly(true) },
+                  ]}
+                />
+              )}
+              {chart &&
+                (chart.trade && !dayOnly ? (
                   <WholeTradeChart key={date + symbol} name={chart.name} date={date} trade={chart.trade} />
-                </div>
-              )}
-              {chart && (
-                <div className="trade-part">
-                  {chart.trade && <h3>{dayOf(date)} 하루</h3>}
-                  {chart.bars.length ? <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} /> : <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>}
-                </div>
-              )}
+                ) : chart.bars.length ? (
+                  <TradeChart key={date + symbol} name={chart.name} bars={chart.bars} fills={chart.fills} />
+                ) : (
+                  <p className="muted">이 날의 분봉을 읽지 못했습니다. 체결은 위 표에 있습니다.</p>
+                ))}
               {chart?.trade?.open && <p className="muted">{chart.trade.fills.some((f) => f.side === 'sell') ? '일부는 아직 보유 중입니다.' : '아직 보유 중이라 매도가 없습니다.'}</p>}
               {chart?.trade?.unbought && <p className="muted">산 기록이 없는 매도가 있습니다. 계좌를 연결하기 전에 산 주식일 수 있습니다.</p>}
               {chart && listed.length > 0 && (

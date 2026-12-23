@@ -7,6 +7,7 @@ import { backLink, onward } from '../workspace/nav'
 import { api, explain, kst } from './api'
 import { FilterBar } from './FilterBar'
 import { NoteCard } from './Notes'
+import { HelpTip } from './HelpTip'
 import { closeNames, detailText, eventNames, stateNames } from './Trading'
 
 // One plan is one attempt of a strategy at one stock on one day. The screens call it a round.
@@ -224,7 +225,22 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
     <Frame screen="log" title="회차 실행 이력" params={params} caption="">
       <section className="card" aria-labelledby="plan-log-title">
         <div className="section-head">
-          <h2 id="plan-log-title">회차 조회</h2>
+          <div className="tip-head">
+            <h2 id="plan-log-title">회차 조회</h2>
+            {/* The meaning of each result name in the list. Only the names on screen are listed. */}
+            <HelpTip about="회차와 결과 이름">
+              <p>회차는 전략 하나가 하루에 종목 하나를 두고 세운 매매 계획입니다.</p>
+              {results.length > 0 && (
+                <ul>
+                  {results.map((reason) => (
+                    <li key={reason}>
+                      <strong>{closeName(reason)}</strong> {closeHelp[reason]}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </HelpTip>
+          </div>
           <div className="query-actions">
             {dirty && (
               <button
@@ -306,8 +322,6 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
           <strong>회차 {plans === null ? '불러오는 중' : plans.length + '건'}</strong>
           {plans !== null && <> <span>매매한 회차 {traded}건</span></>}
         </div>
-        {/* A phone cuts the caption line short, so the meaning of a round sits in the card it explains. */}
-        <p className="muted skip-meaning">회차는 전략 하나가 하루에 종목 하나를 두고 세운 매매 계획입니다.</p>
         {error && (
           <p className="field-error" role="alert">
             {error}
@@ -336,19 +350,6 @@ export function PlanLog({ params }: { params: URLSearchParams }) {
               ],
             }))}
           />
-        )}
-        {/* The meaning of each result name in the list, readable without a mouse. Only the names on screen are listed. */}
-        {results.length > 0 && (
-          <details className="help">
-            <summary>결과 이름의 뜻</summary>
-            <ul>
-              {results.map((reason) => (
-                <li key={reason}>
-                  <strong>{closeName(reason)}</strong> {closeHelp[reason]}
-                </li>
-              ))}
-            </ul>
-          </details>
         )}
       </section>
       <DayNote key={range.start + range.end} start={range.start} end={range.end} />
@@ -449,6 +450,7 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
     <section className="card" aria-labelledby="price-title">
       <div className="list-head">
         <h2 id="price-title">체결 가격 차이</h2>
+        <HelpTip about="체결 가격 차이">주문을 정할 때 기록한 예상가와 실제 체결가를 비교합니다. 불리는 매수에서 더 비싸게 산 만큼, 매도에서 더 싸게 판 만큼이고 유리는 그 반대입니다.</HelpTip>
         <small>{!total ? '불러오는 중' : '체결 ' + total.fills.toLocaleString('ko-KR') + '건, 가격을 비교한 체결 ' + total.compared.toLocaleString('ko-KR') + '건'}</small>
       </div>
       {error && (
@@ -459,7 +461,6 @@ function ExecutionPrices({ start, end, params }: { start: string; end: string; p
       {total && !total.fills && !error && <p className="muted">이 기간에 자동 주문의 체결이 없습니다. 회차가 주문을 내고 체결되면 주문을 정할 때 기록한 예상가와 체결가의 차이가 여기에 남습니다.</p>}
       {!!total?.fills && (
         <>
-          <p className="muted skip-meaning">주문을 정할 때 기록한 예상가와 실제 체결가를 비교합니다. 불리는 매수에서 더 비싸게 산 만큼, 매도에서 더 싸게 판 만큼이고 유리는 그 반대입니다.</p>
           <DataTable
             grid
             label="전략 버전별 체결 가격 차이"
@@ -575,6 +576,7 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
       )}
       <div className="list-head">
         <h2 id="skip-title">계획이 되지 않은 후보</h2>
+        <HelpTip about="계획이 되지 않은 후보">배정이 살펴봤지만 회차를 만들지 않은 종목과 그 사유입니다. 넘어야 한 선은 가격이 그 위로 올라가면 사도록 전략이 정한 가격입니다.</HelpTip>
         <small role="status">{list === null ? '불러오는 중' : (reason ? list.counts[reason] : list.total).toLocaleString('ko-KR') + '종목'}</small>
       </div>
       {error && (
@@ -582,7 +584,6 @@ function SkippedCandidates({ start, end }: { start: string; end: string }) {
           {error}
         </p>
       )}
-      {!!list?.total && <p className="muted skip-meaning">배정이 살펴봤지만 회차를 만들지 않은 종목과 그 사유입니다. 넘어야 한 선은 가격이 그 위로 올라가면 사도록 전략이 정한 가격입니다.</p>}
       {list !== null && !list.total && !error && <p className="muted">이 기간에 계획이 되지 않은 후보가 없습니다. 배정이 돈 날에 넘긴 종목과 그 사유가 여기에 남습니다.</p>}
       {reason && <p className="muted skip-meaning">{skipNames[reason]?.[1]}</p>}
       {reason && !rows.length && <p className="muted skip-meaning">불러온 종목에는 이 사유가 없습니다.</p>}

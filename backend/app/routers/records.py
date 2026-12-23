@@ -116,6 +116,15 @@ class WholeTrade(BaseModel):
     unbought: bool = Field(description="산 기록보다 많이 판 매매가 있는지. 계좌를 연결하기 전에 산 주식이 그렇다.")
 
 
+class TradeProfit(BaseModel):
+    total_krw: float | None = Field(description="번 돈(원). 판 것의 손익에 아직 보유한 주식의 평가손익을 더한다. 모르는 부분이 있으면 `null`이다.")
+    return_pct: float | None = Field(description="산 금액에 대한 `total_krw`의 비율(%)")
+    realized_krw: float | None = Field(description="판 것의 손익(원). 판 것이 없거나 모르면 `null`이다.")
+    valuation_krw: float | None = Field(description="아직 보유한 주식의 평가손익(원). 보유하지 않으면 `null`이다.")
+    after_costs: bool = Field(description="`realized_krw`에서 수수료와 세금을 뺐는지. 증권사의 손익 기록이 아직 없으면 체결 금액의 차이라서 `false`다.")
+    left_out_qty: int = Field(description="얼마를 벌었는지 기록이 없어 뺀 매도 수량. 계좌를 연결하기 전에 산 주식이 그렇다.")
+
+
 class DayChart(BaseModel):
     date: date
     symbol: str
@@ -124,6 +133,7 @@ class DayChart(BaseModel):
     bars: list[ChartBar]
     fills: list[ChartFill] = Field(description="그날 이 종목의 체결. 시간순이다.")
     trade: WholeTrade | None = Field(description="그날 사거나 판 매매의 전체. 산 것부터 다 판 것까지 그날 안에 끝났으면 `null`이다.")
+    profit: TradeProfit | None = Field(description="그날 사거나 판 매매가 지금까지 번 돈. 그날 체결이 없으면 `null`이다.")
 
 
 @router.get("/journal/days/{day}/chart", response_model=DayChart)
@@ -171,7 +181,11 @@ def journal_chart(day: date, symbol: str = Query(min_length=1, max_length=12), u
         first, last = mark(whole[0])["date"] - timedelta(days=14), mark(whole[-1])["date"] + timedelta(days=7)
         trade = {"fills": [mark(f) for f in whole], "open": still_held, "unbought": unbought,
                  "closes": [{"date": d, "close": close} for d, close in holding_prices.closes(db, symbol, first, last)]}
-    return {"date": day, "symbol": symbol, "name": name, "source": source, "bars": rows, "fills": [mark(f) for f in fills], "trade": trade}
+    trades = holding_prices.split_trades(every)
+    mine = [t for t in trades if any(holding_prices.day_of(f) == day for f in t[0])]
+    holders = {t[0][0].account_id for t in mine if t[1]}
+    profit = holding_prices.profit_of(db, symbol, mine, trades, [a for a in accounts if a.account_id in holders]) if mine else None
+    return {"date": day, "symbol": symbol, "name": name, "source": source, "bars": rows, "fills": [mark(f) for f in fills], "trade": trade, "profit": profit}
 
 
 @router.put("/journal/days/{day}")

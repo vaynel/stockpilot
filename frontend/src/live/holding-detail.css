@@ -9,6 +9,11 @@
 }
 .holding-detail .metrics .pnl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; line-height: 1.25; }
 .holding-detail .metrics dd { font-variant-numeric: tabular-nums; }
+.hd-money { padding-bottom: 14px; border-bottom: 1px solid var(--divider); }
+.portfolio .holding-detail .hd-money .metrics { display: block; padding-bottom: 0; border-bottom: 0; }
+.portfolio .holding-detail .hd-money .pnl { font-size: 32px; }
+.hd-money + .metrics .pnl { font-size: 20px !important; }
+.hd-money p { margin: 4px 0 0; font-size: 13px; }
 .hd-asof { margin-left: auto; color: var(--secondary); }
 .hd-overview { display: grid; grid-template-columns: minmax(0, 2.35fr) minmax(256px, 1fr); gap: 28px; padding: 20px 0 16px; }
 .hd-overview.chart-only { grid-template-columns: minmax(0, 1fr); }

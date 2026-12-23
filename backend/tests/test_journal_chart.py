@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from app.db import session_factory
 from app.market import bars, feed
-from app.models import Account, DailyBar, Fill, MarketDailyBar
+from app.models import Account, DailyBar, Fill, MarketDailyBar, RealizedMatch
 from tests.test_accounts import KIWOOM
 from tests.test_backtest import breakout_day
 
@@ -103,6 +103,43 @@ def test_holding_history_says_how_long_it_was_held_and_how_far_the_price_went(si
     assert (done["since"], done["until"], done["last_price"], done["high"]["close"]) == ("2026-11-10", "2026-11-13", 118, 130)
     # The period of the chart does not change what the holding was.
     assert held(start="2026-11-12", end="2026-11-12") == done
+
+
+def test_profit_of_a_trade_reads_the_broker_and_falls_back_to_the_fills(signed_in, monkeypatch):
+    account = int(signed_in.post("/api/accounts", json=KIWOOM).json()["account_id"])
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [breakout_day(start)])
+
+    def trade(day, side, qty, price):
+        with session_factory()() as db:
+            db.add(Fill(account_id=account, fill_key=f"{day}-{side}", symbol="035420", name="NAVER", side=side, qty=qty, source="broker", granularity="single",
+                        executed_at=datetime.fromisoformat(f"2026-11-{day}T10:00:00").replace(tzinfo=KST), price_krw=Decimal(price), amount_krw=Decimal(price) * qty))
+            db.commit()
+
+    def reported(day, qty, entry, net):
+        with session_factory()() as db:
+            db.add(RealizedMatch(account_id=account, symbol="035420", entry_source="unknown", exit_source="unknown", method="unknown", qty=qty, entry_price_krw=entry, exit_price_krw=1,
+                                 exit_at=datetime.fromisoformat(f"2026-11-{day}T15:30:00").replace(tzinfo=KST), gross_pnl_krw=net, net_pnl_krw=net))
+            db.commit()
+
+    journal = lambda day: signed_in.get(f"/api/journal/days/2026-11-{day}/chart", params={"symbol": "035420"}).json()["profit"]
+    whole = lambda: signed_in.get("/api/positions/035420/history").json()["profit"]
+    trade("02", "buy", 10, 1000), trade("03", "sell", 10, 1100)
+    # Not reported by the broker yet: the difference of the fills, before costs.
+    assert journal("02") == {"total_krw": 1000, "return_pct": 10.0, "realized_krw": 1000, "valuation_krw": None, "after_costs": False, "left_out_qty": 0}
+    reported("03", 10, 1000, 970)
+    assert journal("02") == journal("03") == {"total_krw": 970, "return_pct": 9.7, "realized_krw": 970, "valuation_krw": None, "after_costs": True, "left_out_qty": 0}
+    # A second trade has its own figure, and the stock has the sum of both.
+    trade("10", "buy", 5, 2000), trade("11", "sell", 5, 1800)
+    reported("11", 5, 2000, -1030)
+    assert (journal("11")["total_krw"], journal("03")["total_krw"]) == (-1030, 970)
+    assert (float(whole()["total_krw"]), whole()["trades"], whole()["after_costs"]) == (-60, 2, True)
+    # More was sold than was bought here: the part without a record is left out and counted.
+    trade("16", "buy", 3, 1000), trade("17", "sell", 5, 1000)
+    reported("17", 3, 1000, -9)
+    assert (journal("17")["total_krw"], journal("17")["left_out_qty"]) == (-9, 2)
+    # Held, but not in any balance that was read: its worth is not known, so the total is not claimed.
+    trade("20", "buy", 1, 1000)
+    assert (journal("20")["total_krw"], journal("20")["realized_krw"]) == (None, None)
 
 
 def test_a_sale_without_its_buy_says_so(signed_in, fake, monkeypatch):

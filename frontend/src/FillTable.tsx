@@ -33,6 +33,8 @@ export function FillTable({
 }) {
   const columns: [string, string?][] = review
     ? [['체결 일시'], ['종목', 'title'], ['출처', 'col-detail'], ['매매 구분'], ['체결 금액', 'numeric']]
+    : chart
+      ? [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric col-detail'], ['체결 금액', 'numeric col-detail'], ['실현손익', 'numeric']]
     : why
       ? [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric col-detail'], ['체결 금액', 'numeric col-detail'], ['실현손익', 'numeric'], ['이유', 'reason col-detail']]
       : [['체결 일시'], ['종목', 'title'], ['계좌', 'col-detail'], ['출처', 'col-detail'], ['매매 구분'], ['수량', 'numeric'], ['체결 금액', 'numeric']]
@@ -87,7 +89,7 @@ export function FillTable({
                 <TradeSide side={fill.side} />,
                 ...(review ? [] : [fill.quantity + '주']),
                 won(fill.amount),
-                ...(why
+                ...(why || chart
                   ? [
                       fill.side === '매도' && fill.realized !== undefined ? (
                         <span className={profitClass(fill.realized)}>{signedWon(Math.round(fill.realized))}</span>
@@ -96,6 +98,10 @@ export function FillTable({
                           –
                         </span>
                       ),
+                    ]
+                  : []),
+                ...(why
+                  ? [
                       fill.reason ? (
                         <span title={fill.reason}>{fill.reason}</span>
                       ) : fill.source === '직접' ? (

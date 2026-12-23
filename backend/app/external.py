@@ -141,7 +141,7 @@ PROVIDERS: dict[str, Provider] = {
     "anthropic": Provider("Anthropic Claude", "ai", "리포트와 판단에 쓰는 AI", _listing(anthropic_models), anthropic_models),
     "openai": Provider("OpenAI", "ai", "리포트와 판단에 쓰는 AI", _listing(openai_models), openai_models),
     "google": Provider("Google Gemini", "ai", "리포트와 판단에 쓰는 AI", _listing(google_models), google_models),
-    **{key: Provider(agent.name, "ai", "서버에 로그인된 " + agent.name + "로 쓰는 AI. 키가 필요 없다", lambda _, key=key: agents.check(key),
+    **{key: Provider(agent.name, "ai", "키 없이 쓰는 AI", lambda _, key=key: agents.check(key),
                      lambda _, agent=agent: [{"id": model, "name": name} for model, name in agent.models], "agent") for key, agent in agents.AGENTS.items()},
 }
 

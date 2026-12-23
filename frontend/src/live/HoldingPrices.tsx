@@ -5,6 +5,7 @@ import { LinePath } from '@visx/shape'
 import { won } from '../orders'
 import { profitClass, signedWon } from '../portfolioData'
 import { stamp, todayKst } from './api'
+import { signedWhole, type TradeProfit } from './TradeMoney'
 import { useChartWidth } from './useChartWidth'
 import type { GuardRecord } from './HoldingGuard'
 import { guardLevels } from './guardChart'
@@ -17,8 +18,10 @@ type Fill = { id: string; date: string; at: string; account: string; qty: number
 type SellLine = { id: string; account: string; strategy: string; qty: number; price: Price; reason: string }
 type Close = { date: string; close: Price }
 // The holding the screen is about: the shares held now, or the last ones that were sold.
-export interface Held { since: string; until: string | null; first_price: Price; last_price: Price | null; high: Close | null; low: Close | null }
+export interface Held { since: string; until: string | null; first_price: Price; last_price: Price | null; high: Close | null; low: Close | null; profit?: TradeProfit }
 export interface PriceHistory {
+  // What every trade of the stock earned, with the shares held now. `trades` counts the finished ones.
+  profit?: TradeProfit & { trades: number }
   held?: Held | null
   prices?: { date: string; close: Price; source?: string }[]
   buys?: Fill[]
@@ -68,7 +71,9 @@ function GuardGuides({ marks, left, right, y }: { marks: GuardMark[]; left: numb
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000)
 
 // How long the stock was held and how far its price went meanwhile, all against the price of the first buy.
-function HeldSummary({ held, price }: { held: Held; price: number }) {
+function HeldSummary({ held, price, whole }: { held: Held; price: number; whole: TradeProfit | undefined }) {
+  // The money of this holding alone, when no figure at the top of the screen is the same: a holding without a sale is its 평가손익.
+  const mine = held.profit?.total_krw != null && held.profit.realized_krw !== null && Math.round(held.profit.total_krw) !== Math.round(whole?.total_krw ?? NaN) ? held.profit : null
   const today = todayKst()
   const last = held.until ? Number(held.last_price) : price
   const day = (date: string) => date === today ? '오늘' : date.slice(0, 4) === today.slice(0, 4) ? tradeDay(date.slice(5)) : tradeDay(date)
@@ -82,7 +87,9 @@ function HeldSummary({ held, price }: { held: Held; price: number }) {
     const rate = (to / Number(held.first_price) - 1) * 100
     return <div><dt>{label}</dt><dd className={profitClass(rate)}>{(rate > 0 ? '+' : '') + rate.toFixed(2)}%</dd><dd className="hp-held-note">{note}</dd></div>
   }
-  return <dl className="hp-held" aria-label="보유 기간의 주가">
+  return <dl className="hp-held" aria-label="보유 기간의 손익과 주가">
+    {mine && <div><dt>{held.until ? '마지막 매매 손익' : '이번 보유 손익'}</dt><dd className={profitClass(Math.round(mine.total_krw!))}>{signedWhole(mine.total_krw!)}</dd>
+      <dd className="hp-held-note">{mine.return_pct === null ? '' : '산 금액의 ' + (mine.return_pct > 0 ? '+' : '') + mine.return_pct.toFixed(2) + '%'}</dd></div>}
     <div><dt>보유 기간</dt><dd>{days}일{held.until ? '' : '째'}</dd>
       <dd className="hp-held-note">{held.until && held.until !== held.since ? day(held.since) + ' ~ ' + day(held.until) : day(held.since) + (held.until ? ' 하루' : ' 첫 매수')}</dd></div>
     {last > 0 && moved(held.until ? '첫 매수가 대비 매도가' : '첫 매수가 대비 지금', last, amount(held.first_price) + ' → ' + amount(last))}
@@ -233,7 +240,7 @@ export function HoldingPrices({ held, price, history, profits, start, end, avera
         setSettingsOpen(true)
       }}>기간 및 표시</button>
     </div>
-    {held && <HeldSummary held={held} price={price} />}
+    {held && <HeldSummary held={held} price={price} whole={history.profit} />}
     <div className="hd-chart-meta"><span>{defaultPeriod && !held ? '최근 3개월' : tradeDay(start) + ' ~ ' + tradeDay(end)}</span>
       <div className="hd-legend">{band && <span><i aria-hidden="true" className="hp-held-key" />보유한 날</span>}{(Object.keys(series) as ChartLayer[]).filter(shown).map(layer =>
         <span key={layer}><i aria-hidden="true" className={series[layer][1]} />{series[layer][0]}</span>)}</div>

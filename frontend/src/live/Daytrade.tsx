@@ -8,6 +8,7 @@ import { ApiError, api, explain, kst, todayKst } from './api'
 import { Icon } from './icons'
 import { sideOf } from './Plans'
 import { readOnly } from './session'
+import { HelpTip } from './HelpTip'
 import './daytrade.css'
 
 interface DaytradeConfig {
@@ -612,7 +613,13 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
 
           <section className="card" aria-labelledby="dt-log-title">
             <div className="list-head dt-log-head">
-              <h2 id="dt-log-title">신호와 체결 기록</h2>
+              <div className="tip-head">
+                <h2 id="dt-log-title">신호와 체결 기록</h2>
+                <HelpTip about="신호와 체결 기록">
+                  <p>모의 기록의 체결가는 신호 때의 호가로 가정한 값입니다. 실전 주문의 체결가와 손익은 이 기록에 남지 않아 미확인으로 두었고, <a className="text-link" href="#/orders">주문 이력</a>에서 봅니다.</p>
+                  <p>신호 판단 시간은 시세를 받고 신호를 낼 때까지의 시간이고 주문 전송 시간은 들어가지 않습니다.</p>
+                </HelpTip>
+              </div>
               <div className="dt-log-controls">
                 <Tabs
                   label="기록 모드 필터"
@@ -672,9 +679,6 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                   }
                 })}
               />
-              <p className="help">
-                모의 기록의 체결가는 신호 때의 호가로 가정한 값입니다. 실전 주문의 체결가와 손익은 이 기록에 남지 않아 미확인으로 두었고, <a className="text-link" href="#/orders">주문 이력</a>에서 봅니다. 신호 판단 시간은 시세를 받고 신호를 낼 때까지의 시간이고 주문 전송 시간은 들어가지 않습니다.
-              </p>
               </>
             ) : (
               <div className="empty-state">
@@ -685,10 +689,13 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
 
           <section className="card dt-assign-card" aria-labelledby="dt-assign-title">
             <div className="list-head dt-assign-head">
-              <div>
+              <div className="tip-head">
                 <h2 id="dt-assign-title">
                   실행 중인 단타 배정 <small>{enabledAssignments.length}개 켜짐, 전체 {assignments.length}개</small>
                 </h2>
+                {assignments.some((a) => a.backtest_return_pct != null) && (
+                  <HelpTip about="백테스트 수익률">그 백테스트 기간 전체의 손익을 백테스트 예산으로 나눈 값입니다. 숫자를 누르면 기간과 거래 수를 봅니다.</HelpTip>
+                )}
               </div>
               <a className="button-link" href="#/assign?kind=daytrade">
                 단타 배정 관리
@@ -736,9 +743,6 @@ export function Daytrade({ params }: { params: URLSearchParams }) {
                   }
                 })}
               />
-              {assignments.some((a) => a.backtest_return_pct != null) && (
-                <p className="help">백테스트 열의 수익률은 그 백테스트 기간 전체의 손익을 백테스트 예산으로 나눈 값입니다. 숫자를 누르면 기간과 거래 수를 봅니다.</p>
-              )}
               </>
             ) : (
               <div className="empty-state">

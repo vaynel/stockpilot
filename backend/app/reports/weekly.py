@@ -567,7 +567,7 @@ def prose(f: dict) -> dict:
     if nxt.get("schedule"):
         sched = ", ".join(f"{s['date'].month}/{s['date'].day}({WEEKDAYS[s['date'].weekday()]}) {s['label']}" for s in nxt["schedule"])
         next_lines.append(f"다음 주 파생 만기 일정은 {sched}입니다.")
-    else:
+    elif not next_lines:  # The schedule under this text says it already.
         next_lines.append("다음 주에는 선물이나 옵션 만기일이 없습니다.")
     next_text = " ".join(next_lines)
 

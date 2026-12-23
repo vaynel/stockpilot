@@ -5,6 +5,7 @@ import { Frame } from '../workspace/Frame'
 import { onward } from '../workspace/nav'
 import { ApiError, api, explain, todayKst } from './api'
 import { grouped, ungrouped } from './number'
+import { HelpTip } from './HelpTip'
 
 interface BuilderFactor {
   key: string
@@ -152,7 +153,14 @@ export function Combos({ params }: { params: URLSearchParams }) {
   return (
     <Frame screen="combos" title="규칙 조합 시험" params={params} caption="">
       <section className="card" aria-labelledby="combo-form-title">
-        <h2 id="combo-form-title">시험할 규칙</h2>
+        <div className="tip-head">
+          <h2 id="combo-form-title">시험할 규칙</h2>
+          <HelpTip about="규칙 조합 시험">
+            <p>규칙마다 따로 시험합니다. 전날까지 규칙을 만족한 종목이 20일 최고가를 넘으면 삽니다. 규칙은 6개까지입니다.</p>
+            <p>손절과 추적 청산은 모든 조합에 같게 걸립니다. 그날 청산은 15:20에 팔고, 보유는 그 거래일 뒤 15:20에 팝니다.</p>
+            <p>고른 기간은 규칙을 고를 때 본 기간이고, 확인 기간은 그 뒤의 보지 않은 기간입니다. 두 기간에서 모두 버틴 조합만 전략으로 등록할 수 있습니다.</p>
+          </HelpTip>
+        </div>
         <form ref={formRef} className="work-form builder" noValidate onSubmit={run}>
           <div className="cond-list" role="group" aria-labelledby="combo-entries">
             <div className="list-head">
@@ -202,7 +210,6 @@ export function Combos({ params }: { params: URLSearchParams }) {
               )
             })}
           </div>
-          <p className="help">규칙마다 따로 시험합니다. 전날까지 규칙을 만족한 종목이 20일 최고가를 넘으면 삽니다. 규칙은 6개까지입니다.</p>
           <fieldset className="check-group">
             <legend>청산 규칙 후보</legend>
             {HOLDS.map((days) => (
@@ -212,7 +219,6 @@ export function Combos({ params }: { params: URLSearchParams }) {
               </label>
             ))}
           </fieldset>
-          <p className="help">손절과 추적 청산은 모든 조합에 같게 걸립니다. 그날 청산은 15:20에 팔고, 보유는 그 거래일 뒤 15:20에 팝니다.</p>
           <label>
             대상 종목
             <select name="group" value={form.group} onChange={set('group')} {...invalid('group')}>
@@ -242,7 +248,6 @@ export function Combos({ params }: { params: URLSearchParams }) {
               <input name="checkEnd" type="date" value={form.checkEnd} min={form.checkStart || undefined} max={todayKst()} onChange={set('checkEnd')} />
             </label>
           </div>
-          <p className="help">고른 기간은 규칙을 고를 때 본 기간이고, 확인 기간은 그 뒤의 보지 않은 기간입니다. 두 기간에서 모두 버틴 조합만 전략으로 등록할 수 있습니다.</p>
           <p className="notice" role="status">
             진입 규칙 {entries.length}개와 청산 규칙 {holds.length}개로 조합 {count}개를 두 기간에서 돌립니다. 주문은 보내지 않습니다.
           </p>
