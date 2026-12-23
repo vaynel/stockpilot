@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>@media (prefers-color-scheme:dark){.t{fill:#f8fafc}.c{fill:#0f172a}.l{stroke:#0f172a}.w{fill:#64748b}}</style>
+  <rect class="t" width="32" height="32" rx="7" fill="#0f172a"/>
+  <g transform="rotate(45 16 16)">
+    <path class="w" fill="#b6c2d2" d="M13 10.6 2.900 17.300a1.700 1.700 0 0 0 1.600 3L13 17.600zM19 10.600l10.100 6.700a1.700 1.700 0 0 1-1.600 3L19 17.600z"/>
+    <path class="l" d="M16 2.400v27.200" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/>
+    <rect class="c" x="12.600" y="7.800" width="6.800" height="15" rx="2" fill="#fff"/>
+  </g>
+</svg>

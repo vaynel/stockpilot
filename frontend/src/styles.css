@@ -46,7 +46,8 @@
 body { margin: 0; }
 header { border-bottom: 1px solid var(--border); background: rgb(255 255 255 / 92%); backdrop-filter: blur(8px); }
 .container { width: min(calc(100% - 48px), 1200px); margin-inline: auto; }
-.brand { height: 64px; display: flex; align-items: center; font-weight: 700; font-size: 24px; letter-spacing: -.04em; }
+.brand { height: 64px; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 24px; letter-spacing: -.04em; }
+.brand-mark { width: 28px; height: 28px; flex: none; }
 .page-head, .section-head, .summary, .pending { display: flex; align-items: center; gap: 16px; }
 .page-head, .section-head { justify-content: space-between; }
 .page-head { margin: 32px 0 24px; flex-wrap: wrap; gap: 8px; }

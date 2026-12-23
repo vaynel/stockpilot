@@ -7,6 +7,7 @@ import { Dashboard } from './Dashboard'
 import { DailyJournal } from './DailyJournal'
 import { journalDate } from './journalData'
 import { sampleDate } from './orders'
+import { Logo } from './Logo'
 import { Tabs } from './workspace/Tabs'
 import { Crumb } from './workspace/Frame'
 import { backLink, logSection, portfolioSection, sectionOf, settingsSection, strategySection, titleOf } from './workspace/nav'
@@ -200,7 +201,8 @@ function App() {
               }
             }}
           >
-            StockPilot
+            <Logo />
+            <span className="brand-name">StockPilot</span>
           </a>
           {path !== 'login' && !locked && <Tabs label="주 메뉴" links={primaryMenu.map(item => ({
             href: '#/' + item.path, label: item.label,

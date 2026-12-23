@@ -102,6 +102,8 @@
 
 @media (min-width: 621px) and (max-width: 740px) {
   .app-header { grid-template-columns: auto 1fr auto; gap: 8px; }
+  /* The five menus need the room: the mark alone stands for the name here. The link keeps its name for readers. */
+  .app-header .brand-name { display: none; }
   .app-header nav { gap: 0; }
   .app-header nav a { padding-inline: 2px; }
 }
