@@ -87,7 +87,9 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
   const prices = (history.prices ?? []).filter(p => p.date >= start && p.date <= end)
   const buys = (history.buys ?? []).filter(b => b.date >= start && b.date <= end)
   const sells = (history.sells ?? []).filter(s => s.date >= start && s.date <= end)
-  const previousBuy = !buys.length && history.buys?.filter(b => b.date < start).at(-1)
+  // Fills before the period are not on the chart. They are counted, so that a sale just outside it is not taken for missing.
+  const before = { buy: (history.buys ?? []).filter(b => b.date < start), sell: (history.sells ?? []).filter(s => s.date < start) }
+  const firstFill = [...before.buy, ...before.sell].map(fill => fill.date).sort()[0]
   const [allLevels, setAllLevels] = useState(false)
   const lines = (history.sell_lines ?? []).filter(line => !guards.some(g => g.plan_id === line.id))
   const plans = guards.map(guard => {
@@ -264,7 +266,8 @@ export function HoldingPrices({ history, profits, start, end, average, guards, d
       {shown('close') && <span>{quote?.source === 'balance' ? '잔고 기준가' : '종가'} <b>{quote ? amount(quote.close) : '기록 없음'}</b></span>}
       {shown('profit') && <span>평가손익 <b className={dailyProfit === undefined ? '' : profitClass(dailyProfit)}>{dailyProfit === undefined ? '기록 없음' : signedWon(dailyProfit)}</b></span>}
     </div>}
-    {previousBuy && <p className="muted">조회 기간 전 마지막 매수는 {tradeDay(previousBuy.date)}, {amount(previousBuy.amount)}입니다.</p>}
+    {firstFill && <p className="muted">이 기간 전에 {[before.buy.length && '매수 ' + before.buy.length + '건', before.sell.length && '매도 ' + before.sell.length + '건'].filter(Boolean).join(', ')}이 더 있습니다.{' '}
+      <button type="button" className="text-button" onClick={() => onApplyPeriod({ start: firstFill, end })}>첫 체결부터 보기</button></p>}
     {active && <div ref={fillRef} tabIndex={-1} className="hp-fill" role="region" aria-label={'선택한 ' + sides[active.side].name + ' 체결'}>
       <div>{fills.length > 1 && <label>체결 선택
         <select value={active.id} onChange={event => setPicked(event.target.value)}>

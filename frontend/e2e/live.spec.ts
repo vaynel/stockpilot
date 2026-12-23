@@ -1228,6 +1228,25 @@ test('the journal keeps unsaved input, tells a failed save apart, and the calend
   await expect(journal.getByLabel('오늘의 매매를 돌아보며')).toHaveValue('')
 })
 
+test('a holding says which fills lie before the three months and opens the chart from the first one', async ({ page }) => {
+  await serve(page, { user: 'investor', signupOpen: false, accounts: [] })
+  await page.goto('/#/portfolio')
+  await page.evaluate(() => fetch('/api/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ account_alias: '키움 주계좌', app_key: 'good-key', app_secret: 's', broker: 'kiwoom' }) }))
+  const old = '2026-03-02', recent = '2026-11-03'
+  const fill = (id: string, date: string, price: number) => ({ id, at: date + 'T01:00:00Z', date, account: '예시 계좌', qty: 2, price, amount: price * 2, granularity: 'single' })
+  await page.route('**/api/positions/005930/history*', route => {
+    return route.fulfill({ json: { symbol: '005930', name: '삼성전자', market: 'KOSPI', first_date: old, last_date: recent, sell_lines: [], days: [],
+      prices: [old, recent].map((date, i) => ({ date, close: 80000 + i * 1000, source: 'daily' })), buys: [fill('1', old, 80000), fill('3', recent, 81000)], sells: [fill('2', '2026-03-20', 82000)] } })
+  })
+  await page.goto('/#/portfolio?stock=005930')
+  const prices = page.getByRole('region', { name: '주가 차트' })
+  await expect(prices).toContainText('이 기간 전에 매수 1건, 매도 1건이 더 있습니다.')
+  await expect(prices.getByRole('button', { name: /매도 82,000원/ })).toHaveCount(0)
+  await prices.getByRole('button', { name: '첫 체결부터 보기' }).click()
+  await expect(prices.getByRole('button', { name: /매도 82,000원/ })).toBeVisible()
+  await expect(prices).not.toContainText('더 있습니다')
+})
+
 test('a day that only sold shows the buy of days before on the chart of the whole trade', async ({ page }) => {
   await serve(page, { user: 'investor', signupOpen: false, accounts: [{}] })
   const fill = (date: string, time: string, side: string, price_krw: number) => ({ date, time, side, qty: 4, price_krw, account_alias: '키움 주계좌' })
