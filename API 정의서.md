@@ -5,8 +5,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.4 |
-| 작성일 | 2026-12-19 |
-| 기준 커밋 | `5ae16b1` |
+| 작성일 | 2026-12-23 |
+| 기준 커밋 | `e19a3c0` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 123개 |
 | 서버 | FastAPI |
@@ -89,7 +89,7 @@
 | POST | [`/api/accounts/{account_id}/connection-checks`](#post-apiaccountsaccount_idconnection-checks) | 저장한 키로 잔고를 한 번 읽어 연결을 확인한다 |
 | POST | [`/api/accounts/{account_id}/sync-runs`](#post-apiaccountsaccount_idsync-runs) | 잔고를 다시 읽는다 |
 | GET | [`/api/portfolio`](#get-apiportfolio) | 고른 계좌들의 보유 종목을 종목별로 합친다 |
-| GET | [`/api/positions/{symbol}/history`](#get-apipositionssymbolhistory) | 선택한 계좌에서 한 종목의 보유와 평가손익, 주가, 매수 체결과 현재 전략 매도선을 조회한다 |
+| GET | [`/api/positions/{symbol}/history`](#get-apipositionssymbolhistory) | 선택한 계좌에서 한 종목의 보유와 평가손익, 주가, 매수와 매도 체결, 현재 전략 매도선을 조회한다 |
 | GET | [`/api/positions/{symbol}/paper-stop`](#get-apipositionssymbolpaper-stop) | 계좌별 마감 평가가로 손절 신호와 모의 매도 결과를 조회한다 |
 | PUT | [`/api/positions/{symbol}/paper-stop/ratio`](#put-apipositionssymbolpaper-stopratio) | 이 계좌와 종목의 손절 모의 매도 비율을 저장한다 |
 | GET | [`/api/fills`](#get-apifills) | 기간의 체결이다 |
@@ -392,7 +392,7 @@
 
 ### GET /api/positions/{symbol}/history
 
-선택한 계좌에서 한 종목의 보유와 평가손익, 주가, 매수 체결과 현재 전략 매도선을 조회한다.
+선택한 계좌에서 한 종목의 보유와 평가손익, 주가, 매수와 매도 체결, 현재 전략 매도선을 조회한다.
 
 | 이름 | 위치 | 형식 | 필수 | 제한 |
 | --- | --- | --- | --- | --- |
@@ -401,7 +401,7 @@
 | `start` | 쿼리 | string | 선택 | |
 | `end` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가)
+- **응답** `200` (성공): `symbol`, `name`, `market`, `trading_status`, `is_managed`, `caution`, `first_date`, `last_date`, `days[]`(`date`, `position_qty`, `value_krw`, `valuation_pnl_krw`, `close_price_krw`), `prices[]`(날짜, 주가와 출처), `buys[]`(계좌, 매수 시각, 수량, 체결가, 금액), `sells[]`(`buys[]`와 같은 항목의 매도), `sell_lines[]`(전략, 계좌, 수량, 현재 기준가)
 - **오류**: `404 account_not_found`
 - 가격은 원 단위다. 수집된 일봉을 우선하고 없는 날에는 잔고의 기준가를 쓴다. 과거 종료일을 지정하면 현재 매도선은 반환하지 않는다.
 
@@ -541,7 +541,8 @@
 | `day` | 경로 | date | 필수 | |
 | `symbol` | 쿼리 | string | 필수 | |
 
-- **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`)
+- **응답** `200` (성공): `date`, `symbol`, `name`, `source`, `bars[]`(`time`, `open`, `high`, `low`, `close`, `volume`), `fills[]`(`time`, `side`, `qty`, `price_krw`, `account_alias`), `trade`(`fills[]`에 `date`가 더 있음, `closes[]`, `open`, `unbought`)
+- `trade`는 그날 사거나 판 매매를 산 것부터 다 판 것까지 묶은 것이다. 산 날과 판 날이 다르면 두 날의 응답에 같은 매매가 온다. 보유 수량이 0에서 다시 0이 될 때까지를 계좌마다 한 매매로 본다.
 - 저장된 분봉이 없으면 증권사에서 그날의 분봉을 읽어 오고 저장해 둔다. 증권사는 분봉을 1년쯤 보관한다.
 - 분봉을 어디서도 읽지 못하면 `bars`가 비고 `source`가 `null`이다. 체결은 그래도 온다.
 
