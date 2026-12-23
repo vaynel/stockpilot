@@ -14,7 +14,7 @@ from .config import settings
 from .db import session_factory
 from .models import DailyBar, MarketDay, Notification, ThemeDay, User
 
-SERVICES = ("collect", "widefill", "backup", "reports", "api", "trader", "daily-check", "verify-backup")
+SERVICES = ("collect", "widefill", "market-daily", "backup", "reports", "api", "trader", "daytrader", "daily-check", "verify-backup", "docmost-sync")
 
 
 def record(db, issue: str, message: str) -> None:

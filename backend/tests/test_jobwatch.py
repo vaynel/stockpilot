@@ -78,3 +78,10 @@ def test_collector_finishes_remaining_jobs_after_failure(monkeypatch):
     assert collect.run_jobs(db)
     last.assert_called_once()
     db.rollback.assert_called_once()
+
+
+def test_every_unit_that_reports_its_failure_is_accepted():
+    from pathlib import Path
+
+    units = [p.stem.removeprefix("stockpilot-") for p in (Path(__file__).parents[2] / "deploy").glob("*.service") if "OnFailure=stockpilot-notify" in p.read_text()]
+    assert units and set(units) <= set(jobwatch.SERVICES)
