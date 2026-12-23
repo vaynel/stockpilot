@@ -195,7 +195,11 @@ def run_antigravity(prompt: str, title: str, session: str | None, log: Path) -> 
         time.sleep(5)
         if not transcript.exists():
             continue
-        rows = [json.loads(line) for line in transcript.read_text().splitlines() if line.strip()]
+        try:
+            rows = [json.loads(line) for line in transcript.read_text().splitlines() if line.strip()]
+        except ValueError:  # Its last line is still being written. The next look reads it whole.
+            quiet = 0
+            continue
         last = rows[-1] if rows else {}
         finished = len(rows) > before + 1 and last.get("type") == "PLANNER_RESPONSE" and last.get("content") and not last.get("tool_calls")
         quiet = quiet + 1 if finished and len(rows) == count else 0
