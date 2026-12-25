@@ -65,6 +65,7 @@ class FakeBrokers:
         self.market: dict[str, list[tuple[str, float]]] = {}
         self.market_investors: dict[str, list[tuple[str, int, int]]] = {}
         self.night: tuple[str, float, float] | None = None
+        self.public_offers: list[dict] = []
         self.themes: dict[str, tuple[str, float, list[tuple]]] = {}
         self.broken_themes: set[str] = set()
         self.order_mode = "accept"
@@ -198,6 +199,9 @@ class FakeBrokers:
         if tr_id == "FHKIF03020100" and self._token_ok(request):
             day, price, change = self.night or ("", "", "")
             return httpx.Response(200, json={"rt_cd": "0", "output1": {"futs_prpr": str(price), "futs_prdy_ctrt": str(change)}, "output2": [{"stck_bsop_date": day}] if day else []})
+        if tr_id == "HHKDB669108C0" and self._token_ok(request):
+            # Public offerings: `self.public_offers` holds the depository's rows, asked by the first day of the subscription.
+            return httpx.Response(200, json={"rt_cd": "0", "output1": [r for r in self.public_offers if asked["F_DT"] <= r["record_date"] <= asked["T_DT"]]})
         if tr_id == "FHPTJ04040000" and self._token_ok(request):
             return httpx.Response(200, json={"rt_cd": "0", "output": [{"stck_bsop_date": d, "frgn_ntby_tr_pbmn": str(f), "orgn_ntby_tr_pbmn": str(o), "prsn_ntby_tr_pbmn": str(-f - o)}
                                                                       for d, f, o in self.market_investors.get(asked["FID_INPUT_ISCD"], [])]})

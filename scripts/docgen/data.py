@@ -263,7 +263,7 @@ T = {  # texts of one table's column
     "trade_plan_events.event_id": "사건 번호", "trade_plan_events.at": "일어난 시각", "trade_plan_events.detail": "사건의 내용",
     "notification_channels.channel_id": "채널 번호", "notification_channels.kind": "`discord` 또는 `slack`", "notification_channels.url_ciphertext": "암호화한 웹훅 주소", "notification_channels.url_hint": "화면에 보이는 주소의 끝부분",
     "notification_channels.events": "이 채널로 보낼 알림의 종류", "notification_channels.last_sent_at": "마지막으로 보낸 시각", "notification_channels.last_error": "마지막 전송이 실패한 사유",
-    "notifications.notification_id": "알림 번호", "notifications.account_id": "관련 계좌", "notifications.kind": "`order_sent`, `order_accepted`, `order_rejected`, `filled`, `order_cancelled`, `account_stopped`, `watcher_stalled`, `risk_disclosure`", "notifications.text": "보낼 글",
+    "notifications.notification_id": "알림 번호", "notifications.account_id": "관련 계좌", "notifications.kind": "`order_sent`, `order_accepted`, `order_rejected`, `filled`, `order_cancelled`, `account_stopped`, `daily_briefing`, `public_offer`, `watcher_stalled`, `risk_disclosure`, `job_failed`", "notifications.text": "보낼 글",
     "notifications.dedupe_key": "같은 알림을 한 번만 쌓게 하는 키", "notifications.status": "`pending`, `sent`, `failed`, `skipped`", "notifications.attempts": "보내려 한 횟수", "notifications.sent_at": "보낸 시각", "notifications.error": "실패한 사유",
     "daily_bars.open_krw": "시가", "daily_bars.high_krw": "고가", "daily_bars.low_krw": "저가", "daily_bars.volume": "거래량", "daily_bars.turnover_krw": "거래대금. 분마다 종가에 거래량을 곱해 더한 값",
     "market_daily_bars.open_krw": "시가", "market_daily_bars.high_krw": "고가", "market_daily_bars.low_krw": "저가",

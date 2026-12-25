@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import cashflow, notify, sync
-from .market import daily, disclosures, intraday_supply, investors, open_money, themes, series
+from .market import daily, disclosures, intraday_supply, investors, open_money, public_offers, themes, series
 from .reports import checks
 from .trading import executor, planner
 from .auth import now
@@ -99,6 +99,8 @@ def run_jobs(db: Session) -> bool:
     jobs = (
         ("accounts", lambda: collect(db)),
         ("watcher stalled", lambda: check_watcher(db, now())),
+        # Before the sending: a stock listed today should be sold at the opening price, so its message must go out before nine.
+        ("public offers", lambda: public_offers.tell_due(db, now())),
         ("notifications", lambda: notify.deliver(db)),
         ("themes", lambda: themes.collect_due(db, now())),
         ("daily bars", lambda: daily.collect_due(db, now())),

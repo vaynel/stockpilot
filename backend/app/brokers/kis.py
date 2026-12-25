@@ -15,6 +15,7 @@ TRADING = "/uapi/domestic-stock/v1/trading/"
 QUOTES = "/uapi/domestic-stock/v1/quotations/"
 WORLD_QUOTES = "/uapi/overseas-price/v1/quotations/"
 FUTURES_QUOTES = "/uapi/domestic-futureoption/v1/quotations/"
+DEPOSITORY = "/uapi/domestic-stock/v1/ksdinfo/"
 BALANCE_TR = {"real": "TTTC8434R", "paper": "VTTC8434R"}
 BUYING_POWER_TR = {"real": "TTTC8908R", "paper": "VTTC8908R"}
 # Orders of the last three months. Older ones need another TR, which the sync does not use.
@@ -426,6 +427,24 @@ class Kis:
         return [{"trade_date": datetime.strptime(str(r["stck_bsop_date"]), "%Y%m%d").date(), "foreign_mkrw": number(r, "frgn_ntby_tr_pbmn"), "institution_mkrw": number(r, "orgn_ntby_tr_pbmn"),
                  "individual_mkrw": number(r, "prsn_ntby_tr_pbmn")}
                 for r in self._quote(token, "inquire-investor-daily-by-market", "FHPTJ04040000", params).get("output") or [] if str(r.get("stck_bsop_date", "")).strip()]
+
+    def public_offers(self, token: str, first: date, until: date) -> tuple[list[dict], list[str]]:
+        """The public offerings whose subscription starts between two days (HHKDB669108C0), as the depository lists them, and the names of those whose row could not be read.
+
+        `listed` is None until the listing day is set. `price_krw` is 0 until the price is set. No call of the broker subscribes to one.
+        """
+        params = {"SHT_CD": "", "CTS": "", "F_DT": first.strftime("%Y%m%d"), "T_DT": until.strftime("%Y%m%d")}
+        day = lambda text: datetime.strptime(text.strip(), "%Y/%m/%d").date()  # noqa: E731
+        found, unread = [], []
+        for row in self._quote(token, "pub-offer", "HHKDB669108C0", params, DEPOSITORY).get("output1") or []:
+            name = str(row.get("isin_name") or row.get("sht_cd") or "").strip()
+            try:
+                opens, closes = str(row["subscr_dt"]).split("~")
+                found.append({"symbol": str(row["sht_cd"]).strip(), "name": name, "price_krw": int(str(row["fix_subscr_pri"]).strip() or 0), "opens": day(opens), "closes": day(closes),
+                              "listed": day(row["list_dt"]) if str(row.get("list_dt") or "").strip() else None, "brokers": [b.strip() for b in str(row["lead_mgr"]).split("/") if b.strip()]})
+            except (KeyError, ValueError):
+                unread.append(name or "이름 없음")
+        return found, unread
 
     def trading_days(self, token: str, start: date) -> dict[date, bool]:
         """Whether the market opens, for the days from `start` on that the broker lists (chk-holiday). KIS asks for one call a day."""
