@@ -1,0 +1,14 @@
+# Weekdays: read the filings, tell the day's plan, decide before the close, and settle after it. The script picks the step by the clock.
+[Unit]
+Description=StockPilot paper record on trading days
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 07:40:00 Asia/Seoul
+OnCalendar=Mon..Fri *-*-* 08:10:00 Asia/Seoul
+OnCalendar=Mon..Fri *-*-* 14:50:00 Asia/Seoul
+OnCalendar=Mon..Fri *-*-* 16:40:00 Asia/Seoul
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

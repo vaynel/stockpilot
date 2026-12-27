@@ -1,0 +1,12 @@
+# Records what a confirmed strategy would have traded, without orders. The recorder and the rules are outside the repository.
+[Unit]
+Description=StockPilot paper record of private strategies
+After=network-online.target docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/srv/stockpilot-strategies/paper/run.sh
+Nice=10
+TimeoutStartSec=900
