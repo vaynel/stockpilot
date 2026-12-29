@@ -43,6 +43,8 @@ def _history(n: int = 25, base_px: float = 20000.0, range_pct: float = 0.04) -> 
 def test_call_auction_window_guard():
     assert auction.in_call_auction(time(8, 55)) is True
     assert auction.in_call_auction(time(15, 25)) is True
+    # The match may come 30 seconds late.
+    assert auction.in_call_auction(time(15, 30, 9)) is True and auction.in_call_auction(time(15, 32)) is False
     assert auction.in_call_auction(time(10, 30)) is False
     assert auction.in_call_auction(time(15, 15)) is False
 

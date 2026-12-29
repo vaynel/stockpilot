@@ -16,7 +16,7 @@ from ..brokers import BrokerError, latency
 from ..brokers.base import KST
 from ..db import session_factory
 from ..models import Account, DaytradeConfig, DaytradeEvent, OrderIntent, Strategy, StrategyVersion, TradePlan
-from ..trading import executor, reasons
+from ..trading import auction, executor, reasons
 from ..trading.ticks import floor_price
 from .engine import OrBreakoutEngine, SignalEvent, SymbolState
 
@@ -118,7 +118,9 @@ def _exit(db, job: Signal, plan_id: int | None):
     if plan.state in ("closed", "exiting"):
         return plan, None, "plan_closed" if plan.state == "closed" else "exit_pending"
     # This is an upper bound until fills arrive. Only gate() may authorize a sell.
-    intent = executor.new_intent(db, plan, "exit", plan.held_qty or ev.qty, floor_price(ev.quoted_price * 0.995),
+    # The closing sale rests in the call auction. Its limit is only a floor: the match gives every order the same price.
+    discount = auction.AUCTION_SELL_DISCOUNT if ev.reason == "time_1520" else 0.005
+    intent = executor.new_intent(db, plan, "exit", plan.held_qty or ev.qty, floor_price(ev.quoted_price * (1 - discount)),
                                  reason=ev.reason, expected_price=ev.quoted_price,
                                  why=reasons.for_exit(db, plan, ev.reason, level=ev.trigger_price))
     return plan, intent, "exit_pending" if not intent else ""

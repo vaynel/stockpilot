@@ -219,6 +219,27 @@ def test_the_minutes_after_the_close_are_no_error_and_send_nothing(desk, fake):
     assert "다 팔지 못했습니다" in db.scalar(select(Notification.text))
 
 
+def test_a_sale_of_the_closing_auction_is_left_alone_until_the_match(desk, fake):
+    """29 December: the closing sale was taken back and sent again every two minutes, the last time nine seconds after 15:30. Four of five were not sold."""
+    db, account = desk
+    plan = holding(db, account)
+    db.clock["now"] = at("15:20")
+    intent = executor.new_intent(db, plan, "exit", int(plan.held_qty), 9_800, reason="time_1520")
+    db.commit()
+    assert executor.send(db, intent.intent_id) == "accepted"
+    db.refresh(plan)
+    feed = Bars(flat_day(MONDAY.date(), price=10_000))
+    for clock in ("15:21", "15:24", "15:28", "15:30", "15:31"):
+        watcher.advance(db, plan, feed, at(clock))
+    db.refresh(intent)
+    assert plan.state == "exiting" and intent.cancel_requested_at is None and len(fake.placed) == 1
+    assert "다 팔지" not in "".join(db.scalars(select(Notification.text)))
+    # Still not sold when the match is over: now it is taken back, and the owner is told.
+    watcher.advance(db, plan, feed, at("15:33"))
+    db.refresh(intent)
+    assert intent.cancel_requested_at is not None and "다 팔지 못했습니다" in "".join(db.scalars(select(Notification.text)))
+
+
 def test_a_stop_in_a_missed_minute_is_still_seen(desk, fake):
     db, account = desk
     plan = holding(db, account)

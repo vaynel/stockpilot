@@ -154,7 +154,8 @@ def _advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> Non
     elif plan.state == "entering":
         intent = has_active(db, plan, "entry")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > ENTRY_WAIT and not intent.cancel_requested_at:
-            if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
+            # In a call auction no order fills before the match. Taking one back there only loses the sale.
+            if not auction.in_call_auction(local.time()):
                 executor.cancel(db, intent)
     elif plan.state == "holding" and plan.held_qty > 0:
         # Holding protection plans (`profit_guard`, `close_stop`) stay open across days without a forced time exit.
@@ -175,12 +176,15 @@ def _advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> Non
             if plan.state == "holding" and plan.close_stop and not has_active(db, plan, "exit"):
                 close_stop.advance(db, plan, day, last, moment, EXIT_DISCOUNT)
         if last_day and not tradable:
-            _warn(db, plan, f"left_over:{local.date()}", "오늘 다 팔지 못했습니다", "장이 끝났는데 주식이 남았습니다. 15:40부터 16:00까지 증권사 앱에서 시간외 종가로 팔 수 있습니다.")
+            _left_over(db, plan, local)
     elif plan.state == "exiting":
         intent = has_active(db, plan, "exit")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > EXIT_WAIT and not intent.cancel_requested_at:
-            if not (auction.is_auction_plan(db, plan) and auction.in_call_auction(local.time())):
+            # In a call auction no order fills before the match. Taking one back there only loses the sale.
+            if not auction.in_call_auction(local.time()):
                 executor.cancel(db, intent)
+        if not tradable and not auction.in_call_auction(local.time()) and plan.held_qty > 0:
+            _left_over(db, plan, local)  # The broker may not take the order back after the close. The owner is told all the same.
     db.commit()
 
 
@@ -248,6 +252,10 @@ def _market_off_exit_slot(db: Session, plan: TradePlan, feed_: Feed) -> int | No
     if hasattr(module, "exit_early") and module.exit_early(feed_.history(plan.symbol), params):
         return slot_of(params.entry_from)
     return None
+
+
+def _left_over(db: Session, plan: TradePlan, local: datetime) -> None:
+    _warn(db, plan, f"left_over:{local.date()}", "오늘 다 팔지 못했습니다", "장이 끝났는데 주식이 남았습니다. 15:40부터 16:00까지 증권사 앱에서 시간외 종가로 팔 수 있습니다.")
 
 
 def _warn(db: Session, plan: TradePlan, key: str, title: str, todo: str) -> None:
