@@ -93,8 +93,7 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
     if dt_cfg:
         if dt_cfg.enabled:
             mode_label = "실전 주문" if dt_cfg.mode == "live" else "주문 없이 시험"
-            sub = dt_sess.subscribed_count if dt_sess else 0
-            lines.append(f"실시간 단타: 켜짐 ({mode_label}, {sub}종목을 봅니다)")
+            lines.append(f"실시간 단타: 켜짐, {mode_label}")
         else:
             lines.append("실시간 단타: 꺼짐")
 
@@ -161,7 +160,7 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
                 continue
             lines.append(f"- {name}: {detail}")
         if quiet:
-            lines.append(f"{'나머지 ' if len(quiet) < len(assignments) else ''}전략 {len(quiet)}개는 오늘 산 것이 없습니다.")
+            lines.append(f"{'나머지 ' if len(quiet) < len(assignments) else ''}전략 {len(quiet)}개: 오늘 산 것 없음")
 
     # A swing plan of an earlier day counts too: while it is held, and on the day it is sold out.
     start = datetime.combine(day, time(0), KST)
@@ -175,11 +174,11 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
         title = f"{day.month}월 {day.day}일 {slot_title}: 오늘 판 손익 {_won(earned) or '0원'}"
     else:
         title = f"{day.month}월 {day.day}일 {slot_title}: " + (f"가진 종목 {len(held)}개" if held else "오늘 사고판 종목이 없습니다" if slot != "open" else "전략이 돌고 있습니다" if assignments and not halted else "전략이 돌지 않습니다")
-    results = [f"- {p.name or p.symbol} {_won(float(p.sold_krw - p.bought_krw))}" for p in sold]
+    results = [f"- {p.name or p.symbol}: {_won(float(p.sold_krw - p.bought_krw))}" for p in sold]
     if held:
-        results.append("아직 가진 종목: " + ", ".join(f"{p.name or p.symbol} {p.held_qty}주" for p in held))
+        results += [f"- {p.name or p.symbol}: 보유 {p.held_qty}주" for p in held]
     if sold:
-        results.append("수수료와 세금을 빼기 전입니다.")
+        lines.append("참고: 손익은 수수료와 세금을 빼기 전입니다")
     if dt_events and dt_cfg and dt_cfg.mode != "live":
         exits = [e for e in dt_events if e.event_type == "exit"]
         entries = sum(1 for e in dt_events if e.event_type == "entry")

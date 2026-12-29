@@ -36,13 +36,15 @@ def offers(fake):
 
 def test_the_message_says_what_to_do_today_and_names_the_broker(desk, offers):
     db, _ = desk
-    parts = public_offers.text_of(db, TODAY).split("\n\n")
-    assert parts == [
+    lines = public_offers.text_of(db, TODAY).split("\n")
+    assert lines == [
         "공모주 11월 30일(월): 상장 1건, 청약 마감 1건, 청약 중 1건, 다음 거래일 청약 1건",
-        "오늘 상장. 받은 주식을 시작 가격에 팔려면 9시 전에 매도 주문을 넣으세요.\n- 상장하는회사: 공모가 6,000원, 청약한 증권사 한국투자증권, BNK투자증권",
-        "오늘 청약 마감\n- 마감하는회사: 삼성증권. 공모가 8,000원, 10주 청약하면 증거금 40,000원",
-        "청약 중\n- 시작하는회사: 미래에셋증권. 공모가 11,500원, 10주 청약하면 증거금 57,500원. 12월 1일(화) 마감",
-        "다음 거래일에 청약 시작. 계좌가 없으면 오늘 만드세요.\n- 내일여는회사: NH투자증권. 공모가 미정. 12월 1일(화) 시작",
+        "- 상장하는회사: 오늘 상장. 공모가 6,000원, 청약한 증권사 한국투자증권, BNK투자증권",
+        "- 마감하는회사: 오늘 청약 마감. 삼성증권. 공모가 8,000원, 10주 청약하면 증거금 40,000원",
+        "- 시작하는회사: 청약 중, 12월 1일(화) 마감. 미래에셋증권. 공모가 11,500원, 10주 청약하면 증거금 57,500원",
+        "- 내일여는회사: 12월 1일(화) 청약 시작. NH투자증권. 공모가 미정",
+        "할 일: 받은 주식을 시작 가격에 팔려면 9시 전에 매도 주문을 넣으세요",
+        "할 일: 다음 거래일에 청약할 증권사의 계좌가 없으면 오늘 만드세요",
     ]
 
 
@@ -51,7 +53,7 @@ def test_a_closed_day_is_passed_over_when_looking_for_the_next_trading_day(desk,
     db.add(MarketDay(day=date(2026, 12, 1), is_open=False))
     db.commit()
     assert public_offers.next_open_day(db, TODAY) == date(2026, 12, 2)
-    assert "모레여는회사: KB증권" in public_offers.text_of(db, TODAY)
+    assert "모레여는회사: 12월 2일(수) 청약 시작. KB증권" in public_offers.text_of(db, TODAY)
     # A Friday looks at Monday.
     assert public_offers.next_open_day(db, date(2026, 11, 27)) == TODAY
 
@@ -78,7 +80,7 @@ def test_an_unreadable_row_is_named_and_does_not_hold_the_others_back(desk, offe
     db, _ = desk
     offers.public_offers[1]["subscr_dt"] = "미정"
     text = public_offers.text_of(db, TODAY)
-    assert "상장하는회사" in text and text.endswith("일정을 읽지 못한 공모주입니다. 증권사 앱에서 확인하세요: 마감하는회사")
+    assert "상장하는회사" in text and text.endswith("일정을 읽지 못함: 마감하는회사. 증권사 앱에서 확인하세요")
 
 
 def test_a_broker_that_does_not_answer_fails_the_round_and_the_next_one_tells(desk, offers, hooks, signed_in):  # noqa: F811

@@ -41,10 +41,10 @@ def written(day: date) -> str:
     return f"{day.month}월 {day.day}일({WEEKDAYS[day.weekday()]})"
 
 
-def line(offer: dict) -> str:
+def line(offer: dict, when: str) -> str:
     price = offer["price_krw"]
     cost = f"공모가 {price:,}원, {SHARES}주 청약하면 증거금 {price * SHARES // 2:,}원" if price else "공모가 미정"
-    return f"- {offer['name']}: {', '.join(offer['brokers']) or '증권사 미정'}. {cost}"
+    return f"- {offer['name']}: {when}. {', '.join(offer['brokers']) or '증권사 미정'}. {cost}"
 
 
 def headline(listed: list, closing: list, running: list, coming: list, today: date) -> str:
@@ -59,18 +59,17 @@ def message(offers: list[dict], unread: list[str], today: date, following: date)
     running = [o for o in offers if o["opens"] <= today < o["closes"]]
     coming = [o for o in offers if today < o["opens"] <= following]
     listed = [o for o in offers if o["listed"] == today]
-    parts = []
+    parts = [f"- {o['name']}: 오늘 상장. 공모가 {o['price_krw']:,}원, 청약한 증권사 {', '.join(o['brokers'])}" for o in listed]
+    parts += [line(o, "오늘 청약 마감") for o in closing]
+    parts += [line(o, f"청약 중, {written(o['closes'])} 마감") for o in running]
+    parts += [line(o, f"{written(o['opens'])} 청약 시작") for o in coming]
     if listed:
-        parts.append("오늘 상장. 받은 주식을 시작 가격에 팔려면 9시 전에 매도 주문을 넣으세요.\n" + "\n".join(f"- {o['name']}: 공모가 {o['price_krw']:,}원, 청약한 증권사 {', '.join(o['brokers'])}" for o in listed))
-    if closing:
-        parts.append("오늘 청약 마감\n" + "\n".join(map(line, closing)))
-    if running:
-        parts.append("청약 중\n" + "\n".join(f"{line(o)}. {written(o['closes'])} 마감" for o in running))
+        parts.append("할 일: 받은 주식을 시작 가격에 팔려면 9시 전에 매도 주문을 넣으세요")
     if coming:
-        parts.append("다음 거래일에 청약 시작. 계좌가 없으면 오늘 만드세요.\n" + "\n".join(f"{line(o)}. {written(o['opens'])} 시작" for o in coming))
+        parts.append("할 일: 다음 거래일에 청약할 증권사의 계좌가 없으면 오늘 만드세요")
     if unread:
-        parts.append("일정을 읽지 못한 공모주입니다. 증권사 앱에서 확인하세요: " + ", ".join(unread))
-    return "\n\n".join([headline(listed, closing, running, coming, today), *parts]) if parts else None
+        parts.append("일정을 읽지 못함: " + ", ".join(unread) + ". 증권사 앱에서 확인하세요")
+    return "\n".join([headline(listed, closing, running, coming, today), *parts]) if parts else None
 
 
 def text_of(db: Session, today: date) -> str | None:

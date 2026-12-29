@@ -58,10 +58,8 @@ UP, DOWN, TROUBLE, PLAIN = 0xE11D48, 0x2563EB, 0xF59E0B, 0x94A3B8
 ICONS = {"order_sent": "📝", "order_accepted": "📝", "order_cancelled": "↩️", "daily_briefing": "📊", "public_offer": "📅", "paper_signal": "🧪"}
 TROUBLES = ("order_rejected", "account_stopped", "watcher_stalled", "risk_disclosure", "job_failed")
 ORDERS = ("order_sent", "order_accepted")
-# These name a stock after a colon. Several at once become one message with a line for each stock.
-LISTED = (*ORDERS, "watcher_stalled")
-# Discord takes ten blocks and 6,000 characters in one message.
-TOGETHER = 10
+# Discord takes 25 cells in one card. The stocks leave room for what they share.
+TOGETHER = 15
 
 
 def look(kind: str, title: str) -> tuple[str, int]:
@@ -84,39 +82,77 @@ def parts(text: str) -> tuple[str, list[str], list[str]]:
 
 
 def merged(items: list[tuple[str, str]]) -> tuple[str, list[str], list[str]]:
-    """Orders or warnings of the same moment as one message: a line for each stock, and what they share said once."""
+    """Orders, warnings or fills of the same moment as one message: a line for each stock, and what they share said once."""
     split = [parts(text) for _, text in items]
-    heads = [title.split(": ", 1) for title, _, _ in split]
-    alike = len({head[0] for head in heads}) == 1
-    title = f"{heads[0][0] if alike else '주문'} {len(items)}건"
-    rows = ["- " + (head[-1] if alike else ": ".join(head)) for head in heads]
-    once = lambda lists: list(dict.fromkeys(line for lines in lists for line in lines))  # noqa: E731
+    heads = [title.partition(": ") for title, _, _ in split]
+    alike = len({head for head, _, _ in heads}) == 1
+    sales = all(kind == "filled" for kind, _ in items)
+    title = f"{heads[0][0] if alike else '체결' if sales else '주문'} {len(items)}건"
+    rows = []
+    for head, _, rest in heads:
+        found = re.match(r"^(.+) ([\d,]+주)(?:, (.+))?$", rest)
+        name, qty, value = found.groups() if found else (rest, "", None)
+        rows.append(f"- {name}: " + ", ".join(x for x in ("" if alike else head, value if sales and value else "", qty, "" if sales or not value else value) if x))
+    if sales and alike:
+        cells = [re.match(r"^손익: ([+-][\d,]+)원$", line) for _, body, _ in split for line in body]
+        earned = [int(c.group(1).replace(",", "")) for c in cells if c]
+        if len(earned) == len(items):
+            title += f", 합계 {sum(earned):+,}원"
+    own = ("주문 가격: ", "주문 금액: ", "수량: ", *(() if not sales else ("손익: ", "수익률: ", "산 돈: ", "산 가격: ", "판 가격: ", "판 돈: ", "손절 가격: ", "가진 수량: ", "이유: ")))
+    once = lambda lists: list(dict.fromkeys(line for lines in lists for line in lines if not line.startswith(own)))  # noqa: E731
     return title, rows + once(body for _, body, _ in split), once(foot for _, _, foot in split)
 
 
-def compose(items: list[tuple[str, str]]) -> dict:
-    """The Discord message of one or more (kind, text). The first line is plain content, so a phone shows it in its banner."""
-    def block(kind, title, body, foot, named):
-        lines = [*body, *(f"-# {line}" for line in foot)]
-        return {**({"title": f"{look(kind, title)[0]} {title}"[:250]} if named else {}), "description": "\n".join(lines)[:1900], "color": look(kind, title)[1]}
+# A cell this short stands beside two others. A longer one takes the whole width.
+NARROW = 34
+BLANK = "\u200b"
 
-    if len(items) > 1 and all(kind in LISTED for kind, _ in items):
-        kind, (title, body, foot) = items[0][0], merged(items)
-        blocks = [block(kind, title, body, foot, False)]
-    elif len(items) > 1:
-        kind, title = items[0][0], f"체결 {len(items)}건"
-        blocks = [block(k, *parts(text), True) for k, text in items]
-        return {"content": f"**{title}**", "embeds": blocks, "allowed_mentions": {"parse": []}}
-    else:
-        kind, (title, body, foot) = items[0][0], parts(items[0][1])
-        blocks = [block(kind, title, body, foot, False)] if body or foot else []
-    return {"content": f"{look(kind, title)[0]} **{title}**"[:1900], "embeds": blocks, "allowed_mentions": {"parse": []}}
+
+def cells(body: list[str]) -> tuple[str, list[dict]]:
+    """The lines of a message as the cells of a card, in their order. Words before the first cell stay a sentence on top."""
+    top, fields = [], []
+    for line in body:
+        found = re.match(r"^(- )?([^:]{1,60}): (.+)$", line)
+        if found and not re.search(r"https?$", found.group(2)):
+            stock, name, value = found.groups()
+            short = len(value) <= NARROW and ". " not in value and name not in ("이유", "다음", "할 일", "참고", "체결", "영향", "서버에서 볼 것")
+            fields.append({"name": name, "value": value.replace(", ", "\n") if stock and short else value, "inline": short})
+        elif line.strip():
+            if not fields:
+                top.append(line)
+            elif fields[-1]["name"] == BLANK and not fields[-1]["inline"]:
+                fields[-1]["value"] += "\n" + line
+            else:
+                fields.append({"name": BLANK, "value": line, "inline": False})
+    placed, run = [], 0
+    for field in [*fields, None]:
+        # Discord spreads two cells over the row. A third, empty one keeps the columns where they are.
+        if (field is None or not field["inline"]) and run % 3 == 2:
+            placed.append({"name": BLANK, "value": BLANK, "inline": True})
+        if field is None:
+            break
+        run = run + 1 if field["inline"] else 0
+        placed.append({**field, "name": field["name"][:250], "value": field["value"][:1000]})
+    return "\n".join(top)[:1900], placed[:25]
+
+
+def _together(items: list[tuple[str, str]]) -> tuple[str, list[str], list[str]]:
+    return merged(items) if len(items) > 1 else parts(items[0][1])
+
+
+def compose(items: list[tuple[str, str]]) -> dict:
+    """The Discord message of one or more (kind, text): the first line, so a phone shows it in its banner, and a card under it."""
+    title, body, foot = _together(items)
+    icon, color = look(items[0][0], title)
+    top, fields = cells(body)
+    card = {"color": color, **({"description": top} if top else {}), **({"fields": fields} if fields else {}), **({"footer": {"text": "\n".join(foot)[:1000]}} if foot else {})}
+    return {"content": f"{icon} **{title}**"[:1900], "embeds": [card] if len(card) > 1 else [], "allowed_mentions": {"parse": []}}
 
 
 def plain(items: list[tuple[str, str]]) -> str:
-    """The same message for Slack, which has no blocks of this kind."""
-    told = [merged(items)] if len(items) > 1 and all(kind in LISTED for kind, _ in items) else [parts(text) for _, text in items]
-    return "\n\n".join("\n".join([f"{look(items[0][0] if len(told) == 1 else items[i][0], title)[0]} *{title}*", *body, *(f"_{f}_" for f in foot)]) for i, (title, body, foot) in enumerate(told))
+    """The same message for Slack, which has no cards of this kind."""
+    title, body, foot = _together(items)
+    return "\n".join([f"{look(items[0][0], title)[0]} *{title}*", *body, *(f"_{line}_" for line in foot)])
 
 
 def post(channel: NotificationChannel, text: str, kind: str = "") -> None:
@@ -167,7 +203,7 @@ def deliver(db: Session, limit: int = 50, *, kind: str | None = None) -> dict[st
             count["skipped"] += 1
             continue
         head, _, named = note.text.split("\n")[0].partition(": ")
-        family = "orders" if note.kind in ORDERS else "filled" if note.kind == "filled" else head if note.kind in LISTED and named else note.notification_id
+        family = "orders" if note.kind in ORDERS else "filled" if note.kind == "filled" else head if note.kind == "watcher_stalled" and named else note.notification_id
         base = (tuple(channels), family)
         turn = 0
         while len(groups.get((*base, turn), ())) >= TOGETHER:

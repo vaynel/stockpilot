@@ -1,7 +1,8 @@
 """What an alert says. The first line alone tells what happened; the lines under it say how much, why and what to do.
 
-Plain words, money first. A line that starts with `계좌: ` is the small print of the message (see notify.compose). The text
-is stored without markup, because the alerts screen shows the same text.
+Plain words, money first. Under the first line, `이름: 값` is one cell of the card that Discord shows and `- 종목: 값` is one
+stock of a grid (see notify.compose). The line `계좌: ` is the small print. The text is stored without markup, because the
+alerts screen shows the same text.
 """
 import re
 from decimal import Decimal
@@ -77,9 +78,12 @@ def order(intent: OrderIntent, plan: TradePlan, account: Account, *, accepted: b
     said, strategy = split(intent.why)
     return _lines(
         f"{'다시 ' if again else ''}{side(intent)} 주문: {_named(plan)} {intent.qty}주, {won(intent.limit_price_krw)}",
-        "앞 주문이 체결되지 않아 새로 냈습니다. 또 안 되면 다시 내지만 이 알림은 되풀이하지 않습니다." if again else said,
-        "" if accepted else "증권사의 답을 기다리는 중입니다.",
-        "마감 단일가 시간이라 15:30에 한꺼번에 체결됩니다." if at_close else "",
+        f"주문 가격: {won(intent.limit_price_krw)}",
+        f"수량: {intent.qty}주",
+        f"주문 금액: {won(intent.limit_price_krw * intent.qty)}",
+        "이유: " + ("앞 주문이 체결되지 않아 새로 냈습니다. 또 안 되면 알리지 않고 다시 냅니다" if again else said),
+        "" if accepted else "상태: 증권사의 답을 기다리는 중",
+        "체결: 15:30에 한꺼번에 됩니다" if at_close else "",
         foot(account, strategy),
     )
 
@@ -88,7 +92,7 @@ def refused(intent: OrderIntent, plan: TradePlan, account: Account, detail: str)
     return _lines(
         f"{side(intent)} 주문 거절: {_named(plan)} {intent.qty}주",
         f"증권사 답: {detail}",
-        "이 종목은 사지 않고 넘어갑니다." if intent.purpose == "entry" else "주식은 아직 가지고 있습니다. 팔 조건이 이어지면 1분 뒤 다시 시도합니다. 급하면 증권사 앱에서 파세요.",
+        "다음: 이 종목은 사지 않고 넘어갑니다." if intent.purpose == "entry" else "다음: 주식은 아직 가지고 있습니다. 팔 조건이 이어지면 1분 뒤 다시 시도합니다. 급하면 증권사 앱에서 파세요.",
         foot(account),
     )
 
@@ -117,22 +121,26 @@ def filled(intent: OrderIntent, order: Order, plan: TradePlan, account: Account,
     left = max(order.order_qty - order.filled_qty, 0)
     said, strategy = split(intent.why)
     part = "일부 " if left else ""
-    waiting = f"주문한 {order.order_qty}주 가운데 {order.filled_qty}주까지 체결됐습니다." if left else ""
+    waiting = f"체결된 수량: {order.order_qty}주 가운데 {order.filled_qty}주" if left else ""
     why = f"이유: {said}" if said else ""
     if intent.purpose == "entry":
-        stop = f" {won(int(avg * (100 - plan.stop_pct) / 100))} 아래로 내려가면 팝니다." if plan.stop_pct and plan.stop_pct > 0 and avg else ""
-        held = f" 모두 {plan.held_qty}주를 가지고 있습니다." if plan.held_qty != qty else ""
-        return _lines(f"{part}샀습니다: {_named(plan)} {qty}주, {won(amount)}", waiting, f"한 주 {won(price)}.{stop}{held}", why, foot(account, strategy))
-    whole = plan.held_qty == 0 and plan.bought_krw
-    earned = f", {gain((price - avg) * qty, avg * qty)}" if avg else ""
-    total = plan.sold_krw - plan.bought_krw if whole else None
+        guarded = plan.stop_pct and plan.stop_pct > 0 and avg
+        return _lines(
+            f"{part}샀습니다: {_named(plan)} {qty}주, {won(amount)}",
+            f"산 돈: {won(amount)}", f"산 가격: {won(price)}", f"수량: {qty}주",
+            f"손절 가격: {won(int(avg * (100 - plan.stop_pct) / 100))}" if guarded else "손절 가격: –",
+            f"가진 수량: {plan.held_qty}주", waiting, why, foot(account, strategy))
+    earned = gain((price - avg) * qty, avg * qty) if avg else ""
+    total = plan.sold_krw - plan.bought_krw if plan.held_qty == 0 and plan.bought_krw else None
     return _lines(
-        f"{part}팔았습니다: {_named(plan)} {qty}주{earned}",
+        f"{part}팔았습니다: {_named(plan)} {qty}주{', ' + earned if earned else ''}",
+        # The same six cells in the same places on every card.
+        f"손익: {earned.split(' (')[0] or '–'}", f"수익률: {earned.partition('(')[2].rstrip(')') or '–'}", f"수량: {qty}주",
+        f"산 가격: {won(avg) if avg else '–'}", f"판 가격: {won(price)}", f"판 돈: {won(amount)}",
         waiting,
-        f"{won(avg)}에 사서 {won(price)}에 팔았습니다. 판 돈 {won(amount)}." if avg else f"한 주 {won(price)}, 판 돈 {won(amount)}.",
-        # Said only when the plan was sold in pieces: otherwise it repeats the first line.
-        f"나눠 판 것을 모두 합치면 {gain(total, plan.bought_krw)}입니다." if whole and abs(total - (price - avg) * qty) >= 1 else "",
-        "" if plan.held_qty == 0 else f"아직 {plan.held_qty}주가 남았습니다.",
+        # Said only when the plan was sold in pieces: otherwise it repeats the first cells.
+        f"나눠 판 것 모두: {gain(total, plan.bought_krw)}" if total is not None and abs(total - (price - avg) * qty) >= 1 else "",
+        f"남은 수량: {plan.held_qty}주" if plan.held_qty else "",
         why,
         foot(account, strategy) + ". 수수료와 세금을 빼기 전입니다.",
     )
@@ -143,14 +151,14 @@ def stopped(account: Account, said: str) -> str:
 
 
 def unguarded(plan: TradePlan, account: Account, title: str, todo: str) -> str:
-    return _lines(f"{title}: {_named(plan)} {plan.held_qty}주", todo, foot(account))
+    return _lines(f"{title}: {_named(plan)} {plan.held_qty}주", f"할 일: {todo}", foot(account))
 
 
 def stalled(last: str) -> str:
-    return _lines("자동 매도가 멈췄습니다", f"마지막으로 돈 때: {last}", "가진 주식이 손절선 아래로 내려가도 팔지 않습니다. 증권사 앱에서 직접 확인하세요.", "서버에서 볼 것: stockpilot-trader 서비스")
+    return _lines("자동 매도가 멈췄습니다", f"마지막으로 돈 때: {last}", "할 일: 가진 주식이 손절선 아래로 내려가도 팔지 않습니다. 증권사 앱에서 직접 확인하세요.", "서버에서 볼 것: stockpilot-trader 서비스")
 
 
 def job(unit: str) -> str:
     key = unit.removeprefix("stockpilot-").removesuffix(".service")
     name, effect = JOBS.get(key, (unit, ""))
-    return _lines(f"서버 작업 실패: {name}", effect, f"서버에서 볼 것: journalctl -u {unit}")
+    return _lines(f"서버 작업 실패: {name}", f"영향: {effect}" if effect else "", f"서버에서 볼 것: journalctl -u {unit}")
