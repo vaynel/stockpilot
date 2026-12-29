@@ -1,0 +1,13 @@
+# Records quotes of domestic ETFs in the closing call auction. Sends no order. The recorder and what it is for are outside the repository.
+[Unit]
+Description=StockPilot closing auction quote record
+After=network-online.target docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/stockpilot/backend
+ExecStart=/srv/stockpilot-strategies/closing/run.sh
+Nice=10
+# The afternoon step waits for each minute of the auction.
+TimeoutStartSec=2400

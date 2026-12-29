@@ -1,0 +1,12 @@
+# Weekdays: the closing auction as it runs, and the official NAV of the day in the evening. The script passes over closed days.
+[Unit]
+Description=StockPilot closing auction quote record on trading days
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 15:17:00 Asia/Seoul
+OnCalendar=Mon..Fri *-*-* 19:30:00 Asia/Seoul
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target
