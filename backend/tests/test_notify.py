@@ -6,7 +6,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app import collect, notify
+from app import collect, notify, wording
 from app.brokers.base import KST
 from app.db import session_factory
 from app.models import Notification, NotificationChannel, Strategy, StrategyAssignment, StrategyVersion, TradePlanSkip
@@ -26,7 +26,8 @@ def hooks():
         if request.url.host in box["broken"]:
             return httpx.Response(500)
         data = json.loads(request.content)
-        box["sent"].append((request.url.host, data.get("content") or data.get("text")))
+        blocks = [line for e in data.get("embeds", []) for line in (e.get("title"), e["description"]) if line]
+        box["sent"].append((request.url.host, data.get("text") or "\n".join([data["content"], *blocks])))
         return httpx.Response(204)
 
     notify.transport = httpx.MockTransport(answer)
@@ -76,14 +77,14 @@ def test_orders_fills_and_stops_are_told_once_to_the_channels_that_asked(desk, f
     assert hooks["sent"] == []  # stored with the order, sent by the next delivery
     # The message that the order was sent is stored too. No channel asked for it here, so it is not sent.
     assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 1}
-    assert hooks["sent"] == [("discord.com", "[한투 계좌] 삼성전자 진입 매수 주문 접수: 3주, 지정가 84,500원")]
+    assert hooks["sent"] == [("discord.com", "📝 **매수 주문: 삼성전자 3주, 84,500원**\n직접 요청한 매수\n-# 한투 계좌")]
     assert notify.deliver(db) == {"sent": 0, "failed": 0, "skipped": 0}
 
     fill(fake, intent.broker_order_no, 3, 84_400)
     executor.settle(db, account)
     notify.deliver(db)
-    assert hooks["sent"][-1] == ("discord.com", "[한투 계좌] 삼성전자 매수 전량 체결: 3주, 84,400원, 금액 253,200원\n이유: 직접 요청한 매수\n"
-                                                "보유: 3주, 평단 84,400원, 손절선 81,024원")
+    assert hooks["sent"][-1] == ("discord.com", "🛒 **샀습니다: 삼성전자 3주, 253,200원**\n한 주 84,400원. 81,024원 아래로 내려가면 팝니다.\n"
+                                                "이유: 직접 요청한 매수\n-# 한투 계좌")
 
     # The sale says why it was made and what it earned against the average price.
     sale = executor.new_intent(db, plan, "exit", 3, 86_000, reason="stop", why="손절, 손절선 81,024원 아래로 내려옴")
@@ -92,8 +93,8 @@ def test_orders_fills_and_stops_are_told_once_to_the_channels_that_asked(desk, f
     fill(fake, sale.broker_order_no, 3, 81_000)
     executor.settle(db, account)
     notify.deliver(db)
-    assert hooks["sent"][-1][1] == ("[한투 계좌] 삼성전자 매도 전량 체결: 3주, 81,000원, 금액 243,000원\n이유: 손절, 손절선 81,024원 아래로 내려옴\n"
-                                    "이번 매도 손익: -10,200원 (-4.03%), 평단 84,400원 기준, 수수료와 세금 차감 전\n계획 전체 손익: -10,200원 (-4.03%), 모두 팔아 계획 종료")
+    assert hooks["sent"][-1][1] == ("📉 **팔았습니다: 삼성전자 3주, -10,200원 (-4.03%)**\n84,400원에 사서 81,000원에 팔았습니다. 판 돈 243,000원.\n"
+                                    "이유: 손절선 81,024원 아래로 내려갔습니다\n-# 한투 계좌. 수수료와 세금을 빼기 전입니다.")
 
     # A refused order goes to the channel that asked for refusals. Three in a row stop the account.
     fake.order_mode = "reject"
@@ -105,7 +106,7 @@ def test_orders_fills_and_stops_are_told_once_to_the_channels_that_asked(desk, f
     count = notify.deliver(db)
     assert count == {"sent": 4, "failed": 0, "skipped": 3}
     assert [host for host, _ in hooks["sent"][4:]] == ["hooks.slack.com", "hooks.slack.com", "hooks.slack.com", "discord.com"]
-    assert "주문 거절" in hooks["sent"][4][1] and hooks["sent"][-1][1].startswith("[한투 계좌] 자동 중지: 주문 거절 3회 연속.")
+    assert "주문 거절" in hooks["sent"][4][1] and hooks["sent"][-1][1].startswith("⚠️ **새 매수를 멈췄습니다: 주문 거절 3회 연속**")
 
 
 def test_a_failing_channel_keeps_the_message_and_gives_up_after_five_tries(desk, hooks, signed_in):
@@ -117,7 +118,7 @@ def test_a_failing_channel_keeps_the_message_and_gives_up_after_five_tries(desk,
     hooks["broken"].add("discord.com")
     assert notify.deliver(db) == {"sent": 0, "failed": 1, "skipped": 1}
     hooks["broken"].clear()
-    assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0} and hooks["sent"] == [("discord.com", "첫 번째")]
+    assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0} and hooks["sent"] == [("discord.com", "🛒 **첫 번째**")]
     hooks["broken"].add("discord.com")
     notify.emit(db, account.user_id, "filled", "두 번째")
     db.commit()
@@ -138,7 +139,7 @@ def test_a_stopped_watcher_is_told_once_per_stop_and_only_during_the_market(desk
     late = MONDAY + timedelta(minutes=10)
     assert collect.check_watcher(db, late) is True and collect.check_watcher(db, late + timedelta(minutes=5)) is True
     notify.deliver(db)
-    assert len(hooks["sent"]) == 1 and hooks["sent"][0][1].startswith("감시 프로세스가 멈췄습니다. 마지막 실행 11월 30일 09:58.")
+    assert len(hooks["sent"]) == 1 and hooks["sent"][0][1].startswith("⚠️ **자동 매도가 멈췄습니다**\n마지막으로 돈 때: 11월 30일 09:58")
     # Outside the watcher's hours and on a weekend a quiet watcher is normal.
     assert collect.check_watcher(db, MONDAY.replace(hour=16)) is False and collect.check_watcher(db, MONDAY - timedelta(days=1)) is False
     # It ran again and stopped again: that is a new stop.
@@ -157,19 +158,20 @@ def test_sending_and_a_confirmed_cancel_are_each_told_once(desk, fake, hooks, si
     db.commit()
     assert executor.send(db, intent.intent_id) == "accepted" and executor.send(db, intent.intent_id) == "accepted"
     notify.deliver(db)
-    assert [text for _, text in hooks["sent"]] == ["[한투 계좌] 삼성전자 진입 매수 주문 전송: 10주, 지정가 20,000원, 전송 10:00:00\n이유: 직접 요청한 매수", "[한투 계좌] 삼성전자 진입 매수 주문 접수: 10주, 지정가 20,000원"]
+    # Sent and taken is one message.
+    assert [text for _, text in hooks["sent"]] == ["📝 **매수 주문: 삼성전자 10주, 20,000원**\n직접 요청한 매수\n-# 한투 계좌"]
 
     fill(fake, intent.broker_order_no, 4, 19_900)
     executor.settle(db, account)  # applies the fill and asks the broker to withdraw the rest
     notify.deliver(db)
-    assert hooks["sent"][-1][1] == ("[한투 계좌] 삼성전자 매수 부분 체결: 4주, 19,900원, 금액 79,600원 (주문 10주 가운데 4주 체결)\n"
-                                    "이유: 직접 요청한 매수\n보유: 4주, 평단 19,900원, 손절선 19,104원")
+    assert hooks["sent"][-1][1] == ("🛒 **일부 샀습니다: 삼성전자 4주, 79,600원**\n주문한 10주 가운데 4주까지 체결됐습니다.\n"
+                                    "한 주 19,900원. 19,104원 아래로 내려가면 팝니다.\n이유: 직접 요청한 매수\n-# 한투 계좌")
     # The request alone tells nothing. The message comes when the broker's list shows that nothing is left open.
-    assert "cancel_requested" in [e.kind for e in db.get(type(plan), plan.plan_id).events] and len(hooks["sent"]) == 3
+    assert "cancel_requested" in [e.kind for e in db.get(type(plan), plan.plan_id).events] and len(hooks["sent"]) == 2
     executor.settle(db, account)
     executor.settle(db, account)
     notify.deliver(db)
-    assert [text for _, text in hooks["sent"][3:]] == ["[한투 계좌] 삼성전자 진입 매수 주문 취소 확정: 취소 6주, 체결 4주"]
+    assert [text for _, text in hooks["sent"][2:]] == ["↩️ **매수 주문 취소: 삼성전자 6주**\n그 전에 4주는 체결됐습니다.\n-# 한투 계좌"]
     kinds = [n.kind for n in db.scalars(select(Notification).order_by(Notification.notification_id))]
     assert kinds == ["order_sent", "order_accepted", "filled", "order_cancelled"]
 
@@ -230,7 +232,7 @@ def test_a_failed_notification_is_sent_again_by_hand_and_nothing_else_happens(de
     hooks["broken"].clear()
     done = signed_in.post(f"/api/notifications/{first.notification_id}/deliveries")
     assert done.status_code == 200 and (done.json()["status"], done.json()["attempts"], done.json()["error"]) == ("sent", notify.ATTEMPTS + 2, None)
-    assert hooks["sent"] == [("discord.com", "실패한 알림")] and fake.placed == []
+    assert hooks["sent"] == [("discord.com", "🛒 **실패한 알림**")] and fake.placed == []
     # Without a channel that wants the kind there is nowhere to send it.
     db.expire_all()
     first = db.get(Notification, first.notification_id)
@@ -277,8 +279,7 @@ def test_daily_briefing_emits_at_open_and_close_once_and_can_be_sent_now(desk, h
     db.commit()
     assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0}
     open_text = hooks["sent"][-1][1]
-    assert "[오늘의 전략 브리핑]" in open_text and "장 시작" in open_text
-    assert "테스트 돌파 v1" in open_text and "전체 1건" in open_text and "후보 제외 1건" in open_text
+    assert open_text.startswith("📊 **11월 30일 장 시작: ") and "테스트 돌파 v1" in open_text
     assert "\u00b7" not in open_text
 
     # At 15:35 emits close briefing once; repeating at 15:36 deduplicates.
@@ -292,6 +293,54 @@ def test_daily_briefing_emits_at_open_and_close_once_and_can_be_sent_now(desk, h
     manual = signed_in.post("/api/notifications/daily-briefing")
     assert manual.status_code == 200, manual.text
     body = manual.json()
-    assert body["sent_channels"] == 1 and "[오늘의 전략 브리핑]" in body["text"] and "현황" in body["text"]
+    assert body["sent_channels"] == 1 and " 지금: " in body["text"].split("\n")[0]
     assert "\u00b7" not in body["text"]
-    assert hooks["sent"][-1] == ("discord.com", body["text"])
+    assert body["text"].split("\n")[0] in hooks["sent"][-1][1]
+
+
+def test_orders_and_fills_that_wait_together_are_one_message(desk, fake, hooks, signed_in):
+    """Two sales leave at the closing auction: one message for both orders. Both fill: one message with a block for each."""
+    db, account = desk
+    signed_in.post("/api/notifications/channels", json={"url": DISCORD, "events": list(notify.KINDS)})
+    plans = [plan_of(db, account), plan_of(db, account, symbol="000660")]
+    plans[1].name = "SK하이닉스"
+    why = "시간 청산, 15:20 보유 마감 (단타 v3)"
+    for plan in plans:
+        plan.state, plan.held_qty, plan.avg_entry_krw, plan.bought_krw = "holding", 3, 10_000, 30_000
+        intent = executor.new_intent(db, plan, "exit", 3, 9_900, reason="time", why=why)
+        executor._tell_order(db, "order_sent", intent, plan, account)
+        executor._tell_order(db, "order_accepted", intent, plan, account)
+    db.commit()
+    assert notify.deliver(db) == {"sent": 2, "failed": 0, "skipped": 2}
+    assert [text for _, text in hooks["sent"]] == [
+        f"📝 **매도 주문 2건**\n- {plans[0].name} 3주, 9,900원\n- SK하이닉스 3주, 9,900원\n당일 매매라 15:20에 정리합니다\n-# 한투 계좌, 전략: 단타 v3"]
+    for title in ("팔았습니다: 가나 3주, +300원 (+1.00%)", "팔았습니다: 다라 3주, -300원 (-1.00%)"):
+        notify.emit(db, account.user_id, "filled", title + "\n계좌: 한투 계좌")
+    db.commit()
+    notify.deliver(db)
+    assert len(hooks["sent"]) == 2 and hooks["sent"][-1][1].startswith("**체결 2건**\n💰 팔았습니다: 가나") and "📉 팔았습니다: 다라" in hooks["sent"][-1][1]
+
+
+def test_a_sale_that_keeps_missing_is_told_twice_and_then_kept_quiet(desk, hooks, signed_in):
+    db, account = desk
+    plan = plan_of(db, account)
+    plan.state, plan.held_qty, plan.avg_entry_krw = "holding", 3, 10_000
+    for price in (10_000, 9_900, 9_800, 9_700):
+        intent = executor.new_intent(db, plan, "exit", 3, price, reason="time", why="시간 청산, 15:20 보유 마감 (단타 v3)")
+        intent.sent_at = executor.now()
+        executor._tell_order(db, "order_accepted", intent, plan, account)
+        intent.status = "done"
+        db.commit()
+    texts = [n.text.split("\n")[0] for n in db.scalars(select(Notification).order_by(Notification.notification_id))]
+    assert texts == [f"매도 주문: {plan.name} 3주, 10,000원", f"다시 매도 주문: {plan.name} 3주, 9,900원"]
+
+
+def test_reasons_are_said_in_plain_words():
+    said = {
+        "시간 청산, 15:20 보유 마감 (단타 v3)": ("당일 매매라 15:20에 정리합니다", "단타 v3"),
+        "손절, 손절선 24,940원 (평단 대비 -1.5%) 아래로 내려옴 (단타 v3)": ("손절선 24,940원 (산 가격보다 -1.5%) 아래로 내려갔습니다", "단타 v3"),
+        "추적 청산, 고점 84,000원 뒤 보호선 82,000원 (평단 대비 +2.0%) 아래로 내려옴 (돌파 v2)": ("84,000원까지 오른 뒤 보호선 82,000원 (산 가격보다 +2.0%) 아래로 내려갔습니다", "돌파 v2"),
+        "VWAP 위 모멘텀 돌파, 기준 13,320원, 손절 -1.5% (추세 v1)": ("오늘 평균 거래가 위에서 힘이 붙어 13,320원 돌파", "추세 v1"),
+        "직접 요청한 매수": ("직접 요청한 매수", ""),
+    }
+    assert {why: wording.split(why) for why in said} == said

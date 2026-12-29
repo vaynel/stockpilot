@@ -19,7 +19,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from .. import notify, sync
+from .. import notify, sync, wording
 from ..auth import now
 from ..backtest import service
 from ..brokers import BrokerError, latency
@@ -175,7 +175,7 @@ def _advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> Non
             if plan.state == "holding" and plan.close_stop and not has_active(db, plan, "exit"):
                 close_stop.advance(db, plan, day, last, moment, EXIT_DISCOUNT)
         if last_day and not tradable:
-            _warn(db, plan, f"left_over:{local.date()}", "마감 뒤에도 팔지 못한 주식이 남았습니다. 증권사 앱에서 직접 확인하세요.")
+            _warn(db, plan, f"left_over:{local.date()}", "오늘 다 팔지 못했습니다", "장이 끝났는데 주식이 남았습니다. 15:40부터 16:00까지 증권사 앱에서 시간외 종가로 팔 수 있습니다.")
     elif plan.state == "exiting":
         intent = has_active(db, plan, "exit")
         if intent and intent.status == "accepted" and intent.sent_at and moment - intent.sent_at > EXIT_WAIT and not intent.cancel_requested_at:
@@ -250,9 +250,10 @@ def _market_off_exit_slot(db: Session, plan: TradePlan, feed_: Feed) -> int | No
     return None
 
 
-def _warn(db: Session, plan: TradePlan, key: str, text: str) -> None:
+def _warn(db: Session, plan: TradePlan, key: str, title: str, todo: str) -> None:
     """Tells the owner, once for a key, that a held plan is not being protected."""
-    executor.tell(db, db.get(Account, plan.account_id), "watcher_stalled", plan, text, dedupe=f"plan:{plan.plan_id}:{key}")
+    account = db.get(Account, plan.account_id)
+    executor.tell(db, account, "watcher_stalled", wording.unguarded(plan, account, title, todo), dedupe=f"plan:{plan.plan_id}:{key}")
 
 
 def _balance_price(db: Session, plan: TradePlan, moment: datetime) -> float | None:
@@ -332,7 +333,7 @@ def _maybe_exit(db: Session, plan: TradePlan, day: DayBars | None, last: int, cl
                     reason, level = stop_kind, stop_lvl
             plan.highest_krw = max(highest, seen_price)
         else:
-            _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "시세와 잔고를 읽지 못해 손절과 추적 청산을 판단하지 못하고 있습니다. 증권사 앱에서 확인하세요.")
+            _warn(db, plan, f"no_price:{moment.astimezone(KST):%Y-%m-%d %H}", "값을 읽지 못하고 있습니다", "손절할 때인지 판단하지 못합니다. 증권사 앱에서 값을 확인하세요.")
     if last + 1 >= closing:
         reason, exit_qty, guard_step, level = "time", plan.held_qty, None, None
     if not reason or not auto_sell_enabled(db, plan):
@@ -419,7 +420,7 @@ def round_(db: Session, feed_: Feed, moment: datetime) -> dict[str, int]:
     for plan_id in failed:
         plan = db.get(TradePlan, plan_id)
         if plan and plan.held_qty > 0:
-            _warn(db, plan, f"failed:{local:%Y-%m-%d %H}", "이 종목의 감시에서 오류가 났습니다. 손절과 청산이 돌지 않을 수 있습니다. 서버의 stockpilot-trader 로그를 확인하세요.")
+            _warn(db, plan, f"failed:{local:%Y-%m-%d %H}", "자동 매도에 오류가 났습니다", "손절과 매도가 돌지 않을 수 있습니다. 증권사 앱에서 확인하세요.\n서버에서 볼 것: journalctl -u stockpilot-trader")
     executor.control(db).watcher_seen_at = moment
     _guard(db, "daily briefing", lambda: briefing.emit_due(db, moment, open_market))
     db.commit()

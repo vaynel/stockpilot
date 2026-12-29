@@ -167,8 +167,8 @@ def alert(db: Session, new_risk: list[dict], today: date) -> int:
         if row["rcept_dt"] < today - timedelta(days=ALERT_DAYS):
             continue
         for user_id in sorted(held.get(row["symbol"], ())):
-            notify.emit(db, user_id, "risk_disclosure", f"[보유 종목 위험 공시] {row['corp_name']}({row['symbol']}) {row['rcept_dt'].month}월 {row['rcept_dt'].day}일 접수: {row['report_nm']}. "
-                        f"위험 낱말: {row['risk_words']}. {VIEWER}{row['rcept_no']}", dedupe=f"risk_disclosure:{user_id}:{row['rcept_no']}")
+            notify.emit(db, user_id, "risk_disclosure", f"가진 종목에 위험 공시: {row['corp_name']}, {row['risk_words']}\n"
+                        f"{row['rcept_dt'].month}월 {row['rcept_dt'].day}일 공시. {' '.join(row['report_nm'].split())}\n{VIEWER}{row['rcept_no']}", dedupe=f"risk_disclosure:{user_id}:{row['rcept_no']}")
             count += 1
     db.commit()
     return count

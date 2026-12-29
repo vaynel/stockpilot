@@ -216,7 +216,7 @@ def test_the_minutes_after_the_close_are_no_error_and_send_nothing(desk, fake):
     for clock in ("15:30", "15:32", "15:39"):
         watcher.advance(db, plan, feed, at(clock))
     assert plan.state == "holding" and fake.placed == []
-    assert "팔지 못한 주식" in db.scalar(select(Notification.text))
+    assert "다 팔지 못했습니다" in db.scalar(select(Notification.text))
 
 
 def test_a_stop_in_a_missed_minute_is_still_seen(desk, fake):
@@ -233,7 +233,7 @@ def test_without_bars_the_balance_decides_and_without_both_the_owner_is_told(des
     db, account = desk
     plan = holding(db, account, qty=10, entry=90_000)                           # the balance says 84,500: 6% under
     watcher.advance(db, plan, Bars(None), at("10:10"))
-    assert plan.state == "holding" and "판단하지 못하고" in db.scalar(select(Notification.text))
+    assert plan.state == "holding" and "판단하지 못합니다" in db.scalar(select(Notification.text))
     db.clock["now"] = at("10:10")
     sync.sync_account(db, account)
     watcher.advance(db, plan, Bars(None), at("10:10"))

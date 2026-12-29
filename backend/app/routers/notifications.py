@@ -105,7 +105,7 @@ def test_channel(channel_id: str, user: User = Depends(current_user), db: Sessio
     """Sends one message now, so the investor sees the channel work before an order depends on it."""
     found = own(db, user, channel_id)
     try:
-        notify.post(found, "StockPilot 시험 알림입니다. 이 메시지가 보이면 이 채널로 알림을 받을 수 있습니다.")
+        notify.post(found, "StockPilot 시험 알림입니다\n이 메시지가 보이면 이 채널로 알림을 받을 수 있습니다.")
     except notify.NotifyError as error:
         found.last_error = str(error)
         db.commit()
@@ -140,7 +140,7 @@ def resend_notification(notification_id: str, user: User = Depends(current_user)
     errors = []
     for channel in channels:
         try:
-            notify.post(channel, note.text)
+            notify.post(channel, note.text, note.kind)
             channel.last_sent_at, channel.last_error = now(), None
         except notify.NotifyError as error:
             channel.last_error = str(error)
@@ -182,7 +182,7 @@ def send_daily_briefing(user: User = Depends(current_user), db: Session = Depend
     errors: list[str] = []
     for channel in targets:
         try:
-            notify.post(channel, text)
+            notify.post(channel, text, "daily_briefing")
             channel.last_sent_at, channel.last_error = sent_at, None
             delivered += 1
         except notify.NotifyError as error:

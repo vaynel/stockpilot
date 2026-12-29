@@ -10,14 +10,14 @@ Three rules hold everywhere in this module.
    account (uq_order_intents_*), and the checks of one account run one after another (`_lock`).
 """
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .. import brokers, notify, sync
+from .. import brokers, notify, sync, wording
 from ..auth import now
 from ..backtest import service as bt_service
 from ..brokers import BrokerError, latency
@@ -61,57 +61,43 @@ def event(db: Session, plan: TradePlan, kind: str, **detail) -> None:
     db.add(TradePlanEvent(plan_id=plan.plan_id, kind=kind, detail={k: str(v) if isinstance(v, Decimal) else v for k, v in detail.items()} or None))
 
 
-def tell(db: Session, account: Account, kind: str, plan: TradePlan | None, text: str, dedupe: str | None = None) -> None:
+def tell(db: Session, account: Account, kind: str, text: str, dedupe: str | None = None) -> None:
     """Stores a message to the owner of the account. It is sent after the commit that makes it true.
 
     A message that can not be stored is logged and dropped: the order it speaks of goes on without it.
     """
     try:
-        subject = f"[{account.account_alias}] " + (f"{plan.name or plan.symbol} " if plan else "")
         with db.begin_nested():
-            notify.emit(db, account.user_id, kind, subject + text, account_id=account.account_id, dedupe=dedupe)
+            notify.emit(db, account.user_id, kind, text, account_id=account.account_id, dedupe=dedupe)
     except Exception:  # noqa: BLE001  a notification must never fail the order path
         log.exception("notification %s was not stored", kind)
 
 
-def _tell_sent(db: Session, intent: OrderIntent, plan: TradePlan, account: Account) -> None:
-    """The request left for the broker. Told once per intent, whatever the answer was and whoever found it."""
-    at = (intent.sent_at or now()).astimezone(KST).strftime("%H:%M:%S")
-    why = f"\n이유: {intent.why}" if intent.why else ""
-    tell(db, account, "order_sent", plan, f"{_side(intent)} 주문 전송: {intent.qty}주, 지정가 {int(intent.limit_price_krw):,}원, 전송 {at}{why}", dedupe=f"order_sent:{intent.intent_id}")
+def _tries_before(db: Session, intent: OrderIntent) -> int:
+    """Sales of the plan that left today before this one and did not sell everything they offered."""
+    if intent.purpose != "exit":
+        return 0
+    start = datetime.combine(today(), datetime.min.time(), tzinfo=KST)
+    return db.scalar(select(func.count()).select_from(OrderIntent).where(
+        OrderIntent.plan_id == intent.plan_id, OrderIntent.purpose == "exit", OrderIntent.sequence < intent.sequence,
+        OrderIntent.sent_at >= start, OrderIntent.applied_qty < OrderIntent.qty))
 
 
-def fill_message(intent: OrderIntent, order: Order, plan: TradePlan, qty: int, amount: Decimal) -> str:
-    """What a fill did, why the order was made and, for a sale, what it earned against the plan's average price.
+def _tell_order(db: Session, kind: str, intent: OrderIntent, plan: TradePlan, account: Account) -> None:
+    """The request left for the broker (`order_sent`) or the broker took it (`order_accepted`). Each is told once per intent.
 
-    Called after the fill is counted into the plan. Fees and taxes are not known yet: the broker reports them later."""
-    price = amount / qty
-    left = max(order.order_qty - order.filled_qty, 0)
-    head = f"{'매수' if intent.purpose == 'entry' else '매도'} {'전량' if left == 0 else '부분'} 체결: {qty}주, {int(round(price)):,}원, 금액 {int(round(amount)):,}원"
-    if left:
-        head += f" (주문 {order.order_qty}주 가운데 {order.filled_qty}주 체결)"
-    lines = [head]
-    if intent.why:
-        lines.append(f"이유: {intent.why}")
-    avg = plan.avg_entry_krw or Decimal(0)
-    if intent.purpose == "entry":
-        stop = f", 손절선 {int(avg * (100 - plan.stop_pct) / 100):,}원" if plan.stop_pct and plan.stop_pct > 0 and avg else ""
-        lines.append(f"보유: {plan.held_qty}주, 평단 {int(round(avg)):,}원{stop}")
-        return "\n".join(lines)
-    if avg:
-        gain = (price - avg) * qty
-        lines.append(f"이번 매도 손익: {int(round(gain)):+,}원 ({(price / avg - 1) * 100:+.2f}%), 평단 {int(round(avg)):,}원 기준, 수수료와 세금 차감 전")
-    if plan.held_qty == 0 and plan.bought_krw:
-        total = plan.sold_krw - plan.bought_krw
-        lines.append(f"계획 전체 손익: {int(round(total)):+,}원 ({total / plan.bought_krw * 100:+.2f}%), 모두 팔아 계획 종료")
-    else:
-        lines.append(f"남은 보유: {plan.held_qty}주")
-    return "\n".join(lines)
+    A sale that does not fill is sent again every minute or two. The second is told, the ones after it are not."""
+    tries = _tries_before(db, intent)
+    if tries > 1:
+        return
+    at_close = time(15, 20) <= (intent.sent_at or now()).astimezone(KST).time() < time(15, 30)
+    tell(db, account, kind, wording.order(intent, plan, account, accepted=kind == "order_accepted", again=tries == 1, at_close=at_close),
+         dedupe=f"{kind}:{intent.intent_id}")
 
 
 def stop_account(db: Session, account: Account, stop_type: str, reason: str, said: str) -> None:
     db.add(AccountStop(account_id=account.account_id, stop_type=stop_type, reason=reason))
-    tell(db, account, "account_stopped", None, f"자동 중지: {said}. 새 진입이 멈췄습니다. 청산은 계속됩니다. 전략 배정 화면에서 사유를 확인하고 풀 수 있습니다.")
+    tell(db, account, "account_stopped", wording.stopped(account, said))
 
 
 def open_stop(db: Session, account_id: int) -> AccountStop | None:
@@ -397,15 +383,17 @@ def _send(db: Session, intent_id: int, trace: latency.Trace) -> str:
     except BrokerError as error:
         if error.code in ("order_unknown", "order_rejected"):
             # The request reached the order desk, or may have. A call that never left is not told as sent.
-            _tell_sent(db, intent, plan, account)
+            _tell_order(db, "order_sent", intent, plan, account)
         if error.code == "order_unknown":
             intent.status = "unknown"
             event(db, plan, "order_unknown", purpose=intent.purpose, detail=str(error)[:200])
-            tell(db, account, "order_rejected", plan, f"{_side(intent)} 주문의 접수 여부를 확인하지 못했습니다. 다시 보내지 않고 증권사의 주문 목록과 대조합니다.")
+            tell(db, account, "order_rejected", wording.doubtful(intent, plan, account), dedupe=f"order_unknown:{intent.intent_id}")
         elif error.code == "order_rejected":
             intent.status, intent.hold_reason = "rejected", str(error)[:200]
             event(db, plan, "order_rejected", purpose=intent.purpose, detail=str(error)[:200])
-            tell(db, account, "order_rejected", plan, f"{_side(intent)} 주문 거절: {str(error)[:200]}")
+            # A sale is tried again every minute. The same refusal of the same plan is told once a day.
+            tell(db, account, "order_rejected", wording.refused(intent, plan, account, str(error)[:200]),
+                 dedupe=f"order_rejected:{plan.plan_id}:{intent.purpose}:{today()}:{str(error)[:80]}")
             if intent.purpose == "entry":
                 close(db, plan, "refused")
             _count_failures(db, account)
@@ -432,7 +420,7 @@ def _accept(db: Session, intent: OrderIntent, plan: TradePlan, account: Account,
                       status="accepted", ordered_at=intent.sent_at or now(), order_price_krw=intent.limit_price_krw, order_qty=intent.qty, source="auto")
         db.add(order)
         db.flush()
-    _tell_sent(db, intent, plan, account)
+    _tell_order(db, "order_sent", intent, plan, account)
     order.source = "auto"
     for fill in db.scalars(select(Fill).where(Fill.order_id == order.order_id)):
         fill.source = "auto"
@@ -442,11 +430,7 @@ def _accept(db: Session, intent: OrderIntent, plan: TradePlan, account: Account,
     elif plan.state == "holding" and intent.purpose == "exit":
         plan.state = "exiting"
     event(db, plan, "order_accepted", purpose=intent.purpose, order_no=order_no, qty=intent.qty, price=str(intent.limit_price_krw))
-    tell(db, account, "order_accepted", plan, f"{_side(intent)} 주문 접수: {intent.qty}주, 지정가 {int(intent.limit_price_krw):,}원")
-
-
-def _side(intent: OrderIntent) -> str:
-    return "진입 매수" if intent.purpose == "entry" else "청산 매도"
+    _tell_order(db, "order_accepted", intent, plan, account)
 
 
 def _count_failures(db: Session, account: Account) -> None:
@@ -525,11 +509,11 @@ def apply_fills(db: Session, account: Account, *, plans: set[int] | None = None)
             log.info("fill_observed intent=%s broker=%s side=%s at=%s", intent.intent_id, account.broker,
                      intent.side, datetime.now(KST).isoformat())
             event(db, plan, "filled", purpose=intent.purpose, qty=delta, price=str(round(amount / delta, 2)), held=plan.held_qty)
-            tell(db, account, "filled", plan, fill_message(intent, order, plan, delta, amount))
+            tell(db, account, "filled", wording.filled(intent, order, plan, account, delta, amount))
         finished = order.status in ("filled", "cancelled", "expired") or _left_open(order) == 0
         if finished and order.status != "expired" and order.filled_qty < order.order_qty:
             # The broker no longer holds the rest. This is the confirmation, not the request: `cancel` only asks.
-            tell(db, account, "order_cancelled", plan, f"{_side(intent)} 주문 취소 확정: 취소 {order.order_qty - order.filled_qty}주, 체결 {order.filled_qty}주",
+            tell(db, account, "order_cancelled", wording.cancelled(intent, plan, account, order),
                  dedupe=f"order_cancelled:{intent.intent_id}")
         if intent.purpose == "entry" and plan.state == "holding" and not finished and order.status == "partially_filled" and not intent.cancel_requested_at:
             # Part of the entry filled. The plan holds that much and the rest is withdrawn.

@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import cashflow, notify, sync
+from . import cashflow, notify, sync, wording
 from .market import daily, disclosures, intraday_supply, investors, open_money, public_offers, themes, series
 from .reports import checks
 from .trading import executor, planner
@@ -72,7 +72,7 @@ def check_watcher(db: Session, moment: datetime) -> bool:
         return False
     last = seen.astimezone(KST).strftime("%m월 %d일 %H:%M") if seen else "없음"
     for user_id in set(db.scalars(select(NotificationChannel.user_id).where(NotificationChannel.enabled))):
-        notify.emit(db, user_id, "watcher_stalled", f"감시 프로세스가 멈췄습니다. 마지막 실행 {last}. 보유 중인 계획의 손절과 청산이 돌지 않습니다. 서버에서 stockpilot-trader 서비스를 확인하세요.",
+        notify.emit(db, user_id, "watcher_stalled", wording.stalled(last),
                     dedupe=f"watcher_stalled:{user_id}:{seen.isoformat() if seen else local.date().isoformat()}")
     db.commit()
     return True

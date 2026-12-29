@@ -47,6 +47,12 @@ def line(offer: dict) -> str:
     return f"- {offer['name']}: {', '.join(offer['brokers']) or '증권사 미정'}. {cost}"
 
 
+def headline(listed: list, closing: list, running: list, coming: list, today: date) -> str:
+    """What there is to do today, in one line."""
+    said = [f"{word} {len(found)}건" for word, found in (("상장", listed), ("청약 마감", closing), ("청약 중", running), ("다음 거래일 청약", coming)) if found]
+    return f"공모주 {written(today)}: " + (", ".join(said) or "확인할 일정이 있습니다")
+
+
 def message(offers: list[dict], unread: list[str], today: date, following: date) -> str | None:
     """The day's message, or None when there is nothing to do today or on the next trading day."""
     closing = [o for o in offers if o["closes"] == today]
@@ -64,7 +70,7 @@ def message(offers: list[dict], unread: list[str], today: date, following: date)
         parts.append("다음 거래일에 청약 시작. 계좌가 없으면 오늘 만드세요.\n" + "\n".join(f"{line(o)}. {written(o['opens'])} 시작" for o in coming))
     if unread:
         parts.append("일정을 읽지 못한 공모주입니다. 증권사 앱에서 확인하세요: " + ", ".join(unread))
-    return "\n\n".join([f"[공모주] {written(today)}", *parts]) if parts else None
+    return "\n\n".join([headline(listed, closing, running, coming, today), *parts]) if parts else None
 
 
 def text_of(db: Session, today: date) -> str | None:

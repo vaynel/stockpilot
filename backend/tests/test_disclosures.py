@@ -273,7 +273,7 @@ def test_a_new_risk_disclosure_of_a_held_stock_is_told_once_to_the_channels_that
             notes = db.scalars(select(Notification)).all()
             today = now().astimezone(KST).date()
             # Only the held stock, and only the filing of the last three days: the first reading of a stock goes back thirty.
-            assert [(n.kind, n.text) for n in notes] == [("risk_disclosure", f"[보유 종목 위험 공시] 회사(005930) {today.month}월 {today.day}일 접수: 감자결정. 위험 낱말: 감자. https://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000001")]
+            assert [(n.kind, n.text) for n in notes] == [("risk_disclosure", f"가진 종목에 위험 공시: 회사, 감자\n{today.month}월 {today.day}일 공시. 감자결정\nhttps://dart.fss.or.kr/dsaf001/main.do?rcpNo=20261201000001")]
             assert notify.deliver(db) == {"sent": 1, "failed": 0, "skipped": 0}
             assert [host for host, _ in sent] == ["discord.com"]
             # Reading again finds nothing new and tells nothing twice, even if the same filing is handed over again.

@@ -7,7 +7,7 @@ from pathlib import Path
 import httpx
 from sqlalchemy import func, select, text
 
-from . import notify
+from . import notify, wording
 from .auth import now
 from .brokers.base import KST
 from .config import settings
@@ -51,11 +51,11 @@ def daily(db, moment, directory):
     counts = dict(db.execute(select(DailyBar.trade_date, func.count()).where(
         DailyBar.trade_date.in_([previous, today])).group_by(DailyBar.trade_date)).all())
     if not counts.get(previous) or counts.get(today, 0) * 100 < counts[previous] * 98:
-        record(db, "bars", "일봉 수집 종목 수를 확인하세요. 전 거래일 자료와 수집 로그를 대조하세요.")
+        record(db, "bars", "오늘 일봉이 일부 빠졌습니다\n전 거래일보다 종목 수가 적습니다. 차트와 전략 계산이 틀릴 수 있습니다.\n서버에서 볼 것: journalctl -u stockpilot-market-daily")
     if not db.scalar(select(ThemeDay.theme_code).where(ThemeDay.trade_date == today, ThemeDay.slot == "0930").limit(1)):
-        record(db, "themes", "오전 테마 자료가 없습니다. 수집 서비스 로그를 확인하세요.")
+        record(db, "themes", "오늘 아침 테마 자료가 없습니다\n주도 테마 화면이 비어 보일 수 있습니다.\n서버에서 볼 것: journalctl -u stockpilot-collect")
     if not fresh_backup(directory, moment):
-        record(db, "backup-age", "최근 24시간의 DB 백업이 없습니다. 백업 서비스 로그를 확인하세요.")
+        record(db, "backup-age", "하루 동안 DB 백업이 없습니다\n지금 서버에 문제가 나면 오늘 기록을 되살리지 못합니다.\n서버에서 볼 것: journalctl -u stockpilot-backup")
     try:
         response = httpx.get(settings().elasticsearch_url.rstrip("/") + "/_cluster/health",
                              params={"filter_path": "status"}, timeout=3)
@@ -64,7 +64,7 @@ def daily(db, moment, directory):
     except (httpx.HTTPError, ValueError):
         healthy = False
     if not healthy:
-        record(db, "elasticsearch", "Elasticsearch 상태를 확인하세요. 클러스터 상태와 샤드 할당을 점검하세요.")
+        record(db, "elasticsearch", "분봉 저장소에 문제가 있습니다\n전략이 분봉을 읽지 못하면 매수 신호를 놓칠 수 있습니다.\n서버에서 볼 것: Elasticsearch 클러스터 상태")
 
 
 def main():
@@ -75,7 +75,7 @@ def main():
         if job == "daily":
             daily(db, now(), Path(os.environ.get("STOCKPILOT_BACKUP_DIR", "/root/backups")))
         else:
-            record(db, job, f"{job} 실행에 실패했습니다. 해당 서비스의 journalctl 로그를 확인하세요.")
+            record(db, job, wording.job(job))
         notify.deliver(db, kind="job_failed")
 
 

@@ -1,15 +1,14 @@
 """Daily strategy briefing sent to notification channels at market open and close.
 
 Answers the investor's core question at a glance: did today's strategies run, which ones are active,
-how many plans or daytrade symbols are watched, and what filled or was skipped.
+what was sold at a profit or a loss, and what is still held.
 """
 from __future__ import annotations
 
-from collections import Counter
 from datetime import date, datetime, time
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import notify
@@ -26,25 +25,12 @@ from ..models import (
     StrategyAssignment,
     StrategyVersion,
     TradePlan,
-    TradePlanSkip,
 )
 from . import executor
 
 # Sent once shortly after opening auction + initial swing planning, and once right after market close.
 OPEN_AT = time(9, 10)
 CLOSE_AT = time(15, 35)
-
-SKIP_LABELS: dict[str, str] = {
-    "restricted": "거래 제한 종목",
-    "risk_disclosure": "위험 공시",
-    "not_eligible": "조건 미충족",
-    "price_break": "가격 기준 변동",
-    "no_history": "일봉 부족",
-    "held": "이미 보유 중",
-    "over_limit": "감시 한도 초과",
-    "not_near": "선 근처에 오지 않음",
-    "no_quote": "시세 조회 실패",
-}
 
 
 def _mode_of(strategy_key: str) -> str:
@@ -66,8 +52,8 @@ def _won(amount: float) -> str:
 
 def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "now"]) -> str:
     """Formats a concise daily strategy briefing for one user on `day`."""
-    slot_title = {"open": "장 시작", "close": "장 마감", "now": "현황"}[slot]
-    lines = [f"[오늘의 전략 브리핑] {day:%Y.%m.%d} {slot_title}"]
+    slot_title = {"open": "장 시작", "close": "장 마감", "now": "지금"}[slot]
+    lines: list[str] = []
 
     halted = executor.control(db).halted
     accounts = list(
@@ -76,7 +62,6 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
         ).all()
     )
     account_ids = [a.account_id for a in accounts]
-    account_map = {a.account_id: a for a in accounts}
     settings_map = {
         s.account_id: s
         for s in db.scalars(
@@ -84,18 +69,12 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
         ).all()
     }
 
-    lines.append("전체 상태: 전체 정지 중 (자동 주문 중단)" if halted else "전체 상태: 주문 가능")
+    if halted:
+        lines.append("모든 자동 주문을 멈춰 둔 상태입니다.")
 
-    active_accounts = []
-    for a in accounts:
-        st = settings_map.get(a.account_id)
-        auto_buy = bool(st and st.auto_enabled)
-        auto_sell = bool(a.auto_sell_enabled)
-        if auto_buy or auto_sell:
-            buy = "매수 켜짐" if auto_buy else "매수 꺼짐"
-            sell = "매도 켜짐" if auto_sell else "매도 꺼짐"
-            active_accounts.append(f"{a.account_alias} ({buy}, {sell})")
-    lines.append("자동매매 계좌: " + (", ".join(active_accounts) if active_accounts else "켜진 계좌 없음"))
+    active_accounts = [a for a in accounts if a.auto_sell_enabled or (settings_map.get(a.account_id) and settings_map[a.account_id].auto_enabled)]
+    if not active_accounts:
+        lines.append("자동매매를 켠 계좌가 없습니다.")
 
     dt_cfg = db.scalar(select(DaytradeConfig).where(DaytradeConfig.user_id == user_id))
     dt_sess = db.get(DaytradeSession, dt_cfg.config_id) if dt_cfg else None
@@ -113,11 +92,11 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
     )
     if dt_cfg:
         if dt_cfg.enabled:
-            mode_label = "실전 주문" if dt_cfg.mode == "live" else "섀도우 검증"
+            mode_label = "실전 주문" if dt_cfg.mode == "live" else "주문 없이 시험"
             sub = dt_sess.subscribed_count if dt_sess else 0
-            lines.append(f"실시간 단타 엔진: 켜짐 ({mode_label}, 구독 {sub}종목)")
+            lines.append(f"실시간 단타: 켜짐 ({mode_label}, {sub}종목을 봅니다)")
         else:
-            lines.append("실시간 단타 엔진: 꺼짐")
+            lines.append("실시간 단타: 꺼짐")
 
     assignments = list(
         db.scalars(
@@ -136,40 +115,30 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
             .order_by(TradePlan.plan_id)
         ).all()
     )
-    skips = list(
-        db.scalars(
-            select(TradePlanSkip).where(
-                TradePlanSkip.account_id.in_(account_ids or [0]),
-                TradePlanSkip.trade_date == day,
-            )
-        ).all()
-    )
-
-    lines.append("")
     if not assignments:
         lines.append("켜진 전략 배정이 없습니다. 전략 배정 화면에서 배정을 켜세요.")
     else:
-        lines.append(f"실행 중인 전략 ({len(assignments)}개)")
+        quiet: list[str] = []
         watch_rows = (dt_sess.watchlist_state or []) if dt_sess else []
         for a in assignments:
             ver = db.get(StrategyVersion, a.version_id)
             strat = db.get(Strategy, ver.strategy_id) if ver else None
             name = f"{strat.name} v{ver.version_no}" if strat and ver else f"배정 #{a.assignment_id}"
             kind = _mode_of(strat.key) if strat else "스윙"
-            alias = account_map[a.account_id].account_alias if a.account_id in account_map else ""
 
             if kind == "단타":
                 my_watch = [r for r in watch_rows if str(r.get("assignment_id", "")) == str(a.assignment_id)]
                 active_w = sum(1 for r in my_watch if r.get("actionable", True))
-                if not dt_cfg or not dt_cfg.enabled:
-                    detail = "엔진 꺼짐"
-                else:
-                    detail = f"감시 {active_w}종목" if my_watch else "감시 대기"
-                lines.append(f"- [{kind}] {name} ({alias}): {detail}")
+                bought = sum(1 for p in plans if p.bought_krw > 0 and (p.assignment_id == a.assignment_id or (p.assignment_id is None and p.version_id == a.version_id)))
+                watching = active_w if dt_cfg and dt_cfg.enabled else 0
+                if not bought and not watching:
+                    quiet.append(name)
+                    continue
+                detail = ", ".join([*([f"{bought}번 샀습니다"] if bought else []), *([f"{watching}종목을 보는 중"] if watching else [])])
+                lines.append(f"- {name}: {detail}")
                 continue
 
             my_plans = [p for p in plans if p.assignment_id == a.assignment_id]
-            my_skips = [s for s in skips if s.assignment_id == a.assignment_id]
             if my_plans:
                 waiting = sum(1 for p in my_plans if p.state in ("waiting", "entering"))
                 holding = sum(1 for p in my_plans if p.state in ("holding", "exiting"))
@@ -184,32 +153,39 @@ def build(db: Session, user_id: int, day: date, slot: Literal["open", "close", "
                     parts.append(f"대기 {waiting}건")
                 if expired:
                     parts.append(f"신호 없음 {expired}건")
-                detail = f"계획 {len(my_plans)}건 (" + ", ".join(parts) + ")"
-            elif my_skips:
-                top_reason, top_count = Counter(s.reason for s in my_skips).most_common(1)[0]
-                label = SKIP_LABELS.get(top_reason, top_reason)
-                detail = f"계획 0건 (후보 제외 {len(my_skips)}건, 주요 사유: {label} {top_count}건)"
+                detail = ", ".join(parts)
             elif kind == "오버나잇" and slot == "open":
-                detail = "장 마감 동시호가(15:22) 진입 대기"
+                detail = "15:22에 살 종목을 고릅니다"
             else:
-                detail = "오늘 생성된 계획 없음"
-            lines.append(f"- [{kind}] {name} ({alias}): {detail}")
+                quiet.append(name)
+                continue
+            lines.append(f"- {name}: {detail}")
+        if quiet:
+            lines.append(f"{'나머지 ' if len(quiet) < len(assignments) else ''}전략 {len(quiet)}개는 오늘 산 것이 없습니다.")
 
-    traded_plans = sum(1 for p in plans if float(p.bought_krw or 0) > 0)
-    holding_plans = sum(1 for p in plans if p.state in ("holding", "exiting"))
-    lines.append("")
-    lines.append(
-        f"오늘 회차 요약: 전체 {len(plans)}건, 매매 체결 {traded_plans}건, 보유 중 {holding_plans}건, 후보 제외 {len(skips)}건"
-    )
-    if dt_events:
-        entries = sum(1 for e in dt_events if e.event_type == "entry")
+    # A swing plan of an earlier day counts too: while it is held, and on the day it is sold out.
+    start = datetime.combine(day, time(0), KST)
+    traded = [p for p in db.scalars(select(TradePlan).where(
+        TradePlan.account_id.in_(account_ids or [0]), TradePlan.version_id.is_not(None), TradePlan.bought_krw > 0,
+        or_(TradePlan.trade_date == day, TradePlan.closed_at >= start, TradePlan.state.in_(executor.OPEN_STATES))).order_by(TradePlan.plan_id))]
+    held = [p for p in traded if p.held_qty > 0]
+    sold = [p for p in traded if p.held_qty == 0]
+    earned = sum(float(p.sold_krw - p.bought_krw) for p in sold)
+    if sold:
+        title = f"{day.month}월 {day.day}일 {slot_title}: 오늘 판 손익 {_won(earned) or '0원'}"
+    else:
+        title = f"{day.month}월 {day.day}일 {slot_title}: " + (f"가진 종목 {len(held)}개" if held else "오늘 사고판 종목이 없습니다" if slot != "open" else "전략이 돌고 있습니다" if assignments and not halted else "전략이 돌지 않습니다")
+    results = [f"- {p.name or p.symbol} {_won(float(p.sold_krw - p.bought_krw))}" for p in sold]
+    if held:
+        results.append("아직 가진 종목: " + ", ".join(f"{p.name or p.symbol} {p.held_qty}주" for p in held))
+    if sold:
+        results.append("수수료와 세금을 빼기 전입니다.")
+    if dt_events and dt_cfg and dt_cfg.mode != "live":
         exits = [e for e in dt_events if e.event_type == "exit"]
+        entries = sum(1 for e in dt_events if e.event_type == "entry")
         pnl = sum(float(e.pnl_krw or 0) for e in exits)
-        lines.append(
-            f"실시간 단타 기록: 진입 {entries}건, 청산 {len(exits)}건"
-            + (f", 손익 {_won(pnl)}" if exits else "")
-        )
-    return "\n".join(lines)
+        lines.append(f"주문 없이 시험한 단타: 매수 {entries}번, 매도 {len(exits)}번" + (f", 손익 {_won(pnl)}" if exits else ""))
+    return "\n".join([title, *results, *lines])
 
 
 def emit_due(db: Session, moment: datetime, market_is_open: bool) -> int:

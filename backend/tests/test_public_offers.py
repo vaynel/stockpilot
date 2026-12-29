@@ -38,7 +38,7 @@ def test_the_message_says_what_to_do_today_and_names_the_broker(desk, offers):
     db, _ = desk
     parts = public_offers.text_of(db, TODAY).split("\n\n")
     assert parts == [
-        "[공모주] 11월 30일(월)",
+        "공모주 11월 30일(월): 상장 1건, 청약 마감 1건, 청약 중 1건, 다음 거래일 청약 1건",
         "오늘 상장. 받은 주식을 시작 가격에 팔려면 9시 전에 매도 주문을 넣으세요.\n- 상장하는회사: 공모가 6,000원, 청약한 증권사 한국투자증권, BNK투자증권",
         "오늘 청약 마감\n- 마감하는회사: 삼성증권. 공모가 8,000원, 10주 청약하면 증거금 40,000원",
         "청약 중\n- 시작하는회사: 미래에셋증권. 공모가 11,500원, 10주 청약하면 증거금 57,500원. 12월 1일(화) 마감",
@@ -65,7 +65,7 @@ def test_it_goes_out_once_in_the_morning_to_the_channels_that_asked(desk, offers
     assert public_offers.tell_due(db, EIGHT) == {"told": 1} and asked() == 1
     assert public_offers.tell_due(db, EIGHT + timedelta(minutes=5)) is None and asked() == 1
     notify.deliver(db)
-    assert len(hooks["sent"]) == 1 and hooks["sent"][0][1].startswith("[공모주] 11월 30일(월)")
+    assert len(hooks["sent"]) == 1 and hooks["sent"][0][1].startswith("📅 **공모주 11월 30일(월): 상장 1건")
 
 
 def test_a_day_without_offerings_is_silent(desk, fake, hooks, signed_in):  # noqa: F811
