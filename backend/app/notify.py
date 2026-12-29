@@ -141,12 +141,12 @@ def _together(items: list[tuple[str, str]]) -> tuple[str, list[str], list[str]]:
 
 
 def compose(items: list[tuple[str, str]]) -> dict:
-    """The Discord message of one or more (kind, text): the first line, so a phone shows it in its banner, and a card under it."""
+    """The Discord message of one or more (kind, text): one card with the first line as its title."""
     title, body, foot = _together(items)
     icon, color = look(items[0][0], title)
     top, fields = cells(body)
-    card = {"color": color, **({"description": top} if top else {}), **({"fields": fields} if fields else {}), **({"footer": {"text": "\n".join(foot)[:1000]}} if foot else {})}
-    return {"content": f"{icon} **{title}**"[:1900], "embeds": [card] if len(card) > 1 else [], "allowed_mentions": {"parse": []}}
+    card = {"title": f"{icon} {title}"[:250], "color": color, **({"description": top} if top else {}), **({"fields": fields} if fields else {}), **({"footer": {"text": "\n".join(foot)[:1000]}} if foot else {})}
+    return {"embeds": [card], "allowed_mentions": {"parse": []}}
 
 
 def plain(items: list[tuple[str, str]]) -> str:

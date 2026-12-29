@@ -1,5 +1,6 @@
 """Notifications: where they may go, what causes one, and that a channel that fails keeps the message."""
 import json
+import re
 from datetime import datetime, timedelta
 
 import httpx
@@ -27,9 +28,9 @@ def hooks():
             return httpx.Response(500)
         data = json.loads(request.content)
         # A card as text: its sentence, its cells as `name=value` with ` |` after one that stands beside others, and the small print.
-        blocks = [line for e in data.get("embeds", []) for line in (e.get("description"), " ".join(f"{f['name']}={f['value']}".replace("\n", "/") + (" |" if f["inline"] else "") for f in e.get("fields", []) if f["name"] != "\u200b"),
+        blocks = [line for e in data.get("embeds", []) for line in (re.sub(r"^(\S+) (.+)$", r"\1 **\2**", e["title"]), e.get("description"), " ".join(f"{f['name']}={f['value']}".replace("\n", "/") + (" |" if f["inline"] else "") for f in e.get("fields", []) if f["name"] != "\u200b"),
                                                                     e.get("footer", {}).get("text")) if line]
-        box["sent"].append((request.url.host, data.get("text") or "\n".join([data["content"], *blocks])))
+        box["sent"].append((request.url.host, data.get("text") or "\n".join(blocks)))
         return httpx.Response(204)
 
     notify.transport = httpx.MockTransport(answer)
