@@ -38,10 +38,19 @@ def test_midweek_returns_use_complete_days_and_cumulative_transfers(signed_in):
             {"date": "2025-01-07", "equity_krw": "1220", "net_transfer_krw": "200", "profit_krw": "20", "return_pct": 1.67},
             {"date": "2025-01-09", "equity_krw": "1160", "net_transfer_krw": "100", "profit_krw": "60", "return_pct": 5.45},
         ],
+        # The same base day and days as the whole: the 999 of Monday, which only one account has, is no base. The profits add up to the whole.
+        "accounts": [
+            {"account_id": str(first), "account_alias": KIS["account_alias"], "base_equity_krw": "400", "days": [
+                {"date": "2025-01-07", "equity_krw": "620", "net_transfer_krw": "200", "profit_krw": "20", "return_pct": 3.33},
+                {"date": "2025-01-09", "equity_krw": "560", "net_transfer_krw": "200", "profit_krw": "-40", "return_pct": -6.67}]},
+            {"account_id": str(second), "account_alias": KIWOOM["account_alias"], "base_equity_krw": "600", "days": [
+                {"date": "2025-01-07", "equity_krw": "600", "net_transfer_krw": "0", "profit_krw": "0", "return_pct": 0.0},
+                {"date": "2025-01-09", "equity_krw": "600", "net_transfer_krw": "-100", "profit_krw": "100", "return_pct": 16.67}]},
+        ],
     }
     empty = signed_in.get(PATH, params={"start": "2025-01-08", "end": "2025-01-08"})
     assert empty.json() == {
-        "start": "2025-01-08", "end": "2025-01-08", "base_date": "2025-01-07", "base_equity_krw": "1220", "days": [],
+        "start": "2025-01-08", "end": "2025-01-08", "base_date": "2025-01-07", "base_equity_krw": "1220", "days": [], "accounts": [],
     }
 
 
@@ -59,7 +68,7 @@ def test_only_connected_accounts_of_the_current_user_count(signed_in):
     response = signed_in.get(PATH, params={"start": TUESDAY, "end": TUESDAY})
     assert response.json() == {
         "start": "2025-01-07", "end": "2025-01-07", "base_date": None, "base_equity_krw": None,
-        "days": [{"date": "2025-01-07", "equity_krw": "100", "net_transfer_krw": "0", "profit_krw": None, "return_pct": None}],
+        "days": [{"date": "2025-01-07", "equity_krw": "100", "net_transfer_krw": "0", "profit_krw": None, "return_pct": None}], "accounts": [],
     }
 
 
@@ -68,7 +77,7 @@ def test_empty_period_defaults_to_korean_today_and_includes_both_endpoints(signe
     start = TUESDAY - timedelta(days=399)
     response = signed_in.get(PATH, params={"start": start})
     assert response.status_code == 200
-    assert response.json() == {"start": start.isoformat(), "end": "2025-01-07", "base_date": None, "base_equity_krw": None, "days": []}
+    assert response.json() == {"start": start.isoformat(), "end": "2025-01-07", "base_date": None, "base_equity_krw": None, "days": [], "accounts": []}
 
     for params, code in [
         ({"start": start - timedelta(days=1), "end": TUESDAY}, "period_too_long"),

@@ -45,11 +45,17 @@ interface Board {
   themes?: { date: string; themes: Theme[] }[]
   today_realized_pnl_krw: string
   today_sell_count: number
-  week: { start: string; base_equity_krw: string | null; days: ReturnDay[]; goal_pct?: number | null }
+  week: { start: string; base_equity_krw: string | null; days: ReturnDay[]; goal_pct?: number | null; accounts?: AccountReturn[] }
   month: string
   days: Day[]
   first_month: string
   recent_fills: FillRow[]
+}
+interface AccountReturn {
+  account_id: string
+  account_alias: string
+  base_equity_krw: string
+  days: ReturnDay[]
 }
 interface ReturnDay {
   date: string
@@ -65,6 +71,7 @@ interface Performance {
   base_date: string | null
   base_equity_krw: string | null
   days: ReturnDay[]
+  accounts?: AccountReturn[]
 }
 const weekdays = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일']
 const short = (date: string) => Number(date.slice(5, 7)) + '.' + date.slice(8)
@@ -367,6 +374,10 @@ function PeriodReturn({ board }: { board: Board }) {
   const days = isWeek ? board.week.days : (current?.data?.days ?? [])
   const baseEquity = isWeek ? board.week.base_equity_krw : (current?.data?.base_equity_krw ?? null)
   const baseDate = isWeek ? null : (current?.data?.base_date ?? null)
+  // One account is the whole, so its own chart would only repeat the one above.
+  const each = (isWeek ? board.week.accounts : current?.data?.accounts) ?? []
+  const accounts = each.length > 1 ? each : []
+  const span = accounts.flatMap((account) => account.days.flatMap((day) => (day.return_pct === null ? [] : [day.return_pct])))
   const change = days.at(-1)?.return_pct ?? null
   const goal = isWeek && board.week.goal_pct != null ? Number(board.week.goal_pct) : null
   // Money the investor moved in or out in the period. It is left out of the return.
@@ -427,6 +438,33 @@ function PeriodReturn({ board }: { board: Board }) {
         <WeeklyReturnChart days={days} goal={goal} baseEquity={baseEquity} title={title + ' ' + periodLabel(start, end)} baseLabel={isWeek ? '지난주 말' : '기준일'} baseDate={baseDate} />
       ) : (
         <p className="muted period-state">{isWeek ? '이번 주 수익률을 계산할 잔고 기록이 아직 없습니다.' : '이 기간에는 수익률을 계산할 잔고 기록이 없습니다. 다른 기간을 고르세요.'}</p>
+      )}
+      {!loading && !failed && drawable && accounts.length > 0 && (
+        <ul className="account-returns" aria-label="계좌별 수익률">
+          {accounts.map((account) => {
+            const last = account.days.at(-1)
+            const own = last?.return_pct ?? null
+            return (
+              <li key={account.account_id}>
+                <div className="account-return-head">
+                  <h3 title={account.account_alias}>{account.account_alias}</h3>
+                  {last?.profit_krw != null && <small>{signedWon(Math.round(Number(last.profit_krw)))}</small>}
+                  <strong className={profitClass(own ?? 0)}>{own === null ? '미확인' : (own > 0 ? '+' : '') + own.toFixed(2) + '%'}</strong>
+                </div>
+                <WeeklyReturnChart
+                  days={account.days}
+                  goal={null}
+                  baseEquity={account.base_equity_krw}
+                  title={account.account_alias + ' 수익률 ' + periodLabel(start, end)}
+                  baseLabel={isWeek ? '지난주 말' : '기준일'}
+                  baseDate={baseDate}
+                  height={84}
+                  span={span}
+                />
+              </li>
+            )
+          })}
+        </ul>
       )}
       <div className="kpi-foot">
         {isWeek && (

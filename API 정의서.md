@@ -5,8 +5,8 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서 버전 | 2.4 |
-| 작성일 | 2026-12-23 |
-| 기준 커밋 | `f8c6dcc` |
+| 작성일 | 2026-12-30 |
+| 기준 커밋 | `a4f4396` |
 | API 버전 | 버전 표시 없음 (`/api`) |
 | 경로의 수 | 123개 |
 | 서버 | FastAPI |
@@ -473,8 +473,9 @@
 | `start` | 쿼리 | date | 필수 | |
 | `end` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `start`, `end`, `base_date`, `base_equity_krw`, `days[]`(`date`, `equity_krw`, `net_transfer_krw`, `profit_krw`, `return_pct`)
+- **응답** `200` (성공): `start`, `end`, `base_date`, `base_equity_krw`, `days[]`(`date`, `equity_krw`, `net_transfer_krw`, `profit_krw`, `return_pct`), `accounts[]`(`account_id`, `account_alias`, `base_equity_krw`, `days[]`)
 - **오류**: `400 invalid_period`, `400 period_too_long`
+- `accounts[]`는 연결한 계좌마다의 수익률이다. 날짜와 기준일은 전체와 같아서 계좌별 손익을 더하면 전체 손익이다. 기준일이 없으면 비어 있다.
 - `end`를 생략하면 한국 시각으로 오늘이다. 오늘까지 시작일과 종료일을 포함해 최대 400일을 조회할 수 있다.
 - 시작일 직전 10일 중 모든 계좌에 기록이 있는 마지막 날이 기준일이다. 기준일이 없으면 기준일과 기준 자산, 손익, 수익률은 `null`이다.
 - 손익과 수익률에서 기준일 다음 날부터 각 날짜까지의 누적 순입금액(`net_transfer_krw`)을 제외한다.
@@ -487,8 +488,9 @@
 | --- | --- | --- | --- | --- |
 | `month` | 쿼리 | string | 선택 | |
 
-- **응답** `200` (성공): `today`, `has_accounts`, `has_connected`, `as_of`, `equity_krw`, `cash_krw`, `stock_value_krw`, `positions[]`, `today_realized_pnl_krw`, `today_sell_count`, `week`(`start`, `base_equity_krw`, `days[]`), `month`, `days[]`, `themes[]`, `recommendations`, `first_month`, `recent_fills[]`
+- **응답** `200` (성공): `today`, `has_accounts`, `has_connected`, `as_of`, `equity_krw`, `cash_krw`, `stock_value_krw`, `positions[]`, `today_realized_pnl_krw`, `today_sell_count`, `week`(`start`, `base_equity_krw`, `days[]`, `goal_pct`, `accounts[]`), `month`, `days[]`, `themes[]`, `recommendations`, `first_month`, `recent_fills[]`
 - **오류**: `404 account_not_found`
+- `week.accounts[]`는 연결한 계좌마다의 같은 기간 수익률이다. `account_id`, `account_alias`, `base_equity_krw`, `days[]`가 오고, 날짜와 기준일은 전체와 같다. 계좌별 손익을 더하면 전체 손익이다.
 - `week.days[]`의 `return_pct`는 이체한 돈을 뺀 수익률이다. `net_transfer_krw`와 `profit_krw`가 함께 온다.
 - `themes[]`는 그 달의 날마다의 주도 테마다. 09:00~09:29 거래대금이 그 테마의 직전 20거래일 같은 시간대 평균보다 많이 몰린 순으로 3개까지다. 각 테마에 평소 대비 배수(`times`), 평소 값(`usual_krw`), 등락률 중간값(`change_pct`), 평소의 2배 넘게 몰린 종목(`surged[]`)이 온다. 기준은 backend README의 주도 테마에 있다.
 - `recommendations`는 조회 월과 독립적인 가장 최근 날의 date, read_at, ready, stocks를 준다. 주도 테마마다 평소의 2배 넘게 몰린 종목 가운데 09:30까지 거래대금이 가장 큰 종목이다. 장중에는 현재가 × 누적 거래량 추정치이고, 마감 뒤에는 1분봉의 합이다.
@@ -1907,3 +1909,4 @@ PYTHONPATH=. ./run.sh python ../scripts/docgen/api.py "$(git rev-parse --short H
 | 2.2 | 2026-12-02 | 경로 21개를 더해 105개가 됐다. `POST /reports`가 종목 리포트(`stock`, `symbol`)를 받고 `GET /report-checks`가 확인할 조건과 판정을 준다. 설명과 복기 질문의 경로 6개(`/trading/plans/{plan_id}/explanations`, `/trading/days/{day}/explanations`, `/journal/days/{day}/questions`의 `GET`과 `POST`), 증권사 잔고 대조(`GET /trading/reconciliation`), 내 팩터(`POST /factors`, `DELETE /factors/{key}`), 규칙 조합 시험(`/combination-trials`의 경로 4개), 연구 후보와 검증표(`/research-candidates`의 경로 7개)를 더했다. 계좌 설정에 `max_order_pct`, 배정에 `budget_pct`, `budget_applied_krw`, `used_krw`, `available_krw`가 생겼다. 키움 주문 스위치가 꺼져 있으면 키움 계좌의 자동매매를 켤 때 `kiwoom_orders_disabled`로 거절한다. |
 | 2.3 | 2026-12-02 | 종목 리포트의 `facts`에 `technical`, `intraday`, `finance`, `peers`, `strategy`, `past`를 더했다. `body`의 `summary`와 `chapters`를 `signals`와 `lines`로 바꿨다. 경로는 그대로다. |
 | 2.4 | 2026-12-10 | 설계 때의 인터페이스 정의서를 지웠다. 공통 규칙에 주문의 `status` 값과 키를 가려서 준다는 규칙을 옮겼다. 서버 안의 연동은 아키텍처를, 만들지 않은 화면 API는 TODO를 가리킨다. |
+| 2.5 | 2026-12-30 | `GET /dashboard`의 `week`와 `GET /performance`에 계좌별 수익률(`accounts[]`)을 더했다. |

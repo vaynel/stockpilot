@@ -152,12 +152,20 @@ class PerformanceDay(BaseModel):
     return_pct: float | None
 
 
+class AccountPerformance(BaseModel):
+    account_id: str
+    account_alias: str
+    base_equity_krw: Decimal = Field(description="전체와 같은 기준일의 평가자산")
+    days: list[PerformanceDay] = Field(description="전체의 `days`와 같은 날짜. 계좌별 손익을 더하면 전체 손익이다.")
+
+
 class PerformanceResponse(BaseModel):
     start: date
     end: date
     base_date: date | None
     base_equity_krw: Decimal | None
     days: list[PerformanceDay]
+    accounts: list[AccountPerformance] = Field(description="연결한 계좌마다의 수익률. 기준일이 없으면 비어 있다.")
 
 
 @router.get("/performance", response_model=PerformanceResponse)
@@ -169,8 +177,9 @@ def period_performance(period: PerformanceQuery = Query(), user: User = Depends(
     if (end - start).days + 1 > 400:
         raise ApiError(400, "period_too_long", "start")
 
-    account_ids = list(db.scalars(select(Account.account_id).where(Account.user_id == user.user_id, Account.credential.has())))
-    return {**performance.week(db, account_ids, start, end), "end": end}
+    aliases = dict(db.execute(select(Account.account_id, Account.account_alias).where(Account.user_id == user.user_id, Account.credential.has()).order_by(Account.account_id)).all())
+    whole = performance.week(db, list(aliases), start, end)
+    return {**whole, "end": end, "accounts": performance.by_account(db, aliases, whole)}
 
 
 @router.get("/dashboard")
@@ -198,7 +207,8 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
     # is not profit: it is taken out of the change, and what was moved in is added to the money the change is held against.
     # This week: Monday to today. See performance.week for how transfers are taken out.
     monday = today - timedelta(days=today.weekday())
-    this_week = performance.week(db, [a.account_id for a in accounts if a.credential], monday, today)
+    connected = {a.account_id: a.account_alias for a in accounts if a.credential}
+    this_week = performance.week(db, list(connected), monday, today)
     base, week = this_week["base_equity_krw"], this_week["days"]
 
     goal = db.get(UserSetting, user.user_id)
@@ -213,7 +223,8 @@ def dashboard(month: str | None = Query(default=None, pattern=r"^\d{4}-\d{2}$"),
         "as_of": assets["as_of"] if assets else None, "equity_krw": assets["equity_krw"] if assets else None, "cash_krw": assets["cash_krw"] if assets else None,
         "stock_value_krw": stock_value, "positions": assets["positions"] if assets else [],
         "today_realized_pnl_krw": today_pnl, "today_sell_count": today_sells,
-        "week": {"start": monday, "base_equity_krw": base, "days": week, "goal_pct": goal.weekly_goal_pct if goal else None},
+        "week": {"start": monday, "base_equity_krw": base, "days": week, "goal_pct": goal.weekly_goal_pct if goal else None,
+                 "accounts": performance.by_account(db, connected, this_week)},
         "month": first.strftime("%Y-%m"), "days": days,
         # The themes that led each day of the month, for the calendar, and the newest day that has any.
         "themes": [{"date": d, "themes": rows} for d, rows in sorted(led.items()) if rows],

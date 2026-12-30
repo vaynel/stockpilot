@@ -1214,3 +1214,15 @@ main[data-screen="factor"] .card-row + .card-row, main[data-screen="factor"] .ca
 }
 .period-return .period-state { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 8px; min-height: 108px; margin: 0; }
 .period-return .period-state p { margin: 0; }
+/* The same chart for each account, on one scale. Two stand side by side where the card has room. */
+.account-returns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 24px; margin: 0; padding: 16px 0 0; border-top: 1px solid var(--divider); list-style: none; }
+.account-returns li { min-width: 0; }
+.account-return-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.account-return-head h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.account-return-head small { white-space: nowrap; }
+.account-return-head strong { font-size: 14px; white-space: nowrap; }
+/* The account charts make the return card tall. Beside it the two figures stand one above the other instead of leaving two empty columns. */
+@media (min-width: 851px) {
+  .kpi-row:has(.account-returns) .account-kpis { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
+  .kpi-row:has(.account-returns) .account-kpis .kpi + .kpi { border-left: 0; border-top: 1px solid var(--divider); }
+}
