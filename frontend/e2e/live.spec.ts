@@ -69,7 +69,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       const start = params.get('start') ?? ''
       const today = state.today ?? '2026-11-30'
       const end = params.get('end') ?? today
-      ;(state.performanceAsks ??= []).push(start + '/' + end)
+      ;(state.performanceAsks ??= []).push(start + '/' + end + (params.get('account_id') ? '/' + params.get('account_id') : ''))
       if (state.performanceFails) {
         state.performanceFails -= 1
         return json(503, { code: 'server_error', field: null, retryable: true })
@@ -94,7 +94,7 @@ async function serve(page: Page, state: { viewer?: boolean; auditAdmin?: boolean
       return json(200, {
         today: state.today ?? '2026-11-30', has_accounts: state.accounts.length > 0, has_connected: state.accounts.length > 0, as_of: '2026-11-30T00:00:00Z', equity_krw: 4428000, cash_krw: 2400000, stock_value_krw: 2028000,
         positions: (state.accounts as ReturnType<typeof detail>[]).flatMap((a) => a.positions ?? []), today_realized_pnl_krw: state.todayRealized ?? 0, today_sell_count: state.todaySells ?? 0,
-        week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null, accounts: state.weekAccounts ?? [] },
+        week: { start: '2026-11-30', base_equity_krw: 4400000, days: state.weekDays ?? [{ date: '2026-11-30', equity_krw: 4428000, return_pct: 0.64, net_transfer_krw: state.moved ?? 0, profit_krw: 28000 }], goal_pct: state.goal ?? null },
         month, first_month: '2026-10', recent_fills: fills, recommendations: { ready: true, date: '2026-11-30', read_at: '2026-11-30T00:32:00Z',
           stocks: [{ theme_code: '552', theme_name: '반도체_후공정', symbol: '123456', name: '예시 대장주', turnover_krw: '82700000000', change_pct: '-1.25' }] },
         themes: month === '2026-11' ? [{ date: '2026-11-03', themes: [{ theme_code: '552', name: '반도체_후공정', change_pct: '7.72', turnover_krw: '614866000000', times: 5.12, stock_count: 5, rising_count: 5, main_stocks: 'SFA반도체, 하나마이크론' },
@@ -694,31 +694,43 @@ test('주간 수익률은 마지막 점의 가장자리와 값이 없는 날도 
   await expect(tip).toContainText('12.04 수익률 12.60%')
 })
 
-test('이번 주 수익률: 계좌가 둘이면 계좌마다 같은 눈금의 차트와 손익을 보여 주고, 하나면 되풀이하지 않는다', async ({ page }) => {
-  const day = (date: string, return_pct: number, profit_krw: number) => ({ date, equity_krw: 1000000, net_transfer_krw: 0, return_pct, profit_krw })
-  const loser = { account_id: '1', account_alias: '키움 주계좌', base_equity_krw: 3000000, days: [day('2026-11-30', -2, -60000)] }
-  const winner = { account_id: '2', account_alias: '한투 계좌', base_equity_krw: 1400000, days: [day('2026-11-30', 0.5, 7000)] }
-  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts: [{ account_id: '1' }, { account_id: '2' }], weekDays: [day('2026-11-30', -1.2, -53000)], weekAccounts: [loser, winner] }
+test('계좌별 포트폴리오: 고른 계좌의 수익률 차트를 보여 주고, 기간은 주소에 남으며, 전체와 대시보드에는 계좌별 차트가 없다', async ({ page }) => {
+  const accounts = ['키움 주계좌', '한투 계좌'].map((account_alias, i) => ({
+    account_alias, account_id: String(i + 1), account_number_masked: '••••000' + i, connection_status: 'connected', last_successful_sync_at: '2026-11-30T03:00:00Z',
+    equity_krw: '4400000', cash_krw: '400000', buying_power_krw: '400000', positions: [],
+  }))
+  await page.clock.setFixedTime(new Date('2026-11-30T06:00:00Z'))
+  const state: Record<string, any> = { user: 'investor', signupOpen: false, accounts }
   await serve(page, state as never)
-  await page.goto('/#/dashboard')
+  await page.route('**/api/accounts/2/cash-flows', (route) => route.fulfill({ json: { collected: false, cash_flows: [] } }))
+  await page.goto('/#/portfolio?view=accounts')
   const card = page.locator('section.period-return')
-  const items = card.getByRole('list', { name: '계좌별 수익률' }).getByRole('listitem')
-  await expect(items).toHaveCount(2)
-  await expect(items.nth(0)).toContainText('키움 주계좌-60,000원-2.00%')
-  await expect(items.nth(1)).toContainText('한투 계좌+7,000원+0.50%')
-  await expect(items.nth(1).getByRole('img')).toHaveAccessibleName(/^한투 계좌 수익률 11\.30: 11\.30 0\.50%$/)
-  // One scale: the zero line stands at the same height in both charts.
-  const zero = (n: number) => items.nth(n).locator('svg line').first().getAttribute('y1')
-  expect(await zero(0)).toBe(await zero(1))
-  // The two charts keep one line of heads and stay inside the card.
-  const [box, first, second] = await Promise.all([card.boundingBox(), items.nth(0).boundingBox(), items.nth(1).boundingBox()])
-  expect(second!.x + second!.width).toBeLessThanOrEqual(box!.x + box!.width)
-  if (first!.y === second!.y) expect(Math.abs(first!.width - second!.width)).toBeLessThan(1)
-
-  state.weekAccounts = [winner]
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('이번 주 수익률 평가손익 포함')
+  await expect(card).toContainText('+4,000원 +0.08%')
+  // The weekly goal is one goal for all accounts, so one account does not show it.
+  await expect(card.getByRole('link', { name: /목표/ })).toHaveCount(0)
+  expect(state.performanceAsks.at(-1)).toBe('2026-11-30/2026-11-30/1')
+  // Another account asks for itself.
+  await page.getByRole('region', { name: '계좌 자산 요약' }).getByRole('combobox').selectOption('2')
+  await expect.poll(() => state.performanceAsks.at(-1)).toBe('2026-11-30/2026-11-30/2')
+  // A queried period stays in the address with the account, and a reload shows it again.
+  await askPeriod(card, '2026-11-02', '2026-11-30')
+  await expect(page).toHaveURL(/#\/portfolio\?account=2&start=2026-11-02&end=2026-11-30$/)
   await page.reload()
-  await expect(card.getByRole('img')).toHaveCount(1)
-  await expect(card.getByRole('list', { name: '계좌별 수익률' })).toHaveCount(0)
+  await expect(card.getByRole('heading', { level: 2 })).toHaveText('기간 수익률 평가손익 포함')
+  expect(state.performanceAsks.at(-1)).toBe('2026-11-02/2026-11-30/2')
+  // Deposits are entered from the card, and closing the dialog asks for the return again.
+  const before = state.performanceAsks.length
+  await card.getByRole('button', { name: '입출금 기록' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('한투 계좌')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect.poll(() => state.performanceAsks.length).toBeGreaterThan(before)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  // The combined tab has no return card.
+  await page.getByRole('navigation', { name: '포트폴리오', exact: true }).getByRole('link', { name: '전체' }).click()
+  await expect(card).toHaveCount(0)
 })
 
 // Types two dates into the return card and presses 조회.

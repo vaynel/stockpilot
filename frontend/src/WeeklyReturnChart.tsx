@@ -19,9 +19,8 @@ const yearDate = (date: string) => date.slice(2, 4) + '.' + monthDay(date)
 const percent = (value: number | null) => value === null ? '미확인' : value.toFixed(2) + '%'
 
 // The return of each day against the base day. A week labels every day; a long period labels as many days as fit.
-// `span` holds values the scale must reach, so charts side by side share one scale.
 // A point is told apart by its place, never by its label: a base day and a later day may read alike.
-export function WeeklyReturnChart({ days, goal, baseEquity, title = '이번 주 수익률', baseLabel = '지난주 말', baseDate = null, height = 108, span }: { days: ReturnDay[]; goal: number | null; baseEquity?: string | null; title?: string; baseLabel?: string; baseDate?: string | null; height?: number; span?: number[] }) {
+export function WeeklyReturnChart({ days, goal, baseEquity, title = '이번 주 수익률', baseLabel = '지난주 말', baseDate = null }: { days: ReturnDay[]; goal: number | null; baseEquity?: string | null; title?: string; baseLabel?: string; baseDate?: string | null }) {
   const [parentRef, width] = useChartWidth()
   const years = new Set([...(baseDate ? [baseDate] : []), ...days.map(day => day.date)].map(date => date.slice(0, 4)))
   const dateLabel = years.size > 1 ? yearDate : monthDay
@@ -52,8 +51,8 @@ export function WeeklyReturnChart({ days, goal, baseEquity, title = '이번 주 
   const left = Math.max(44, goalLabel.length * 8 + 8)
   const x = scaleLinear({ domain: [0, end], range: [left, width - 8] })
   const y = scaleLinear({
-    domain: [Math.min(-0.5, ...values, ...(span ?? []), goal ?? 0), Math.max(0.5, ...values, ...(span ?? []), goal ?? 0)],
-    range: [height - 26, 12],
+    domain: [Math.min(-0.5, ...values, goal ?? 0), Math.max(0.5, ...values, goal ?? 0)],
+    range: [82, 12],
   })
   const closeToGoal = goal !== null && Math.abs(y(goal) - y(0)) < 14
   const last = points.map(point => point.value !== null).lastIndexOf(true)
@@ -72,9 +71,9 @@ export function WeeklyReturnChart({ days, goal, baseEquity, title = '이번 주 
       (known.length ? ', 최고 ' + Math.max(...known).toFixed(2) + '%, 최저 ' + Math.min(...known).toFixed(2) + '%' : '')
 
   return (
-    <div className="weekly-return" ref={parentRef} style={{ height }}>
+    <div className="weekly-return" ref={parentRef}>
       {width > 0 && (
-        <svg width={width} height={height} role="img" aria-label={title + ': ' + description + (goal === null ? '' : ', 목표 ' + goal.toFixed(2) + '%')}>
+        <svg width={width} height="108" role="img" aria-label={title + ': ' + description + (goal === null ? '' : ', 목표 ' + goal.toFixed(2) + '%')}>
           <Line from={{ x: x(0), y: y(0) }} to={{ x: x(end), y: y(0) }} stroke="var(--border)" />
           <text x={left - 6} textAnchor="end" y={y(0)} dy={closeToGoal ? '1em' : '0.35em'}>0%</text>
           {y.ticks(3).filter(t => Math.abs(y(t) - y(0)) > 16 && (goal === null || Math.abs(y(t) - y(goal)) > 16)).map(t => (
@@ -92,10 +91,10 @@ export function WeeklyReturnChart({ days, goal, baseEquity, title = '이번 주 
           ))}
           {points.map((point, index) => (
             labeled(index) &&
-            <text key={index} x={x(index)} y={height - 5} textAnchor={index === end ? 'end' : 'middle'}>{point.label}</text>
+            <text key={index} x={x(index)} y="103" textAnchor={index === end ? 'end' : 'middle'}>{point.label}</text>
           ))}
           {active >= 0 && <g pointerEvents="none">
-            <Line from={{ x: x(active), y: 8 }} to={{ x: x(active), y: height - 23 }} stroke="var(--secondary)" strokeDasharray="2 3" />
+            <Line from={{ x: x(active), y: 8 }} to={{ x: x(active), y: 85 }} stroke="var(--secondary)" strokeDasharray="2 3" />
             {points[active].value !== null && <Circle cx={x(active)} cy={y(points[active].value)} r={5} fill={stroke} stroke="var(--card)" strokeWidth={2} />}
           </g>}
           <g className="chart-bands" onPointerLeave={() => setHover(null)} onBlur={() => setHover(null)}>
@@ -103,7 +102,7 @@ export function WeeklyReturnChart({ days, goal, baseEquity, title = '이번 주 
               const from = index === 0 ? 0 : (x(index - 1) + x(index)) / 2
               const to = index === end ? width : (x(index + 1) + x(index)) / 2
               const value = point.value === null ? '미확인' : point.value.toFixed(2) + '%'
-              return <rect key={index} x={from} y={0} width={to - from} height={height}
+              return <rect key={index} x={from} y={0} width={to - from} height={108}
                 tabIndex={index === 0 ? 0 : -1} role="button" aria-pressed={pinned === index}
                 aria-label={point.label + ' 수익률 ' + value}
                 onPointerMove={() => setHover(index)} onFocus={() => setHover(index)}

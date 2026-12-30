@@ -38,19 +38,10 @@ def test_midweek_returns_use_complete_days_and_cumulative_transfers(signed_in):
             {"date": "2025-01-07", "equity_krw": "1220", "net_transfer_krw": "200", "profit_krw": "20", "return_pct": 1.67},
             {"date": "2025-01-09", "equity_krw": "1160", "net_transfer_krw": "100", "profit_krw": "60", "return_pct": 5.45},
         ],
-        # The same base day and days as the whole: the 999 of Monday, which only one account has, is no base. The profits add up to the whole.
-        "accounts": [
-            {"account_id": str(first), "account_alias": KIS["account_alias"], "base_equity_krw": "400", "days": [
-                {"date": "2025-01-07", "equity_krw": "620", "net_transfer_krw": "200", "profit_krw": "20", "return_pct": 3.33},
-                {"date": "2025-01-09", "equity_krw": "560", "net_transfer_krw": "200", "profit_krw": "-40", "return_pct": -6.67}]},
-            {"account_id": str(second), "account_alias": KIWOOM["account_alias"], "base_equity_krw": "600", "days": [
-                {"date": "2025-01-07", "equity_krw": "600", "net_transfer_krw": "0", "profit_krw": "0", "return_pct": 0.0},
-                {"date": "2025-01-09", "equity_krw": "600", "net_transfer_krw": "-100", "profit_krw": "100", "return_pct": 16.67}]},
-        ],
     }
     empty = signed_in.get(PATH, params={"start": "2025-01-08", "end": "2025-01-08"})
     assert empty.json() == {
-        "start": "2025-01-08", "end": "2025-01-08", "base_date": "2025-01-07", "base_equity_krw": "1220", "days": [], "accounts": [],
+        "start": "2025-01-08", "end": "2025-01-08", "base_date": "2025-01-07", "base_equity_krw": "1220", "days": [],
     }
 
 
@@ -68,7 +59,7 @@ def test_only_connected_accounts_of_the_current_user_count(signed_in):
     response = signed_in.get(PATH, params={"start": TUESDAY, "end": TUESDAY})
     assert response.json() == {
         "start": "2025-01-07", "end": "2025-01-07", "base_date": None, "base_equity_krw": None,
-        "days": [{"date": "2025-01-07", "equity_krw": "100", "net_transfer_krw": "0", "profit_krw": None, "return_pct": None}], "accounts": [],
+        "days": [{"date": "2025-01-07", "equity_krw": "100", "net_transfer_krw": "0", "profit_krw": None, "return_pct": None}],
     }
 
 
@@ -77,7 +68,7 @@ def test_empty_period_defaults_to_korean_today_and_includes_both_endpoints(signe
     start = TUESDAY - timedelta(days=399)
     response = signed_in.get(PATH, params={"start": start})
     assert response.status_code == 200
-    assert response.json() == {"start": start.isoformat(), "end": "2025-01-07", "base_date": None, "base_equity_krw": None, "days": [], "accounts": []}
+    assert response.json() == {"start": start.isoformat(), "end": "2025-01-07", "base_date": None, "base_equity_krw": None, "days": []}
 
     for params, code in [
         ({"start": start - timedelta(days=1), "end": TUESDAY}, "period_too_long"),
@@ -104,3 +95,27 @@ def test_dates_must_be_calendar_dates(signed_in, params, field):
 
 def test_performance_requires_a_session(client):
     assert client.get(PATH, params={"start": TUESDAY, "end": TUESDAY}).status_code == 401
+
+
+def test_one_account_is_held_against_its_own_days(signed_in):
+    first, second = [int(signed_in.post("/api/accounts", json=data).json()["account_id"]) for data in (KIS, KIWOOM)]
+    with session_factory()() as db:
+        for offset, equity in [(-1, 1000), (0, 1300), (1, 1250)]:
+            closing(db, first, offset, equity)
+        closing(db, second, 1, 600)
+        db.add(CashFlow(account_id=first, flow_date=TUESDAY, direction="in", category="transfer", amount_krw=200, source="manual"))
+        foreign = account_for(db).account_id
+        db.commit()
+    asked = {"start": TUESDAY, "end": "2025-01-08"}
+    # Together there is no base day: the second account has one record. By itself the first has all of its days.
+    assert signed_in.get(PATH, params=asked).json()["base_date"] is None
+    assert signed_in.get(PATH, params={**asked, "account_id": first}).json() == {
+        "start": "2025-01-07", "end": "2025-01-08", "base_date": "2025-01-06", "base_equity_krw": "1000",
+        "days": [
+            {"date": "2025-01-07", "equity_krw": "1300", "net_transfer_krw": "200", "profit_krw": "100", "return_pct": 8.33},
+            {"date": "2025-01-08", "equity_krw": "1250", "net_transfer_krw": "200", "profit_krw": "50", "return_pct": 4.17},
+        ],
+    }
+    for other in (foreign, "999999", "abc"):
+        refused = signed_in.get(PATH, params={**asked, "account_id": other})
+        assert refused.status_code == 404 and refused.json()["code"] == "account_not_found"

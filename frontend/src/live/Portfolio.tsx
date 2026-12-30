@@ -5,8 +5,10 @@ import { profitClass, signedWon } from '../portfolioData'
 import { Badge, DataTable } from '../strategy/Table'
 import { StockState } from './StockState'
 import { BackLink, Crumb, SectionTabs } from '../workspace/Frame'
+import { CashFlowDialog } from './CashFlows'
 import { Holding } from './Holding'
-import { accountLabel, api, explain, stamp } from './api'
+import { PeriodReturn } from './PeriodReturn'
+import { accountLabel, api, explain, stamp, todayKst } from './api'
 import { readOnly } from './session'
 import { Icon } from './icons'
 import type { AccountDetail, PortfolioData } from './api'
@@ -27,6 +29,16 @@ export function Portfolio({ route }: { route: string }) {
   const [synced, setSynced] = useState('')
   const [query, setQuery] = useState('')
   const title = useRef<HTMLHeadingElement>(null)
+  const flowDialog = useRef<HTMLDialogElement>(null)
+  // The account whose deposits are open. Closing the dialog draws the return again: a transfer entered there is no profit.
+  const [flowsOf, setFlowsOf] = useState<AccountDetail | null>(null)
+  const [flowsRead, setFlowsRead] = useState(0)
+  useEffect(() => {
+    const dialog = flowDialog.current
+    const closed = () => (setFlowsOf(null), setFlowsRead((n) => n + 1))
+    dialog?.addEventListener('close', closed)
+    return () => dialog?.removeEventListener('close', closed)
+  }, [])
   const code = params.get('stock')
   const started = useRef(false)
 
@@ -196,6 +208,19 @@ export function Portfolio({ route }: { route: string }) {
               </p>
             )}
           </section>
+          {account && (
+            <PeriodReturn
+              key={account.account_id + '/' + flowsRead}
+              today={todayKst()}
+              account={account.account_id}
+              action={
+                <button type="button" className="tool-button" title="입출금 기록. 넣고 뺀 돈은 수익률에서 뺍니다" onClick={() => (setFlowsOf(account), flowDialog.current?.showModal())}>
+                  <Icon name="transfer" />
+                  <span>입출금 기록</span>
+                </button>
+              }
+            />
+          )}
           <section className="card portfolio-card" aria-labelledby="holdings-title">
             <div className="section-head holdings-tools">
               <div className="holdings-heading">
@@ -263,6 +288,7 @@ export function Portfolio({ route }: { route: string }) {
           </section>
         </>
       )}
+      <CashFlowDialog dialog={flowDialog} account={flowsOf} />
     </main>
   )
 }
