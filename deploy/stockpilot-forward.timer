@@ -1,0 +1,11 @@
+# Weekdays after the close. The script passes over closed days and fills the days that are missing.
+[Unit]
+Description=StockPilot forward test record on trading days
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 16:20:00 Asia/Seoul
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target

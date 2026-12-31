@@ -1,0 +1,11 @@
+# Records one-minute bars of domestic ETFs after the close, for a test that sends no order. The recorder and what it is for are outside the repository.
+[Unit]
+Description=StockPilot forward test record of the day trading rules
+After=network-online.target docker.service
+OnFailure=stockpilot-notify@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/stockpilot-strategies/daytrade-forward/run.sh record
+Nice=15
+TimeoutStartSec=3600
