@@ -1305,8 +1305,19 @@ test('the chart of a holding opens on the days it was held and says how far the 
   const summary = prices.locator('.hp-held')
   // Did the stock make money: every sale so far and the shares held now, above everything about its price.
   const detail = page.locator('.holding-detail')
-  await expect(detail.locator('.hd-money')).toContainText('이 종목 총손익-51,000원')
-  await expect(detail.locator('.hd-money')).toContainText('사고판 매매 3번, 판 것 -60,000원 (수수료와 세금 뺀 값), 보유 중 +9,000원')
+  const lead = detail.locator('.hd-lead'), facts = detail.locator('.hd-facts')
+  await expect(lead.locator('dd').first()).toHaveText(/^-51,000원/)
+  // The price of now is read beside the total, at the same size and on the same line.
+  const price = lead.locator('div').filter({ has: page.locator('dt', { hasText: /^현재가$/ }) }).locator('dd')
+  await expect(price).toHaveText(/^[\d,]+원$/)
+  const size = (el: Element) => getComputedStyle(el).fontSize
+  expect(await price.evaluate(size)).toBe(await lead.locator('dd').first().evaluate(size))
+  if (page.viewportSize()!.width >= 768) expect(Math.abs((await price.boundingBox())!.y - (await lead.locator('dd').first().boundingBox())!.y)).toBeLessThanOrEqual(1)
+  await expect(facts).toContainText('실현손익-60,000원')
+  await expect(facts).toContainText('평균 매입가')
+  await lead.getByRole('button', { name: '이 종목 총손익 설명' }).click()
+  await expect(page.getByRole('note', { name: '이 종목 총손익 설명' })).toContainText('사고판 매매는 3번입니다')
+  await page.keyboard.press('Escape')
   await expect(summary).toContainText('이번 보유 손익+9,000원')
   await expect(summary).toContainText('11.20 첫 매수')
   await expect(summary.locator('div').filter({ hasText: '첫 매수가 대비 지금' })).toContainText('+5.62%')
@@ -1320,7 +1331,7 @@ test('the chart of a holding opens on the days it was held and says how far the 
   // Bought and sold on one day: one day, and no highest or lowest day.
   symbol = '000660'
   await page.goto('/#/portfolio?stock=000660')
-  await expect(detail.locator('.hd-money')).toContainText('이 종목 총손익-3,400원')
+  await expect(lead.locator('dd').first()).toHaveText(/^-3,400원/)
   // The only trade is the total already, so it is not said twice.
   await expect(summary).not.toContainText('마지막 매매 손익')
   await expect(summary).toContainText('1일')
@@ -1541,8 +1552,8 @@ test('a holding opens its detail with the profit trend and returns to the same a
   await expect(page).toHaveURL(/#\/portfolio\?account=1&stock=005930$/)
   await expect(portfolio.getByRole('heading', { level: 1 })).toHaveText('보유 종목 상세')
   const detail = portfolio.getByRole('region', { name: '삼성전자 보유 상세' })
-  await expect(detail.locator('.metrics')).toContainText('+72,000원')
-  await expect(detail.locator('.metrics')).toContainText('24주')
+  await expect(detail.locator('.hd-lead')).toContainText('+72,000원')
+  await expect(detail.locator('.hd-facts')).toContainText('24주')
   const prices = detail.getByRole('region', { name: '주가 차트' })
   await expect(prices.locator('.hp-axis-titles span')).toHaveText(['주당 가격 (원)', '평가손익 (원)'])
   const records = detail.getByRole('region', { name: '내역', exact: true })

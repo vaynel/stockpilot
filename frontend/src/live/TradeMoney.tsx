@@ -13,7 +13,7 @@ export interface TradeProfit {
 export const signedWhole = (value: number) => signedWon(Math.round(Number(value)))
 
 // The basis of the figure beside it: which part is sold, and whether fees and taxes are taken off.
-export function moneyBasis(profit: TradeProfit) {
+function moneyBasis(profit: TradeProfit) {
   const costs = profit.after_costs ? '수수료와 세금 뺀 값' : '수수료와 세금 빼기 전'
   const parts =
     profit.realized_krw === null ? '아직 보유 중인 평가손익'

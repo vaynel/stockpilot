@@ -1,19 +1,12 @@
-.portfolio .holding-detail .metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 32px;
-  align-items: baseline;
-  margin: 14px 0 0;
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--divider);
-}
-.holding-detail .metrics .pnl { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; line-height: 1.25; }
-.holding-detail .metrics dd { font-variant-numeric: tabular-nums; }
-.hd-money { padding-bottom: 14px; border-bottom: 1px solid var(--divider); }
-.portfolio .holding-detail .hd-money .metrics { display: block; padding-bottom: 0; border-bottom: 0; }
-.portfolio .holding-detail .hd-money .pnl { font-size: 32px; }
-.hd-money + .metrics .pnl { font-size: 20px !important; }
-.hd-money p { margin: 4px 0 0; font-size: 13px; }
+.hd-lead, .hd-facts { display: flex; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.hd-lead { gap: 12px 56px; margin-top: 16px; }
+.hd-lead dt { display: flex; align-items: center; gap: 4px; min-height: 24px; font-size: 13px; }
+.hd-lead dd { margin: 0; font-size: 32px; line-height: 40px; font-weight: 700; letter-spacing: -.02em; }
+.hd-lead dd small { margin-left: 4px; color: inherit; font-size: 16px; letter-spacing: 0; white-space: nowrap; }
+.hd-lead .hd-note { color: var(--secondary); font-size: 12px; line-height: 20px; font-weight: 400; letter-spacing: 0; }
+.hd-facts { gap: 12px 40px; margin-top: 16px; padding-bottom: 20px; border-bottom: 1px solid var(--divider); }
+.hd-facts dd { margin-top: 2px; font-size: 16px; line-height: 24px; font-weight: 600; }
+.hd-facts dd small { color: inherit; font-size: 13px; white-space: nowrap; }
 .hd-asof { margin-left: auto; color: var(--secondary); }
 .hd-overview { display: grid; grid-template-columns: minmax(0, 2.35fr) minmax(256px, 1fr); gap: 28px; padding: 20px 0 16px; }
 .hd-overview.chart-only { grid-template-columns: minmax(0, 1fr); }
@@ -68,9 +61,7 @@
   .hd-guard .hp-level-prices > div + div { border: 0; }
 }
 @media (max-width: 560px) {
-  .portfolio .holding-detail .metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding-bottom: 16px; }
-  .holding-detail .metrics > :first-child { grid-column: 1 / -1; }
-  .holding-detail .metrics .pnl { font-size: 28px; }
+  .hd-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 16px; }
   .hd-asof { flex-basis: 100%; margin-left: 0; }
   .hd-chart-meta { margin: 4px 0 12px; gap: 5px 12px; }
   .holding-detail .hp-readout { gap: 4px 8px; font-size: 12px; }

@@ -10,7 +10,8 @@ import { DataTable } from '../strategy/Table'
 import { api, explain, stamp, todayKst } from './api'
 import type { AccountDetail, Position } from './api'
 import { PricePeriod, type TradingPeriod } from './PricePeriod'
-import { moneyBasis, signedWhole } from './TradeMoney'
+import { HelpTip } from './HelpTip'
+import { signedWhole } from './TradeMoney'
 import './holding-detail.css'
 import { StockState } from './StockState'
 import type { GuardRecord } from './HoldingGuard'
@@ -27,6 +28,7 @@ interface History extends PriceHistory {
   last_date: string | null
   days: { date: string; position_qty: number; value_krw: number; valuation_pnl_krw: number; close_price_krw: number }[]
 }
+const percent = (value: number) => (value > 0 ? '+' : '') + value.toFixed(2) + '%'
 const daysAgo = (days: number) => new Date(Date.now() + 9 * 3_600_000 - days * 86_400_000).toISOString().slice(0, 10)
 const shifted = (date: string, days: number) => new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10)
 
@@ -107,36 +109,55 @@ export function Holding({ symbol, position, accounts, scope, asOf }: { symbol: s
         {history && <StockState stock={history} all />}
         {asOf && <small className="hd-asof">잔고 기준 {stamp(asOf)}</small>}
       </div>
-      {/* Did this stock make money: every sale so far and the shares held now, before anything about its price. */}
-      {traded && (
-        <div className="hd-money">
-          <dl className="metrics">
+      {/* Did this stock make money, and what does it trade at now: the two figures read first, side by side. */}
+      {(traded || position) && (
+        <dl className="hd-lead">
+          <div>
+            <dt>
+              {traded ? '이 종목 총손익' : '평가손익'}
+              {traded && (
+                <HelpTip about="이 종목 총손익">
+                  {position ? '지금까지 판 손익에 지금 보유분의 평가손익을 더한 금액입니다.' : '지금까지 판 손익을 더한 금액입니다.'}{' '}
+                  {whole!.after_costs ? '판 손익은 수수료와 세금을 뺀 값입니다.' : '판 손익은 수수료와 세금을 빼기 전 값입니다.'}
+                  {!!whole!.trades && ' 사고판 매매는 ' + whole!.trades + '번입니다.'}
+                </HelpTip>
+              )}
+            </dt>
+            {traded
+              ? <dd className={profitClass(Math.round(whole!.total_krw!))}>{signedWhole(whole!.total_krw!)} {whole!.return_pct !== null && <small>{percent(whole!.return_pct)}</small>}</dd>
+              : <dd className={profitClass(profit)}>{signedWhole(profit)} {paid > 0 && <small>{percent((profit / paid) * 100)}</small>}</dd>}
+            {traded && whole!.left_out_qty > 0 && <dd className="hd-note">손익 기록이 없는 {whole!.left_out_qty.toLocaleString('ko-KR')}주는 제외</dd>}
+          </div>
+          {position && (
             <div>
-              <dt>이 종목 총손익</dt>
-              <dd className={'pnl ' + profitClass(Math.round(whole!.total_krw!))}>
-                {signedWhole(whole!.total_krw!)} {whole!.return_pct !== null && <small>{(whole!.return_pct > 0 ? '+' : '') + whole!.return_pct.toFixed(2)}%</small>}
-              </dd>
+              <dt>현재가</dt>
+              <dd>{won(Number(position.price_krw))}</dd>
             </div>
-          </dl>
-          <p className="muted">{(whole!.trades ? '사고판 매매 ' + whole!.trades + '번, ' : '') + moneyBasis(whole!)}</p>
-        </div>
+          )}
+        </dl>
       )}
       {position ? (
-        <dl className="metrics">
+        <dl className="hd-facts">
           <div>
-            <dt>{traded ? '지금 보유분 평가손익' : '평가손익'}</dt>
-            <dd className={'pnl ' + profitClass(profit)}>
-              {signedWon(Math.round(profit))} {paid > 0 && <small>{(profit > 0 ? '+' : '') + ((profit / paid) * 100).toFixed(2)}%</small>}
-            </dd>
-          </div>
-          <div>
-            <dt>현재가</dt>
-            <dd>{won(Number(position.price_krw))}</dd>
+            <dt>평균 매입가</dt>
+            <dd>{won(Math.round(Number(position.avg_price_krw)))}</dd>
           </div>
           <div>
             <dt>보유 수량</dt>
             <dd>{position.position_qty.toLocaleString('ko-KR')}주</dd>
           </div>
+          {traded && (
+            <>
+              <div>
+                <dt>보유분 평가손익</dt>
+                <dd className={profitClass(profit)}>{signedWhole(profit)} {paid > 0 && <small>{percent((profit / paid) * 100)}</small>}</dd>
+              </div>
+              <div>
+                <dt>실현손익</dt>
+                <dd className={profitClass(Math.round(whole!.realized_krw!))}>{signedWhole(whole!.realized_krw!)}</dd>
+              </div>
+            </>
+          )}
         </dl>
       ) : (
         <p className="muted">지금은 보유하지 않은 종목입니다. 아래는 보유했던 기간의 기록입니다.</p>
