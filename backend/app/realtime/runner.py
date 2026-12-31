@@ -42,7 +42,7 @@ from ..security import decrypt_json
 from ..strategy import common as sb
 from ..trading import planner, sizing
 from . import observe
-from .dispatch import Dispatcher, reconciled, recover
+from .dispatch import Dispatcher, carried, reconciled, recover
 from .engine import OrBreakoutEngine, SymbolBaseline, build_engine
 from .kis_ws import MAX_SYMBOLS, KisWebSocketClient
 
@@ -309,6 +309,13 @@ async def _stream(client, cfg, engines, today, subscribed, sig, blocked=(), obse
             for account_id in list(dispatch.blocked):
                 if await asyncio.to_thread(reconciled, account_id, today):
                     dispatch.blocked.discard(account_id)
+            # Yesterday's overnight positions are sold by the watcher at the open. Their seats come free here.
+            for spec, engine in engines:
+                if engine.hold_days > 0:
+                    try:
+                        engine.carried_seats, engine.carried_symbols = await asyncio.to_thread(carried, spec, today)
+                    except Exception as exc:  # noqa: BLE001  the last known seats stay until the next reading
+                        log.warning("carried positions not read: %s", type(exc).__name__)
 
     async def snapshots():
         while await due(FLUSH_INTERVAL):
@@ -373,6 +380,7 @@ async def run_forever() -> None:
                         assignment_id=sp.assignment_id,
                         strategy_name=sp.strategy_name,
                         version_no=sp.version_no,
+                        ws_engine=getattr(bt_service.STRATEGIES.get(sp.strategy_key), "WS_ENGINE", ""),
                     )
                     new_engines.append((sp, eng))
             engines = new_engines

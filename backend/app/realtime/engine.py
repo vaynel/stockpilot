@@ -8,6 +8,10 @@ Mirrors `etf_ws_orb` strategy parameters exactly:
   - Morning entry cutoff (entry_until, default 11:00)
   - Chase ceiling (chase_pct above OR high)
   - Tick-level fixed stop, trailing stop, and 15:20 forced EOD liquidation
+
+A version with `hold_days` above 0 keeps its position overnight: this engine then sends no time exit at all, only
+stops on the day of entry. The watcher sells it in the next session's opening call auction
+(`auction.run_opening_exits`) and, if that does not fill, by its closing time.
 """
 from __future__ import annotations
 
@@ -104,6 +108,12 @@ class OrBreakoutEngine:
         self.chase_pct = float(params.get("chase_pct", 0.6))
         self.entry_until_slot = slot_of(str(params.get("entry_until", "11:00")))
         self.exit_slot = slot_of(str(params.get("exit_time", "15:20")))
+        # 0 sells the same day. Above 0 the position is carried over: no time exit here, see the module docstring.
+        self.hold_days = int(params.get("hold_days", 0) or 0)
+        # Positions of this assignment bought on earlier days and still open (kept up to date by dispatch.carried).
+        # They take seats, and their stocks may not be bought again while they are open. Always empty when hold_days is 0.
+        self.carried_seats = 0
+        self.carried_symbols: frozenset[str] = frozenset()
         self.stop_min = float(params.get("stop_min", 1.5))
         self.stop_max = float(params.get("stop_max", 1.5))
         self.stop_atr_mult = float(params.get("stop_atr_mult", 1.0))
@@ -144,7 +154,7 @@ class OrBreakoutEngine:
         return max(self.trail_min, min(self.trail_max, self.trail_atr_mult * atr))
 
     def _held_count(self) -> int:
-        return sum(1 for st in self.states.values() if st.state in ("holding", "exiting"))
+        return sum(1 for st in self.states.values() if st.state in ("holding", "exiting")) + self.carried_seats
 
     def _calc_qty(self, price: float, stop_pct: float) -> int:
         if price <= 0 or stop_pct <= 0:
@@ -167,7 +177,7 @@ class OrBreakoutEngine:
         if eff_stop > 0 and tick.price <= eff_stop:
             exit_reason = "trail" if (st.trail_price and st.trail_price >= (st.stop_price or 0.0) and st.trail_price > st.entry_price * 0.9999) else "stop"
             trigger_px = eff_stop
-        elif slot >= self.exit_slot:
+        elif self.hold_days == 0 and slot >= self.exit_slot:
             exit_reason = "time_1520"
             trigger_px = tick.price
 
@@ -203,6 +213,9 @@ class OrBreakoutEngine:
 
     def _try_enter(self, st: SymbolState, tick: Tick, trigger_line: float, entry_reason: str) -> list[SignalEvent]:
         events: list[SignalEvent] = []
+        if st.symbol in self.carried_symbols:
+            # Still held from an earlier day. It stays watched and may be bought once that position is sold.
+            return events
         quote_in = tick.ask1 or tick.price
         max_chase = trigger_line * (1.0 + self.chase_pct / 100.0)
         stop_p = self._stop_pct(st.symbol)
@@ -323,8 +336,10 @@ class OrBreakoutEngine:
         return []
 
     def force_eod_exits(self, at_iso: str) -> list[SignalEvent]:
-        """Liquidates any remaining open positions at 15:20 KST."""
+        """Liquidates any remaining open positions at 15:20 KST. An overnight version keeps them."""
         out: list[SignalEvent] = []
+        if self.hold_days > 0:
+            return out
         for st in self.states.values():
             if st.state != "holding" or not st.entry_price or st.qty <= 0:
                 continue
@@ -523,9 +538,14 @@ def build_engine(
     assignment_id: int | None = None,
     strategy_name: str = "",
     version_no: int = 1,
+    ws_engine: str = "",
 ) -> OrBreakoutEngine:
-    """Instantiates the matching in-memory WebSocket engine for a ws_daytrade strategy key."""
-    if strategy_key == "etf_ws_vwap_mom":
+    """Instantiates the matching in-memory WebSocket engine for a ws_daytrade strategy key.
+
+    `ws_engine` is the strategy module's WS_ENGINE. A module that reuses another one's entry rules under a new key
+    names the engine there ("vwap_mom"); without it the key decides.
+    """
+    if ws_engine == "vwap_mom" or (not ws_engine and strategy_key == "etf_ws_vwap_mom"):
         return VwapMomentumEngine(
             params,
             budget_krw,

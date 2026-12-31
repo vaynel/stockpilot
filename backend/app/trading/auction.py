@@ -1,5 +1,8 @@
 """KRX single-price call auction execution for `auction_overnight` strategies.
 
+The opening exit also sells the positions of a `ws_daytrade` version kept overnight (`hold_days` above 0): the
+real-time engine buys them in the afternoon and sends no time exit, and they leave here the next session.
+
 Handles two exact daily windows inside `stockpilot-trader` (`watcher.round_`):
   1. Opening call auction exit (`08:52..08:59 KST`): liquidates yesterday's overnight
      positions with a limit sell order (`-2%` below reference price) so KRX matches them
@@ -48,16 +51,29 @@ AUCTION_BUY_PREMIUM = 0.015
 AUCTION_SELL_DISCOUNT = 0.02
 
 
-def is_auction_plan(db: Session, plan: TradePlan) -> bool:
+def _mode(db: Session, plan: TradePlan) -> str:
     if not plan.version_id:
-        return False
+        return ""
     ver = db.get(StrategyVersion, plan.version_id)
     if not ver:
-        return False
+        return ""
     strat = db.get(Strategy, ver.strategy_id)
     if not strat or not service.STRATEGIES.has(strat.key):
-        return False
-    return getattr(service.STRATEGIES[strat.key], "EXECUTION_MODE", "") == "auction_overnight"
+        return ""
+    return getattr(service.STRATEGIES[strat.key], "EXECUTION_MODE", "")
+
+
+def is_auction_plan(db: Session, plan: TradePlan) -> bool:
+    return _mode(db, plan) == "auction_overnight"
+
+
+def sells_at_open(db: Session, plan: TradePlan) -> bool:
+    """A plan whose position is sold in the opening call auction of a later session.
+
+    `auction_overnight` plans, and `ws_daytrade` plans kept overnight. A day trade (`hold_days` 0) is not one.
+    """
+    mode = _mode(db, plan)
+    return mode == "auction_overnight" or (mode == "ws_daytrade" and plan.hold_days > 0)
 
 
 def in_call_auction(local_time: time) -> bool:
@@ -108,7 +124,7 @@ def run_opening_exits(db: Session, moment: datetime) -> int:
         .order_by(TradePlan.plan_id)
     ).all()
     for plan in plans:
-        if not is_auction_plan(db, plan):
+        if not sells_at_open(db, plan):
             continue
         if _has_active_intent(db, plan.plan_id, "exit"):
             continue

@@ -80,7 +80,7 @@ def _entry(db, job: Signal):
         trade_date=job.day, symbol=ev.symbol, name=ev.name,
         budget_krw=Decimal(str(round(spec.budget_krw / max(1, spec.max_positions)))),
         stop_pct=Decimal(str(round(ev.stop_pct, 3))), trail_pct=Decimal(str(round(ev.trail_pct, 3))),
-        exit_time=str(spec.params.get("exit_time", "15:20")), hold_days=0,
+        exit_time=str(spec.params.get("exit_time", "15:20")), hold_days=int(spec.params.get("hold_days", 0) or 0),
         line_price_krw=Decimal(str(ev.trigger_price)), chase_limit_krw=Decimal(str(floor_price(ceiling))),
     )
     db.add(plan)
@@ -284,8 +284,32 @@ def update_state(state: SymbolState, pos: Position) -> None:
             state.trail_price = round(state.peak_price * (1 - pos.trail_pct / 100), 2)
 
 
+def carried_of(db, spec: ActiveAssignmentSpec, day: date) -> tuple[int, frozenset[str]]:
+    """Open plans bought before `day`: the seats this assignment still fills, and the stocks the account still holds.
+
+    The same plans the executor's gate counts (`_limit_check` by assignment, `duplicate_plan` by account), so the
+    engine does not signal an entry the gate would refuse.
+    """
+    earlier = select(TradePlan).where(TradePlan.account_id == spec.account_id, TradePlan.trade_date < day,
+                                      TradePlan.state.in_(executor.OPEN_STATES))
+    plans = db.scalars(earlier).all()
+    if spec.assignment_id is not None:
+        own = [p for p in plans if p.assignment_id == spec.assignment_id]
+    else:
+        own = [p for p in plans if p.assignment_id is None and p.version_id == spec.version_id]
+    seats = sum(1 for p in own if p.state in ("entering", "holding", "exiting"))
+    return seats, frozenset(p.symbol for p in plans)
+
+
+def carried(spec: ActiveAssignmentSpec, day: date) -> tuple[int, frozenset[str]]:
+    with session_factory()() as db:
+        return carried_of(db, spec, day)
+
+
 def restore(db, spec: ActiveAssignmentSpec, eng: OrBreakoutEngine, day: date) -> None:
     """Restore live holdings and pending plans before the first tick, including a reconnect."""
+    if eng.hold_days > 0:
+        eng.carried_seats, eng.carried_symbols = carried_of(db, spec, day)
     for plan in db.scalars(select(TradePlan).where(
         TradePlan.account_id == spec.account_id, TradePlan.assignment_id == spec.assignment_id,
         TradePlan.version_id == spec.version_id, TradePlan.trade_date == day,
