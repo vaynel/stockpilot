@@ -237,6 +237,9 @@ class OrBreakoutEngine:
             )
             return events
         if self._held_count() >= self.max_positions:
+            if self._held_count() - self.carried_seats < self.max_positions:
+                # Only yesterday's positions fill the seats. They are sold at the open, so it stays watched.
+                return events
             st.state, st.skip_reason = "skipped", "max_positions"
             events.append(
                 SignalEvent(

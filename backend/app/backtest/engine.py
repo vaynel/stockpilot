@@ -172,7 +172,11 @@ def find_candidates(strategy, symbols: list[str], start: date, end: date, params
                 exec_mode = getattr(strategy, "EXECUTION_MODE", "")
                 ws_mode = exec_mode == "ws_daytrade"
                 auction_mode = exec_mode == "auction_overnight"
-                if signal and ws_mode:
+                if signal and ws_mode and params.hold_days > 0 and i + params.hold_days >= len(history):
+                    # Kept overnight, but the stored days end before the day it is sold: no sale price is known.
+                    entry = None
+                    entry_override = None
+                elif signal and ws_mode:
                     entry = signal[0]
                     entry_override = max(float(day.open[entry]), float(signal[1])) if np.isfinite(day.open[entry]) else float(signal[1])
                 elif signal and auction_mode:

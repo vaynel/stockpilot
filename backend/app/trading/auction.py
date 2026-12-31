@@ -81,7 +81,12 @@ def in_call_auction(local_time: time) -> bool:
 
     The closing match may come up to 30 seconds after 15:30, and the broker's list shows it a little later.
     """
-    return (time(8, 50) <= local_time <= time(9, 1)) or (time(15, 20) <= local_time < time(15, 32))
+    return in_opening_auction(local_time) or (time(15, 20) <= local_time < time(15, 32))
+
+
+def in_opening_auction(local_time: time) -> bool:
+    """The opening part of `in_call_auction` alone."""
+    return time(8, 50) <= local_time <= time(9, 1)
 
 
 def _has_active_intent(db: Session, plan_id: int, purpose: str) -> bool:

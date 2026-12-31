@@ -6,7 +6,6 @@ WS_ENGINE names the real-time engine, and only hold_days = 1 and exit_time = "09
 from dataclasses import asdict, dataclass
 
 from . import example_range as base
-from ..market.bars import slot_of
 
 KEY = "example_ws_night"
 NAME = "예시 실시간 오버나잇"
@@ -31,9 +30,10 @@ class Params(base.Params):
         return asdict(self)
 
     def check(self) -> None:
-        _day(self).check()
-        if self.hold_days != 1 or slot_of(self.exit_time) != 0:
+        # Exactly the integer 1 (not True, 1.0 or 1.9) and exactly "09:00".
+        if type(self.hold_days) is not int or self.hold_days != 1 or self.exit_time != "09:00":
             raise ValueError("kept one night and sold at the opening: hold_days 1, exit_time 09:00")
+        _day(self).check()
 
 
 def _day(p: Params) -> base.Params:

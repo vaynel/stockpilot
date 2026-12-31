@@ -3,7 +3,8 @@
 The order paths run against the fake KIS. The example strategy `example_ws_night` stands in for the private one.
 """
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -16,7 +17,7 @@ from app.models import DaytradeConfig, MarketDay, OrderIntent, Strategy, Strateg
 from app.realtime import dispatch, runner
 from app.realtime.engine import OrBreakoutEngine, SignalEvent, SymbolBaseline, VwapMomentumEngine, build_engine
 from app.realtime.kis_ws import Tick
-from app.strategy import example_ws_night
+from app.strategy import example_range, example_ws_night
 from app.trading import auction, executor, watcher
 from app.trading.ticks import floor_price
 from tests.test_backtest import breakout_day, flat_day, history
@@ -104,12 +105,12 @@ def test_night_engine_stops_out_on_the_day_of_entry():
     assert (out.kind, out.reason, out.qty) == ("exit", "stop", entry.qty)
 
 
-def test_params_of_the_example_are_checked():
+@pytest.mark.parametrize("bad", [dict(hold_days=0), dict(hold_days=2), dict(hold_days=True), dict(hold_days=1.0), dict(hold_days=1.9),
+                                 dict(exit_time="15:20"), dict(exit_time="9:00"), dict(exit_time="08:60"), dict(exit_time="09:00:00")])
+def test_params_of_the_example_are_checked(bad):
     example_ws_night.Params().check()
     with pytest.raises(ValueError):
-        example_ws_night.Params(hold_days=0).check()
-    with pytest.raises(ValueError):
-        example_ws_night.Params(exit_time="15:20").check()
+        example_ws_night.Params(**bad).check()
 
 
 @pytest.fixture
@@ -302,12 +303,11 @@ def test_carried_position_takes_a_seat_and_its_stock_until_sold(night, fake):
     same.carried_seats, same.carried_symbols = dispatch.carried(spec, MONDAY.date())
     morning(same, "005930")
     assert breakout(same, "005930") == [] and same.states["005930"].state == "watching"
-    # Another stock with one seat: the seat is taken.
-    full = vwap_engine(spec.params, max_positions=1, symbols=("091160",))
+    # Another stock with one seat: the seat is taken, and the stock stays watched until yesterday's position is sold.
+    full = vwap_engine(spec.params, max_positions=1, symbols=("091160", "305720"))
     full.carried_seats, full.carried_symbols = dispatch.carried(spec, MONDAY.date())
     morning(full)
-    skip, = breakout(full)
-    assert (skip.kind, skip.reason) == ("skip", "max_positions")
+    assert breakout(full) == [] and full.states["091160"].state == "watching"
     # The gate refuses the same thing for a buy of another stock: the seat of the assignment is full.
     other = TradePlan(account_id=account.account_id, assignment_id=assignment.assignment_id, version_id=version.version_id,
                       trade_date=MONDAY.date(), symbol="035420", name="NAVER", budget_krw=500_000, stop_pct=1.5, trail_pct=0, hold_days=1, exit_time="09:00")
@@ -324,6 +324,13 @@ def test_carried_position_takes_a_seat_and_its_stock_until_sold(night, fake):
     same.carried_seats, same.carried_symbols = dispatch.carried(spec, MONDAY.date())
     entry, = breakout(same, "005930")
     assert entry.kind == "entry"
+    full.carried_seats, full.carried_symbols = dispatch.carried(spec, MONDAY.date())
+    entry, = breakout(full)
+    assert entry.kind == "entry"
+    # A seat filled by today's own position still skips the next stock, as before.
+    morning(full, "305720")
+    skip, = breakout(full, "305720")
+    assert (skip.kind, skip.reason) == ("skip", "max_positions")
 
 
 def test_day_trade_engine_never_reads_carried_positions(night, fake):
@@ -349,3 +356,93 @@ def test_backtest_sells_at_the_next_sessions_open(monkeypatch):
     same_day = bt_engine.run(["AAA111"], monday, tuesday, example_ws_night._day(example_ws_night.Params()), account, strategy=example_ws_night)
     assert [(t.exit_day, t.exit_at) for t in same_day.trades] == [(monday, "15:20")]
     assert np.isfinite(trade.net_pnl_krw)
+
+
+# 4. The day after, only the opening auction holds the watcher back. In the closing auction it sells as usual.
+def test_next_day_closing_auction_still_sells_a_real_time_overnight_plan(night, fake):
+    db, account, assignment, version, _, _ = night
+    plan = held_plan(db, account, assignment, version)       # the opening sale did not happen: say trading was halted
+    executor.settle(db, account)
+    db.clock["now"] = moment(MONDAY.date(), "15:21:05")
+    watcher.advance(db, plan, Bars(flat_day(MONDAY.date(), price=84_000)), db.clock["now"])
+    sale, = exits(db, plan)
+    assert sale.reason == "time" and len(fake.placed) == 1
+
+
+def test_auction_overnight_plan_keeps_waiting_in_both_auctions(night, fake, monkeypatch):
+    db, account, assignment, version, _, _ = night
+    monkeypatch.setitem(service.STRATEGIES, KEY, SimpleNamespace(KEY=KEY, EXECUTION_MODE="auction_overnight"))
+    plan = held_plan(db, account, assignment, version)
+    executor.settle(db, account)
+    feed = Bars(flat_day(MONDAY.date(), price=84_000))
+    for clock in ("08:55:05", "15:21:05", "15:29:05"):
+        db.clock["now"] = moment(MONDAY.date(), clock)
+        watcher.advance(db, plan, feed, db.clock["now"])
+    assert exits(db, plan) == [] and fake.placed == []
+
+
+class Quiet(Bars):
+    """The watcher's feed for a whole round: no reading leaves, and the background reading is not due."""
+
+    def __init__(self, day):
+        super().__init__(day)
+        self.today, self.past, self.chosen, self.background_at = {}, {}, {}, MONDAY + timedelta(days=9)
+
+    def refresh(self, symbols, at, full=frozenset()):
+        pass
+
+    def prices(self, symbols):
+        return {}
+
+
+def rounds(db, feed, clocks):
+    for clock in clocks:
+        db.clock["now"] = moment(MONDAY.date(), clock)
+        watcher.round_(db, feed, db.clock["now"])
+
+
+# 10. Whole watcher rounds: one opening auction sale at 08:52, nothing beside it and nothing taken back until 09:01.
+def test_whole_rounds_send_one_opening_sale_and_leave_it_alone(night, fake, monkeypatch):
+    db, account, assignment, version, _, _ = night
+    monkeypatch.setattr(watcher.supply, "collect_due", lambda *_: 0)
+    plan = held_plan(db, account, assignment, version)
+    feed = Quiet(flat_day(MONDAY.date(), price=84_000))
+    feed.day = MONDAY.date()
+    rounds(db, feed, ["08:52:03"])
+    db.refresh(plan)
+    assert len(fake.placed) == 1 and plan.state == "exiting"
+    sale, = exits(db, plan)
+    assert (sale.reason, sale.qty, sale.status) == ("time", 10, "accepted") and "시가 동시호가" in sale.why
+    rounds(db, feed, ["08:53:03", "08:56:03", "08:58:03", "08:59:03", "09:00:03", "09:01:00"])
+    db.refresh(plan)
+    assert len(fake.placed) == 1 and fake.placed[0]["cncl_yn"] == "N" and len(exits(db, plan)) == 1 and plan.state == "exiting"
+
+
+# 3. Yesterday's stop that was never sent goes out first at 08:52, in the opening auction, instead of the new sale.
+def test_yesterdays_unsent_stop_goes_out_in_the_opening_auction(night, fake, monkeypatch):
+    db, account, assignment, version, _, _ = night
+    monkeypatch.setattr(watcher.supply, "collect_due", lambda *_: 0)
+    plan = held_plan(db, account, assignment, version)
+    stop = executor.new_intent(db, plan, "exit", 10, floor_price(82_700 * 0.98), reason="stop", expected_price=82_700)
+    stop.status, stop.hold_reason = "held", "nothing_sellable"
+    db.commit()
+    feed = Quiet(flat_day(MONDAY.date(), price=84_000))
+    feed.day = MONDAY.date()
+    rounds(db, feed, ["08:52:03", "08:53:03"])
+    sent, = exits(db, plan)
+    assert (sent.intent_id, sent.reason, sent.status) == (stop.intent_id, "stop", "accepted")
+    assert len(fake.placed) == 1 and fake.placed[0]["ord_unpr"] == str(floor_price(82_700 * 0.98))
+
+
+# 5. The formal backtest leaves out an overnight entry whose next session is not stored. Others are unchanged.
+def test_backtest_leaves_out_an_overnight_entry_on_the_last_stored_day(monkeypatch):
+    monday = date(2026, 11, 2)
+    days = history() + [breakout_day(monday)]
+    monkeypatch.setattr(bars, "load", lambda symbol, start, end, client=None: [d for d in days if start <= d.day <= end])
+    account = bt_engine.Account(budget_krw=1_000_000, max_order_krw=300_000, max_positions=1, slippage_pct=0, fee_pct=0)
+    assert bt_engine.run(["AAA111"], monday, monday, example_ws_night.Params(), account, strategy=example_ws_night).trades == []
+    # The day version of the same entries, and a swing rule kept one day, still trade on that day.
+    same_day = bt_engine.run(["AAA111"], monday, monday, example_ws_night._day(example_ws_night.Params()), account, strategy=example_ws_night)
+    assert [(t.exit_day, t.exit_at) for t in same_day.trades] == [(monday, "15:20")]
+    swing = bt_engine.run(["AAA111"], monday, monday, example_range.Params(hold_days=1), account, strategy=example_range)
+    assert len(swing.trades) == 1

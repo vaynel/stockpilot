@@ -167,9 +167,13 @@ def _advance(db: Session, plan: TradePlan, feed_: Feed, moment: datetime) -> Non
             early = _market_off_exit_slot(db, plan, feed_)
             if early is not None:
                 exit_slot = early
-        # Kept overnight: the opening auction sells it. A stop or a time exit must not stand beside that order.
-        at_open = auction.is_auction_plan(db, plan) or (local.date() > plan.trade_date and auction.sells_at_open(db, plan))
-        if not (at_open and auction.in_call_auction(local.time())):
+        # The opening auction sells a position kept overnight: no stop or time exit stands beside that order. A real-time
+        # version waits for the opening auction only. In the closing auction its stop and time exit go out as usual.
+        if auction.is_auction_plan(db, plan):
+            in_auction = auction.in_call_auction(local.time())
+        else:
+            in_auction = local.date() > plan.trade_date and auction.in_opening_auction(local.time()) and auction.sells_at_open(db, plan)
+        if not in_auction:
             if plan.version_id or plan.profit_guard or not plan.close_stop:
                 _maybe_exit(db, plan, day, last, exit_slot, moment, tradable)
         if plan.close_stop and tradable:
